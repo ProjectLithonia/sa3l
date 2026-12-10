@@ -15,9 +15,14 @@
 #include "game/save.h"
 #include "game/screen_fade.h"
 #include "game/sa3/stage/stage.h"
+#include "game/shared/stage/camera.h"
+#include "game/shared/stage/player_callbacks.h"
+#include "game/sa3/bosses/eggman_escape.h"
+#include "game/interactables/bonus_game_ui.h"
 #include "game/game_over.h"
 #include "constants/animations.h"
 #include "constants/songs.h"
+#include "constants/zones.h"
 
 typedef struct {
     u8 unk0;
@@ -46,9 +51,27 @@ PACKED(Cmd5_8027674, {
 
 typedef struct {
     u8 filler0[4];
-    s32 unk4;
-    s32 unk8;
+    s8 *unk4;
+    s8 *unk8;
 } EntitiesManagerData;
+
+typedef struct {
+    /* 0x00 */ u16 cmd;
+    /* 0x02 */ u16 timer;
+    /* 0x04 */ u16 x;
+    /* 0x06 */ u16 y;
+    /* 0x08 */ u32 moveState;
+    /* 0x0C */ u16 anim2 : 11;
+    /* 0x0D */ u16 state1 : 5;
+    /* 0x0E */ u16 rings : 10;
+    /* 0x0F */ u16 unkE_10 : 5;
+    /* 0x0F */ u16 layer : 1;
+    /* 0x10 */ u8 unk10;
+    /* 0x11 */ u8 unk11;
+    /* 0x12 */ u8 unk12;
+    /* 0x13 */ u8 unk13;
+    /* 0x14 */ u8 raw14[4];
+} SioPlayerPacket;
 
 typedef struct {
     u8 unk0;
@@ -98,6 +121,7 @@ extern Tilemap *gUnknown_080D1C0C[];
 extern u8 gUnknown_02035000[0xA000];
 extern u8 gUnknown_08E5C244[];
 extern u8 gUnknown_08E5F6B0[];
+extern u8 gUnknown_03001CC0[8][5];
 
 extern void sub_80C6168(void);
 extern void LaunchChaoMenu(s16 arg0, u8 arg1);
@@ -106,8 +130,27 @@ extern void sub_80260F0(void);
 extern s16 sub_802610C(void);
 extern void sub_802613C(void);
 extern void sub_80022E8(s16 level);
-extern void sub_8026AB8(void *arg0);
+extern void sub_8004D30(void);
+extern void sub_800341C(void);
+extern void sub_8002414(void);
+extern void Task_800303C(void);
+extern s32 Player_8015D7C(Player *p);
+extern void PlayRingCollectSE(void);
+extern void AddLives(u16 count);
+extern void sub_8017A58(Player *p);
+extern void sub_80179BC(Player *p);
+extern void sub_800ED50(Player *p);
 
+void sub_8026254(Player *p);
+void sub_8026478(void);
+s32 sub_80264F0(void);
+void sub_8026720(void);
+void sub_80267E8(void);
+void sub_8026850(void);
+u16 sub_80268B8(u16 arg0);
+void sub_8026AB8(void *arg0);
+void sub_8026B10(u16 arg0);
+void sub_80274AC(u16 arg0, u16 arg1);
 void sub_8027538(s32 arg0);
 void sub_8027578(s32 arg0);
 void sub_80275F0(u8 arg0, s8 arg1, u8 arg2);
@@ -166,6 +209,711 @@ u8 sub_80293BC(void);
 void Task_8029648(void);
 void TaskDestructor_8029774(Task *t);
 
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8026254.inc", void sub_8026254(Player *p))
+{
+    u16 cmd;
+    s32 y;
+    u16 ringVal;
+    s16 i;
+
+    if (CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK && gMultiSioSend.pat0.unk0 == 0x600E) {
+        return;
+    }
+    if (gStageData.unk4 == 4) {
+        sub_8026720();
+        return;
+    }
+    if (gMultiSioSend.pat0.unk0 == 0x68FC) {
+        return;
+    }
+    switch (gStageData.unk4) {
+        case 5:
+            if (gMultiSioSend.pat0.unk0 != 0x68E0 && gMultiSioSend.pat0.unk0 != 0x68E8) {
+                gMultiSioSend.pat0.unk0 = 0x68E0;
+            }
+            break;
+        case 8:
+            cmd = 0x68FA;
+            gMultiSioSend.pat0.unk0 = cmd;
+            break;
+        case 1:
+            cmd = 0x6801;
+            gMultiSioSend.pat0.unk0 = cmd;
+            break;
+        case 2:
+            cmd = 0x6802;
+            gMultiSioSend.pat0.unk0 = cmd;
+            break;
+        case 7:
+            cmd = 0x68FE;
+            gMultiSioSend.pat0.unk0 = cmd;
+            break;
+        default:
+            cmd = 0x6810;
+            gMultiSioSend.pat0.unk0 = cmd;
+            break;
+    }
+
+    gMultiSioSend.pat4.x = gStageData.timer;
+    gMultiSioSend.pat1.unk4 = (s32)p->qWorldX >> 8;
+    y = p->qWorldY;
+    if (y < 0) {
+        y = 0;
+    } else {
+        y >>= 8;
+    }
+    gMultiSioSend.pat1.unk6 = y;
+    gMultiSioSend.pat3.unk8 = p->moveState;
+    ((SioPlayerPacket *)&gMultiSioSend)->anim2 = p->charFlags.anim2;
+    ((SioPlayerPacket *)&gMultiSioSend)->state1 = p->charFlags.state1;
+    if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
+        if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP && gStageData.act == ACT_BONUS_CAPSULE) {
+            ringVal = gStageData.unk8C;
+        } else {
+            ringVal = gStageData.rings;
+        }
+    } else {
+        ringVal = p->charFlags.anim0;
+    }
+    ((SioPlayerPacket *)&gMultiSioSend)->rings = ringVal;
+    ((SioPlayerPacket *)&gMultiSioSend)->unkE_10 = p->unk13C >> 4;
+    ((SioPlayerPacket *)&gMultiSioSend)->layer = p->layer;
+    gMultiSioSend.pat4.unk10 = (u16)p->qSpeedGround >> 8;
+    gMultiSioSend.pat4.unk11 = p->unk26;
+
+    if (gMultiSioSend.pat0.unk0 == 0x68E0 || gMultiSioSend.pat0.unk0 == 0x68E8) {
+        sub_80278C4();
+        return;
+    }
+
+    if (gUnknown_03001CC0[0][1] == 0) {
+        u8 first = gUnknown_03001CC0[0][2];
+        if (first != 0xFF) {
+            u8 next = (gUnknown_03001CC0[0][0] + 1) & 3;
+            gUnknown_03001CC0[0][0] = next;
+            gMultiSioSend.pat4.unk12 = (next << 6) | first;
+            gMultiSioSend.pat4.unk13 = gUnknown_03001CC0[0][3];
+            gMultiSioSend.raw[0x14] = gUnknown_03001CC0[0][4];
+            gMultiSioSend.raw[0x15] = gUnknown_03001CC0[1][0];
+            gMultiSioSend.raw[0x16] = gUnknown_03001CC0[1][1];
+            gUnknown_03001CC0[0][1] = 6;
+            i = 0;
+            do {
+                s32 dstOff = i * 5;
+                s32 srcOff = (i + 1) * 5;
+                u8 val = *(&gUnknown_03001CC0[0][2] + srcOff);
+                if (val == 0xFF) {
+                    *(&gUnknown_03001CC0[0][2] + dstOff) = 0xFF;
+                    break;
+                }
+                *(&gUnknown_03001CC0[0][2] + dstOff) = val;
+                *(&gUnknown_03001CC0[0][3] + dstOff) = *(&gUnknown_03001CC0[0][3] + srcOff);
+                *(&gUnknown_03001CC0[0][4] + dstOff) = *(&gUnknown_03001CC0[0][4] + srcOff);
+                *(&gUnknown_03001CC0[1][0] + dstOff) = *(&gUnknown_03001CC0[1][0] + srcOff);
+                *(&gUnknown_03001CC0[1][1] + dstOff) = *(&gUnknown_03001CC0[1][1] + srcOff);
+            } while (++i <= 6);
+            gUnknown_03001CC0[7][2] = 0xFF;
+            return;
+        }
+        gMultiSioSend.pat4.unk12 = 0xFF;
+        return;
+    }
+    gUnknown_03001CC0[0][1]--;
+}
+END_NONMATCH
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8026478.inc", void sub_8026478(void))
+{
+    if (gStageData.unk4 == 2) {
+        if (gStageData.playerIndex == 0) {
+            s16 i = 1;
+            while (1) {
+                if (!(((s32)gUnknown_03001060.unk7 >> i) & 1) || gMultiSioRecv[i].pat0.unk0 == 0x6802) {
+                    if (++i > 3) {
+                        gStageData.unk4 = 3;
+                        return;
+                    }
+                } else {
+                    return;
+                }
+            }
+        } else if (gMultiSioRecv[0].pat0.unk0 == 0x6810) {
+            gStageData.unk4 = 3;
+        }
+    }
+}
+END_NONMATCH
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_80264F0.inc", s32 sub_80264F0(void))
+{
+    Player *p = &gPlayers[gStageData.playerIndex];
+    s16 i;
+
+    if (sub_802610C() != 0) {
+        sub_802613C();
+        return -1;
+    }
+
+    i = 0;
+    do {
+        Player *pl = &gPlayers[i];
+        if ((((u8 *)pl)[0x2B] & 0x1C) == 0xC) {
+            union MultiSioData *recv = &gMultiSioRecv[i];
+            u16 cmd = recv->pat0.unk0;
+
+            switch (cmd) {
+                case 0x6801:
+                case 0x6802:
+                case 0x68FF:
+                    return 1;
+                case 0x68D1:
+                    if (recv->pat4.unk12 == 0xFF) {
+                        gStageData.levelTimer = recv->pat4.unk13 | (recv->raw[0x14] << 8);
+                    }
+                    break;
+                case 0x68FA:
+                    if ((u8)(gStageData.unk4 - 3) <= 1) {
+                        p->qSpeedGround = 0;
+                        gStageData.unk4 = 8;
+                        p->moveState &= ~0x10000000;
+                        SetPlayerCallback(p, Player_800EB4C);
+                    }
+                    return 1;
+                case 0x68FC:
+                    sub_8004D30();
+                    return 1;
+                case 0x6:
+                    if (gStageData.unk4 > 1) {
+                        return 1;
+                    }
+                    return 0;
+                case 0x68E8:
+                    gStageData.unk5 = recv->pat4.unk12;
+                    goto set_task90;
+                case 0x68D0:
+                    if (gStageData.unk4 == 3) {
+                        if (gStageData.unkB9 == 0) {
+                            gStageData.unkB9 = recv->pat4.unk10;
+                            sub_800341C();
+                        } else {
+                            u8 v = recv->pat4.unk10;
+                            if (gStageData.unkB9 > v && v != 0) {
+                                gStageData.unkB9 = v;
+                            }
+                        }
+                    }
+                    if (recv->pat4.unk12 == 0xFF) {
+                        gStageData.levelTimer = recv->pat4.unk13 | (recv->raw[0x14] << 8);
+                    }
+                    break;
+                case 0x68FE:
+                    if (gStageData.unk4 != 7) {
+                        sub_8002414();
+                        SetPlayerCallback(p, Player_800DF9C);
+                    }
+                    return 1;
+                case 0x68E0:
+                    if (gStageData.unk4 <= 1) {
+                        return 0;
+                    }
+                    if (gStageData.unk4 <= 4) {
+                        gStageData.unk4 = 5;
+                        if (CURRENT_GAME_MODE == GAME_MODE_MP_MULTI_PACK) {
+                            gStageData.unk5 = recv->pat4.unk12;
+                            gStageData.levelTimer = recv->patU.levelTimer;
+set_task90:
+                            gStageData.task90->main = Task_800303C;
+                        } else {
+                            gStageData.levelTimer = recv->patU.levelTimer;
+                            p->qSpeedGround = 0;
+                            if (gStageData.act == 7) {
+                                Player_800613C(p);
+                            } else {
+                                Player_8005DAC(p);
+                            }
+                        }
+                        return 1;
+                    }
+                    if (gStageData.unk4 == 5) {
+                        gStageData.levelTimer = recv->patU.levelTimer;
+                    }
+                    break;
+            }
+
+            if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP && (recv->pat3.unk8 & 0x100)) {
+                return 1;
+            }
+        }
+    } while (++i <= 3);
+
+    return 0;
+}
+END_NONMATCH
+
+void sub_8026720(void)
+{
+    Player *p = &gPlayers[gStageData.playerIndex];
+    SioPlayerPacket *send = (SioPlayerPacket *)&gMultiSioSend;
+
+    if (gStageData.unkB9 == (1 << gStageData.playerIndex)) {
+        send->cmd = 0x68D0;
+    } else {
+        send->cmd = 0x68D1;
+    }
+    send->timer = gStageData.timer;
+    send->x = (s32)p->qWorldX >> 8;
+    send->y = (s32)p->qWorldY >> 8;
+    send->moveState = p->moveState;
+    send->anim2 = p->charFlags.anim2;
+    send->state1 = p->charFlags.state1;
+    send->rings = gStageData.rings;
+    send->unkE_10 = 0;
+    send->unk10 = gStageData.unkB9;
+    send->unk11 = p->unk26;
+    if (send->unk12 == 0xFF) {
+        send->unk13 = gStageData.levelTimer;
+        send->raw14[0] = (u16)gStageData.levelTimer >> 8;
+    }
+}
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_80267E8.inc", void sub_80267E8(void))
+{
+    u8 sp0[4];
+    Player *p = &gPlayers[gStageData.playerIndex];
+    u8 res = Player_8015D7C(p);
+
+    sp0[0] = 0x38;
+    sp0[1] = 0x22;
+    sp0[2] = res;
+    sp0[3] = p->layer;
+    gUnknown_03001060.unk9 = (gUnknown_03001060.unk9 & ~(1 << (gStageData.playerIndex + 4))) | (res << (gStageData.playerIndex + 4));
+    sub_8026AB8(sp0);
+}
+END_NONMATCH
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8026850.inc", void sub_8026850(void))
+{
+    u8 sp0[4];
+    Player *p = &gPlayers[gStageData.playerIndex];
+    u8 res = Player_8015D7C(p);
+
+    sp0[0] = 0x38;
+    sp0[1] = 0xB;
+    sp0[2] = res;
+    sp0[3] = p->layer;
+    gUnknown_03001060.unk9 = (gUnknown_03001060.unk9 & ~(1 << (gStageData.playerIndex + 4))) | (res << (gStageData.playerIndex + 4));
+    sub_8026AB8(sp0);
+}
+END_NONMATCH
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_80268B8.inc", u16 sub_80268B8(u16 arg0))
+{
+    s16 idx = arg0;
+    union MultiSioData *recv = &gMultiSioRecv[idx];
+    Player *p = &gPlayers[idx];
+    Player *self = &gPlayers[gStageData.playerIndex];
+
+    if ((recv->pat0.unk0 & 0xFF00) == 0x6800) {
+        s32 dx, dy;
+        s32 absX, absY;
+        s32 speed;
+
+        if (idx == 0 && gStageData.playerIndex != 0) {
+            gStageData.timer = (u16)recv->pat4.x;
+        }
+        dx = (recv->pat1.unk4 << 8) - p->qWorldX;
+        p->qSpeedAirX = dx;
+        dy = (recv->pat1.unk6 << 8) - p->qWorldY;
+        p->qSpeedAirY = dy;
+        absX = p->qSpeedAirX;
+        if (absX < 0) {
+            absX = -absX;
+        }
+        absY = p->qSpeedAirY;
+        if (absY < 0) {
+            absY = -absY;
+        }
+        speed = dx;
+        if (absX < absY) {
+            speed = dy;
+        }
+        p->qSpeedGround = speed;
+        if (speed == 0) {
+            p->qSpeedGround = 0x10;
+        }
+        p->qWorldX = recv->pat1.unk4 << 8;
+        p->qWorldY = recv->pat1.unk6 << 8;
+        p->charFlags.anim0 = -1;
+        p->charFlags.anim2 = ((SioPlayerPacket *)recv)->anim2;
+        p->charFlags.state1 = ((SioPlayerPacket *)recv)->state1;
+        p->unk26 = recv->pat4.unk11;
+        p->qSpeedGround = recv->pat4.unk10 << 8;
+        p->moveState = recv->pat3.unk8;
+        p->unk13C = (p->unk13C & 0xF) | (((SioPlayerPacket *)recv)->unkE_10 * 0x10);
+        p->layer = ((SioPlayerPacket *)recv)->layer;
+
+        if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
+            if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP && gStageData.act == ACT_BONUS_CAPSULE) {
+                u16 val = ((SioPlayerPacket *)recv)->rings;
+                if (gStageData.unk8C < val) {
+                    gStageData.unk8C = val;
+                }
+            } else if (gStageData.zone == 8) {
+                if (arg0 == 0) {
+                    if (gStageData.rings < ((SioPlayerPacket *)recv)->rings) {
+                        PlayRingCollectSE();
+                    }
+                    gStageData.rings = ((SioPlayerPacket *)recv)->rings;
+                }
+            } else if (self == p || self == &gPlayers[p->charFlags.partnerIndex]) {
+                if (gStageData.unk4 != 1 && gStageData.rings < ((SioPlayerPacket *)recv)->rings && gStageData.unkBB == 0) {
+                    u16 oldRings = gStageData.rings;
+                    PlayRingCollectSE();
+                    gStageData.rings = ((SioPlayerPacket *)recv)->rings;
+                    if (gStageData.currentLevel != 0x48) {
+                        if (Div(gStageData.rings, 100) != Div(oldRings, 100) && CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
+                            AddLives(1);
+                        }
+                    }
+                }
+            }
+        } else {
+            p->charFlags.anim0 = ((SioPlayerPacket *)recv)->rings;
+        }
+        sub_8026B10((s16)arg0);
+    }
+
+    return recv->pat0.unk0;
+}
+END_NONMATCH
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8026AB8.inc", void sub_8026AB8(void *arg0))
+{
+    u8 *src = arg0;
+    s16 i = 0;
+
+    do {
+        u8 *dst = &gUnknown_03001CC0[0][i * 5 + 2];
+        if (*dst == 0xFF) {
+            *dst = src[0];
+            gUnknown_03001CC0[0][i * 5 + 3] = src[1];
+            gUnknown_03001CC0[0][i * 5 + 4] = src[2];
+            gUnknown_03001CC0[0][i * 5 + 5] = src[3];
+            gUnknown_03001CC0[0][i * 5 + 6] = src[4];
+            return;
+        }
+    } while (++i <= 7);
+}
+END_NONMATCH
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8026B10.inc", void sub_8026B10(u16 arg0))
+{
+    u8 sp0[4];
+    s16 idx = arg0;
+    union MultiSioData *recv = &gMultiSioRecv[idx];
+    Player *p = &gPlayers[idx];
+    u8 unk12 = recv->pat4.unk12;
+    u32 bits67;
+    u32 cmd;
+    u8 subcmd;
+
+    if (unk12 == 0xFF) {
+        return;
+    }
+
+    bits67 = unk12 >> 6;
+    cmd = unk12 & 0x38;
+    subcmd = recv->pat4.unk13;
+    if (bits67 == ((((u8 *)p)[0x2C] >> 3) & 7)) {
+        return;
+    }
+
+    switch (cmd) {
+        case 0x8:
+            sub_802AE64(p, (s16)(recv->pat4.unk13 | (recv->raw[0x14] << 8)));
+            {
+                u32 partner = ((u8 *)p)[0x2B] & 3;
+                if (partner == gStageData.playerIndex) {
+                    Player *partnerP = &gPlayers[partner];
+                    s16 inv = partnerP->framesInvulnerable + 0x3C;
+                    partnerP->framesInvulnerable = inv;
+                    if (inv > 0x78) {
+                        partnerP->framesInvulnerable = 0x78;
+                    }
+                }
+            }
+            break;
+        case 0x18: {
+            EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
+            s32 offset = recv->pat4.unk13 | (recv->raw[0x14] << 8) | (recv->raw[0x15] << 16) | (recv->raw[0x16] << 24);
+            mgr->unk4[offset] = -3;
+        } break;
+        case 0x20: {
+            EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
+            if (gStageData.act == 9) {
+                s32 offset = recv->pat4.unk13 | (recv->raw[0x14] << 8) | (recv->raw[0x15] << 16) | (recv->raw[0x16] << 24);
+                if (mgr->unk8[offset] != -2) {
+                    gUnknown_03001D00++;
+                    m4aSongNumStart(SE_POOF);
+                }
+            }
+            {
+                s32 offset = recv->pat4.unk13 | (recv->raw[0x14] << 8) | (recv->raw[0x15] << 16) | (recv->raw[0x16] << 24);
+                mgr->unk8[offset] = arg0 - 6;
+            }
+        } break;
+        case 0x10:
+            if (&gPlayers[gStageData.playerIndex] == &gPlayers[((u8 *)p)[0x2B] & 3]) {
+                gStageData.unk21 = unk12 & 7;
+                gStageData.unk24 = gStageData.levelTimer;
+                gStageData.respawnX = recv->pat4.unk13 | (recv->raw[0x14] << 8);
+                gStageData.respawnY = recv->raw[0x15] | (recv->raw[0x16] << 8);
+            }
+            break;
+        case 0x30: {
+            Player *partnerP = &gPlayers[((u8 *)p)[0x2B] & 3];
+            s32 camX = recv->pat4.unk13 | (recv->raw[0x14] << 8);
+            s32 camY;
+            u32 ms;
+            gCamera.x = camX;
+            gCamera.sa2__unk10 = camX;
+            camY = recv->raw[0x15] | (recv->raw[0x16] << 8);
+            gCamera.y = camY;
+            gCamera.sa2__unk14 = camY;
+            partnerP->qWorldX = ((recv->pat4.unk13 | (recv->raw[0x14] << 8)) + 0x78) << 8;
+            partnerP->qWorldY = (((recv->raw[0x15] | (recv->raw[0x16] << 8)) - partnerP->spriteOffsetY) + 0x50) << 8;
+            ms = partnerP->moveState & ~0x10000;
+            partnerP->moveState = ms;
+            if ((ms & 0x100) == 0) {
+                partnerP->layer = p->layer;
+                partnerP->qSpeedAirX = 0x400;
+                partnerP->qSpeedGround = 0x400;
+                ms = partnerP->moveState & ~0x10000020;
+                partnerP->moveState = ms;
+                partnerP->sprColliding = NULL;
+                if (ms & 0x800000) {
+                    sub_8016F28(partnerP);
+                }
+                if (!(partnerP->moveState & 0x01000000)) {
+                    Player_8005380(partnerP);
+                }
+            }
+            gStageData.unkB7 = 2;
+        } break;
+        case 0x28:
+            if (arg0 == 0 || gStageData.playerIndex == 0) {
+                sub_802790C(recv->pat4.unk13 | (recv->raw[0x14] << 8), recv->raw[0x15] | (recv->raw[0x16] << 8));
+                if (gStageData.playerIndex == 0) {
+                    Cmd5_80274F4 cmd5;
+                    gStageData.unk8F = 1;
+                    cmd5.unk0 = 0x28;
+                    cmd5.unk1 = recv->pat4.unk13 | (recv->raw[0x14] << 8);
+                    cmd5.unk3 = recv->raw[0x15] | (recv->raw[0x16] << 8);
+                    sub_8026AB8(&cmd5);
+                }
+            }
+            break;
+        case 0x38:
+            switch (subcmd - 1) {
+                case 0: {
+                    Player *partnerP = &gPlayers[((u8 *)p)[0x2B] & 3];
+                    PlayerCallback cb;
+                    gStageData.unkC = recv->raw[0x14];
+                    gStageData.nextMapIndex = recv->raw[0x15];
+                    partnerP->moveState &= ~0x10000000;
+                    if (recv->raw[0x15] == 1) {
+                        gStageData.zone = recv->raw[0x16];
+                        cb = Player_800AE14;
+                    } else {
+                        cb = Player_800AD24;
+                    }
+                    SetPlayerCallback(partnerP, cb);
+                    SetPlayerCallback(p, cb);
+                } break;
+                case 31:
+                    if (gStageData.warpId != recv->raw[0x14] || gStageData.currentLevel != recv->raw[0x15]
+                        || gStageData.zone != recv->raw[0x16]) {
+                        gStageData.warpId = recv->raw[0x14];
+                        gStageData.currentLevel = recv->raw[0x15];
+                        gStageData.zone = recv->raw[0x16];
+                        sub_8003D2C();
+                        WarpToMap(gStageData.currentLevel, gStageData.warpId);
+                    }
+                    break;
+                case 4:
+                    gStageData.unkB6 = 1;
+                    break;
+                case 2: {
+                    Player *partnerP = &gPlayers[((u8 *)p)[0x2B] & 3];
+                    if (!(partnerP->moveState & 0x100)) {
+                        Player_8009518(partnerP);
+                    }
+                } break;
+                case 6: {
+                    s16 i;
+                    if ((recv->raw[0x14] >> gStageData.playerIndex) & 1) {
+                        gStageData.rings += recv->raw[0x15];
+                    }
+                    i = 0;
+                    do {
+                        if ((recv->raw[0x14] >> (i & 1)) & 1) {
+                            sub_8017A58(&gPlayers[i]);
+                        }
+                    } while (++i <= 3);
+                } break;
+                case 7: {
+                    s16 i = 0;
+                    do {
+                        if ((recv->raw[0x14] >> i) & 1) {
+                            Player *pl = &gPlayers[i];
+                            pl->timerSlowItem = 0x258;
+                            pl->timerSpeedup = 0;
+                            pl->unk62 = 0;
+                            sub_80179BC(pl);
+                        }
+                    } while (++i <= 3);
+                } break;
+                case 8: {
+                    s16 i = 0;
+                    do {
+                        if ((recv->raw[0x14] >> i) & 1) {
+                            Player *pl = &gPlayers[i];
+                            pl->timerSpeedup = 0x4B0;
+                            pl->timerSlowItem = 0;
+                            pl->unk62 = 0;
+                        }
+                    } while (++i <= 3);
+                } break;
+                case 9: {
+                    s16 i = 0;
+                    do {
+                        if ((recv->raw[0x14] >> i) & 1) {
+                            Player *pl = &gPlayers[i];
+                            pl->unk62 = 0x258;
+                            pl->timerSpeedup = 0;
+                            pl->timerSlowItem = 0;
+                            sub_80179BC(pl);
+                        }
+                    } while (++i <= 3);
+                } break;
+                case 34:
+                    gStageData.lives = recv->raw[0x15] - 1;
+                    AddLives(1);
+                    break;
+                case 33:
+                    gUnknown_03001060.unk8 = 0;
+                    gUnknown_03001060.unk9 = 0;
+                    /* fallthrough */
+                case 10: {
+                    Player *self = &gPlayers[gStageData.playerIndex];
+                    s32 flag = 1;
+                    s32 bitSelf;
+                    s32 bitHigh;
+                    u8 unk9;
+                    PlayerCallback cb;
+                    if ((gUnknown_03001060.unk8 >> gStageData.playerIndex) & 1) {
+                        flag = 0;
+                    }
+                    bitSelf = 1 << idx;
+                    gUnknown_03001060.unk8 |= (1 << gStageData.playerIndex) | bitSelf;
+                    bitHigh = 1 << (idx + 4);
+                    gUnknown_03001060.unk9 &= ~(bitHigh | bitSelf);
+                    unk9 = gUnknown_03001060.unk9;
+                    if (recv->raw[0x14] != 0) {
+                        unk9 |= bitHigh;
+                    }
+                    gUnknown_03001060.unk9 = unk9;
+                    unk9 = gUnknown_03001060.unk9;
+                    if (recv->raw[0x15] != 0) {
+                        unk9 |= bitSelf;
+                    }
+                    gUnknown_03001060.unk9 = unk9;
+                    cb = self->callback;
+                    if (cb != Player_8008A8C && cb != Player_800ED80 && flag != 0) {
+                        sub_8026850();
+                        if ((gUnknown_03001060.unk9 >> (gStageData.playerIndex + 4)) & 1) {
+                            Player *partnerP;
+                            sub_800ED50(self);
+                            partnerP = &gPlayers[((u8 *)self)[0x2B] & 3];
+                            if ((((u8 *)partnerP)[0x2B] & 0x1C) == 8) {
+                                sub_800ED50(partnerP);
+                            }
+                        }
+                    }
+                } break;
+                case 32: {
+                    Player *self = &gPlayers[gStageData.playerIndex];
+                    if (self->callback == Player_800ED80) {
+                        Player *partnerP;
+                        Player_8008C1C(self);
+                        partnerP = &gPlayers[((u8 *)self)[0x2B] & 3];
+                        if ((((u8 *)partnerP)[0x2B] & 0x1C) == 8) {
+                            Player_8008C1C(partnerP);
+                        }
+                        sp0[0] = 0x38;
+                        sp0[1] = 0x21;
+                        sub_8026AB8(sp0);
+                    }
+                } break;
+                case 11:
+                    sub_807A0E8(&recv->pat4.unk12, idx);
+                    break;
+                case 35:
+                    gStageData.lives = recv->raw[0x14];
+                    break;
+                case 36:
+                    gStageData.levelTimer = recv->raw[0x14] | (recv->raw[0x15] << 8);
+                    break;
+                case 5:
+                    if (CURRENT_GAME_MODE == GAME_MODE_MP_MULTI_PACK) {
+                        if (gStageData.taskCheese != NULL) {
+                            Player *pl = &gPlayers[recv->raw[0x14]];
+                            if ((((u8 *)pl)[0x2A] & 0xF) != 1) {
+                                pl->unk54 = 0x258;
+                            }
+                            sub_801EBC0(0, pl);
+                        }
+                    } else if (CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK && (arg0 == 0 || gStageData.playerIndex == 0)) {
+                        if (gStageData.playerIndex != 0 || gStageData.levelTimer != 0) {
+                            sub_80293E8(&gPlayers[recv->raw[0x14]]);
+                            gStageData.mpOpponentPlayerIndex = recv->raw[0x14];
+                        }
+                        if (gStageData.playerIndex == 0) {
+                            u8 ch = recv->raw[0x14];
+                            sp0[0] = 0x38;
+                            sp0[1] = 6;
+                            if (gStageData.levelTimer == 0) {
+                                sp0[2] = gStageData.mpOpponentPlayerIndex;
+                            } else {
+                                sp0[2] = ch;
+                                gStageData.mpOpponentPlayerIndex = ch;
+                            }
+                            sub_8026AB8(sp0);
+                        }
+                    }
+                    break;
+            }
+            break;
+    }
+
+    {
+        Player *pl = &gPlayers[idx];
+        ((u8 *)pl)[0x2C] = (((u8 *)pl)[0x2C] & -0x39) | (bits67 * 8);
+    }
+}
+END_NONMATCH
+
+void sub_80274AC(u16 arg0, u16 arg1)
+{
+    Cmd5_80274F4 sp0;
+
+    sp0.unk0 = 8;
+    sp0.unk1 = arg0;
+    sp0.unk3 = arg1;
+    gStageData.unkBB = 7;
+    sub_8026AB8(&sp0);
+}
+
 void sub_80274F4(u8 arg0, u16 x, s16 y)
 {
     Cmd5_80274F4 sp0;
@@ -180,7 +928,7 @@ void sub_8027538(s32 arg0)
 {
     Cmd5_8027538 sp0;
     EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
-    s32 val = arg0 - mgr->unk4;
+    s32 val = arg0 - (s32)mgr->unk4;
 
     sp0.unk0 = 0x18;
     sp0.unk1 = val;
@@ -191,7 +939,7 @@ void sub_8027578(s32 arg0)
 {
     Cmd5_8027538 sp0;
     EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
-    s32 val = arg0 - mgr->unk8;
+    s32 val = arg0 - (s32)mgr->unk8;
 
     sp0.unk0 = 0x20;
     sp0.unk1 = val;
