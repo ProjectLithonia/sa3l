@@ -680,28 +680,20 @@ void Task_EC_808D988(void)
 NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA44(void))
 {
     SDC_EC *strcEC = TASK_DATA(gCurTask);
-    s16 temp_r0_2;
-    s16 temp_r1_3;
-    s16 temp_r1_4;
-    s16 temp_r1_5;
-    s16 temp_r2;
-    s16 var_r2;
-    s16 var_r2_2;
+    ScreenFade *fade = &strcEC->fade;
+    s16 i;
     s16 var_r0;
-    const u16 *var_r0_2;
-    u16 temp_r0;
-    u16 temp_r1_2;
-    u8 *temp_r1;
-    s16 temp_r6 = gStageData.playerIndex;
+    const u16 *voice;
+    u16 playerIndex = gStageData.playerIndex;
     u8 var_r1;
 
-    if (temp_r6 == 0) {
+    if (playerIndex == 0) {
         var_r0 = sub_8024984(gCharSelect_DisplayOrder[strcEC->unk13]);
     } else {
         var_r0 = sub_8024C68(gCharSelect_DisplayOrder[strcEC->unk13]);
     }
-    for (var_r2 = 0; var_r2 < 4; var_r2++) {
-        strcEC->unkE[var_r2] = gMultiSioRecv[var_r2].pat3_0.unk4;
+    for (i = 0; i < 4; i++) {
+        strcEC->unkE[i] = gMultiSioRecv[i].pat3_0.unk4;
     }
 
     if (var_r0 < 0) {
@@ -710,13 +702,13 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA
     }
     if (var_r0 == 2) {
         strcEC->unkC = 0x3C;
-        if (temp_r6 == 0) {
+        if ((s16)playerIndex == 0) {
             u8 index = gUnknown_03001060.unk4C[0];
             m4aSongNumStart(gCharacterSelectedVoices[gUnknown_080D6EE0[index]]);
             gCurTask->main = Task_EC_808DCFC;
             return;
         }
-        if (temp_r6 == 1) {
+        if ((s16)playerIndex == 1) {
             if (gUnknown_03001060.unk4C[1] == gMultiSioRecv->pat3_0.unk4) {
                 strcEC->unk17 = 2;
                 gUnknown_03001060.unk4C[1] = 0xFF;
@@ -725,26 +717,26 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA
             }
             gUnknown_03001060.unk4C[1] = gCharSelect_DisplayOrder[strcEC->unk13];
             gUnknown_03001060.unk4C[0] = strcEC->unkE[0];
-            var_r0_2 = &gCharacterSelectedVoices[gUnknown_080D6EE0[gUnknown_03001060.unk4C[1]]];
+            voice = &gCharacterSelectedVoices[gUnknown_080D6EE0[gUnknown_03001060.unk4C[1]]];
         } else {
-            for (var_r2 = 0; var_r2 < 4; var_r2++) {
-                gUnknown_03001060.unk4C[var_r2] = temp_r1[var_r2];
+            for (i = 0; i < 4; i++) {
+                gUnknown_03001060.unk4C[i] = strcEC->unkE[i];
             }
-            var_r0_2 = &gCharacterSelectedVoices[gUnknown_080D6EE0[(u8)gUnknown_03001060.unk1C[3][5]]];
+            voice = &gCharacterSelectedVoices[gUnknown_080D6EE0[gUnknown_03001060.unk4C[(s16)playerIndex - 2]]];
         }
-        m4aSongNumStart(*var_r0_2);
+        m4aSongNumStart(*voice);
         strcEC->unk17 = 0xC;
         gCurTask->main = Task_EC_808DD6C;
     } else {
-        if (temp_r6 == 2) {
+        if ((s16)playerIndex == 2) {
             var_r1 = gMultiSioRecv->pat3_0.unk4;
             strcEC->unk12 = gUnknown_080D6EE0[var_r1];
-        } else if (temp_r6 == 3) {
+        } else if ((s16)playerIndex == 3) {
             var_r1 = gMultiSioRecv[1].pat3_0.unk4;
             strcEC->unk12 = gUnknown_080D6EE0[var_r1];
         }
-        if (temp_r6 > 1) {
-            UpdateScreenFade(&strcEC->fade);
+        if ((s16)playerIndex > 1) {
+            UpdateScreenFade(fade);
         }
     }
 }
@@ -857,19 +849,17 @@ void Task_EC_808DD6C(void)
 NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DEB8(void))
 {
     SDC_EC *strcEC = TASK_DATA(gCurTask);
-    s32 sp0;
-    s16 temp_r2_2;
-    s16 var_r1;
-    s32 var_r2;
+    s16 i;
+    s32 tableIdx;
     s32 var_r2_2;
     s16 var_r0;
-    u32 temp_r0;
-    u8 temp_r0_2;
-    u8 temp_r2;
+    u8 recvChar;
+    u8 slot;
     s8 var_r0_2;
-    u8 var_r6;
-    u8 playerIndex = gStageData.playerIndex;
-    u8 var_r5 = 0;
+    s8 targetChar;
+    s16 playerIndex = gStageData.playerIndex;
+    u8 count = 0;
+
     if (playerIndex == 0) {
         var_r0 = sub_80259F8(gCharSelect_DisplayOrder[strcEC->unk13]);
     } else {
@@ -880,41 +870,41 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DE
         return;
     }
     if ((playerIndex << 0x10) == 0) {
-        var_r6 = gCharSelect_DisplayOrder[strcEC->unk13];
+        targetChar = gCharSelect_DisplayOrder[strcEC->unk13];
     } else {
-        var_r6 = gMultiSioRecv->raw[4];
+        targetChar = gMultiSioRecv->raw[4];
     }
     switch (gUnknown_03001060.unk7) { /* irregular */
         case 3:
-            var_r2 = 0;
+            tableIdx = 0;
             break;
         case 7:
-            var_r2 = 1;
+            tableIdx = 1;
             break;
         case 15:
-            var_r2 = 2;
+            tableIdx = 2;
             break;
         default:
             sub_802613C();
             return;
     }
 
-    for (var_r1 = 0; var_r1 < 4; var_r1++) {
-        temp_r2 = gUnknown_080D6F00[var_r2][var_r1];
-        if ((temp_r2 == (s16)playerIndex)
-            || ((temp_r0_2 = gMultiSioRecv[temp_r2].raw[4], (temp_r0_2 == var_r6)) && (temp_r0_2 != gUnknown_030010AC[0])
-                && (temp_r0_2 != gUnknown_03001060.unk4C[1]))) {
-            var_r5 += 1;
+    for (i = 0; i < 4; i++) {
+        slot = gUnknown_080D6F00[tableIdx][i];
+        if ((slot == playerIndex)
+            || ((recvChar = gMultiSioRecv[slot].raw[4], (recvChar == targetChar)) && (recvChar != gUnknown_030010AC[0])
+                && (recvChar != gUnknown_03001060.unk4C[1]))) {
+            count += 1;
         }
     }
 
-    if (var_r5 == 4) {
+    if (count == 4) {
         if (strcEC->unk17 < 0xD) {
             strcEC->unk17 = 0xD;
         }
         if ((u32)strcEC->unk17 > 0xDU) {
             if ((playerIndex == 0) || (playerIndex == 2)) {
-                if ((var_r5 & gUnknown_03001060.unk7) && (playerIndex == 0)) {
+                if ((count & gUnknown_03001060.unk7) && (playerIndex == 0)) {
                     var_r2_2 = 0;
                     var_r0_2 = -1;
                 } else {
@@ -946,139 +936,91 @@ END_NONMATCH
 NONMATCH("asm/non_matching/game/siodbg__Task_EC_808E068.inc", void Task_EC_808E068(void))
 {
     SDC_EC *strcEC = TASK_DATA(gCurTask);
-    s16 temp_r0_2;
-    s16 temp_r1;
-    s16 temp_r2;
-    s16 temp_r2_2;
-    s16 temp_r2_3;
-    s16 var_r4;
-    s16 var_r4_2;
-    s32 temp_r0_6;
-    s32 temp_r0_9;
-    s32 temp_r3;
-    s32 var_r0_2;
-    s32 var_r6_2;
-    s32 var_r6_3;
-    s8 temp_r0_4;
-    s8 temp_r0_7;
-    s32 var_r0_4;
-    u16 temp_r0;
-    u16 temp_r0_3;
-    u16 var_r0;
-    u32 temp_r0_5;
-    u32 temp_r0_8;
-    u32 var_r4_3;
-    u32 var_r4_4;
-    u8 temp_r7;
-    union MultiSioData *var_r1;
-    void (*var_r0_3)(SDC_EC *);
+    s16 i;
+    s16 var_r0;
+    u8 found;
     s16 playerIndex = gStageData.playerIndex;
-    temp_r7 = gUnknown_03001060.unk7;
+    s32 unk7 = gUnknown_03001060.unk7;
+    union MultiSioData *recv;
+
     if (playerIndex == 0) {
         var_r0 = sub_80259F8(gCharSelect_DisplayOrder[strcEC->unk13]);
     } else {
         var_r0 = sub_8024F84(gCharSelect_DisplayOrder[strcEC->unk13]);
     }
-    if ((s32)(var_r0 << 0x10) < 0) {
+    if (var_r0 < 0) {
         sub_802613C();
         return;
     }
-    var_r4 = 0;
-    do {
-        temp_r2 = var_r4;
-        temp_r3 = var_r4 << 0x10;
-        if ((4 << temp_r2) & temp_r7) {
-            strcEC->unkE[var_r4 + 2] = gMultiSioRecv[temp_r2].pat0.unk4;
+    for (i = 0; i < 2; i++) {
+        if ((4 << i) & unk7) {
+            recv = &gMultiSioRecv[i + 2];
         } else {
-            strcEC->unkE[var_r4 + 2] = gMultiSioRecv[temp_r2].pat0.unk4;
+            recv = &gMultiSioRecv[i + 0];
         }
-        temp_r0 = temp_r0_2 + 1;
-        var_r4 = (s16)temp_r0;
-    } while ((s32)(s16)temp_r0 <= 1);
+        strcEC->unkE[i + 2] = recv->pat3_0.unk4;
+    }
     if (strcEC->unk14 == -1) {
         return;
     }
     if (strcEC->unk16 == 0) {
         return;
     }
-    if (1 & gPressedKeys) {
-        for (var_r4_2 = 0; var_r4_2 < 4; var_r4_2++) {
-            if (gUnknown_03001060.unk4C[var_r4_2] == gCharSelect_DisplayOrder[strcEC->unk13]) {
+    if (A_BUTTON & gPressedKeys) {
+        for (i = 0; i < 4; i++) {
+            if (gUnknown_03001060.unk4C[i] == gCharSelect_DisplayOrder[strcEC->unk13]) {
                 return;
             }
         }
 
-        if (var_r4_2 > 3) {
-            if ((u32)(u16)playerIndex <= 1U) {
-                playerIndex += 2;
-            }
-            gUnknown_03001060.unk4C[playerIndex] = gCharSelect_DisplayOrder[strcEC->unk13];
-            if (!(A_BUTTON & playerIndex)) {
-                strcEC->unk17 = 0x15;
-                gCurTask->main = Task_EC_808E430;
-            } else {
-                strcEC->unk17 = 0x15;
-                gCurTask->main = Task_EC_808E2E8;
-            }
-            if (((s32)playerIndex <= 1) && !(gUnknown_03001060.unk7 & (4 << playerIndex))) {
-                playerIndex += 2;
-            }
-            gUnknown_03001060.unk4C[playerIndex] = gCharSelect_DisplayOrder[strcEC->unk13];
-            return;
+        if ((u16)playerIndex <= 1U) {
+            playerIndex += 2;
         }
-    } else if (0x20 & gPressedKeys) {
+        gUnknown_03001060.unk4C[playerIndex] = gCharSelect_DisplayOrder[strcEC->unk13];
+        if (!(1 & playerIndex)) {
+            strcEC->unk17 = 0x15;
+            gCurTask->main = Task_EC_808E430;
+        } else {
+            strcEC->unk17 = 0x15;
+            gCurTask->main = Task_EC_808E2E8;
+        }
+        if ((playerIndex <= 1) && !(gUnknown_03001060.unk7 & (4 << playerIndex))) {
+            playerIndex += 2;
+        }
+        gUnknown_03001060.unk4C[playerIndex] = gCharSelect_DisplayOrder[strcEC->unk13];
+        return;
+    } else if (DPAD_LEFT & gPressedKeys) {
         m4aSongNumStart(SE_CHARSELECT_SLIDE);
         do {
-            s32 unk13;
-            var_r6_2 = 0;
+            found = 0;
             if (strcEC->unk13 > 0) {
-                var_r0_4 = (u8)strcEC->unk13 - 1;
+                strcEC->unk13 = (u8)strcEC->unk13 - 1;
             } else {
-                var_r0_4 = 4;
+                strcEC->unk13 = 4;
             }
-            strcEC->unk13 = var_r0_4;
-            var_r4_3 = 0;
-            if (gUnknown_030010AC[var_r4_3] == gCharSelect_DisplayOrder[strcEC->unk13]) {
-                continue;
-            }
-        loop_35:
-            temp_r0_5 = (var_r4_3 << 0x10) + 0x10000;
-            var_r4_3 = temp_r0_5 >> 0x10;
-            temp_r0_6 = (s32)temp_r0_5 >> 0x10;
-            if (temp_r0_6 <= 1) {
-                if (gUnknown_030010AC[temp_r0_6] == gCharSelect_DisplayOrder[var_r0_4]) {
-                    var_r6_2 = 1;
-                } else {
-                    goto loop_35;
+            for (i = 0; i < 2; i++) {
+                if (gUnknown_030010AC[i] == gCharSelect_DisplayOrder[strcEC->unk13]) {
+                    found = 1;
+                    break;
                 }
             }
-        } while (var_r6_2 != 0);
-    } else if (0x10 & gPressedKeys) {
+        } while (found != 0);
+    } else if (DPAD_RIGHT & gPressedKeys) {
         m4aSongNumStart(SE_CHARSELECT_SLIDE);
         do {
-        loop_42:
-            var_r6_3 = 0;
-            if ((s32)strcEC->unk13 <= 3) {
+            found = 0;
+            if (strcEC->unk13 < 4) {
                 strcEC->unk13 = (u8)strcEC->unk13 + 1;
             } else {
                 strcEC->unk13 = 0;
             }
-            var_r4_4 = 0;
-            if (gUnknown_030010AC[var_r4_4] == gCharSelect_DisplayOrder[strcEC->unk13]) {
-                continue;
-            }
-        loop_47:
-            temp_r0_8 = (var_r4_4 << 0x10) + 0x10000;
-            var_r4_4 = temp_r0_8 >> 0x10;
-            temp_r0_9 = (s32)temp_r0_8 >> 0x10;
-            if (temp_r0_9 <= 1) {
-                if (gUnknown_030010AC[var_r4_4] == gCharSelect_DisplayOrder[strcEC->unk13]) {
-                    var_r6_3 = 1;
-                } else {
-                    goto loop_47;
+            for (i = 0; i < 2; i++) {
+                if (gUnknown_030010AC[i] == gCharSelect_DisplayOrder[strcEC->unk13]) {
+                    found = 1;
+                    break;
                 }
             }
-        } while (var_r6_3 != 0);
+        } while (found != 0);
     }
     strcEC->unk12 = (u8)strcEC->unk13;
 }
@@ -1137,58 +1079,36 @@ void Task_EC_808E2E8(void)
     }
 }
 
-// (58.99%) https://decomp.me/scratch/DdTQa
-NONMATCH("asm/non_matching/game/siodbg__Task_EC_808E430.inc", void Task_EC_808E430(void))
+void Task_EC_808E430(void)
 {
     SDC_EC *strcEC = TASK_DATA(gCurTask);
     s16 temp_r0;
-    s16 temp_r0_3;
-    s16 temp_r0_4;
-    s16 temp_r0_6;
-    s16 temp_r0_9;
-    s16 temp_r1;
-    s16 temp_r1_2;
-    s16 temp_r1_3;
-    s16 temp_r2;
-    s16 var_r1;
-    s16 var_r1_4;
-    s16 var_r1_6;
-    s32 var_r0_2;
-    s8 var_r1_3;
-    u16 temp_r0_10;
-    u16 temp_r0_2;
-    u16 temp_r0_5;
-    u16 temp_r0_7;
-    u16 temp_r0_8;
-    u16 var_r0;
+    s16 i;
+    s16 j;
     u16 var_r0_3;
-    u8 *temp_r7;
-    s16 temp_r4;
-    u8 temp_r6;
-    union MultiSioData *var_r1_2;
+    s16 playerIndex = gStageData.playerIndex;
+    u8 unk7 = gUnknown_03001060.unk7;
+    union MultiSioData *recv;
 
-    temp_r4 = gStageData.playerIndex;
-    temp_r6 = gUnknown_03001060.unk7;
-    if (temp_r4 == 0) {
-        var_r0 = sub_8024E1C(gCharSelect_DisplayOrder[strcEC->unk13]);
+    if (playerIndex == 0) {
+        temp_r0 = sub_8024E1C(gCharSelect_DisplayOrder[strcEC->unk13]);
     } else {
-        var_r0 = sub_80250EC(gCharSelect_DisplayOrder[strcEC->unk13]);
+        temp_r0 = sub_80250EC(gCharSelect_DisplayOrder[strcEC->unk13]);
     }
-    temp_r0 = (s16)var_r0;
-    if ((s32)temp_r0 < 0) {
+    if (temp_r0 < 0) {
         sub_802613C();
         return;
     }
     if (temp_r0 == 1) {
-        for (var_r1_4 = 0; var_r1_4 < 4; var_r1_4++) {
-            gUnknown_03001060.unk4C[var_r1_4] = strcEC->unkE[var_r1_4];
+        for (i = 0; i < 4; i++) {
+            gUnknown_03001060.unk4C[i] = strcEC->unkE[i];
         }
-        if ((temp_r4 < 2) && !(temp_r6 & (4 << temp_r4))) {
-            var_r0_3 = temp_r4 + 2;
+        if ((playerIndex < 2) && !(unk7 & (4 << playerIndex))) {
+            var_r0_3 = playerIndex + 2;
         } else {
-            var_r0_3 = temp_r4 + 0;
+            var_r0_3 = (u16)playerIndex;
         }
-        if (((s16)var_r0_3 == 2) || ((s16)temp_r4 == 2)) {
+        if (((s16)var_r0_3 == 2) || (playerIndex == 2)) {
             if ((gUnknown_03001060.unk4C[3] != 0xFF) && (gUnknown_03001060.unk4C[2] == gUnknown_03001060.unk4C[3])) {
                 strcEC->unk17 = 0x13;
                 gUnknown_03001060.unk4C[2] = 0xFF;
@@ -1196,57 +1116,56 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808E430.inc", void Task_EC_808E4
                 return;
             }
 
-            for (var_r1_4 = 0; var_r1_4 < 4; var_r1_4++) {
-                if (gUnknown_030010AC[var_r1_4] > 4U) {
-                    break;
-                }
-
-                if (var_r1_4 + 1 > 3) {
-                    if ((strcEC->unk14 == -1) && ((u32)(u16)temp_r4 <= 1U)) {
-                        for (var_r1_6 = 0; var_r1_6 < 4; var_r1_6++) {
-                            gUnknown_030010AC[var_r1_6] = temp_r7[var_r1_6];
-                        }
-
-                        if ((s16)var_r0_3 != 2) {
-                            m4aSongNumStart(gCharacterSelectedVoices[gUnknown_080D6EE0[gUnknown_03001060.unk4C[temp_r4 + 2]]]);
-                        }
-                    } else {
-                        m4aSongNumStart(gCharacterSelectedVoices[gUnknown_080D6EE0[gUnknown_03001060.unk4C[var_r0_3]]]);
-                    }
-                    gCurTask->main = Task_EC_808EDA8;
+            for (i = 0; i < 4; i++) {
+                if (gUnknown_030010AC[i] > 4U) {
                     return;
                 }
             }
+            if ((strcEC->unk14 == -1) && ((u16)playerIndex <= 1U)) {
+                u8 c;
+                for (j = 0; j < 4; j++) {
+                    gUnknown_030010AC[j] = strcEC->unkE[j];
+                }
+
+                c = gUnknown_03001060.unk4C[playerIndex + 2];
+                if ((s16)var_r0_3 != 2) {
+                    m4aSongNumStart(gCharacterSelectedVoices[gUnknown_080D6EE0[c]]);
+                }
+            } else {
+                u8 c = gUnknown_03001060.unk4C[(s16)var_r0_3];
+                m4aSongNumStart(gCharacterSelectedVoices[gUnknown_080D6EE0[c]]);
+            }
+            gCurTask->main = Task_EC_808EDA8;
         } else {
-            for (var_r1_4 = 0; var_r1_4 < 4; var_r1_4++) {
-                if (gUnknown_030010AC[var_r1_4] < 5) {
-                    if ((s16)temp_r4 == 3) {
-                        m4aSongNumStart(gCharacterSelectedVoices[gUnknown_080D6EE0[gUnknown_03001060.unk4C[var_r0_3]]]);
-                    }
-                    strcEC->unkC = 0;
-                    gCurTask->main = Task_EC_808E7B0;
-                } else {
-                    break;
+            for (i = 0; i < 4; i++) {
+                if (gUnknown_030010AC[i] > 4U) {
+                    return;
                 }
             }
+            if (playerIndex == 3) {
+                u8 c = gUnknown_03001060.unk4C[(s16)var_r0_3];
+                m4aSongNumStart(gCharacterSelectedVoices[gUnknown_080D6EE0[c]]);
+            }
+            strcEC->unkC = 0;
+            gCurTask->main = Task_EC_808E7B0;
         }
     } else {
-        for (var_r1_4 = 0; var_r1_4 < 2; var_r1_4++) {
-            if ((4 << var_r1_4) & temp_r6) {
-                strcEC->unkE[var_r1 + 2] = gMultiSioRecv[var_r1_4 + 2].pat0.unk4;
+        for (i = 0; i < 2; i++) {
+            if ((4 << i) & unk7) {
+                recv = &gMultiSioRecv[i + 2];
             } else {
-                strcEC->unkE[var_r1 + 2] = gMultiSioRecv[var_r1_4 + 0].pat0.unk4;
+                recv = &gMultiSioRecv[i + 0];
             }
+            strcEC->unkE[i + 2] = recv->pat3_0.unk4;
         }
 
-        if (temp_r4 == 0) {
+        if (playerIndex == 0) {
             strcEC->unk12 = gUnknown_080D6EE0[strcEC->unkE[2]];
-        } else if (temp_r4 == 1) {
+        } else if (playerIndex == 1) {
             strcEC->unk12 = gUnknown_080D6EE0[strcEC->unkE[3]];
         }
     }
 }
-END_NONMATCH
 
 // Unused?
 void sub_808E6B4(void)
