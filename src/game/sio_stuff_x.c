@@ -80,6 +80,7 @@ extern s16 sub_8001E84(void);
 extern void LaunchTitleScreen(void);
 
 extern u32 gUnknown_0300106C[MULTI_SIO_PLAYERS_MAX];
+extern u16 gUnknown_0300107C[MULTI_SIO_PLAYERS_MAX][6];
 extern u16 gMultiplayerUserNames[MULTI_SIO_PLAYERS_MAX][6]; // gMultiplayerUserNames
 extern u8 gUnknown_030010AC[];
 extern u8 gUnknown_03001CC0[8][5];
@@ -718,459 +719,378 @@ void sub_80243F8(u8 arg0)
     send->patStuffX.unlockedStages[1] = arg0;
 }
 
-#if 0
-s16 sub_802440C(void) {
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_802440C.inc", s16 sub_802440C(void))
+{
     s16 var_r0;
-    s16 var_r1;
-    s16 var_r1_2;
-    union MultiSioData *temp_r2;
+    s16 i;
+    s16 j;
     u32 playerIndex = gStageData.playerIndex = SIO_MULTI_CNT->id;
 
     if (playerIndex != 0) {
-        return 0U;
+        return 0;
     }
     var_r0 = sub_802610C();
     if (var_r0 < 0) {
         return var_r0;
     } else {
-        register union MultiSioData *send asm("r7") = &gMultiSioSend;
-        send->patStuffX.playerIndex = (u8) playerIndex;
-        for(var_r1 = 0; var_r1 < (s32)ARRAY_COUNT(gMultiplayerUserNames); var_r1++)
-        {
+        union MultiSioData *send = &gMultiSioSend;
+        send->pat0.unk2 = playerIndex;
+        for (i = 0; i < 4; i++) {
             u32 *ptr300106C = gUnknown_0300106C;
-            if (CheckBit(gMultiSioStatusFlags, var_r1)) {
-                temp_r2 = &gMultiSioRecv[var_r1];
-                if (temp_r2->pat0.unk0 == 0x6601) {
-                    send->patStuffX.playerIndex |= 1 << var_r1;
-                    ptr300106C[var_r1] = temp_r2->patStuffX3.unk4; // NOTE: Might be an individual ID?
-                    for(var_r1_2 = 0; var_r1_2 < 6; var_r1_2++)
-                    {
-                        gMultiplayerUserNames[var_r1][var_r1_2] = temp_r2->patStuffX3.userName[var_r1_2];
+            if (gMultiSioStatusFlags & (1 << i)) {
+                union MultiSioData *recv = &gMultiSioRecv[i];
+                if (recv->pat0.unk0 == 0x6601) {
+                    u16 (*names)[6] = gUnknown_0300107C;
+                    send->pat0.unk2 |= 1 << i;
+                    ptr300106C[i] = recv->pat0.unk4;
+                    for (j = 0; j < 6; j++) {
+                        names[i][j] = recv->pat0.unk8[j];
                     }
                 }
             }
         }
 
         sub_8025BA0();
-        return send->patStuffX.playerIndex;
+        return send->pat0.unk2;
     }
 }
+END_NONMATCH
 
-u8 sub_80244E4(void) {
-    s16 temp_r2;
-    s16 temp_r3;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80244E4.inc", s16 sub_80244E4(void))
+{
     s16 var_r0;
-    s16 var_r1;
-    u16 temp_r0_2;
-    u8 temp_r0;
+    u8 flags;
+    s16 i;
 
     gStageData.playerIndex = SIO_MULTI_CNT->id;
     var_r0 = sub_802610C();
     if (var_r0 < 0) {
         return var_r0;
     } else {
-        temp_r0 = gMultiSioStatusFlags & 0xF;
-        gMultiSioSend.pat0.unk2 = temp_r0;
-        gUnknown_03001060.unk7 = temp_r0;
+        union MultiSioData *send = &gMultiSioSend;
+        Struct_03001060 *unk = &gUnknown_03001060;
+        flags = unk->unk7 = send->pat0.unk2 = gMultiSioStatusFlags & 0xF;
         sub_8025BB0();
-        if ((temp_r0 != 3) && (temp_r0 != 7) && (temp_r0 != 0xF)) {
-            return temp_r0;
+        if (flags != 3 && flags != 7 && flags != 0xF) {
+            return flags;
         }
-        for(var_r1 = 0; var_r1 < 4; var_r1++)
         {
-loop_7:
-            temp_r2 = var_r1;
-            if (!((temp_r0 >> temp_r2) & 1) || (gMultiSioRecv[temp_r2].pat0.unk0 == 0x6602)) {
-                temp_r0_2 = temp_r2 + 1;
-                var_r1 = (s16) temp_r0_2;
-                if ((s32) (s16) temp_r0_2 > 3) {
-                    var_r0 = (s16) temp_r0 | 0x10;
-                    /* Duplicate return node #11. Try simplifying control flow for better match */
-                    return (u8) var_r0;
+            s16 flags16 = flags;
+            for (i = 0; i < 4; i++) {
+                if ((flags16 >> i) & 1) {
+                    union MultiSioData *recv = &gMultiSioRecv[i];
+                    if (recv->pat0.unk0 != 0x6602) {
+                        return flags16;
+                    }
                 }
-                goto loop_7;
             }
+            return flags16 | 0x10;
         }
-        return temp_r0;
     }
 }
+END_NONMATCH
 
-s16 sub_8024584(void) {
-    s16 temp_r0;
-    s16 temp_r0_5;
-    s16 temp_r3;
-    s16 var_r1;
-    s16 var_r1_2;
-    u16 temp_r0_4;
-    u32 temp_r0_2;
-    u32 temp_r0_3;
-    union MultiSioData *temp_r2;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024584.inc", s16 sub_8024584(void))
+{
+    s16 var_r0;
+    s16 i;
+    s16 j;
+    u32 *ptr300106C;
 
     gStageData.playerIndex = SIO_MULTI_CNT->id;
     if (gStageData.playerIndex == 0) {
         return 0;
-    } else {
-        temp_r0 = sub_802610C();
-        if ((s32) temp_r0 < 0) {
-            return temp_r0;
-        }
-        var_r1 = 0;
-        do {
-            temp_r3 = var_r1;
-            if (gMultiSioStatusFlags & (1 << temp_r3)) {
-                temp_r2 = &gMultiSioRecv[temp_r3];
-                if ((u32) (u16) (temp_r2->pat0.unk0 + 0xFFFF99FF) <= 1U) {
-                    gUnknown_0300106C[temp_r3] = temp_r2->pat0.unk4;
-                    var_r1_2 = 0;
-                    do {
-                        temp_r0_5 = var_r1_2;
-                        gMultiplayerUserNames[temp_r3][temp_r0_5] = temp_r2->pat0.unk8[temp_r0_5];
-                        temp_r0_4 = temp_r0_5 + 1;
-                        var_r1_2 = (s16) temp_r0_4;
-                    } while ((s32) (s16) temp_r0_4 <= 5);
+    }
+    var_r0 = sub_802610C();
+    if (var_r0 < 0) {
+        return var_r0;
+    }
+    ptr300106C = gUnknown_0300106C;
+    for (i = 0; i < 4; i++) {
+        if (gMultiSioStatusFlags & (1 << i)) {
+            union MultiSioData *recv = &gMultiSioRecv[i];
+            if (recv->pat0.unk0 == 0x6601 || recv->pat0.unk0 == 0x6602) {
+                ptr300106C[i] = recv->pat0.unk4;
+                for (j = 0; j < 6; j++) {
+                    gUnknown_0300107C[i][j] = recv->pat0.unk8[j];
                 }
             }
-            temp_r0_3 = (var_r1 << 0x10) + 0x10000;
-            var_r1 = (s16) (temp_r0_3 >> 0x10);
-        } while ((s32) ((s32) temp_r0_3 >> 0x10) <= 3);
-        if (!(gMultiSioStatusFlags & 1)) {
-            return 0;;
-        }
-        {
-            union MultiSioData *send = &gMultiSioSend;
-            union MultiSioData *recv = &gMultiSioRecv[0];
-            s16 var_r4 = 0;
-            if (((0xFF00 & recv->pat0.unk0) != 0x6600) && (recv->pat0.unk0 != 0)) {
-                return -5;
-            }
-            if (recv->pat0.unk0 == 0x6601 || recv->pat0.unk0 == 0x6602) {
-                send->pat0.unk2 = recv->pat0.unk2;
-                var_r4 = recv->pat0.unk2;
-            }
-            if (recv->pat0.unk0 == 0x6602) {
-                var_r4 |= 0x10;
-            }
-            
-            sub_8025BA0();
-            return var_r4;
         }
     }
+    if (!(gMultiSioStatusFlags & 1)) {
+        return 0;
+    }
+    {
+        union MultiSioData *send = &gMultiSioSend;
+        union MultiSioData *recv = &gMultiSioRecv[0];
+        s16 result = 0;
+        if (((recv->pat0.unk0 & 0xFF00) != 0x6600) && (recv->pat0.unk0 != 0)) {
+            return -5;
+        }
+        if (recv->pat0.unk0 == 0x6601 || recv->pat0.unk0 == 0x6602) {
+            send->pat0.unk2 = recv->pat0.unk2;
+            result = recv->pat0.unk2;
+        }
+        if (recv->pat0.unk0 == 0x6602) {
+            result |= 0x10;
+        }
+        sub_8025BA0();
+        return result;
+    }
 }
+END_NONMATCH
 
-s16 sub_80246B4(void) {
-    s16 temp_r0_3;
-    s16 temp_r3;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80246B4.inc", s16 sub_80246B4(void))
+{
     s16 var_r0;
-    s16 var_r1;
-    s16 var_r1_2;
-    u16 temp_r0_2;
-    u32 temp_r0;
-    u8 temp_r0_4;
-    u8 var_r4;
-    union MultiSioData *temp_r2;
+    s16 i;
+    s16 j;
+    s16 result;
+    u32 flags;
+    u32 *ptr300106C;
 
     gStageData.playerIndex = SIO_MULTI_CNT->id;
     var_r0 = sub_802610C();
     if (var_r0 < 0) {
         return var_r0;
-    } else {
-        var_r1 = 0;
-        do {
-            temp_r3 = var_r1;
-            if (gMultiSioStatusFlags & (1 << temp_r3)) {
-                temp_r2 = &gMultiSioRecv[temp_r3];
-                if ((u32) (u16) (temp_r2->pat0.unk0 + 0xFFFF99FF) <= 1U) {
-                    gUnknown_0300106C[temp_r3] = temp_r2->pat0.unk4;
-                    var_r1_2 = 0;
-                    do {
-                        temp_r0_3 = var_r1_2;
-                        gMultiplayerUserNames[temp_r3][temp_r0_3] = temp_r2->pat0.unk8[temp_r0_3];
-                        temp_r0_2 = temp_r0_3 + 1;
-                        var_r1_2 = (s16) temp_r0_2;
-                    } while ((s32) (s16) temp_r0_2 <= 5);
+    }
+    ptr300106C = gUnknown_0300106C;
+    for (i = 0; i < 4; i++) {
+        if (gMultiSioStatusFlags & (1 << i)) {
+            union MultiSioData *recv = &gMultiSioRecv[i];
+            if (recv->pat0.unk0 == 0x6601 || recv->pat0.unk0 == 0x6602) {
+                ptr300106C[i] = recv->pat0.unk4;
+                for (j = 0; j < 6; j++) {
+                    gUnknown_0300107C[i][j] = recv->pat0.unk8[j];
                 }
             }
-            temp_r0 = (var_r1 << 0x10) + 0x10000;
-            var_r1 = (s16) (temp_r0 >> 0x10);
-        } while ((s32) ((s32) temp_r0 >> 0x10) <= 3);
-        if (!(1 & gMultiSioStatusFlags)) {
-            return 0;
         }
-        var_r4 = 0;
-        if ((u32) (u16) (gMultiSioRecv->pat0.unk0 + 0xFFFF99FE) <= 1U) {
-            temp_r0_4 = 0xF & gMultiSioStatusFlags;
-            gMultiSioRecv->pat0.unk2 = temp_r0_4;
-            gMultiSioSend.pat0.unk2 = temp_r0_4;
-            gUnknown_03001060.unk7 = temp_r0_4;
-            var_r4 = temp_r0_4;
+    }
+    flags = gMultiSioStatusFlags;
+    if (!(flags & 1)) {
+        return 0;
+    }
+    {
+        union MultiSioData *send = &gMultiSioSend;
+        union MultiSioData *recv = &gMultiSioRecv[0];
+        result = 0;
+        if (recv->pat0.unk0 == 0x6602 || recv->pat0.unk0 == 0x6603) {
+            u8 val = flags & 0xF;
+            recv->pat0.unk2 = val;
+            send->pat0.unk2 = val;
+            gUnknown_03001060.unk7 = val;
+            result = val;
         }
-        if (gMultiSioRecv->pat0.unk0 == 0x6603) {
-            var_r4 |= 0x10;
+        if (recv->pat0.unk0 == 0x6603) {
+            result |= 0x10;
         }
         sub_8025BB0();
-        return var_r4;
+        return result;
     }
 }
+END_NONMATCH
 
-u16 sub_80247D4(void) {
-    s32 sp0;
-    s16 temp_r2;
-    s16 temp_r3;
-    s16 var_r2;
-    s16 var_r2_2;
-    u16 temp_r0;
-    u16 temp_r3_2;
-    u16 var_r5;
-    u32 temp_r0_2;
-    u8 *temp_r1;
-    u8 *temp_r1_2;
-    u8 *temp_r1_3;
-    u8 *var_r2_3;
-    u8 temp_r0_3;
-    u8 temp_r4;
-    u8 var_r0;
-    u8 var_r7;
-    union MultiSioData *var_r1;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80247D4.inc", u16 sub_80247D4(void))
+{
+    s32 sp0 = gUnknown_03001060.unk7;
+    u8 var_r7 = 0;
+    u16 var_r5 = 0;
+    union MultiSioData *send = &gMultiSioSend;
+    u8 *sendUnkF = send->pat3_0.unkF;
+    s16 i;
 
-    sp0 = (s32) gUnknown_03001060.unk7;
-    var_r7 = 0;
-    var_r5 = 0;
-    var_r2 = 0;
-    do {
-        temp_r2 = var_r2;
-        temp_r1 = &(&gMultiSioSend.pat0.unkF)[temp_r2];
-        if (*temp_r1 != 0xFF) {
-            var_r7 |= 1 << *temp_r1;
+    for (i = 0; i < 4; i++) {
+        u8 *ptr = &sendUnkF[i];
+        if (*ptr != 0xFF) {
+            var_r7 |= 1 << *ptr;
         }
-        temp_r0 = temp_r2 + 1;
-        var_r2 = (s16) temp_r0;
-    } while ((s32) (s16) temp_r0 <= 3);
-    var_r2_2 = 0;
-    do {
-        temp_r3 = var_r2_2;
-        if ((sp0 >> temp_r3) & 1) {
-            if (temp_r3 == 0) {
-                var_r1 = &gMultiSioSend;
+    }
+
+    for (i = 0; i < 4; i++) {
+        if ((sp0 >> i) & 1) {
+            u8 *unkAC = gUnknown_030010AC;
+            union MultiSioData *recv;
+            u8 unk3;
+            u16 unk0;
+            if (i == 0) {
+                recv = send;
             } else {
-                var_r1 = &gMultiSioRecv[temp_r3];
+                recv = &gMultiSioRecv[i];
             }
-            temp_r0_3 = var_r1->pat0.unk3;
-            temp_r3_2 = var_r1->pat0.unk0;
-            if ((temp_r3_2 == 0x6604) || (temp_r3_2 == 0x6608)) {
-                temp_r1_2 = &(&var_r1->pat0.unkF)[temp_r0_3];
-                (&gMultiSioSend.pat0.unkF)[temp_r0_3] = *temp_r1_2;
-                gUnknown_030010AC[temp_r0_3] = 0xFF & *temp_r1_2;
+            unk3 = recv->pat0.unk3;
+            unk0 = recv->pat0.unk0;
+            if (unk0 == 0x6604 || unk0 == 0x6608) {
+                sendUnkF[unk3] = recv->pat3_0.unkF[unk3];
+                unkAC[unk3] = 0xFF & recv->pat3_0.unkF[unk3];
             } else {
-                temp_r1_3 = &(&var_r1->pat0.unkF)[temp_r0_3];
-                if (*temp_r1_3 == 0xFF) {
-                    var_r2_3 = &(&gMultiSioSend.pat0.unkF)[temp_r0_3];
-                    var_r0 = 0xFF | *var_r2_3;
-                    goto block_17;
-                }
-                temp_r4 = *temp_r1_3;
-                if (((s32) var_r7 >> temp_r4) & 1) {
-                    var_r5 |= 0x10 << temp_r0_3;
+                u8 *ptr = &recv->pat3_0.unkF[unk3];
+                if (*ptr == 0xFF) {
+                    sendUnkF[unk3] |= 0xFF;
                 } else {
-                    var_r5 |= 1 << temp_r0_3;
-                    var_r2_3 = &gUnknown_030010AC[temp_r0_3];
-                    (&gMultiSioSend.pat0.unkF)[temp_r0_3] = temp_r4;
-                    var_r0 = 0xFF & *temp_r1_3;
-block_17:
-                    *var_r2_3 = var_r0;
+                    u8 val = *ptr;
+                    if (((s32)var_r7 >> val) & 1) {
+                        var_r5 |= 0x10 << unk3;
+                    } else {
+                        var_r5 |= 1 << unk3;
+                        sendUnkF[unk3] = val;
+                        unkAC[unk3] = 0xFF & *ptr;
+                    }
                 }
             }
         }
-        temp_r0_2 = (var_r2_2 << 0x10) + 0x10000;
-        var_r2_2 = (s16) (temp_r0_2 >> 0x10);
-    } while ((s32) ((s32) temp_r0_2 >> 0x10) <= 3);
+    }
     return var_r5;
 }
+END_NONMATCH
 
-u16 sub_80248F4(void) {
-    s16 temp_r3;
-    s16 var_r2;
-    u16 var_r4;
-    u32 temp_r0;
-    u8 *temp_r1;
-    u8 *temp_r3_2;
-    u8 temp_r2;
-    union MultiSioData *temp_r0_2;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80248F4.inc", u16 sub_80248F4(void))
+{
+    u16 var_r4 = 0;
+    u8 unk7 = gUnknown_03001060.unk7;
+    union MultiSioData *send = &gMultiSioSend;
+    s16 i;
 
-    var_r4 = 0;
-    for(var_r2 = 0; var_r2 < 4; var_r2++)
-    {
-        if (GetBit(gUnknown_03001060.unk7, var_r2)) {
-            temp_r0_2 = &gMultiSioRecv[var_r2];
-            temp_r2 = temp_r0_2->pat0.unk3;
-            if (temp_r0_2->pat0.unk0 == 0x6605) {
-                var_r4 |= 0x100 << temp_r2;
-                temp_r3_2 = &gUnknown_03001060.unk4C[temp_r2];
-                temp_r1 = &(&gMultiSioSend.pat0.unkF)[temp_r2];
-                *temp_r1 |= 0xFF;
-                *temp_r3_2 |= 0xFF;
+    for (i = 0; i < 4; i++) {
+        if ((unk7 >> i) & 1) {
+            union MultiSioData *recv = &gMultiSioRecv[i];
+            u8 unk3 = recv->pat0.unk3;
+            if (recv->pat0.unk0 == 0x6605) {
+                var_r4 |= 0x100 << unk3;
+                send->pat3_0.unkF[unk3] |= 0xFF;
+                gUnknown_03001060.unk4C[unk3] |= 0xFF;
             }
         }
     }
 
     return var_r4;
 }
+END_NONMATCH
 
-s16 sub_8024984(u8 arg0) {
-    s16 temp_r0_2;
-    s16 temp_r2;
-    s16 var_r0;
-    s16 var_r3;
-    s16 var_r3_2;
-    u16 temp_r0;
-    u16 temp_r0_3;
-    u8 temp_r4;
-    u8 temp_r5;
-    u8 temp_r6;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024984.inc", s16 sub_8024984(u8 arg0))
+{
+    u8 unk7 = gUnknown_03001060.unk7;
+    u8 playerIndex = gStageData.playerIndex;
+    s16 var_r0 = sub_802610C();
+    s16 i;
 
-    temp_r5 = arg0;
-    temp_r6 = gUnknown_03001060.unk7;
-    temp_r4 = gStageData.playerIndex;
-    var_r0 = sub_802610C();
-    if ((s32) var_r0 >= 0) {
-        (&gMultiSioSend.pat0.unkF)[temp_r4] = temp_r5;
-        gUnknown_03001060.unk4C[0] = temp_r5;
-        var_r3 = 0;
-        do {
-            temp_r0_2 = var_r3;
-            (&gMultiSioSend.pat0.unkF)[temp_r0_2] = gUnknown_03001060.unk4C[temp_r0_2];
-            temp_r0 = temp_r0_2 + 1;
-            var_r3 = (s16) temp_r0;
-        } while ((s32) (s16) temp_r0 <= 3);
-        gMultiSioSend.pat0.unk8[2] = 0;
-        gMultiSioSend.pat0.unk8[2] |= sub_80247D4();
-        gMultiSioSend.pat0.unk8[2] |= sub_80248F4();
-        sub_8025714(temp_r5);
-        if ((temp_r6 != 3) && (temp_r6 != 7) && (temp_r6 != 0xF)) {
-            goto block_6;
+    if (var_r0 < 0) {
+        return var_r0;
+    }
+    {
+        union MultiSioData *send = &gMultiSioSend;
+        send->pat3_0.unkF[playerIndex] = arg0;
+        gUnknown_03001060.unk4C[0] = arg0;
+        for (i = 0; i < 4; i++) {
+            send->pat3_0.unkF[i] = gUnknown_03001060.unk4C[i];
         }
-        var_r3_2 = 0;
-loop_8:
-        temp_r2 = var_r3_2;
-        if (!(((s32) temp_r6 >> temp_r2) & 1) || (gMultiSioRecv[temp_r2].pat0.unk0 == 0x6604)) {
-            temp_r0_3 = temp_r2 + 1;
-            var_r3_2 = (s16) temp_r0_3;
-            if ((s32) (s16) temp_r0_3 > 3) {
-                var_r0 = 2;
-                /* Duplicate return node #12. Try simplifying control flow for better match */
-                return var_r0;
+        send->pat0.unk8[2] = 0;
+        send->pat0.unk8[2] |= sub_80247D4();
+        send->pat0.unk8[2] |= sub_80248F4();
+        sub_8025714(arg0);
+        if (unk7 != 3 && unk7 != 7 && unk7 != 0xF) {
+            return 0;
+        }
+        for (i = 0; i < 4; i++) {
+            if ((unk7 >> i) & 1) {
+                union MultiSioData *recv = &gMultiSioRecv[i];
+                if (recv->pat0.unk0 != 0x6604) {
+                    return 0;
+                }
             }
-            goto loop_8;
         }
-block_6:
+        return 2;
+    }
+}
+END_NONMATCH
+
+s16 sub_8024A4C(u16 arg0)
+{
+    s16 var_r0 = sub_802610C();
+    s16 i;
+
+    if (var_r0 < 0) {
+        return var_r0;
+    } else {
+        union MultiSioData *send = &gMultiSioSend;
+        if (gMultiSioStatusFlags & 1) {
+            union MultiSioData *recv = &gMultiSioRecv[0];
+            if (recv->pat0.unk0 == 0x6603 || recv->pat0.unk0 == 0x6604) {
+                for (i = 0; i < 4; i++) {
+                    send->pat3_0.unkF[i] = recv->pat3_0.unkF[i];
+                }
+            }
+        }
+        sub_8025BEC((u8)arg0);
         return 0;
     }
-    return var_r0;
 }
 
-s16 sub_8024A4C(u16 arg0) {
-    s16 temp_r0_2;
+s16 sub_8024AC0(u16 arg0)
+{
+    s16 result = 0;
+    u32 playerIndex = gStageData.playerIndex = SIO_MULTI_CNT->id;
     s16 var_r0;
-    s16 var_r3;
-    u16 temp_r0;
+    s16 i;
 
     var_r0 = sub_802610C();
     if (var_r0 < 0) {
         return var_r0;
     } else {
-        if ((gMultiSioStatusFlags & 1) && ((u32) (u16) (gMultiSioRecv->pat0.unk0 + 0xFFFF99FD) <= 1U)) {
-            var_r3 = 0;
-            do {
-                temp_r0_2 = var_r3;
-                (&gMultiSioSend.pat0.unkF)[temp_r0_2] = (&gMultiSioRecv->pat0.unkF)[temp_r0_2];
-                temp_r0 = temp_r0_2 + 1;
-                var_r3 = (s16) temp_r0;
-            } while ((s32) (s16) temp_r0 <= 3);
-        }
-        sub_8025BEC((u8) arg0);
-        return 0;
-    }
-}
-
-s16 sub_8024AC0(u16 arg0) {
-    s16 temp_r0_3;
-    s16 var_r0;
-    s16 var_r1;
-    s16 var_r5;
-    u16 temp_r0_2;
-    u32 temp_r0;
-
-    var_r5 = 0;
-    temp_r0 = SIO_MULTI_CNT->id;
-    gStageData.playerIndex = (u8) temp_r0;
-    var_r0 = sub_802610C();
-    if ((s32) var_r0 >= 0) {
-        if ((gMultiSioStatusFlags & 1) && (((u32) (u16) (gMultiSioRecv->pat0.unk0 + 0xFFFF99FD) <= 1U) || (gMultiSioRecv->pat0.unk0 == 0x6606))) {
-            var_r1 = 0;
-            do {
-                temp_r0_3 = var_r1;
-                gUnknown_030010AC[temp_r0_3] = (&gMultiSioRecv->pat0.unkF)[temp_r0_3];
-                temp_r0_2 = temp_r0_3 + 1;
-                var_r1 = (s16) temp_r0_2;
-            } while ((s32) (s16) temp_r0_2 <= 3);
-            if (!(((s32) gMultiSioRecv->pat0.unk8[2] >> temp_r0) & 1) && (gMultiSioRecv->pat0.unk8[2] & (0x10 << temp_r0))) {
-                (&gMultiSioSend.pat0.unkF)[temp_r0] = 0xFF;
-                return 2;
+        union MultiSioData *send = &gMultiSioSend;
+        if (gMultiSioStatusFlags & 1) {
+            union MultiSioData *recv = &gMultiSioRecv[0];
+            if (recv->pat0.unk0 == 0x6603 || recv->pat0.unk0 == 0x6604 || recv->pat0.unk0 == 0x6606) {
+                for (i = 0; i < 4; i++) {
+                    gUnknown_030010AC[i] = recv->pat3_0.unkF[i];
+                }
+                if (!((recv->pat0.unk8[2] >> playerIndex) & 1) && (recv->pat0.unk8[2] & (0x10 << playerIndex))) {
+                    send->pat3_0.unkF[playerIndex] = 0xFF;
+                    return 2;
+                }
+                result = 1;
             }
-            var_r5 = 1;
-            goto block_10;
         }
-block_10:
         sub_8025C20(arg0);
-        var_r0 = var_r5;
-        /* Duplicate return node #11. Try simplifying control flow for better match */
-        return var_r0;
+        return result;
     }
-    return var_r0;
 }
 
-s16 sub_8024B84(u16 arg0) {
-    u8 sp0;
-    s16 temp_r1_2;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024B84.inc", s16 sub_8024B84(u16 arg0))
+{
+    s16 result = 0;
+    u32 playerIndex = gStageData.playerIndex = SIO_MULTI_CNT->id;
     s16 var_r0;
-    s16 var_r0_2;
-    s16 var_r0_3;
-    s16 var_sl;
-    u16 temp_r1;
-    u32 temp_r0;
-    u8 *temp_r2;
+    s16 i;
 
-    var_sl = 0;
-    temp_r0 = SIO_MULTI_CNT->id;
-    gStageData.playerIndex = (u8) temp_r0;
     var_r0 = sub_802610C();
     if (var_r0 < 0) {
         return var_r0;
     } else {
-        if ((gMultiSioStatusFlags & 1) && ((u32) (u16) (gMultiSioRecv->pat0.unk0 + 0xFFFF99FD) <= 1U)) {
-            var_r0_2 = 0;
-            do {
-                temp_r1_2 = var_r0_2;
-                temp_r2 = &(&gMultiSioRecv->pat0.unkF)[temp_r1_2];
-                (&gMultiSioSend.pat0.unkF)[temp_r1_2] = *temp_r2;
-                gUnknown_030010AC[temp_r1_2] = 0xFF & *temp_r2;
-                temp_r1 = temp_r1_2 + 1;
-                var_r0_2 = (s16) temp_r1;
-            } while ((s32) (s16) temp_r1 <= 3);
-            if ((0x100 << temp_r0) & gMultiSioRecv->pat0.unk8[2]) {
-                var_r0_3 = 1;
-                goto block_9;
-            }
-            if (gMultiSioRecv->pat0.unk8[2] & (0x1000 << temp_r0)) {
-                var_r0_3 = 2;
-block_9:
-                var_sl = var_r0_3;
+        union MultiSioData *send = &gMultiSioSend;
+        if (gMultiSioStatusFlags & 1) {
+            union MultiSioData *recv = &gMultiSioRecv[0];
+            if (recv->pat0.unk0 == 0x6603 || recv->pat0.unk0 == 0x6604) {
+                for (i = 0; i < 4; i++) {
+                    u8 *unkAC = gUnknown_030010AC;
+                    u8 *sendUnkF = send->pat3_0.unkF;
+                    u8 *recvUnkF = recv->pat3_0.unkF;
+                    sendUnkF[i] = recvUnkF[i];
+                    unkAC[i] = 0xFF & recvUnkF[i];
+                }
+                if ((0x100 << playerIndex) & recv->pat0.unk8[2]) {
+                    result = 1;
+                } else if (recv->pat0.unk8[2] & (0x1000 << playerIndex)) {
+                    result = 2;
+                }
             }
         }
-        sub_8025C64(arg0);
-        return var_sl;
+        sub_8025C64((u8)arg0);
+        return result;
     }
 }
+END_NONMATCH
 
+#if 0
 s16 sub_8024C68(u16 arg0) {
     s16 temp_r0;
     s16 temp_r0_6;
