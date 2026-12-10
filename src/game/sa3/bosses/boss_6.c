@@ -410,15 +410,10 @@ void Task_Boss_8073B5C(void)
     sub_8074148(boss);
 }
 
-// (85.35%) https://decomp.me/scratch/K1gBj
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073BE0.inc", void Task_Boss_8073BE0(void))
+void Task_Boss_8073BE0(void)
 {
     EggPinball *boss = TASK_DATA(gCurTask);
     Sprite *s = &boss->sprEggman;
-    s16 *var_r6;
-    u16 temp_r0;
-    u16 var_r1;
-    u8 *var_r4;
 
     boss->unk44 += 1;
 
@@ -431,9 +426,11 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073BE0.inc", void 
 
     if (boss->unk46 != 0) {
         boss->unk46 -= 1;
+    } else if (boss->unk48 != 0) {
+        boss->unk48 -= 1;
     }
 
-    if (--boss->unk48 == 0) {
+    if (boss->unk48 == 0) {
         CreateEggPinballBall(boss);
         boss->unk46 = 0x14U;
         boss->unk48 = gUnknown_080D58E0[boss->unk3D];
@@ -461,7 +458,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073BE0.inc", void 
     sub_8074CF0(boss);
     sub_8074148(boss);
 }
-END_NONMATCH
 
 void Task_Boss_8073CE4(void)
 {
@@ -555,15 +551,9 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073D98.inc", void 
 }
 END_NONMATCH
 
-// (83.56%)  https://decomp.me/scratch/6oonJ
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073F4C.inc", void Task_Boss_8073F4C(void))
+void Task_Boss_8073F4C(void)
 {
-    s32 temp_r0_3;
-    s32 temp_r0_4;
     u16 temp_r4;
-    u16 temp_r0;
-    u16 temp_r0_2;
-    u16 temp_r1;
     u32 temp_r0_5;
     EggPinball *boss = TASK_DATA(gCurTask);
 
@@ -574,17 +564,19 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073F4C.inc", void 
             CreateScreenShake(0x800U, 8U, 0U, -1U, 0x91);
             m4aSongNumStart(SE_545);
         }
-        temp_r1 = boss->unk44;
-        if ((u32)temp_r1 <= 0xEFU) {
-            if (1 & temp_r1) {
+        if (boss->unk44 <= 0xEFU) {
+            if (boss->unk44 & 1) {
+                u16 a3;
+                u32 x, y;
                 temp_r4 = PseudoRandom32() % 256u;
                 temp_r4 += 0x280;
                 temp_r0_5 = (u32)PseudoRandom32() % 48U;
-                sub_8079758(7U, (s16)(((u32)(temp_r0_5 * COS(temp_r4)) >> 14) + 0x5D0),
-                            (s16)(((u32)(temp_r0_5 * SIN(temp_r4)) >> 14) + 0x170), ((temp_r0_5 & 3) << 8) | 0x400, (u16)temp_r4, 0x14U, 0,
-                            boss->vram4C);
+                a3 = (temp_r0_5 & 3) << 8;
+                x = (u32)(COS(temp_r4) * temp_r0_5);
+                y = (u32)(SIN(temp_r4) * temp_r0_5);
+                sub_8079758(7U, (s16)((x >> 14) + 0x5D0), (s16)((y >> 14) + 0x170), a3 | 0x400, (u16)temp_r4, 0x14U, 0, boss->vram4C);
             }
-            if (!(0x3F & boss->unk44)) {
+            if (!(boss->unk44 & 0x3F)) {
                 m4aSongNumStart(SE_545);
             }
         }
@@ -592,7 +584,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073F4C.inc", void 
         gCurTask->main = Task_Boss_8074050;
     }
 }
-END_NONMATCH
 
 void Task_Boss_8074050(void)
 {
@@ -639,14 +630,12 @@ void sub_80740CC(EggPinball *boss)
     boss->unkC.y += SIN(boss->unk46 * 12) >> 0x4;
 }
 
-// (74.68%) https://decomp.me/scratch/aYLuZ
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__sub_8074148.inc", void sub_8074148(EggPinball *boss))
+void sub_8074148(EggPinball *boss)
 {
     s32 sp0[2];
-    s16 temp_r2;
     s32 temp_r3;
     u16 temp_r4;
-    u8 temp_r0;
+    s32 sinVal, cosVal;
     Sprite *temp_r7 = &boss->spr70;
     SpriteTransform *tf = &boss->tf160;
     sp0[0] = (s32)boss->unk3C;
@@ -668,12 +657,16 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__sub_8074148.inc", void sub_80
     DisplaySprite(temp_r7);
 
     temp_r4 = ((u16)boss->unk5A - Q(1)) & 0x3FF;
-    temp_r3 = (s32)(SIN(boss->unk46 * 0x18) << 0x10) >> 0x1B;
+    sinVal = SIN(temp_r4);
+    cosVal = COS(temp_r4);
+    temp_r3 = (s32)((u16)SIN(boss->unk46 * 12) << 0x10) >> 0x1B;
     temp_r7 = &boss->spr98;
-    temp_r2 = ((s32)(boss->qWorldX + boss->unkC.x) >> 8) - gCamera.x;
-    temp_r7->x = temp_r2;
-    temp_r7->x = temp_r2 - ((s32)(temp_r3 * COS(temp_r4)) >> 0xE);
-    temp_r7->y = ((I(boss->qWorldY + boss->unkC.y)) - gCamera.y) - ((s32)(temp_r3 * SIN(temp_r4)) >> 0xE);
+    temp_r7->x = I(boss->qWorldX + boss->unkC.x) - gCamera.x;
+    {
+        s32 y = I(boss->qWorldY + boss->unkC.y) - gCamera.y;
+        temp_r7->x = temp_r7->x - ((s32)(temp_r3 * cosVal) >> 0xE);
+        temp_r7->y = y - ((s32)(temp_r3 * sinVal) >> 0xE);
+    }
     temp_r7->frameFlags = (gNextFreeAffineIndex++ | 0x20);
     tf->x = temp_r7->x;
     tf->y = temp_r7->y;
@@ -692,7 +685,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__sub_8074148.inc", void sub_80
     temp_r7->frameFlags |= 0x400;
     DisplaySprite(temp_r7);
 }
-END_NONMATCH
 
 void CreateEggPinballBall(EggPinball *boss)
 {
@@ -896,21 +888,15 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__sub_807467C.inc", void sub_80
 }
 END_NONMATCH
 
-// (96.04%) https://decomp.me/scratch/L1LLD
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__CreateEggPinballOuterPlatform.inc",
-         void CreateEggPinballOuterPlatform(s32 posX, s32 posY, EggPinball *boss, u8 param3))
+void CreateEggPinballOuterPlatform(s32 posX, s32 posY, EggPinball *boss, u8 param3)
 {
     Task *t = TaskCreate(Task_Platform_OuterPlat, sizeof(EggPinballPlatform), 0x2000U, 0U, TaskDestructor_EggPinballOuterPlatform);
     EggPinballPlatform *platform = TASK_DATA(t);
     Sprite *s = &platform->s;
-    s32 x, y;
     platform->boss = boss;
     platform->unkC = Q(posX);
     platform->unk10 = Q(posY);
-    x = platform->unkC;
-    y = platform->unk10;
-    platform->unk4 = x;
-    platform->unk8 = y;
+    *(Vec2_32 *)&platform->unk4 = *(Vec2_32 *)&platform->unkC;
     platform->unk14 = 0;
     platform->unk16 = 0;
     platform->unk20 = 0;
@@ -932,7 +918,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__CreateEggPinballOuterPlatform
     s->frameFlags = 0x1000;
     UpdateSpriteAnimation(s);
 }
-END_NONMATCH
 
 // (94.70%) https://decomp.me/scratch/KvtXM
 NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Platform_OuterPlat.inc", void Task_Platform_OuterPlat(void))

@@ -180,6 +180,25 @@ static inline void sa2__sub_8003EE4_inline(u16 p0, s16 p3, s16 p4, s16 p5, s16 p
     sa2__sub_8003EE4(p0, 0x100, 0x100, p3, p4, p5, p6, gBgAffineRegs);
 }
 
+static inline void sub_806D07C_inline(EggWheeler *boss)
+{
+    Sprite *s;
+    Vec2_32 pos;
+    u16 angle;
+
+    pos.x = I(boss->unk0) - gCamera.x;
+    pos.y = I(boss->unk4) - gCamera.y;
+    boss->unk48.x = pos.x * 0x100;
+    boss->unk48.y = pos.y * 0x100;
+    angle = boss->unk2C >> 4;
+    SA2_LABEL(sub_8003EE4)(angle, 0x100, 0x100, 0x28, 0x28, pos.x, pos.y, gBgAffineRegs);
+    s = (Sprite *)&boss->sprBody;
+    s->x = 40;
+    s->y = 40;
+    UpdateSpriteAnimation_BG(s);
+    sub_80BE46C(s);
+}
+
 // Officially called: "Egg Ball No. 2"
 Task *CreateEggWheeler(u8 *bossPhase, s32 worldX, s32 worldY)
 {
@@ -983,7 +1002,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806B788.inc", void sub_80
         boss->unk2E++;
         points[0] = gCamera.x + x;
         points[1] = gCamera.maxY - 50;
-        points[2] = gCamera.x;
+        points[2] = gCamera.x + x;
         points[3] = gCamera.maxY - 27;
         sub_8078E34(points, EnablePlayerMovement);
     }
@@ -1413,10 +1432,7 @@ void sub_806C004(void)
     }
 }
 
-// TODO: agbcc behavior: functions' assembly random getting changed)
-//       Either this matches once all other functions do, or we need to split up the module
-// (100.00%) https://decomp.me/scratch/WJSVH
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C06C.inc", void sub_806C06C(Boss2Exit *strc))
+void sub_806C06C(Boss2Exit *strc)
 {
     s32 temp_r7;
     s32 temp_r8;
@@ -1444,7 +1460,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C06C.inc", void sub_80
         }
     }
 }
-END_NONMATCH
 
 void sub_806C12C(void)
 {
@@ -1548,10 +1563,7 @@ void sub_806C2F8()
     }
 }
 
-// TODO: agbcc behavior: functions' assembly random getting changed)
-//       Either this matches once all other functions do, or we need to split up the module
-// (100.00%) https://decomp.me/scratch/BFDSd
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C370.inc", void sub_806C370(void))
+void sub_806C370(void)
 {
     Vec2_32 sp10;
     Vec2_32 sp18;
@@ -1617,32 +1629,17 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C370.inc", void sub_80
         }
     }
 }
-END_NONMATCH
 
-// (90.00%) https://decomp.me/scratch/8LnyE
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C4F8.inc", void sub_806C4F8(void))
+void sub_806C4F8(void)
 {
-    Sprite *temp_r4;
-    s32 temp_r0;
-    s32 temp_r1;
-    u16 temp_r0_2;
     EggWheeler *boss = TASK_DATA(gCurTask);
-    u8 var_r1;
+    u8 i;
 
-    for (var_r1 = 0; var_r1 < 4; var_r1++) {
-        gPlayers[var_r1].idleAndCamCounter = TIME(0, 6);
+    for (i = 0; i < 4; i++) {
+        gPlayers[i].idleAndCamCounter = TIME(0, 6);
     }
 
-    temp_r1 = ((s32)boss->unk0 >> 8) - gCamera.x;
-    temp_r0 = ((s32)boss->unk4 >> 8) - gCamera.y;
-    boss->unk48.x = temp_r1 << 8;
-    boss->unk48.y = temp_r0 << 8;
-    SA2_LABEL(sub_8003EE4)((u16)((u16)boss->unk2C >> 4), 0x100, 0x100, 0x28, 0x28, temp_r1, temp_r0, gBgAffineRegs);
-    temp_r4 = &boss->sprBody;
-    temp_r4->x = 0x28;
-    temp_r4->y = 0x28;
-    UpdateSpriteAnimation_BG((Sprite *)temp_r4);
-    sub_80BE46C((Sprite *)temp_r4);
+    sub_806D07C_inline(boss);
     sub_806BC50(boss);
     boss->unk2C -= 0xE0;
     if (boss->unk2C > 0x3FF0U) {
@@ -1653,50 +1650,39 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C4F8.inc", void sub_80
         gCurTask->main = sub_806C370;
     }
 }
-END_NONMATCH
 
-// (81.96%) https://decomp.me/scratch/6YEoJ
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C5D4.inc", void sub_806C5D4(EggWheeler *boss))
+void sub_806C5D4(EggWheeler *boss)
 {
-    Unknown sp8;
+    u8 temp_sb = 0;
+    u8 *n2 = NULL;
+    Vec2_32 sp8 = { 0, 0 };
     s32 sp10;
-    s32 temp_r0;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    s32 temp_r3;
-    s32 temp_r3_2;
-    s32 temp_r3_3;
-    s32 temp_r6;
-    s32 var_r0;
-    s32 var_r0_2;
-    s8 temp_sb;
+    s32 sinVal;
+    s32 cosVal;
+    s32 x;
 
-    sp8.unk0 = 0;
-    sp8.unk4 = 0;
-    temp_r2 = -SIN_24_8(boss->unk1F * 4);
-    temp_r3 = +COS_24_8(boss->unk1F * 4);
-    sp8.unk0 = boss->unk0 + (temp_r2 << 5) + (temp_r2 * 4) + (temp_r2 * 2);
-    sp8.unk4 = boss->unk4 + (temp_r3 << 5) + (temp_r3 * 4) + (temp_r3 * 2);
-    asm("");
-    sp8.unk0 >>= 8;
-    sp8.unk8 = sp8.unk0;
-    temp_sb = (u8)sa2__sub_801F07C(temp_r6, sp8.unk8, 0, -8, NULL, sa2__sub_801ED24);
-    sa2__sub_801F07C(temp_r6, sp8.unk8, 0, 8, NULL, sa2__sub_801ED24);
-    temp_r2_2 = boss->unk0 >> 8;
-    if ((s32)(temp_r2_2 - 30) < (s32)gCamera.x) {
+    sinVal = -SIN_24_8(boss->unk1F * 4);
+    cosVal = +COS_24_8(boss->unk1F * 4);
+    sp8.x = boss->unk0 + (sinVal << 5) + (sinVal * 4) + (sinVal * 2);
+    sp8.y = boss->unk4 + (cosVal << 5) + (cosVal * 4) + (cosVal * 2);
+    sp8.x >>= 8;
+    sp10 = sp8.y >> 8;
+    temp_sb = (u8)sa2__sub_801F07C(sp8.x, sp10, temp_sb, -8, NULL, sa2__sub_801ED24);
+    sa2__sub_801F07C(sp8.x, sp10, 0, 8, n2, sa2__sub_801ED24);
+    x = boss->unk0 >> 8;
+    if ((s32)(x - 30) < (s32)gCamera.x) {
         boss->unk38 = +ABS(boss->unk38);
-        boss->unk0 += Q(temp_sb);
+        boss->unk0 += Q((s8)temp_sb);
         CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x51);
-    } else if ((s32)(temp_r2_2 + 0x1E) > (s32)(gCamera.x + 0xF0)) {
+    } else if ((s32)(x + 0x1E) > (s32)(gCamera.x + 0xF0)) {
         boss->unk38 = -ABS(boss->unk38);
-        boss->unk0 += Q(-temp_sb);
+        boss->unk0 += Q((s8)temp_sb);
         CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x51);
     }
 
     boss->unk38 += boss->unk40;
     boss->unk0 += boss->unk38;
 }
-END_NONMATCH
 
 // (94.31%) https://decomp.me/scratch/BeEwS
 NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C6FC.inc", u32 sub_806C6FC(EggWheeler *boss))
@@ -1737,10 +1723,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C6FC.inc", u32 sub_806
 }
 END_NONMATCH
 
-// TODO: agbcc behavior: functions' assembly random getting changed)
-//       Either this matches once all other functions do, or we need to split up the module
-// (100.00%) https://decomp.me/scratch/tatV6
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C7B0.inc", void sub_806C7B0(void))
+void sub_806C7B0(void)
 {
     Vec2_32 sp10;
     Sprite *temp_r4;
@@ -1781,7 +1764,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C7B0.inc", void sub_80
         gCurTask->main = sub_806C8BC;
     }
 }
-END_NONMATCH
 
 void sub_806C8BC(void)
 {
