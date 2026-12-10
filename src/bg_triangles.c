@@ -81,11 +81,248 @@ typedef struct {
     s16 y;
 } Unknown;
 
-NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc", void sa2__sub_8005C54()) { }
+NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
+         void sa2__sub_8005C54(u8 bg, u16 arg1, u16 arg2, u8 arg3, u8 arg4, s16 arg5, u16 arg6, u8 arg7, u16 arg8))
+{
+    u16 uArg5 = arg5;
+    s8 dir = 1;
+    u16 dx1, dx2;
+    u16 *cursor;
+    u16 val;
+    u16 rem;
+
+    if (arg5 == 0 || arg5 == 0x100) {
+        gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
+        return;
+    }
+
+    dx1 = arg6 - arg1;
+    dx2 = arg2 - arg6;
+
+    if (arg5 < 0) {
+        dir = -1;
+        uArg5 = -arg5;
+        arg2 = arg6 + dx1;
+        arg1 = arg6 - dx2;
+        dx1 ^= dx2;
+        dx2 ^= dx1;
+        dx1 ^= dx2;
+    }
+
+    if (((s16)dx1 * (s16)uArg5) >> 8 < (arg7 - arg3)) {
+        u8 endY = (s16)arg7 - (s8)((((s16)uArg5 << 8) * (s16)dx1) >> 16);
+        cursor = &((u16 *)gBgOffsetsHBlankPrimary)[arg3 * 2];
+        val = (arg1 - arg3) & 0x1FF;
+        for (; arg3 < endY; arg3++) {
+            *cursor++ = arg8;
+            *cursor++ = val--;
+        }
+    }
+
+    if (((s16)dx2 * (s16)uArg5) >> 8 < (arg4 - arg7)) {
+        u8 y = (s16)arg7 + (s8)((((s16)uArg5 << 8) * (s16)dx2) >> 16);
+        u8 end = arg4;
+        arg4 = y;
+        cursor = &((u16 *)gBgOffsetsHBlankPrimary)[y * 2];
+        val = (arg2 - y) & 0x1FF;
+        for (; y < end; y++) {
+            *cursor++ = arg8;
+            *cursor++ = val--;
+        }
+    }
+
+    gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
+    gHBlankCopyTarget = (void *)((u8 *)&REG_BG0HOFS + (bg << 2));
+    gHBlankCopySize = 4;
+
+    {
+        s32 dy = arg7 - arg3;
+        s32 divRes = ((dy << 16) / (s16)uArg5) >> 8;
+        s32 xBase;
+        u8 y;
+
+        cursor = &((u16 *)gBgOffsetsHBlankPrimary)[arg3 * 2];
+
+        if (dir != -1) {
+            xBase = arg6 - divRes;
+        } else {
+            xBase = arg6 + divRes;
+        }
+
+        val = (xBase - arg3) & 0x1FF;
+        rem = (dy << 8) - (s16)uArg5 * divRes;
+        if ((s16)rem != 0) {
+            val -= dir;
+            rem = (s16)uArg5 - (s16)rem;
+        }
+
+        if ((s16)uArg5 > 256) {
+            for (y = arg3; y < arg4; y++) {
+                *cursor++ = arg8;
+                *cursor++ = val--;
+                rem += 256;
+                if ((s16)rem > (s16)uArg5) {
+                    do {
+                        val += dir;
+                        rem -= (s16)uArg5;
+                    } while ((s16)rem > (s16)uArg5);
+                }
+                val &= 0x1FF;
+            }
+        } else {
+            u16 step;
+            u32 d = ((u32)0x10000 / (u32)(s16)uArg5) >> 8;
+            u16 d16;
+            d &= 0xFF;
+            step = 256 - d * (s16)uArg5;
+            d16 = d - 1;
+            if (dir == -1) {
+                d16 = -(((s32)d16 << 16) + 0x20000) >> 16;
+            }
+            for (y = arg3; y < arg4; y++) {
+                *cursor++ = arg8;
+                *cursor++ = val;
+                val += d16;
+                rem += step;
+                if ((s16)rem > (s16)uArg5) {
+                    do {
+                        val += dir;
+                        rem -= (s16)uArg5;
+                    } while ((s16)rem > (s16)uArg5);
+                }
+                val &= 0x1FF;
+            }
+        }
+    }
+}
 END_NONMATCH
 
-NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005FB4.inc", void sa2__sub_8005FB4()) { }
-END_NONMATCH
+void sa2__sub_8005FB4(u8 bg, u8 param1, u8 param2, u8 param3, u8 param4)
+{
+    int_vcount *cursor;
+    s16 r1, r2, r4, r5, r7, r8;
+
+    gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
+
+    if (bg >= 2) {
+        gHBlankCopySize = sizeof(REG_WIN0H) * 2;
+
+        if (bg & 1) {
+            cursor = (int_vcount *)gBgOffsetsHBlankPrimary + sizeof(REG_WIN0H);
+            gHBlankCopyTarget = (void *)&REG_WIN0H;
+        } else {
+            cursor = (int_vcount *)gBgOffsetsHBlankPrimary;
+            gHBlankCopyTarget = (void *)&REG_WIN0H;
+        }
+    } else {
+        volatile winreg_t *reg;
+        gHBlankCopySize = sizeof(REG_WIN0H);
+        cursor = (int_vcount *)gBgOffsetsHBlankPrimary;
+
+        // Required for match
+        reg = &REG_WIN1H;
+        if (bg & 1) {
+            gHBlankCopyTarget = (void *)reg;
+        } else {
+            gHBlankCopyTarget = (void *)&REG_WIN0H;
+        }
+    }
+
+    r1 = (param3 - param1);
+    r4 = (param4 - param2);
+    r5 = (param4 - param2);
+
+    r2 = r1;
+    r8 = ABS(r2) * 2;
+    r7 = ABS(r4) * 2;
+
+    cursor = IncCursor(cursor, param2 * gHBlankCopySize);
+
+    if (ABS(r2) > ABS(r4)) {
+        r4 = -r2;
+
+        if (r2 > 0) {
+            cursor[1] = param1;
+
+            for (r2 = 0; r2 < ABS(r1); r2++) {
+                param1++;
+                r4 += r7;
+
+                if (r4 >= 0) {
+                    r4 -= r8;
+                    cursor[0] = param1;
+                    cursor = IncCursor(cursor, gHBlankCopySize);
+                    cursor[1] = param1;
+                }
+            }
+            cursor[0] = param1;
+        } else {
+            cursor[0] = param1;
+            cursor++;
+
+            for (r2 = 0; r2 < ABS(r1); r2++) {
+                param1--;
+                r4 += r7;
+
+                if (r4 >= 0) {
+                    r4 -= r8;
+                    *cursor = param1;
+                    cursor = ({
+                        uintptr_t r0 = (gHBlankCopySize);
+                        r0 += (uintptr_t)cursor;
+                        (void *)(r0 - 1);
+                    });
+                    *cursor = param1;
+#ifndef NON_MATCHING
+                    asm("" : "=r"(cursor));
+#endif
+                    cursor++;
+                }
+            }
+            *cursor = param1;
+        }
+    } else {
+        r4 = -r4;
+        if (r2 > 0) {
+            for (r2 = 0; r2 < ABS(r5); r2++) {
+                *cursor = param1 + 1;
+                cursor++;
+                *cursor = param1;
+                cursor = ({
+                    uintptr_t r0 = (gHBlankCopySize);
+                    r0 += (uintptr_t)cursor;
+                    (void *)(r0 - 1);
+                });
+
+                r4 += r8;
+
+                if (r4 >= 0) {
+                    param1++;
+                    r4 -= r7;
+                }
+            }
+        } else {
+            for (r2 = 0; r2 < ABS(r5); r2++) {
+                *cursor = param1 + 1;
+                cursor++;
+                *cursor = param1;
+
+                cursor = ({
+                    uintptr_t r0 = (gHBlankCopySize);
+                    r0 += (uintptr_t)cursor;
+                    (void *)(r0 - 1);
+                });
+
+                r4 += r8;
+
+                if (r4 >= 0) {
+                    param1--;
+                    r4 -= r7;
+                }
+            }
+        }
+    }
+}
 
 void SA2_LABEL(sub_8006228)(u8 bg, u8 param1, u8 param2, u8 param3, u8 param4, u8 param5)
 {
@@ -343,7 +580,269 @@ void SA2_LABEL(sub_80064A8)(u8 bg, u8 param1, u8 param2, u8 param3, u8 param4, u
     }
 }
 
-NONMATCH("asm/non_matching/engine/sa2__unused_sub_800672C.inc", void sa2__sub_800672C()) { }
+NONMATCH("asm/non_matching/engine/sa2__unused_sub_800672C.inc", void sa2__sub_800672C(u8 bg, TriParam1 *arg1))
+{
+    s16 sp0[2];
+    s16 sp4[2];
+    s16 sp8[2];
+    s16 spC[2];
+    s16 sp10[2];
+    int_vcount sp14[2];
+    int_vcount *cursor;
+    int_vcount y;
+    int_vcount maxVal;
+
+    gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
+
+    if (bg > 1) {
+        gHBlankCopySize = sizeof(REG_WIN0H) * 2;
+
+        if (bg & 1) {
+            cursor = &((int_vcount *)gBgOffsetsHBlankPrimary)[2];
+            gHBlankCopyTarget = (void *)&REG_WIN0H;
+        } else {
+            cursor = &((int_vcount *)gBgOffsetsHBlankPrimary)[0];
+            gHBlankCopyTarget = (void *)&REG_WIN0H;
+        }
+    } else {
+        gHBlankCopySize = sizeof(REG_WIN0H);
+        cursor = &((int_vcount *)gBgOffsetsHBlankPrimary)[0];
+
+        if (bg & 1) {
+            gHBlankCopyTarget = (void *)&REG_WIN1H;
+        } else {
+            gHBlankCopyTarget = (void *)&REG_WIN0H;
+        }
+    }
+
+    sp0[0] = (arg1->unk2 - arg1->unk0);
+    sp4[0] = (arg1->unk3 - arg1->unk1);
+    spC[0] = (ABS(sp0[0]) * 2);
+    sp10[0] = (ABS(sp4[0]) * 2);
+    sp0[1] = (arg1->unk4 - arg1->unk0);
+    sp4[1] = (arg1->unk5 - arg1->unk1);
+    spC[1] = (ABS(sp0[1]) * 2);
+    sp10[1] = (ABS(sp4[1]) * 2);
+
+    sp14[1] = arg1->unk0;
+    sp14[0] = arg1->unk0;
+    y = arg1->unk1;
+    cursor = IncCursor(cursor, y * gHBlankCopySize);
+    sp8[0] = -sp4[0];
+    sp8[1] = -sp4[1];
+
+    maxVal = MIN(arg1->unk3, arg1->unk5);
+
+    while (y < maxVal) {
+        cursor[0] = sp14[1];
+        cursor[1] = sp14[0];
+        sp8[0] += spC[0];
+        sp8[1] += spC[1];
+
+        while (sp8[0] >= 0) {
+            if (sp0[0] > 0) {
+                sp14[0]++;
+                sp8[0] -= sp10[0];
+            } else {
+                if (sp14[0] != 0)
+                    sp14[0]--;
+                sp8[0] -= sp10[0];
+                if (sp8[0] >= 0) {
+                    cursor[1] = sp14[0];
+                }
+            }
+            MATCH_BREAK;
+        }
+
+        while (sp8[1] >= 0) {
+            if (sp0[1] > 0) {
+                sp14[1]++;
+                sp8[1] -= sp10[1];
+                if (sp8[1] >= 0) {
+                    cursor[0] = (sp14[1] + 1);
+                }
+            } else {
+                if (sp14[1] != 0)
+                    sp14[1]--;
+                sp8[1] -= sp10[1];
+            }
+            MATCH_BREAK;
+        }
+
+        cursor = IncCursor(cursor, gHBlankCopySize);
+        y++;
+    }
+
+    if (arg1->unk3 != arg1->unk5) {
+        if (maxVal == arg1->unk3) {
+            sp0[0] = arg1->unk6 - arg1->unk2;
+            sp4[0] = arg1->unk7 - arg1->unk3;
+            spC[0] = (ABS(sp0[0]) * 2);
+            sp10[0] = (ABS(sp4[0]) * 2);
+            sp8[0] = -sp4[0];
+            sp14[0] = arg1->unk2;
+            maxVal = arg1->unk5;
+
+            while (y < maxVal) {
+                cursor[0] = sp14[1];
+                cursor[1] = sp14[0];
+                sp8[0] += spC[0];
+                sp8[1] += spC[1];
+
+                while (sp8[0] >= 0) {
+                    if (sp0[0] > 0) {
+                        sp14[0]++;
+                        sp8[0] -= sp10[0];
+                    } else {
+                        if (sp14[0] != 0)
+                            sp14[0]--;
+                        sp8[0] -= sp10[0];
+                        if (sp8[0] >= 0) {
+                            cursor[1] = sp14[0];
+                        }
+                    }
+                    MATCH_BREAK;
+                }
+
+                while (sp8[1] >= 0) {
+                    if (sp0[1] > 0) {
+                        sp14[1]++;
+                        sp8[1] -= sp10[1];
+                        if (sp8[1] >= 0) {
+                            cursor[0] = (sp14[1] + 1);
+                        }
+                    } else {
+                        if (sp14[1] != 0)
+                            sp14[1]--;
+                        sp8[1] -= sp10[1];
+                    }
+                    MATCH_BREAK;
+                }
+
+                cursor = IncCursor(cursor, gHBlankCopySize);
+                y++;
+            }
+
+            sp0[1] = arg1->unk6 - arg1->unk4;
+            sp4[1] = arg1->unk7 - arg1->unk5;
+            spC[1] = (ABS(sp0[1]) * 2);
+            sp10[1] = (ABS(sp4[1]) * 2);
+            sp8[1] = -sp4[1];
+            sp14[1] = arg1->unk4;
+            maxVal = arg1->unk7;
+        } else {
+            sp0[1] = arg1->unk6 - arg1->unk4;
+            sp4[1] = arg1->unk7 - arg1->unk5;
+            spC[1] = (ABS(sp0[1]) * 2);
+            sp10[1] = (ABS(sp4[1]) * 2);
+            sp8[1] = -sp4[1];
+            sp14[1] = arg1->unk4;
+            maxVal = arg1->unk3;
+
+            while (y < maxVal) {
+                cursor[0] = sp14[1];
+                cursor[1] = sp14[0];
+                sp8[0] += spC[0];
+                sp8[1] += spC[1];
+
+                while (sp8[0] >= 0) {
+                    if (sp0[0] > 0) {
+                        sp14[0]++;
+                        sp8[0] -= sp10[0];
+                    } else {
+                        if (sp14[0] != 0)
+                            sp14[0]--;
+                        sp8[0] -= sp10[0];
+                        if (sp8[0] >= 0) {
+                            cursor[1] = sp14[0];
+                        }
+                    }
+                    MATCH_BREAK;
+                }
+
+                while (sp8[1] >= 0) {
+                    if (sp0[1] > 0) {
+                        sp14[1]++;
+                        sp8[1] -= sp10[1];
+                        if (sp8[1] >= 0) {
+                            cursor[0] = (sp14[1] + 1);
+                        }
+                    } else {
+                        if (sp14[1] != 0)
+                            sp14[1]--;
+                        sp8[1] -= sp10[1];
+                    }
+                    MATCH_BREAK;
+                }
+
+                cursor = IncCursor(cursor, gHBlankCopySize);
+                y++;
+            }
+
+            sp0[0] = arg1->unk6 - arg1->unk2;
+            sp4[0] = arg1->unk7 - arg1->unk3;
+            spC[0] = (ABS(sp0[0]) * 2);
+            sp10[0] = (ABS(sp4[0]) * 2);
+            sp8[0] = -sp4[0];
+            sp14[0] = arg1->unk2;
+            maxVal = arg1->unk7;
+        }
+    } else {
+        sp0[0] = arg1->unk6 - arg1->unk2;
+        sp4[0] = arg1->unk7 - arg1->unk3;
+        spC[0] = (ABS(sp0[0]) * 2);
+        sp10[0] = (ABS(sp4[0]) * 2);
+        sp8[0] = -sp4[0];
+        sp14[0] = arg1->unk2;
+        sp0[1] = arg1->unk6 - arg1->unk4;
+        sp4[1] = arg1->unk7 - arg1->unk5;
+        spC[1] = (ABS(sp0[1]) * 2);
+        sp10[1] = (ABS(sp4[1]) * 2);
+        sp8[1] = -sp4[1];
+        sp14[1] = arg1->unk4;
+        maxVal = arg1->unk7;
+    }
+
+    while (y < maxVal) {
+        cursor[0] = sp14[1];
+        cursor[1] = sp14[0];
+        sp8[0] += spC[0];
+        sp8[1] += spC[1];
+
+        while (sp8[0] >= 0) {
+            if (sp0[0] > 0) {
+                sp14[0]++;
+                sp8[0] -= sp10[0];
+            } else {
+                if (sp14[0] != 0)
+                    sp14[0]--;
+                sp8[0] -= sp10[0];
+                if (sp8[0] >= 0) {
+                    cursor[1] = sp14[0];
+                }
+            }
+            MATCH_BREAK;
+        }
+
+        while (sp8[1] >= 0) {
+            if (sp0[1] > 0) {
+                sp14[1]++;
+                sp8[1] -= sp10[1];
+                if (sp8[1] >= 0) {
+                    cursor[0] = (sp14[1] + 1);
+                }
+            } else {
+                if (sp14[1] != 0)
+                    sp14[1]--;
+                sp8[1] -= sp10[1];
+            }
+            MATCH_BREAK;
+        }
+
+        cursor = IncCursor(cursor, gHBlankCopySize);
+        y++;
+    }
+}
 END_NONMATCH
 
 void SA2_LABEL(sub_8006DB4)(u8 bg, u8 *arg1, s32 unused, s32 arg3)

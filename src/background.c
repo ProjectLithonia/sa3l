@@ -419,9 +419,9 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8002B20.inc", bool32 sa2__sub_8002B20
                         // _080030D4
                         if (bg->flags & BACKGROUND_FLAG_80) {
                             // _080030DC
-                            u32 index = ((bg->unk20 + r5) - 1) * bg->xTiles;
+                            u32 index = ((sp14 + r5) - 1) * bg->xTiles;
                             u16 *r1Ptr = CastPointer(bg->layout, index * bytesPerTileIndex);
-                            u32 index2 = ((bg->unk1E + bg->targetTilesX) - 1);
+                            u32 index2 = ((sp10 + bg->targetTilesX) - 1);
                             u16 *r4Ptr = CastPointer(r1Ptr, index2 * bytesPerTileIndex);
 
                             while (r5-- != 0) {
@@ -432,6 +432,8 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8002B20.inc", bool32 sa2__sub_8002B20
                                     sp3C = &r7Ptr[k];
                                     *sp3C = (r4Ptr[0 - k] ^ mask);
                                 }
+                                r7Ptr = CastPointer(r7Ptr, sp0C);
+                                r4Ptr = (u16 *)(((u8 *)r4Ptr) - sp00 * bytesPerTileIndex);
                             }
                         } else {
                             // _08003158
@@ -439,10 +441,10 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8002B20.inc", bool32 sa2__sub_8002B20
                             u16 *r1Ptr;
                             u32 index2;
                             u16 *r4Ptr;
-                            index = bg->unk20;
+                            index = sp14 * bg->xTiles;
                             index *= bytesPerTileIndex;
                             r1Ptr = (u16 *)&((u8 *)bg->layout)[index];
-                            index2 = bg->unk1E + bg->targetTilesX - 1;
+                            index2 = sp10 + bg->targetTilesX - 1;
                             r4Ptr = CastPointer(r1Ptr, index2 * bytesPerTileIndex);
 
                             while (r5-- != 0) {
@@ -452,6 +454,8 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8002B20.inc", bool32 sa2__sub_8002B20
                                     sp3C = &r7Ptr[k];
                                     *sp3C = (r4Ptr[0 - k] ^ TileMask_FlipX);
                                 }
+                                r7Ptr = CastPointer(r7Ptr, sp0C);
+                                r4Ptr = CastPointer(r4Ptr, sp00 * bytesPerTileIndex);
                             }
                         }
                     } else {
@@ -461,7 +465,7 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8002B20.inc", bool32 sa2__sub_8002B20
                             u32 index = ((sp14 + r5) - 1) * bg->xTiles;
                             u16 *r0Ptr = (u16 *)&((u8 *)bg->layout)[index * bytesPerTileIndex];
                             u32 index2 = sp10;
-                            u16 *r4Ptr = &r0Ptr[index2 * bytesPerTileIndex];
+                            u16 *r4Ptr = CastPointer(r0Ptr, index2 * bytesPerTileIndex);
 
                             while (r5-- != 0) {
                                 u16 k;
@@ -478,7 +482,7 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8002B20.inc", bool32 sa2__sub_8002B20
                             u32 index = (sp14 * bg->xTiles);
                             u16 *r0Ptr = CastPointer(bg->layout, index * bytesPerTileIndex);
                             u32 index2 = sp10;
-                            u16 *r4Ptr = CastPointer(r0Ptr, index2 * bg->xTiles);
+                            u16 *r4Ptr = CastPointer(r0Ptr, index2 * bytesPerTileIndex);
 
                             // _08003298
                             while (r5-- != 0) {
@@ -782,8 +786,7 @@ AnimCmdResult UpdateSpriteAnimation_BG(Sprite *s)
     return ACMD_RESULT__RUNNING;
 }
 
-// (88.98%) https://decomp.me/scratch/zClIO
-NONMATCH("asm/non_matching/engine/sub_80BE190.inc", s32 sub_80BE190(Sprite *s, u16 in_param1))
+s32 sub_80BE190(Sprite *s, u16 in_param1)
 {
     s32 param1 = in_param1;
     s32 res;
@@ -805,56 +808,62 @@ NONMATCH("asm/non_matching/engine/sub_80BE190.inc", s32 sub_80BE190(Sprite *s, u
         variants = gRefSpriteTables->animations[s->anim];
         script = variants[s->variant];
 
-        while (param1 >= 0) {
-            cmd = ReadInstruction(script, s->animCursor);
-            asm("");
-
-            while (cmd->id < 0) {
-                // TODO: Fix types to make these const
-                if (cmd->id == -3) {
-                    r9 = ret;
-                }
-                res = animCmdTable_BG[~cmd->id]((void *)cmd, s);
-                if (res != 1) {
-
-                    ACmd *newScript;
-
-                    if (res != -1) {
-                        return res;
-                    }
-
-                    // animation has changed
-                    variants = gRefSpriteTables->animations[s->anim];
-                    newScript = (ACmd *)variants[s->variant];
-                    // reset cursor
-                    s->animCursor = 0;
-                    // load the new script
-                    script = newScript;
-                }
-
+        if (param1 >= 0) {
+            const AnimationCommandFunc *tbl;
+            do {
+                s32 cmdId;
                 cmd = ReadInstruction(script, s->animCursor);
-            }
+                cmdId = cmd->id;
 
-            // Display the image 'index' for 'delay' frames
-            s->qAnimDelay = (((ACmd_ShowFrame *)cmd)->delay << 8);
-            param1 = (param1 - (((ACmd_ShowFrame *)cmd)->delay));
-            s->qAnimDelay = -QS(param1);
+                if (cmdId < 0) {
+                    tbl = animCmdTable_BG;
+                    do {
+                        // TODO: Fix types to make these const
+                        if (cmdId == -3) {
+                            r9 = ret;
+                        }
+                        res = tbl[~cmdId]((void *)cmd, s);
+                        if (res != 1) {
+                            ACmd *newScript;
 
-            if ((r9 != 0) && param1 > 0) {
-                param1 = Mod(param1, r9);
-            } else {
-                ret += ((ACmd_ShowFrame *)cmd)->delay;
-            }
+                            if (res != -1) {
+                                return res;
+                            }
 
-            s->frameNum = ((ACmd_ShowFrame *)cmd)->index;
-            s->frameFlags |= SPRITE_FLAG_MASK_26;
-            s->animCursor += 2;
+                            // animation has changed
+                            variants = gRefSpriteTables->animations[s->anim];
+                            newScript = (ACmd *)variants[s->variant];
+                            // reset cursor
+                            s->animCursor = 0;
+                            // load the new script
+                            script = newScript;
+                        }
+
+                        cmd = ReadInstruction(script, s->animCursor);
+                        cmdId = cmd->id;
+                    } while (cmdId < 0);
+                }
+
+                // Display the image 'index' for 'delay' frames
+                s->qAnimDelay = (((ACmd_ShowFrame *)cmd)->delay << 8);
+                param1 = (param1 - (((ACmd_ShowFrame *)cmd)->delay));
+                s->qAnimDelay = -QS(param1);
+
+                if ((r9 != 0) && param1 > 0) {
+                    param1 = Mod(param1, r9);
+                } else {
+                    ret += ((ACmd_ShowFrame *)cmd)->delay;
+                }
+
+                s->frameNum = ((ACmd_ShowFrame *)cmd)->index;
+                s->frameFlags |= SPRITE_FLAG_MASK_26;
+                s->animCursor += 2;
+            } while (param1 >= 0);
         }
     }
 
     return 1;
 }
-END_NONMATCH
 
 // (-1)
 // No differences to animCmd_GetTiles
@@ -936,214 +945,274 @@ static AnimCmdResult animCmd_AddHitbox_BG(void *cursor, Sprite *s)
     return 1;
 }
 
-// void sa2__sub_8003914(Sprite *s) ???
-//
-//  VERY UNFINISHED!
-//  (31.36%) https://decomp.me/scratch/YIsVM
-NONMATCH("asm/non_matching/engine/background__sub_80BE46C.inc", void sub_80BE46C(Sprite *s))
+void sub_80BE46C(Sprite *s)
 {
     const SpriteOffset *dims;
+    u32 bgId;
 
     gBgSprites[gBgSpritesCount] = s;
     gBgSpritesCount++;
 
     if (s->frameNum != -1) {
-        u32 bgId;
-
-        if ((u32)s->frameNum >> 28) {
+        if ((s->frameNum >> 28) == 0) {
             dims = &gRefSpriteTables->dimensions[s->anim][s->frameNum];
         } else {
-            dims = &gRefSpriteTables->dimensions[s->anim][0];
+            dims = (const SpriteOffset *)&((const SpriteOffset2 *)gRefSpriteTables->dimensions[s->anim])[s->frameNum];
         }
 
         bgId = SPRITE_FLAG_GET(s, BG_ID);
-        // Potential UB:
-        //     gDispCnt 'Mode' is an int, not a bitfield!
-        if ((bgId > 1) && (gDispCnt & (DISPCNT_MODE_1 | DISPCNT_MODE_2))) {
-            // __sa2__sub_8003954
-            s32 affineX, affineY;
-            s32 posX, posY;
+        if ((bgId <= 1) || ((gDispCnt & 0x3) != DISPCNT_MODE_1)) {
+            gBgScrollRegs[bgId][0] = Mod(dims->offsetX - s->x, 16);
+            gBgScrollRegs[bgId][1] = Mod(dims->offsetY - s->y, 8);
+        }
 
-            posX = dims->offsetX - s->x;
-            affineX = Mod(posX, 16);
-            gBgAffineRegs[bgId - 2].x = Q(affineX);
+        gBgCntRegs[bgId] &= ~BGCNT_PRIORITY(3);
+        gBgCntRegs[bgId] |= SPRITE_FLAG_GET(s, PRIORITY);
 
-            posY = dims->offsetY - s->y;
-            affineY = Mod(posY, 8);
-            gBgAffineRegs[bgId - 2].y = Q(affineY);
-        } else {
-            // _080039A4
-            s32 scrollX, scrollY;
-            s32 posX, posY;
+        if ((s->frameNum >> 28) == 1) {
+            if (s->frameFlags & SPRITE_FLAG_MASK_26) {
+                u32 unkC;
+                u32 idx;
+                u32 count;
+                const s32 *tilePtr;
+                u16 tileSize;
+                const u8 *tilesBase;
+                u16 copySize;
+                const u8 *src;
+                u8 *dst;
+                u8 i;
 
-            posX = dims->offsetX - s->x;
-            scrollX = Mod(posX, 16);
-            gBgScrollRegs[bgId][0] = scrollX;
+                SPRITE_FLAG_CLEAR(s, 26);
 
-            posY = dims->offsetY - s->y;
-            scrollY = Mod(posY, 8);
-            gBgScrollRegs[bgId][1] = scrollY;
+                unkC = ((const SpriteOffset2 *)dims)->unkC;
+                idx = unkC & 0x00FFFFFF;
+                count = unkC >> 24;
+                tilePtr = (const s32 *)&gRefSpriteTables->unk18[idx];
+
+                if (*tilePtr >= 0) {
+                    tileSize = 32;
+                    tilesBase = gRefSpriteTables->tiles_4bpp;
+                } else {
+                    tileSize = 64;
+                    tilesBase = gRefSpriteTables->tiles_8bpp;
+                }
+
+                copySize = tileSize;
+                src = tilesBase + (*tilePtr++ * copySize);
+                dst = s->tiles;
+
+                for (i = 1; i < count; i++) {
+                    const u8 *nextSrc = tilesBase + (*tilePtr++ * tileSize);
+                    if (src + copySize == nextSrc) {
+                        copySize += tileSize;
+                    } else {
+                        ADD_TO_GRAPHICS_QUEUE(src, dst, copySize);
+                        dst += copySize;
+                        copySize = tileSize;
+                        src = nextSrc;
+                    }
+                }
+
+                ADD_TO_GRAPHICS_QUEUE(src, dst, copySize);
+            }
         }
     }
 }
-END_NONMATCH
 
-// Some VBlank function
-// VERY UNFINISHED !
-// (17.39%) https://decomp.me/scratch/YJZrk
+// (~95%) Remaining diff: stack frame 0x40 vs 0x44 (s/dims register vs spill)
+// and u8 decrement loop tests (#0xff vs #0 before decrement).
 NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4(void))
 {
-    // tilesize (could be 32 and get optimized out?)
-    s32 sp28 = 5;
+    s32 tileShift = 5;
 
 #if !PORTABLE
-    // TODO: this might not be needed
     if (!(REG_DISPSTAT & DISPSTAT_VBLANK)) {
         return FALSE;
     }
 #endif
 
-// TODO: once function matches this can be removed
-#if PORTABLE
-    gBgSpritesCount = 0;
-    return TRUE;
-#endif
-
     if (gBgSpritesCount != 0) {
-        OamDataShort oam;
-        s32 r5;
-        s32 sp08;
+        OamData oam;
+        u8 i;
+        u8 subframe;
         u16 shapeAndSize;
-        Sprite *s; // = sp0C
+        Sprite *s;
         const SpriteOffset *dims;
-        u32 sp10; // bg_affine_pixelcount
-        const u16 *const *oamSub;
-        OamDataShort *sp1C;
-        u32 tilesX; // =sp20
-        u32 tilesY; // =ip
-        s32 xPos; // =r8
-        s32 yPos; // =r5
+        u32 bgStride;
+        const OamDataShort *oamSub;
+        u32 tilesX;
+        u32 tilesY;
+        s32 xPos;
+        s32 yPos;
         u16 oamX, oamY;
+        void *bgVram;
+        u8 *bgBase;
+        u16 halfwordBuf;
 
-        for (r5 = 0; r5 < gBgSpritesCount; r5++) {
-            // _08003A1A
-            s = gBgSprites[r5];
-            dims = &gRefSpriteTables->dimensions[s->anim][s->frameNum];
+        for (i = 0; i < gBgSpritesCount; i++) {
+            u32 bgId;
+            u16 bgCnt;
 
-            if (dims != (void *)-1) {
-                u32 bgId = SPRITE_FLAG_GET(s, BG_ID);
-                void *bgVram = (void *)BG_CHAR_ADDR((gBgCntRegs[bgId] & BGCNT_CHARBASE(3)) >> 2);
-                void *bgBase = bgVram + ((gBgCntRegs[bgId] & BGCNT_SCREENBASE_MASK) << 3);
+            s = gBgSprites[i];
+            if (s->frameNum == -1) {
+                continue;
+            }
 
-                if (gBgCntRegs[bgId] & BGCNT_256COLOR) {
-                    // tilesize (could be 32 and get optimized out?)
-                    sp28 = 6;
+            if ((s->frameNum >> 28) == 0) {
+                dims = &gRefSpriteTables->dimensions[s->anim][s->frameNum];
+            } else {
+                dims = (const SpriteOffset *)&((const SpriteOffset2 *)gRefSpriteTables->dimensions[s->anim])[s->frameNum];
+            }
+
+            bgId = SPRITE_FLAG_GET(s, BG_ID);
+            bgCnt = gBgCntRegs[bgId];
+            bgVram = (void *)VRAM + ((bgCnt & BGCNT_CHARBASE(3)) << 12);
+            bgBase = (u8 *)VRAM + ((bgCnt & BGCNT_SCREENBASE_MASK) << 3);
+
+            if (bgCnt & BGCNT_256COLOR) {
+                tileShift = 6;
+            }
+
+            if ((bgId >= 2) && ((gDispCnt & 0x3) != DISPCNT_MODE_0)) {
+                u16 affine = (bgCnt & BGCNT_AFF1024x1024) >> 14;
+                bgStride = ((u32)((1024 * 1024) << affine)) >> 16;
+                oamSub = (const OamDataShort *)gRefSpriteTables->oamData[s->anim];
+                oamSub = &oamSub[dims->oamIndex & 0x3FFF];
+
+                for (subframe = 0; subframe < dims->numSubframes; subframe++) {
+                    u8 *rowPtr;
+                    u32 tileId;
+                    u16 shrunkTileId;
+                    u8 yt;
+
+                    DmaCopy16(3, oamSub, &oam, sizeof(OamDataShort));
+                    oamSub++;
+
+                    shapeAndSize = ((oam.all.attr0 & 0xC000) >> 12) | ((oam.all.attr1 & 0xC000) >> 14);
+                    tilesX = gOamShapesSizes[shapeAndSize][0] >> 3;
+                    tilesY = gOamShapesSizes[shapeAndSize][1] >> 3;
+
+                    yPos = s->y - dims->offsetY;
+                    xPos = (s->x - dims->offsetX) & ~0xF;
+                    rowPtr = bgBase + (((yPos + (oam.all.attr0 & 0xFF)) >> 3) * bgStride);
+                    tileId = ((uintptr_t)s->tiles - (uintptr_t)bgVram) >> tileShift;
+                    shrunkTileId = (tileId + (oam.all.attr2 & 0x3FF)) & 0xFF;
+
+                    yt = tilesY - 1;
+                    if (tilesY != 0) {
+                        do {
+                            u8 *dst = rowPtr + ((xPos + (oam.all.attr1 & 0x1FF)) >> 3);
+                            u8 rowTiles = tilesX - 1;
+
+                            if (tilesX != 0) {
+                                do {
+                                    if ((uintptr_t)dst & 1) {
+                                        halfwordBuf |= (shrunkTileId << 8);
+                                        *(u16 *)dst = halfwordBuf;
+                                    } else {
+                                        halfwordBuf = shrunkTileId;
+                                    }
+                                    shrunkTileId++;
+                                    dst++;
+                                } while (rowTiles-- != 0);
+                            }
+
+                            if ((uintptr_t)dst & 1) {
+                                *(u16 *)dst = (*(u16 *)dst & 0xFF00) | halfwordBuf;
+                            }
+
+                            rowPtr += (s8)bgStride;
+                        } while (yt-- != 0);
+                    }
+                }
+            } else {
+                bgStride = 32;
+                if ((u8)((gBgCntRegs[bgId] >> 14) - 2) <= 1) {
+                    bgStride = 64;
                 }
 
-                // TODO: Remove this comment if it matches without what it says
-                // NOTE: This might be the following:
-                //       (... && ((gDispCnt & DISPCNT_MODE_1) || (gDispCnt &
-                //       DISPCNT_MODE_2))) But it would be UB in that case, since the
-                //       mode is determined by 3 bits, so the value could also be
-                //       DISPCNT_MODE_3 or DISPCNT_MODE_5.
-                if ((bgId >= 2) && ((gDispCnt & 0x3) != DISPCNT_MODE_0)) {
-                    // _08003A84
-                    // u16 sp24;
-                    u8 sp30;
-                    s32 shrunkTileId;
-                    void *r7;
-                    u16 affine = (gBgCntRegs[bgId] & BGCNT_AFF1024x1024) >> 14;
-                    sp10 = ((1024 * 1024) << affine) >> 16;
-                    oamSub = gRefSpriteTables->oamData;
+                oamSub = (const OamDataShort *)gRefSpriteTables->oamData[s->anim];
+                oamSub = &oamSub[dims->oamIndex & 0x3FFF];
 
-                    // OAM entry for this sub-frame
-                    sp1C = (OamDataShort *)oamSub[s->anim];
-                    sp1C = &sp1C[dims->oamIndex];
+                for (subframe = 0; subframe < dims->numSubframes; subframe++) {
+                    s8 xStep;
+                    s8 yStep;
+                    u8 *rowPtr;
+                    u16 tileEntry;
+                    s32 xOffset;
+                    u8 yt;
 
-                    for (sp08 = 0; sp08 < dims->numSubframes; sp08++) {
-                        u16 tileId;
-                        // _08003ABE
-                        sp30 = sp10;
-                        DmaCopy16(3, sp1C, &oam, sizeof(OamDataShort));
-                        sp1C++;
+                    DmaCopy16(3, oamSub, &oam, sizeof(OamDataShort));
+                    oamSub++;
 
-                        shapeAndSize = oam.shape << 2;
-                        shapeAndSize |= oam.size;
-                        tilesX = gOamShapesSizes[shapeAndSize][0] >> 3;
-                        tilesY = gOamShapesSizes[shapeAndSize][1] >> 3;
-                        yPos = s->y - dims->offsetY;
-                        xPos = s->x - dims->offsetX;
-                        xPos &= ~0xF;
-                        r7 = bgBase + (((oam.y + yPos) >> 3) * sp10);
-                        tileId = ((size_t)(((uintptr_t)s->tiles) - (uintptr_t)bgVram)) >> sp28;
-                        shrunkTileId = (oam.tileNum + tileId) & 0xFF;
+                    shapeAndSize = ((oam.all.attr0 & 0xC000) >> 12) | ((oam.all.attr1 & 0xC000) >> 14);
+                    tilesX = gOamShapesSizes[shapeAndSize][0] >> 3;
+                    tilesY = gOamShapesSizes[shapeAndSize][1] >> 3;
+                    oamX = oam.all.attr1 & 0x1FF;
+                    oamY = oam.all.attr0 & 0xFF;
+                    oam.all.attr2 += s->palId << 12;
 
-                        // __08003B68
-                        // sp08++;
-                        while (tilesY-- != 0) {
-                            // _08003B74
-                            //(r7 + (oam.tileNum >> 3));
-
-                            // UNFINISHED //
-                        }
-                    }
-                } else {
-                    // _08003C2C
-                    u8 bgReg = (gBgCntRegs[bgId] >> 14);
-                    if (bgReg == 2 || bgReg == 3) {
-                        sp10 = 0x40;
-                    }
-                    // _08003C46
-                    sp1C = (OamDataShort *)gRefSpriteTables->oamData[s->anim];
-                    sp1C = (OamDataShort *)&sp1C[dims->oamIndex];
-
-                    // _08003C78
-                    for (sp08 = 0; sp08 < dims->numSubframes; sp08++) {
-                        s32 someOffsetY;
-                        u32 yFlip;
-                        DmaCopy16(3, sp1C, &oam, sizeof(OamDataShort));
-                        sp1C++;
-
-                        shapeAndSize = oam.shape << 2;
-                        shapeAndSize |= oam.size;
-                        tilesX = gOamShapesSizes[shapeAndSize][0] >> 3;
-                        tilesY = gOamShapesSizes[shapeAndSize][1] >> 3;
-                        oamY = oam.y;
-                        oamX = oam.x;
-                        oam.paletteNum += s->palId;
-                        // __08003CD8
-
-                        yFlip = s->frameFlags >> SPRITE_FLAG_SHIFT_Y_FLIP;
-                        // yFlip ^= (dims->flip >> 1);
-
-                        if (yFlip & 1) {
-                            // ___08003CEE
-                            // alt: oam.all.attr1 ^ 0x2000
-                            oam.matrixNum ^= 0x4; // do flip Y in OAM
-                            //  if (dims->flip & 0x1)
-                            {
-                                // __08003D04
-                                someOffsetY = s->y + dims->offsetY;
-                            }
-                            // else
-                            {
-                                // _08003D2C
-                                someOffsetY = s->y + (dims->height - dims->offsetY);
-                            }
-                            // _08003D3C
-                            someOffsetY -= 8;
-                            oamX = -oamX;
+                    if (((s->frameFlags >> SPRITE_FLAG_SHIFT_Y_FLIP) & 1) != (dims->oamIndex >> 15)) {
+                        oam.all.attr1 ^= 0x2000;
+                        if (dims->oamIndex & 0x4000) {
+                            yPos = s->y + dims->offsetY;
                         } else {
-                            // _08003D4A
-                            someOffsetY = s->y - dims->offsetY;
+                            yPos = s->y + (dims->height - dims->offsetY);
                         }
+                        yPos -= 8;
+                        oamY = -oamY;
+                    } else {
+                        yPos = s->y - dims->offsetY;
+                    }
 
-                        // if ((SPRITE_FLAG_GET(s, X_FLIP) & 0x1) != (dims->flip & 0x1))
-                        {
-
-                            //} else {
-                            //_08003DB4
+                    if (((s->frameFlags >> SPRITE_FLAG_SHIFT_X_FLIP) ^ (dims->oamIndex >> 14)) & 1) {
+                        oam.all.attr1 ^= 0x1000;
+                        if (dims->oamIndex & 0x4000) {
+                            xPos = s->x + dims->offsetX;
+                        } else {
+                            xPos = s->x + (dims->width - dims->offsetX);
                         }
+                        xPos -= 8;
+                        oamX = -oamX;
+                    } else {
+                        xPos = s->x - dims->offsetX;
+                    }
+
+                    xPos &= ~0xF;
+                    yPos &= ~0x7;
+
+                    xStep = 2;
+                    if (oam.all.attr1 & 0x1000) {
+                        xStep = -2;
+                    }
+
+                    if (oam.all.attr1 & 0x2000) {
+                        yStep = -(bgStride * 2);
+                    } else {
+                        yStep = bgStride * 2;
+                    }
+
+                    rowPtr = bgBase + (((yPos + (s16)oamY) >> 2) * bgStride);
+                    tileEntry = (((uintptr_t)s->tiles - (uintptr_t)bgVram) >> tileShift)
+                              + (oam.all.attr2 & 0xF3FF)
+                              + ((oam.all.attr1 & 0x3000) >> 2);
+                    xOffset = (xPos + (s16)oamX) >> 2;
+
+                    yt = tilesY - 1;
+                    if (tilesY != 0) {
+                        do {
+                            u8 *dst = rowPtr + xOffset;
+                            u8 rowTiles = tilesX - 1;
+
+                            if (tilesX != 0) {
+                                do {
+                                    *(u16 *)dst = tileEntry++;
+                                    dst += xStep;
+                                } while (rowTiles-- != 0);
+                            }
+
+                            rowPtr += yStep;
+                        } while (yt-- != 0);
                     }
                 }
             }
@@ -1154,7 +1223,6 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
 
     return TRUE;
 }
-
 END_NONMATCH
 
 void sa2__sub_8003EE4(u16 p0, s16 p1, s16 p2, s16 p3, s16 p4, s16 p5, s16 p6, BgAffineReg *affine)
@@ -1206,87 +1274,64 @@ void sub_80BECF8(Sprite *s, SpriteTransform *transform, BgAffineReg *affine)
     affine->y = ((s16)affine->pc * -transform->x + (s16)affine->pd * -transform->y) + (s->y << 8);
 }
 
-// (54.19%) https://decomp.me/scratch/6n5R5
+// (~95%) Reg-alloc mismatch: agbcc assigns bgIndex to r9 and tileSize to [sp+0x14]
+// instead of r8/r3, plus r7/ip swap on gBgSprites_Unknown2[bgIndex][3].
 NONMATCH("asm/non_matching/engine/sa2__sub_8004010.inc", u32 sa2__sub_8004010(void))
 {
     u8 bgIndex = 0;
-    u16 sp00[2];
-    u8 r4;
-    u8 *spVramPtr;
-    u16 bgSize_TxtOrAff;
-
-    s32 sp08;
 
     for (; bgIndex < 4; bgIndex++) {
+        u16 bgCnt;
+        u8 *vramBase;
+        u8 r4;
+        s32 sp08;
 
         if ((gBgSprites_Unknown2[bgIndex][1] == gBgSprites_Unknown2[bgIndex][3])
             && (gBgSprites_Unknown2[bgIndex][0] == gBgSprites_Unknown2[bgIndex][2]))
             continue;
 
-        { // _08004056
-            u16 target = gBgCntRegs[bgIndex];
-            u16 *vramBgCtrl = (u16 *)VRAM;
-            target &= BGCNT_SCREENBASE_MASK;
-            vramBgCtrl += target * 4;
+        bgCnt = gBgCntRegs[bgIndex];
+        vramBase = (u8 *)VRAM + ((bgCnt & BGCNT_SCREENBASE_MASK) << 3);
+        r4 = gBgSprites_Unknown2[bgIndex][1];
+        sp08 = gBgSprites_Unknown2[bgIndex][0];
 
-            r4 = gBgSprites_Unknown2[bgIndex][1];
+        if ((bgIndex > 1) && (gDispCnt & (DISPCNT_MODE_2 | DISPCNT_MODE_1 | DISPCNT_MODE_0))) {
+            u16 bgSize;
+            vramBase += sp08;
+            bgSize = (0x10 << (bgCnt >> 14));
 
-            sp08 = gBgSprites_Unknown2[bgIndex][0];
+            if (gBgSprites_Unknown2[bgIndex][3] == 0xFF) {
+                u16 v = gBgSprites_Unknown1[bgIndex];
+                v |= v << 8;
 
-            if ((bgIndex > 1) && (gDispCnt & (DISPCNT_MODE_2 | DISPCNT_MODE_1 | DISPCNT_MODE_0))) {
-                // _0800408E
-                spVramPtr = (u8 *)&vramBgCtrl[sp08];
-                bgSize_TxtOrAff = (0x10 << (gBgCntRegs[bgIndex] >> 14));
-
-                if (gBgSprites_Unknown2[bgIndex][3] == 0xFF) {
-                    // _080040A2
+                DmaFill16(3, v, vramBase + r4 * bgSize, (gBgSprites_Unknown2[bgIndex][3] - r4) * bgSize);
+            } else {
+                for (; r4 <= gBgSprites_Unknown2[bgIndex][3]; r4++) {
                     u16 v = gBgSprites_Unknown1[bgIndex];
-                    u32 value;
                     v |= v << 8;
 
-                    value = ((gBgSprites_Unknown2[bgIndex][3] - r4) * bgSize_TxtOrAff);
-                    DmaFill16(3, v, (void *)&spVramPtr[bgSize_TxtOrAff], (((s32)(value + (value >> 31))) >> 1));
-                } else {
-                    // _080040F8
-                    // u8 i2 = i + 1;
-                    for (; r4 < gBgSprites_Unknown2[bgIndex][3]; r4++) {
-                        u16 v = gBgSprites_Unknown1[bgIndex];
-                        v |= v << 8;
-
-                        DmaFill16(3, v, &spVramPtr[bgIndex * r4], (s32)(bgIndex * 4 - gBgSprites_Unknown2[bgIndex][0] + 1));
-                    }
-                }
-                // then -> _0800422C
-            } else {
-                // _08004168
-                int tileSize = 32;
-                u8 *p1p;
-
-                if ((u8)((gBgCntRegs[sp08] >> 14) - 2) <= 1)
-                    tileSize = 64;
-
-                if (gBgSprites_Unknown2[bgIndex][2] == 0xFF) {
-                    u8 r1 = gBgSprites_Unknown1[bgIndex];
-                    p1p = &gBgSprites_Unknown2[bgIndex][tileSize];
-                    sp00[0] = r1;
-
-#if 0
-                    // TODO: This crashes the game after selecting a stage right now.
-                    DmaFill16(3, sp00[0], &gBgSprites_Unknown2[bgIndex][tileSize],
-                              gBgSprites_Unknown2[bgIndex][3] - r4);
-#endif
-                } else {
-                    // _080041D8
-                    for (; r4 <= gBgSprites_Unknown2[bgIndex][3]; r4++) {
-                        // _080041F6
-                        DmaFill16(3, gBgSprites_Unknown1[bgIndex], &gBgSprites_Unknown2[bgIndex][tileSize],
-                                  ARRAY_COUNT(gBgSprites_Unknown2[0]));
-                    }
+                    DmaFill16(3, v, vramBase + r4 * bgSize, (gBgSprites_Unknown2[bgIndex][2] - sp08 + 1) >> 1);
                 }
             }
-            // _0800422C
-            DmaFill32(3, 0, &gBgSprites_Unknown2[bgIndex], ARRAY_COUNT(gBgSprites_Unknown2[bgIndex]));
+        } else {
+            u16 tileSize = 32;
+            vramBase += sp08 * 2;
+
+            if ((u8)((gBgCntRegs[bgIndex] >> 14) - 2) <= 1)
+                tileSize = 64;
+
+            if (gBgSprites_Unknown2[bgIndex][2] == 0xFF) {
+                DmaFill16(3, gBgSprites_Unknown1[bgIndex], vramBase + r4 * (tileSize * 2),
+                          ((gBgSprites_Unknown2[bgIndex][3] - r4) * tileSize) << 1);
+            } else {
+                for (; r4 <= gBgSprites_Unknown2[bgIndex][3]; r4++) {
+                    DmaFill16(3, gBgSprites_Unknown1[bgIndex], vramBase + r4 * (tileSize * 2),
+                              (gBgSprites_Unknown2[bgIndex][2] - sp08 + 1) * 2);
+                }
+            }
         }
+
+        DmaFill32(3, 0, &gBgSprites_Unknown2[bgIndex], ARRAY_COUNT(gBgSprites_Unknown2[bgIndex]));
     }
 
     return 1;
@@ -1413,8 +1458,7 @@ static AnimCmdResult animCmd_SetOamOrder_BG(void *cursor, Sprite *s)
 }
 
 #if (GAME >= GAME_SA3)
-NONMATCH("asm/non_matching/engine/background__unused__sub_80BF1CC.inc",
-         void sub_80BF1CC(Background *bg, u16 param1, u16 param2, u8 param3, u16 param4, u16 param5))
+void sub_80BF1CC(Background *bg, u16 param1, u16 param2, u8 param3, u16 param4, u16 param5)
 {
     s32 y = 0;
 
@@ -1442,7 +1486,7 @@ NONMATCH("asm/non_matching/engine/background__unused__sub_80BF1CC.inc",
                 s32 divX = Div(tempX, bg->yTiles);
                 s32 modX = tempX - divX * bg->yTiles;
                 s32 spanY = bg->yTiles - modX;
-                u16 metatile = ((const u16 *)((const u8 *)bg->metatileMap + (bg->mapWidth * 2) * divX))[divY];
+                u16 metatile = *(const u16 *)((const u8 *)bg->metatileMap + divX * (bg->mapWidth << 1) + (divY << 1));
                 s32 tileIndex = (metatile * bg->xTiles * bg->yTiles) + (modX * bg->xTiles + modY);
                 u8 *src = (u8 *)bg->layout + (tileIndex * param3);
                 u8 *dst = (u8 *)bg->layoutVram + bg->unk24 + (x * param4) + bg->unk22 + (y * param3);
@@ -1472,5 +1516,4 @@ NONMATCH("asm/non_matching/engine/background__unused__sub_80BF1CC.inc",
         y = nextY;
     }
 }
-END_NONMATCH
 #endif
