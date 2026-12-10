@@ -174,8 +174,7 @@ void Task_BreakableWall(void)
     sub_8034D74();
 }
 
-// (98.91%) https://decomp.me/scratch/SCkrx
-NONMATCH("asm/non_matching/game/interactables/breakable_wall__sub_8034A20.inc", s16 sub_8034A20(Player *p))
+s16 sub_8034A20(Player *p)
 {
     if (p->charFlags.someIndex != 3) {
         switch (p->charFlags.anim0) {
@@ -211,18 +210,19 @@ NONMATCH("asm/non_matching/game/interactables/breakable_wall__sub_8034A20.inc", 
             case 531:
             case 689:
             case 695: {
-                return 2;
+                goto ret2;
             } break;
 
             case 38: {
                 if (p->charFlags.state1 != 2) {
-                    return 2;
+                    goto ret2;
                 }
             } break;
         }
     }
 
     if ((p->charFlags.anim0 == 213) && (p->charFlags.state1 == 1)) {
+    ret2:
         return 2;
     }
 
@@ -232,7 +232,6 @@ NONMATCH("asm/non_matching/game/interactables/breakable_wall__sub_8034A20.inc", 
 
     return 1;
 }
-END_NONMATCH
 
 void sub_8034C60(s16 param0)
 {

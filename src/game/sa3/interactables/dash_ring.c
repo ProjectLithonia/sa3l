@@ -300,7 +300,7 @@ static bool32 SetPlayerAcceleration(Player *p, u8 i)
     }
 }
 
-NONMATCH("asm/non_matching/game/interactables/dash_ring__sub_80358A0.inc", void sub_80358A0(void))
+void sub_80358A0(void)
 {
     DashRing *ring = TASK_DATA(gCurTask);
     MapEntity *me = ring->base.me;
@@ -321,17 +321,42 @@ NONMATCH("asm/non_matching/game/interactables/dash_ring__sub_80358A0.inc", void 
     qRight = qLeft + qWidth;
     qBottom = qTop + qHeight;
 
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    {
+        s32 v = ((SIN(ring->unk6C) * qWidth) >> 14);
+        register s32 res;
+        if (ring->kind & 0x2) {
+            res = qRight - v;
+        } else {
+            asm("");
+            res = qRight + v;
+        }
+        ring->qWorldX = res;
+    }
+
+    {
+        s32 *qy = &ring->qWorldY;
+        s32 v = ((qHeight * SIN(ring->unk6C)) >> 14);
+        if (ring->kind & 0x1) {
+            *qy = qBottom - v;
+        } else {
+            asm("");
+            *qy = qBottom + v;
+        }
+    }
+#else
     ring->qWorldX = ({
         s32 v = ((SIN(ring->unk6C) * qWidth) >> 14);
-        qRight - ((ring->kind & 0x2) ? +v : -v);
+        (ring->kind & 0x2) ? (qRight - v) : (qRight + v);
     });
 
     ring->qWorldY = ({
         s32 v = ((qHeight * SIN(ring->unk6C)) >> 14);
-        (qBottom - (!(ring->kind & 0x1) ? -v : +v));
+        (ring->kind & 0x1) ? (qBottom - v) : (qBottom + v);
     });
+#endif
 }
-END_NONMATCH
 
 void sub_803598C(u8 type, Sprite *s, Sprite *s2)
 {

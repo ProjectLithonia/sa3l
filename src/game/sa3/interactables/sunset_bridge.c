@@ -239,24 +239,28 @@ void sub_8044F74(SunsetBridge *bridge)
     }
 }
 
-// (92.63%) https://decomp.me/scratch/M2IgH
-NONMATCH("asm/non_matching/game/interactables/Sunset_Bridge__sub_8045060.inc", void sub_8045060(SunsetBridge *bridge))
+void sub_8045060(SunsetBridge *bridge)
 {
     s32 numSegments = bridge->numSegments;
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    register s32 r1 asm("r1") = 0;
+#else
+    s32 r1 = 0;
+#endif
     u8 i;
-    s16 r1 = 0;
 
-    for (i = 0; i < numSegments; i++, r1 += bridge->unk24) {
-        bridge->unk28[i] = (SIN(r1) * bridge->unk22) >> 14;
+    for (i = 0; i < numSegments;) {
+        bridge->unk28[i] = (SIN(r1 = (s16)r1) * bridge->unk22) >> 14;
+        i++;
+        r1 = (u16)(r1 + bridge->unk24);
     }
-    // _080450AE
 
     // Set remaining segments' y positions to 0
     for (; i < MAX_BRIDGE_SEGMENTS; i++) {
         bridge->unk28[i] = 0;
     }
 }
-END_NONMATCH
 
 void sub_80450D8(SunsetBridge *bridge, Player *p)
 {
