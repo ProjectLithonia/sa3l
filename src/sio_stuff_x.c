@@ -26,6 +26,30 @@ typedef struct {
     u8 unk3;
 } RectU8;
 
+PACKED(Cmd5_80274F4, {
+    u8 unk0;
+    u16 unk1;
+    u16 unk3;
+});
+
+PACKED(Cmd5_8027538, {
+    u8 unk0;
+    s32 unk1;
+});
+
+PACKED(Cmd5_8027674, {
+    u8 unk0;
+    u8 unk1;
+    u8 unk2;
+    u16 unk3;
+});
+
+typedef struct {
+    u8 filler0[4];
+    s32 unk4;
+    s32 unk8;
+} EntitiesManagerData;
+
 typedef struct {
     u8 unk0;
     u8 unk1;
@@ -84,6 +108,11 @@ extern void sub_802613C(void);
 extern void sub_80022E8(s16 level);
 extern void sub_8026AB8(void *arg0);
 
+void sub_8027538(s32 arg0);
+void sub_8027578(s32 arg0);
+void sub_80275F0(u8 arg0, s8 arg1, u8 arg2);
+void sub_8027620(u32 arg0, u32 arg1);
+void sub_8027658(void);
 void sub_802773C(u16 arg0, u16 arg1);
 void sub_8027768(u16 arg0, u16 arg1);
 void sub_80277AC(u16 arg0, u16 arg1);
@@ -136,6 +165,122 @@ s16 sub_8029368(void);
 u8 sub_80293BC(void);
 void Task_8029648(void);
 void TaskDestructor_8029774(Task *t);
+
+void sub_80274F4(u8 arg0, u16 x, s16 y)
+{
+    Cmd5_80274F4 sp0;
+
+    sp0.unk0 = (arg0 & 7) | 0x10;
+    sp0.unk1 = x;
+    sp0.unk3 = y;
+    sub_8026AB8(&sp0);
+}
+
+void sub_8027538(s32 arg0)
+{
+    Cmd5_8027538 sp0;
+    EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
+    s32 val = arg0 - mgr->unk4;
+
+    sp0.unk0 = 0x18;
+    sp0.unk1 = val;
+    sub_8026AB8(&sp0);
+}
+
+void sub_8027578(s32 arg0)
+{
+    Cmd5_8027538 sp0;
+    EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
+    s32 val = arg0 - mgr->unk8;
+
+    sp0.unk0 = 0x20;
+    sp0.unk1 = val;
+    sub_8026AB8(&sp0);
+}
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_80275B8.inc", void sub_80275B8(u32 level, u8 arg1, u8 arg2))
+{
+    u8 sp0[5];
+    u8 lvl = level;
+
+    sp0[0] = 0x38;
+    sp0[1] = 1;
+    sp0[2] = arg2;
+    if (lvl == 1) {
+        sp0[4] = arg1;
+    }
+    sp0[3] = lvl;
+    sub_8026AB8(sp0);
+}
+END_NONMATCH
+
+void sub_80275F0(u8 arg0, s8 arg1, u8 arg2)
+{
+    u8 sp0[5];
+
+    sp0[0] = 0x38;
+    sp0[1] = 0x20;
+    sp0[2] = arg2;
+    sp0[4] = arg1;
+    sp0[3] = arg0;
+    sub_8026AB8(sp0);
+}
+
+void sub_8027620(u32 arg0, u32 arg1)
+{
+    Cmd5_80274F4 sp0;
+
+    sp0.unk0 = 0x30;
+    sp0.unk1 = arg0;
+    sp0.unk3 = arg1;
+    sub_8026AB8(&sp0);
+}
+
+void sub_8027658(void)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 5;
+    sub_8026AB8(sp0);
+}
+
+void sub_8027674(u8 param0, u16 param1)
+{
+    Cmd5_8027674 sp0;
+
+    sp0.unk0 = 0x38;
+    sp0.unk1 = 0xC;
+    sp0.unk2 = param0;
+    sp0.unk3 = param1;
+    sub_8026AB8(&sp0);
+}
+
+void sub_80276A8(u8 charId)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 6;
+    if (gStageData.playerIndex == 0 && gStageData.levelTimer == 0) {
+        sp0[2] = gStageData.mpOpponentPlayerIndex;
+    } else {
+        sp0[2] = charId;
+        gStageData.mpOpponentPlayerIndex = charId;
+    }
+    sub_8026AB8(sp0);
+}
+
+void sub_80276F4(u16 somePlayerFlags, u16 playerIndex)
+{
+    Cmd5_80274F4 sp0;
+
+    gStageData.unk8F = 1;
+    sp0.unk0 = 0x28;
+    sp0.unk1 = somePlayerFlags;
+    sp0.unk3 = playerIndex;
+    sub_8026AB8(&sp0);
+}
 
 void sub_802773C(u16 arg0, u16 arg1)
 {
