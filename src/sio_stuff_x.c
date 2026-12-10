@@ -82,7 +82,18 @@ extern void sub_80260F0(void);
 extern s16 sub_802610C(void);
 extern void sub_802613C(void);
 extern void sub_80022E8(s16 level);
+extern void sub_8026AB8(void *arg0);
 
+void sub_802773C(u16 arg0, u16 arg1);
+void sub_8027768(u16 arg0, u16 arg1);
+void sub_80277AC(u16 arg0, u16 arg1);
+void sub_80277F0(u16 arg0, u16 arg1);
+void sub_8027834(void);
+void sub_802785C(void);
+void sub_8027878(u8 arg0);
+void sub_802789C(void);
+void sub_80278C4(void);
+void sub_80278DC(void);
 void sub_80278F8(UnkSio80278F8 *arg0);
 void sub_8027904(void);
 void sub_8027908(void);
@@ -125,6 +136,131 @@ s16 sub_8029368(void);
 u8 sub_80293BC(void);
 void Task_8029648(void);
 void TaskDestructor_8029774(Task *t);
+
+void sub_802773C(u16 arg0, u16 arg1)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 7;
+    sp0[2] = 1 << arg0;
+    sp0[3] = arg1;
+    sub_8026AB8(sp0);
+}
+
+void sub_8027768(u16 arg0, u16 arg1)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 8;
+    if (arg0 & 1) {
+        if (arg1 == 0) {
+            sp0[2] = 5;
+        } else {
+            sp0[2] = 0xA;
+        }
+    } else if (arg1 != 0) {
+        sp0[2] = 5;
+    } else {
+        sp0[2] = 0xA;
+    }
+    sub_8026AB8(sp0);
+}
+
+void sub_80277AC(u16 arg0, u16 arg1)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 9;
+    if (arg0 & 1) {
+        if (arg1 == 0) {
+            sp0[2] = 0xA;
+        } else {
+            sp0[2] = 5;
+        }
+    } else if (arg1 != 0) {
+        sp0[2] = 0xA;
+    } else {
+        sp0[2] = 5;
+    }
+    sub_8026AB8(sp0);
+}
+
+void sub_80277F0(u16 arg0, u16 arg1)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 0xA;
+    if (arg0 & 1) {
+        if (arg1 != 0) {
+            sp0[2] = 0xA;
+        } else {
+            sp0[2] = 5;
+        }
+    } else if (arg1 != 0) {
+        sp0[2] = 5;
+    } else {
+        sp0[2] = 0xA;
+    }
+    sub_8026AB8(sp0);
+}
+
+void sub_8027834(void)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 0x23;
+    sp0[3] = gStageData.lives;
+    sub_8026AB8(sp0);
+}
+
+void sub_802785C(void)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 0x21;
+    sub_8026AB8(sp0);
+}
+
+void sub_8027878(u8 arg0)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 0x24;
+    sp0[2] = arg0;
+    sub_8026AB8(sp0);
+}
+
+void sub_802789C(void)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 0x25;
+    *(u16 *)&sp0[2] = gStageData.levelTimer;
+    sub_8026AB8(sp0);
+}
+
+void sub_80278C4(void)
+{
+    gMultiSioSend.patU.unk12 = gStageData.unk5;
+    gMultiSioSend.patU.levelTimer = gStageData.levelTimer;
+}
+
+void sub_80278DC(void)
+{
+    u8 sp0[4];
+
+    sp0[0] = 0x38;
+    sp0[1] = 3;
+    sub_8026AB8(sp0);
+}
 
 void sub_80278F8(UnkSio80278F8 *arg0)
 {
