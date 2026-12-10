@@ -5,6 +5,8 @@
 #include "game/save.h"
 #include "game/screen_fade.h"
 #include "game/sa3/stage/stage.h"
+#include "game/shared/stage/tilemap_table.h"
+#include "lib/m4a/m4a.h"
 
 // TODO: Merge with "./src/sio_stuff_x.c"
 
@@ -2038,57 +2040,48 @@ s16 sub_8025D58(void)
     return gStageData.playerIndex;
 }
 
-#if 0
-s16 sub_8025E24(u8 arg0) {
-    s32 var_r6;
-    u8 *temp_r1;
-    u8 temp_r0;
-    u8 temp_r3;
-    u8 var_r0;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8025E24.inc", s16 sub_8025E24(u8 arg0))
+{
+    Struct_03001060 *strc = &gUnknown_03001060;
+    s32 var_r6 = 0;
 
-    temp_r3 = arg0;
-    var_r6 = 0;
     if (0x81 & gMultiSioStatusFlags) {
-        if (!(gMultiSioStatusFlags & (1 << temp_r3))) {
-            temp_r1 = &gUnknown_03001060.unk0[temp_r3];
-            temp_r0 = *temp_r1 + 1;
-            *temp_r1 = temp_r0;
-            if ((u32) temp_r0 > 0xB4U) {
+        if (!(gMultiSioStatusFlags & (1 << arg0))) {
+            u8 val = ++strc->filler0[arg0];
+            if (val > 0xB4U) {
                 return -2;
             }
-            goto block_5;
+        } else {
+            strc->filler0[arg0] = 0;
         }
-        gUnknown_03001060.unk0[temp_r3] = 0;
-        goto block_5;
     }
-block_5:
     if (0x100 & gMultiSioStatusFlags) {
         var_r6 = 1;
     }
-    if ((0x1000 & gMultiSioStatusFlags) || ((var_r6 != 0) && !(gMultiSioStatusFlags & 1) && (gMultiSioRecv->pat0.unk0 != 0)) || ((gUnknown_03001060.unk7 != 0) && (gUnknown_03001060.unk7 != (gMultiSioStatusFlags & 0xF)))) {
-        gUnknown_03001060.unk0[6] += 1;
-        if ((s32) gUnknown_03001060.unk0[6] >= (s32) ((s8) gUnknown_03001060.unk0[4] + 8)) {
+    if ((0x1000 & gMultiSioStatusFlags) || (var_r6 != 0 && !(gMultiSioStatusFlags & 1) && gMultiSioRecv->pat0.unk0 != 0)
+        || (strc->unk7 != 0 && strc->unk7 != (gMultiSioStatusFlags & 0xF))) {
+        strc->filler0[6] += 1;
+        if (strc->filler0[6] >= ((s8)strc->filler0[4] + 8)) {
             return -1;
         }
-        goto block_16;
+    } else {
+        strc->filler0[6] = 0;
     }
-    gUnknown_03001060.unk0[6] = 0;
-block_16:
-    if ((s32) (s8) gUnknown_03001060.unk0[4] > 0) {
-        var_r0 = gUnknown_03001060.unk0[4] - 1;
-        goto block_20;
-    }
-    if ((s32) (s8) gUnknown_03001060.unk0[4] < 0) {
-        var_r0 = gUnknown_03001060.unk0[4] + 1;
-block_20:
-        gUnknown_03001060.unk0[4] = var_r0;
+    if ((s8)strc->filler0[4] > 0) {
+        strc->filler0[4]--;
+    } else if ((s8)strc->filler0[4] < 0) {
+        strc->filler0[4]++;
     }
     return 0;
 }
+END_NONMATCH
 
-void sub_8025EEC(void) {
+void sub_8025EEC(void)
+{
     SioStuffX_90 *strc90;
-    gTilemapsRef = (void*)gTilemaps;
+    Background *bg;
+
+    gTilemapsRef = (void *)gTilemaps;
     gStageData.language = LOADED_SAVE->language;
     strc90 = TASK_DATA(TaskCreate(Task_90_8026080, sizeof(SioStuffX_90), 0x2000U, 0U, NULL));
     strc90->unk8C = 0x12C;
@@ -2106,39 +2099,42 @@ void sub_8025EEC(void) {
     gBgScrollRegs[0][1] = 0;
     gBgScrollRegs[1][0] = 0;
     gBgScrollRegs[1][1] = 0;
-    strc90->bg4C.graphics.dest = (void *)0x0600C000;
-    strc90->bg4C.graphics.anim = 0;
-    strc90->bg4C.layoutVram = (u16 *)0x0600F800;
-    strc90->bg4C.unk18 = 0;
-    strc90->bg4C.unk1A = 0;
-    strc90->bg4C.tilemapId = 0x18A;
-    strc90->bg4C.unk1E = 0;
-    strc90->bg4C.unk20 = 0;
-    strc90->bg4C.unk22 = 0;
-    strc90->bg4C.unk24 = 0;
-    strc90->bg4C.targetTilesX = 0x20;
-    strc90->bg4C.targetTilesY = 0x20;
-    strc90->bg4C.paletteOffset = 0;
-    strc90->bg4C.flags = 0;
-    DrawBackground(&strc90->bg4C);
-    strc90->bgC.graphics.dest = (void *)0x06008000;
-    strc90->bgC.graphics.anim = 0;
-    strc90->bgC.layoutVram = (u16 *)0x0600B800;
-    strc90->bgC.unk18 = 0;
-    strc90->bgC.unk1A = 0;
-    strc90->bgC.tilemapId = gStageData.language + 0x183;
-    strc90->bgC.unk1E = 0;
-    strc90->bgC.unk20 = 0;
-    strc90->bgC.unk22 = 0;
-    strc90->bgC.unk24 = 0;
-    strc90->bgC.targetTilesX = 0x20;
-    strc90->bgC.targetTilesY = 0x20;
-    strc90->bgC.paletteOffset = 0;
-    strc90->bgC.flags = 0x11;
-    DrawBackground(&strc90->bgC);
+    bg = &strc90->bg4C;
+    bg->graphics.dest = (void *)0x0600C000;
+    bg->graphics.anim = 0;
+    bg->layoutVram = (u16 *)0x0600F800;
+    bg->unk18 = 0;
+    bg->unk1A = 0;
+    bg->tilemapId = 0x18A;
+    bg->unk1E = 0;
+    bg->unk20 = 0;
+    bg->unk22 = 0;
+    bg->unk24 = 0;
+    bg->targetTilesX = 0x20;
+    bg->targetTilesY = 0x20;
+    bg->paletteOffset = 0;
+    bg->flags = 0;
+    DrawBackground(bg);
+    bg = &strc90->bgC;
+    bg->graphics.dest = (void *)0x06008000;
+    bg->graphics.anim = 0;
+    bg->layoutVram = (u16 *)0x0600B800;
+    bg->unk18 = 0;
+    bg->unk1A = 0;
+    bg->tilemapId = gStageData.language + 0x183;
+    bg->unk1E = 0;
+    bg->unk20 = 0;
+    bg->unk22 = 0;
+    bg->unk24 = 0;
+    bg->targetTilesX = 0x20;
+    bg->targetTilesY = 0x20;
+    bg->paletteOffset = 0;
+    bg->flags = 0x11;
+    DrawBackground(bg);
     m4aMPlayAllStop();
     m4aSongNumStart(0x64U);
-    gFlags = gFlags & 0xFFFFBFFF & 0xFFFF7FFF;
+    gFlags &= ~0x4000;
+    gFlags &= ~0x8000;
     m4aSoundVSyncOn();
     sub_8001E84();
     gMultiSioEnabled = 0;
@@ -2146,98 +2142,98 @@ void sub_8025EEC(void) {
     MultiSioInit(0U);
 }
 
-void Task_90_8026080(void) {
+void Task_90_8026080(void)
+{
     SioStuffX_90 *strc90 = TASK_DATA(gCurTask);
-    u16 temp_r2;
+    ScreenFade *fade = &strc90->fade;
+    s32 temp_r2;
 
-    if (((UpdateScreenFade(&strc90->fade) << 0x18) != 0) && ((temp_r2 = strc90->unk8C - 1, strc90->unk8C = temp_r2, ((3 & gPressedKeys) != 0)) || ((temp_r2 << 0x10) == 0))) {
-        strc90->fade.window = 0;
-        strc90->fade.flags = 1;
-        strc90->fade.brightness = 0;
-        strc90->fade.speed = 0x400;
-        strc90->fade.bldCnt = 0xFF;
-        strc90->fade.bldAlpha = 0;
-        ScreenFadeUpdateValues(&strc90->fade);
-        gCurTask->main = (void (*)()) Task_90_802618C;
+    if ((UpdateScreenFade(fade) << 0x18) != 0) {
+        temp_r2 = strc90->unk8C - 1;
+        strc90->unk8C = temp_r2;
+        if (((3 & gPressedKeys) != 0) || ((temp_r2 << 0x10) == 0)) {
+            fade->window = 0;
+            fade->flags = 1;
+            fade->brightness = 0;
+            fade->speed = 0x400;
+            fade->bldCnt = 0xFF;
+            fade->bldAlpha = 0;
+            ScreenFadeUpdateValues(fade);
+            gCurTask->main = Task_90_802618C;
+        }
     }
 }
 
-void sub_80260F0(void) {
+void sub_80260F0(void)
+{
     gMultiSioEnabled = 0;
     MultiSioStop();
     MultiSioInit(0U);
 }
 
-s16 sub_802610C(void) {
-    if (gStageData.playerIndex == SIO_MULTI_CNT->id) {
-        return sub_8025E24(gStageData.playerIndex);
+s16 sub_802610C(void)
+{
+    u32 id = SIO_MULTI_CNT->id;
+
+    if (gStageData.playerIndex != id) {
+        return -1;
     }
-    return -1;
+    return sub_8025E24(gStageData.playerIndex);
 }
 
-void sub_802613C(void) {
+void sub_802613C(void)
+{
     gFlags &= 0xFFFFFBFF;
     TaskCreate(Task_8026178, 0U, 0x2000U, 0U, NULL);
 }
 
-void sub_802616C(u8 arg0) {
-    gUnknown_03001060.unk0[4] = arg0;
+void sub_802616C(u8 arg0)
+{
+    gUnknown_03001060.filler0[4] = arg0;
 }
 
-void Task_8026178(void) {
+void Task_8026178(void)
+{
     sub_8001D58(sub_8025EEC, 0);
 }
 
-void Task_90_802618C(void) {
+void Task_90_802618C(void)
+{
     SioStuffX_90 *strc90 = TASK_DATA(gCurTask);
     if ((UpdateScreenFade(&strc90->fade) << 0x18) != 0) {
         LaunchTitleScreen();
     }
 }
 
-void sub_80261B0(void) {
-    Player *temp_r1;
-    s16 temp_r0_2;
-    s16 temp_r0_4;
-    s16 temp_r2_3;
-    s16 var_r1;
-    s16 var_r1_2;
-    s16 var_r1_3;
-    u16 temp_r0;
-    u16 temp_r0_3;
-    u16 temp_r2_2;
-    u8 *temp_r2;
-    union MultiSioData *temp_r2_4;
+NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80261B0.inc", void sub_80261B0(void))
+{
+    struct PlayerCharFlags2C {
+        u8 pad[0x28];
+        u32 unk28;
+        u32 unk2C_01 : 3;
+        u32 unk2C_08 : 3;
+        u32 unk2C_40 : 2;
+        u8 pad2[sizeof(Player) - 0x28 - 8];
+    };
+    s16 i;
 
-    var_r1 = 0;
     gUnknown_03001CC0[0][0] = (gUnknown_03001CC0[0][0] + 1) & 3;
     gUnknown_03001CC0[0][1] = 0;
-    do {
-        temp_r0_2 = var_r1;
-        temp_r2 = (temp_r0_2 * 5) + &gUnknown_03001CC0[0][2];
-        *temp_r2 |= 0xFF;
-        temp_r0 = temp_r0_2 + 1;
-        var_r1 = (s16) temp_r0;
-    } while ((s32) (s16) temp_r0 <= 7);
-    var_r1_2 = 0;
-    do {
-        temp_r2_3 = var_r1_2;
-        temp_r1 = &gPlayers[temp_r2_3];
-//        temp_r1->unk2C = (u8) ((-0x39 & temp_r1->unk2C) | 0x20);
-        temp_r2_2 = temp_r2_3 + 1;
-        var_r1_2 = (s16) temp_r2_2;
-    } while ((s32) (s16) temp_r2_2 <= 3);
+    for (i = 0; i < 8; i++) {
+        gUnknown_03001CC0[i][2] |= 0xFF;
+    }
+    for (i = 0; i < 4; i++) {
+        ((struct PlayerCharFlags2C *)gPlayers)[i].unk2C_08 = 4;
+    }
     gMultiSioSend.pat4.unk12 = 0xFF;
-    var_r1_3 = 0;
-    do {
-        temp_r0_4 = var_r1_3;
-        temp_r2_4 = &gMultiSioRecv[temp_r0_4];
-        temp_r2_4->pat4.unk12 |= 0xFF;
-        temp_r0_3 = temp_r0_4 + 1;
-        var_r1_3 = (s16) temp_r0_3;
-    } while ((s32) (s16) temp_r0_3 <= 3);
+    for (i = 0; i < 4; i++) {
+        union MultiSioData *recv = &gMultiSioRecv[i];
+        recv->pat4.unk12 |= 0xFF;
+    }
 }
+END_NONMATCH
 
+#if 0
 #if 0
 void sub_8026254(Player *p) {
     s16 temp_r2;
@@ -3446,7 +3442,8 @@ void sa2__sub_8081604(void) {
         }
     } else {
         temp_r6->unkDD = temp_r1;
-        gFlags = gFlags & 0xFFFFBFFF & 0xFFFF7FFF;
+        gFlags &= ~0x4000;
+    gFlags &= ~0x8000;
         m4aSoundVSyncOn();
     }
     if ((temp_r7->unkDD == 0) && (2 & gPressedKeys)) {
