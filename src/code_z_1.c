@@ -428,1034 +428,630 @@ void sub_80C4E24(UnknownIwramData **param0, u8 param1, s32 **param2)
     }
 }
 
-#if 0
-void sub_80C4EB0(UnknownIwramData **param0, u8 param1, u32 mask) {
-    s32 sp0;
-    s32 spC;
-    s32 sp14;
-    s32 sp18;
-    s32 sp1C;
-    s32 sp20;
-    s32 sp24;
-    s32 sp28;
-    s32 sp2C;
-    void *sp30;
-    s32 sp34;
-    u32 sp38;
-    s32 sp3C;
-    Sprite *temp_r2_7;
-    s16 temp_r2_5;
-    s16 temp_r2_6;
-    s16 temp_r3_3;
-    s16 temp_r4_2;
-    s16 var_r2_2;
-    s16 var_sb;
-    s32 temp_r0;
-    s32 temp_r0_13;
-    s32 temp_r2;
-    s32 temp_r2_4;
-    s32 temp_r3_2;
-    s32 temp_r3_4;
-    s32 temp_r7_2;
-    u16 temp_r0_2;
-    u16 temp_r0_3;
-    u16 temp_r0_6;
-    u16 temp_r2_3;
-    u16 var_r0;
-    u16 var_r4;
-    u32 temp_r0_15;
-    u32 temp_r0_8;
-    u16 i;
-    u8 temp_r0_10;
-    u8 temp_r0_11;
-    u8 temp_r0_12;
-    u8 temp_r0_14;
-    u8 temp_r0_4;
-    u8 temp_r0_5;
-    u8 temp_r0_7;
-    u8 temp_r0_9;
-    u8 temp_r4;
-    u8 var_r6;
-    u8 var_r6_2;
-    u8 var_r7;
-    u8 var_sl;
-    void *temp_r1;
-    void *temp_r2_2;
-    void *temp_r3;
-    UnknownIwramData *temp_r5;
-    void *temp_r7;
-    void *var_r2;
+NONMATCH("asm/non_matching/engine/code_z_1__sub_80C4EB0.inc", s32 sub_80C4EB0(UnknownIwramData **param0, u8 param1, u32 mask))
+{
+    u8 flags = 0;
+    s32 ret = 0;
+    s16 i;
 
-    spC = (s32) param1;
-    var_sl = 0;
-    sp2C = 0;
-    for(i = 0; i < spC; i++)
-    {
-        temp_r5 = param0[i];
-        if (temp_r5->unk2 != 0) {
-            sub_80C4EB0(temp_r5 + 0x30, temp_r5->unk2, mask);
-        }
-        temp_r2 = temp_r5->unk1C;
-        temp_r0_2 = temp_r5->unk8 + 1;
-        temp_r5->unk8 = temp_r0_2;
-        var_r4 = temp_r0_2;
-        temp_r0_3 = (((temp_r5->unk0 * 0x10) + temp_r2) - 0x10)->unk4;
-        if ((u32) var_r4 > (u32) temp_r0_3) {
-            var_r4 = 0;
-            temp_r5->unk1 = 0U;
-        } else if (var_r4 == temp_r0_3) {
-            sp2C = -1;
-        }
-        temp_r0_4 = temp_r5->unk1;
-        var_r2 = temp_r2 + (temp_r0_4 * 0x10);
-        var_r6 = temp_r0_4;
-        temp_r0_5 = temp_r5->unk0;
-        for (var_r6 = temp_r0_4; var_r6 < temp_r0_5; var_r6++) 
-        {
-            temp_r7 = temp_r5 + 4;
-loop_10:
-            temp_r0_6 = var_r2->unk4;
-            if (temp_r0_6 == var_r4) {
-                DmaCopy32(3, var_r2, temp_r7, 0x10);
-                temp_r5->unk1 = var_r6;
-                temp_r5->unk28 = (s32) ((temp_r5->unk0 * 0x10) + temp_r2 + (var_r6 * temp_r5->unk3 * 4) + 4);
-                if (temp_r5->unk14 == NULL) {
+    for (i = 0; i < param1; i++) {
+        UnknownIwramData *data = param0[i];
+        AnimKeyframe *kfBase;
+        AnimKeyframe *kf;
+        u16 frame;
+        u16 lastFrame;
+        u8 j;
+        u8 found;
 
-                } else {
-                    sub_80C5294(temp_r5);
+        if (data->unk2 != 0) {
+            sub_80C4EB0(data->unk30, data->unk2, mask);
+        }
+
+        kfBase = (AnimKeyframe *)data->unk1C;
+        frame = ++data->unk8;
+        lastFrame = kfBase[data->unk0 - 1].frame;
+        if (frame > lastFrame) {
+            frame = 0;
+            data->unk1 = 0;
+        } else if (frame == lastFrame) {
+            ret = -1;
+        }
+
+        kf = &kfBase[data->unk1];
+        j = data->unk1;
+        found = 0;
+        for (; j < data->unk0; kf++, j++) {
+            if (kf->frame == frame) {
+                DmaCopy32(3, kf, &data->unk4, 0x10);
+                data->unk1 = j;
+                data->unk28 = (s32)((u32 *)((u8 *)kfBase + data->unk0 * 16) + j * data->unk3 + 1);
+                if (data->spr14 != NULL) {
+                    sub_80C5294(data);
                 }
-            } else {
-                if ((u32) temp_r0_6 > (u32) var_r4) {
-                    if (var_r6 != 0) {
-                        DmaCopy32(3, var_r2 - 0x10, temp_r7, 0x10);
-                        temp_r5->unk8 = var_r4;
-                    }
-                    break;
+                found = 1;
+                break;
+            } else if (kf->frame > frame) {
+                if (j != 0) {
+                    DmaCopy32(3, --kf, &data->unk4, 0x10);
+                    data->unk8 = frame;
                 }
-                var_r2 += 0x10;
-                temp_r0_7 = var_r6 + 1;
-                temp_r0_8 = temp_r0_7 << 0x18;
-                var_r6 = temp_r0_7;
-                if (temp_r0_8 >= (u32) (temp_r0_5 << 0x18)) {
-                    break;
-                }
-                goto loop_10;
+                break;
             }
-        } 
-        {
-block_18:
-            if (sp2C == 0) {
-                temp_r0_9 = var_r6 - 1;
-                sp14 = (s32) temp_r0_9;
-                temp_r5->unk1 = temp_r0_9;
-                temp_r5->unk28 = (s32) ((temp_r5->unk0 * 0x10) + temp_r2 + (sp14 * temp_r5->unk3 * 4) + 4);
-                temp_r0_10 = sp14 + 1;
-                sp0 = temp_r0_10;
-                if ((u32) temp_r0_10 < (u32) temp_r5->unk0) {
-                    temp_r7_2 = sp14 + 3;
-                    if ((s32) sp0 < temp_r7_2) {
-loop_23:
-                        temp_r4 = sp0;
-                        temp_r2_2 = (temp_r4 * 0x10) + temp_r5->unk1C;
-                        temp_r3 = temp_r2_2 - 0x10;
-                        if (temp_r3->unk8 != temp_r2_2->unk8) {
-                            var_sl |= 2;
-                        }
-                        if (temp_r3->unkC != temp_r2_2->unkC) {
-                            var_sl |= 4;
-                        }
-                        if (temp_r3->unk6 != temp_r2_2->unk6) {
-                            var_sl |= 1;
-                        }
-                        temp_r0_11 = temp_r4 + 1;
-                        sp0 = temp_r0_11;
-                        if (((u32) temp_r0_11 < (u32) temp_r5->unk0) && ((s32) sp0 < temp_r7_2)) {
-                            goto loop_23;
-                        }
-                    }
+        }
+
+        if (!found) {
+            u8 idx[2];
+            s16 tmpScale[2];
+            s32 startIdx = (u8)(j - 1);
+            s16 prevAngle;
+            Vec2_32 pos;
+            u8 k;
+
+            data->unk1 = startIdx;
+            data->unk28 = (s32)((u32 *)((u8 *)kfBase + data->unk0 * 16) + startIdx * data->unk3 + 1);
+
+            for (idx[0] = startIdx + 1; (idx[0] < data->unk0) && ((s32)idx[0] < startIdx + 3); idx[0]++) {
+                AnimKeyframe *cur = &((AnimKeyframe *)data->unk1C)[idx[0]];
+                AnimKeyframe *prev = cur - 1;
+                if (prev->pos.raw != cur->pos.raw) {
+                    flags |= 2;
                 }
-                if (var_sl == 0) {
+                if (prev->scale.raw != cur->scale.raw) {
+                    flags |= 4;
+                }
+                if (prev->rotation != cur->rotation) {
+                    flags |= 1;
+                }
+            }
 
-                } else {
-                    var_r6_2 = 0;
-                    if (4 & var_sl) {
-                        temp_r5->unk12 = 0U;
-                        temp_r5->unk10 = 0U;
-                    }
-                    if (2 & var_sl) {
-                        sp20 = 0;
-                        sp1C = 0;
-                    }
-                    if (1 & var_sl) {
-                        temp_r5->unkA = 0U;
-                    }
-                    sp0 = (u8) subroutine_arg0.unk14;
-                    sp38 = sp14 << 0x18;
-                    if ((u32) (u8) sp14 >= (u32) temp_r5->unk0) {
+            if (flags != 0) {
+                k = 0;
+                if (flags & 4) {
+                    data->unk12 = 0;
+                    data->unk10 = 0;
+                }
+                if (flags & 2) {
+                    pos.y = 0;
+                    pos.x = 0;
+                }
+                if (flags & 1) {
+                    data->unkA = 0;
+                }
 
-                    } else {
-                        sp30 = &subroutine_arg0 + 4;
-loop_42:
-                        var_sb = 0x100;
-                        var_r7 = 0;
-                        subroutine_arg0.unk1 = (u8) subroutine_arg0.unk14;
-                        sp34 = var_r6_2 + 1;
-                        if ((u32) (sp38 >> 0x18) < (u32) temp_r5->unk0) {
-loop_44:
-                            if (sp0 != subroutine_arg0.unk1) {
-                                temp_r3_2 = temp_r5->unk1C;
-                                temp_r2_3 = ((subroutine_arg0.unk1 * 0x10) + temp_r3_2)->unk4;
-                                var_sb = (s16) ((u32) ((var_sb * (s16) Div((temp_r5->unk8 - temp_r2_3) << 0x10, (((sp0 * 0x10) + temp_r3_2)->unk4 - temp_r2_3) << 8)) << 8) >> 0x10);
-                            }
-                            var_r7 += 1;
-                            if (var_r7 != 3) {
-                                temp_r0_12 = subroutine_arg0.unk1 + 1;
-                                subroutine_arg0.unk1 = temp_r0_12;
-                                if ((u32) temp_r0_12 < (u32) temp_r5->unk0) {
-                                    goto loop_44;
+                idx[0] = startIdx;
+                if ((u8)startIdx < data->unk0) {
+                    do {
+                        s16 weight = Q(1);
+                        u8 l = 0;
+                        idx[1] = startIdx;
+                        if ((u8)startIdx < data->unk0) {
+                            do {
+                                if (idx[0] != idx[1]) {
+                                    weight = (s16)((u32)((weight * (s16)Div(
+                                        (data->unk8 - ((AnimKeyframe *)data->unk1C)[idx[1]].frame) << 16,
+                                        (((AnimKeyframe *)data->unk1C)[idx[0]].frame - ((AnimKeyframe *)data->unk1C)[idx[1]].frame) << 8)) << 8) >> 16);
                                 }
-                            }
+                                l++;
+                            } while ((l != 3) && (++idx[1] < data->unk0));
                         }
-                        if (1 & var_sl) {
-                            var_r2_2 = 0x3FF & ((sp0 * 0x10) + temp_r5->unk1C)->unk6;
-                            if (var_r6_2 != 0) {
-                                temp_r4_2 = var_r2_2;
-                                temp_r3_3 = (s16) sp18;
-                                temp_r2_4 = (temp_r4_2 - temp_r3_3) & 0x3FF;
-                                if ((s32) gSineTable[temp_r2_4] >= 0) {
-                                    var_r0 = temp_r3_3 + temp_r2_4;
+
+                        if (flags & 1) {
+                            s16 angle = ((AnimKeyframe *)data->unk1C)[idx[0]].rotation & 0x3FF;
+                            if (k != 0) {
+                                s16 diff = (angle - prevAngle) & 0x3FF;
+                                if (gSineTable[diff] >= 0) {
+                                    angle = prevAngle + diff;
                                 } else {
-                                    var_r0 = temp_r3_3 - ((temp_r3_3 - temp_r4_2) & 0x3FF);
+                                    angle = prevAngle - ((prevAngle - angle) & 0x3FF);
                                 }
-                                var_r2_2 = (s16) var_r0;
                             }
-                            temp_r5->unkA = (u16) (((s32) (((s16) (u16) var_r2_2 * var_sb) << 8) >> 0x10) + temp_r5->unkA);
-                            sp18 = (s32) (u16) var_r2_2;
+                            data->unkA += ((s32)((u16)angle * weight) << 8) >> 16;
+                            prevAngle = (u16)angle;
                         }
-                        if (4 & var_sl) {
-                            temp_r2_5 = var_sb;
-                            temp_r3_4 = (s32) (temp_r2_5 * ((sp0 * 0x10) + temp_r5->unk1C)->unkC) >> 8;
-                            sp30->unk0 = (s16) temp_r3_4;
-                            sp30->unk2 = (u16) ((s32) (temp_r2_5 * ((sp0 * 0x10) + temp_r5->unk1C)->unkE) >> 8);
-                            temp_r5->unk10 = (u16) (temp_r5->unk10 + temp_r3_4);
-                            temp_r5->unk12 = (u16) (sp30->unk2 + temp_r5->unk12);
+
+                        if (flags & 4) {
+                            tmpScale[0] = (weight * ((AnimKeyframe *)data->unk1C)[idx[0]].scale.v.x) >> 8;
+                            tmpScale[1] = (weight * ((AnimKeyframe *)data->unk1C)[idx[0]].scale.v.y) >> 8;
+                            data->unk10 += tmpScale[0];
+                            data->unk12 += tmpScale[1];
                         }
-                        if (2 & var_sl) {
-                            temp_r1 = (sp0 * 0x10) + temp_r5->unk1C;
-                            temp_r2_6 = var_sb;
-                            temp_r0_13 = (s32) (temp_r2_6 * (temp_r1->unk8 << 8)) >> 8;
-                            sp24 = temp_r0_13;
-                            sp28 = (s32) (temp_r2_6 * (temp_r1->unkA << 8)) >> 8;
-                            sp1C += temp_r0_13;
-                            sp20 += sp28;
+
+                        if (flags & 2) {
+                            AnimKeyframe *kf2 = &((AnimKeyframe *)data->unk1C)[idx[0]];
+                            Vec2_32 delta;
+                            delta.x = (weight * (kf2->pos.v.x << 8)) >> 8;
+                            delta.y = (weight * (kf2->pos.v.y << 8)) >> 8;
+                            pos.x += delta.x;
+                            pos.y += delta.y;
                         }
-                        var_r6_2 = (u8) sp34;
-                        if (var_r6_2 != 3) {
-                            temp_r0_14 = sp0 + 1;
-                            sp0 = temp_r0_14;
-                            if ((u32) temp_r0_14 < (u32) temp_r5->unk0) {
-                                goto loop_42;
-                            }
-                        }
-                    }
+
+                        k++;
+                    } while ((k != 3) && (++idx[0] < data->unk0));
                 }
-                if (2 & var_sl) {
-                    temp_r5->unkC = (s16) (sp1C >> 8);
-                    temp_r5->unkE = (s16) (sp20 >> 8);
-                }
-                temp_r2_7 = temp_r5->unk14;
-                if ((temp_r2_7 != NULL) && !(temp_r5->unk4 & 4) && !(1 & mask)) {
-                    if (temp_r2_7->frameFlags & 0x18000) {
-                        UpdateSpriteAnimation_BG(temp_r2_7);
-                    } else {
-                        UpdateSpriteAnimation(temp_r2_7);
-                    }
+            }
+
+            if (flags & 2) {
+                data->unkC = pos.x >> 8;
+                data->unkE = pos.y >> 8;
+            }
+
+            if ((data->spr14 != NULL) && !(data->unk4 & 4) && !(mask & 1)) {
+                if (data->spr14->frameFlags & 0x18000) {
+                    UpdateSpriteAnimation_BG(data->spr14);
+                } else {
+                    UpdateSpriteAnimation(data->spr14);
                 }
             }
         }
     }
+
+    return ret;
 }
-#endif
+END_NONMATCH
 
-#if 0
-void sub_80C5294(void *arg0) {
-    s32 temp_r1_3;
-    s32 temp_r1_4;
-    u16 temp_r2_2;
-    u32 temp_r1_2;
-    u8 temp_r2;
-    u8 temp_r3;
-    void *temp_r1;
-    void *temp_r2_3;
-    void *temp_r3_2;
-    void *var_r5;
+void sub_80C5294(UnknownIwramData *data)
+{
+    AnimSpriteEntry *entry;
+    Sprite *s;
+    u8 idx = ((u8 *)&data->unk4)[3];
 
-    temp_r3 = arg0->unk7;
-    if (temp_r3 == 0) {
-        var_r5 = arg0->unk24;
+    if (idx == 0) {
+        entry = (AnimSpriteEntry *)data->unk24;
     } else {
-        temp_r2 = arg0->unk0;
-        var_r5 = arg0->unk1C + (temp_r2 * 0x10) + (((temp_r2 * arg0->unk3) + 1) * 4) + ((temp_r3 * 8) - 8);
+        u8 count = data->unk0;
+        entry = (AnimSpriteEntry *)(((u8 *)data->unk1C + count * 16) + (count * data->unk3 + 1) * 4) + (idx - 1);
     }
-    temp_r1 = arg0->unk14;
-    temp_r2_2 = var_r5->unk0;
-    if ((temp_r1->unkC != temp_r2_2) || (temp_r1->unk1A != var_r5->unk2)) {
-        temp_r1->unkC = temp_r2_2;
-        arg0->unk14->unk1A = (u8) var_r5->unk2;
-        temp_r3_2 = arg0->unk20;
-        temp_r1_2 = temp_r3_2->unk4;
-        if (0xF0000000 & temp_r1_2) {
-            temp_r2_3 = arg0->unk14;
-            temp_r2_3->unk0 = (s32) (temp_r1_2 & 0x0FFFFFFF);
-            temp_r1_3 = temp_r2_3->unk8 & 0xFFFE7FFF;
-            temp_r2_3->unk8 = temp_r1_3;
-            temp_r2_3->unk8 = (s32) (temp_r1_3 | ((((u32) temp_r3_2->unk4 >> 0x1C) - 1) << 0xF));
+
+    s = data->spr14;
+    if (s->anim != entry->anim || s->variant != entry->variant) {
+        AnimSpriteEntry *prev;
+        u32 prevTiles;
+
+        s->anim = entry->anim;
+        data->spr14->variant = entry->variant;
+        prev = (AnimSpriteEntry *)data->unk20;
+        prevTiles = prev->tiles;
+        if (prevTiles & 0xF0000000) {
+            Sprite *s2 = data->spr14;
+            s2->tiles = (void *)(prevTiles & 0x0FFFFFFF);
+            s2->frameFlags &= ~0x18000;
+            s2->frameFlags |= ((prev->tiles >> 28) - 1) << 15;
         } else {
-            if (temp_r1_2 == 0) {
-                VramFree((void *) arg0->unk14->unk0);
+            if (prevTiles == 0) {
+                VramFree(data->spr14->tiles);
             }
-            temp_r1_4 = var_r5->unk4;
-            if (temp_r1_4 == 0) {
-                arg0->unk14->unk0 = (s32) VramMalloc((u32) var_r5->unk3);
+            if (entry->tiles == 0) {
+                data->spr14->tiles = VramMalloc(entry->tileCount);
             } else {
-                arg0->unk14->unk0 = temp_r1_4;
+                data->spr14->tiles = (void *)entry->tiles;
             }
         }
-        arg0->unk20 = var_r5;
+        data->unk20 = (s32 *)entry;
     }
 }
 
-s32 sub_80C5334(void *arg0, u8 arg1, s32 arg2, u16 arg3) {
-    void *sp8;
-    s32 spC;
-    s32 sp10;
-    u32 sp14;
-    s32 sp18;
-    s32 sp1C;
-    s32 sp20;
-    s32 sp24;
-    s32 sp28;
-    s32 sp2C;
-    s32 sp30;
-    void *sp34;
-    s32 sp38;
-    u32 sp3C;
-    s32 sp40;
-    s16 temp_r2_4;
-    s16 temp_r2_5;
-    s16 temp_r3_3;
-    s16 temp_r4_3;
-    s16 var_r2_2;
-    s16 var_sb;
-    s32 temp_r0;
-    s32 temp_r0_11;
-    s32 temp_r2_3;
-    s32 temp_r2_6;
-    s32 temp_r3_4;
-    s32 temp_r7;
-    u16 temp_r0_2;
-    u16 temp_r0_4;
-    u16 temp_r2_2;
-    u16 var_r0;
-    u32 temp_r0_13;
-    u32 temp_r0_6;
-    u32 var_r1;
-    u8 temp_r0_10;
-    u8 temp_r0_12;
-    u8 temp_r0_3;
-    u8 temp_r0_5;
-    u8 temp_r0_7;
-    u8 temp_r0_8;
-    u8 temp_r0_9;
-    u8 temp_r4_2;
-    u8 var_r6;
-    u8 var_r7;
-    u8 var_r7_2;
-    u8 var_sl;
-    void *temp_r1;
-    void *temp_r2;
-    void *temp_r3;
-    void *temp_r3_2;
-    void *temp_r4;
-    void *temp_r5;
-    void *temp_r8;
-    void *var_r2;
+NONMATCH("asm/non_matching/engine/code_z_1__sub_80C5334.inc", s32 sub_80C5334(UnknownIwramData **param0, u8 param1, u32 mask, u16 frame))
+{
+    u8 flags = 0;
+    s32 ret = 0;
+    s16 i;
 
-    sp8 = arg0;
-    sp10 = arg2;
-    spC = (s32) arg1;
-    sp14 = (u32) arg3;
-    var_sl = 0;
-    var_r1 = 0;
-    sp30 = 0;
-    if (spC <= 0) {
+    for (i = 0; i < param1; i++) {
+        UnknownIwramData *data = param0[i];
+        AnimKeyframe *kfBase;
+        AnimKeyframe *kf;
+        u16 lastFrame;
+        u8 j;
+        u8 found;
 
-    } else {
-loop_2:
-        temp_r0 = var_r1 << 0x10;
-        temp_r5 = *((temp_r0 >> 0xE) + sp8);
-        sp40 = temp_r0;
-        if (temp_r5->unk2 != 0) {
-            sub_80C5334(temp_r5 + 0x30, temp_r5->unk2, sp10, sp14);
+        if (data->unk2 != 0) {
+            sub_80C5334(data->unk30, data->unk2, mask, frame);
         }
-        var_r2 = temp_r5->unk1C;
-        temp_r5->unk8 = (u16) subroutine_arg0.unk14;
-        temp_r0_2 = (((temp_r5->unk0 * 0x10) + var_r2) - 0x10)->unk4;
-        temp_r8 = var_r2;
-        if (sp14 > (u32) temp_r0_2) {
-            sp14 = 0;
-            temp_r5->unk1 = 0U;
-        } else if (sp14 == temp_r0_2) {
-            sp30 = -1;
-        }
-        var_r7 = 0;
-        temp_r0_3 = temp_r5->unk0;
-        if ((u32) temp_r0_3 > 0U) {
-            temp_r4 = temp_r5 + 4;
-loop_10:
-            temp_r0_4 = var_r2->unk4;
-            if (temp_r0_4 == sp14) {
-                (void *)0x040000D4->unk0 = var_r2;
-                (void *)0x040000D4->unk4 = temp_r4;
-                (void *)0x040000D4->unk8 = 0x84000004;
-                temp_r5->unk1 = var_r7;
-                temp_r5->unk28 = (void *) ((temp_r5->unk0 * 0x10) + temp_r8 + (var_r7 * temp_r5->unk3 * 4) + 4);
-                if (temp_r5->unk14 == 0) {
 
-                } else {
-                    sub_80C5294(temp_r5);
+        kfBase = (AnimKeyframe *)data->unk1C;
+        data->unk8 = frame;
+        lastFrame = kfBase[data->unk0 - 1].frame;
+        if (frame > lastFrame) {
+            frame = 0;
+            data->unk1 = 0;
+        } else if (frame == lastFrame) {
+            ret = -1;
+        }
+
+        j = 0;
+        kf = kfBase;
+        found = 0;
+        for (; j < data->unk0; kf++, j++) {
+            if (kf->frame == frame) {
+                DmaCopy32(3, kf, &data->unk4, 0x10);
+                data->unk1 = j;
+                data->unk28 = (s32)((u32 *)((u8 *)kfBase + data->unk0 * 16) + j * data->unk3 + 1);
+                if (data->spr14 != NULL) {
+                    sub_80C5294(data);
                 }
-            } else {
-                if ((u32) temp_r0_4 > sp14) {
-                    if (var_r7 != 0) {
-                        (void *)0x040000D4->unk0 = (void *) (var_r2 - 0x10);
-                        (void *)0x040000D4->unk4 = temp_r4;
-                        (void *)0x040000D4->unk8 = 0x84000004;
-                        temp_r5->unk8 = (u16) sp14;
-                    }
-                    goto block_18;
+                found = 1;
+                break;
+            } else if (kf->frame > frame) {
+                if (j != 0) {
+                    DmaCopy32(3, --kf, &data->unk4, 0x10);
+                    data->unk8 = frame;
                 }
-                var_r2 += 0x10;
-                temp_r0_5 = var_r7 + 1;
-                temp_r0_6 = temp_r0_5 << 0x18;
-                var_r7 = temp_r0_5;
-                if (temp_r0_6 >= (u32) (temp_r0_3 << 0x18)) {
-                    goto block_18;
-                }
-                goto loop_10;
+                break;
             }
-        } else {
-block_18:
-            if (0 != 0) {
+        }
 
-            } else {
-                temp_r0_7 = var_r7 - 1;
-                sp18 = (s32) temp_r0_7;
-                temp_r5->unk1 = temp_r0_7;
-                temp_r5->unk28 = (void *) ((temp_r5->unk0 * 0x10) + temp_r8 + (sp18 * temp_r5->unk3 * 4) + 4);
-                temp_r0_8 = sp18 + 1;
-                sp0 = temp_r0_8;
-                if ((u32) temp_r0_8 < (u32) temp_r5->unk0) {
-                    temp_r7 = sp18 + 3;
-                    if ((s32) sp0 < temp_r7) {
-loop_23:
-                        temp_r4_2 = sp0;
-                        temp_r2 = (temp_r4_2 * 0x10) + temp_r5->unk1C;
-                        temp_r3 = temp_r2 - 0x10;
-                        if (temp_r3->unk8 != temp_r2->unk8) {
-                            var_sl |= 2;
-                        }
-                        if (temp_r3->unkC != temp_r2->unkC) {
-                            var_sl |= 4;
-                        }
-                        if (temp_r3->unk6 != temp_r2->unk6) {
-                            var_sl |= 1;
-                        }
-                        temp_r0_9 = temp_r4_2 + 1;
-                        sp0 = temp_r0_9;
-                        if (((u32) temp_r0_9 < (u32) temp_r5->unk0) && ((s32) sp0 < temp_r7)) {
-                            goto loop_23;
-                        }
-                    }
+        if (!found) {
+            u8 idx[2];
+            s16 tmpScale[2];
+            s32 startIdx = (u8)(j - 1);
+            s16 prevAngle;
+            Vec2_32 pos;
+            u8 k;
+
+            data->unk1 = startIdx;
+            data->unk28 = (s32)((u32 *)((u8 *)kfBase + data->unk0 * 16) + startIdx * data->unk3 + 1);
+
+            for (idx[0] = startIdx + 1; (idx[0] < data->unk0) && ((s32)idx[0] < startIdx + 3); idx[0]++) {
+                AnimKeyframe *cur = &((AnimKeyframe *)data->unk1C)[idx[0]];
+                AnimKeyframe *prev = cur - 1;
+                if (prev->pos.raw != cur->pos.raw) {
+                    flags |= 2;
                 }
-                if (var_sl == 0) {
+                if (prev->scale.raw != cur->scale.raw) {
+                    flags |= 4;
+                }
+                if (prev->rotation != cur->rotation) {
+                    flags |= 1;
+                }
+            }
 
-                } else {
-                    var_r7_2 = 0;
-                    if (4 & var_sl) {
-                        temp_r5->unk12 = 0U;
-                        temp_r5->unk10 = 0U;
-                    }
-                    if (2 & var_sl) {
-                        sp24 = 0;
-                        sp20 = 0;
-                    }
-                    if (1 & var_sl) {
-                        temp_r5->unkA = 0U;
-                    }
-                    sp0 = (u8) subroutine_arg0.unk18;
-                    sp3C = sp18 << 0x18;
-                    if ((u32) (u8) sp18 >= (u32) temp_r5->unk0) {
+            if (flags != 0) {
+                k = 0;
+                if (flags & 4) {
+                    data->unk12 = 0;
+                    data->unk10 = 0;
+                }
+                if (flags & 2) {
+                    pos.y = 0;
+                    pos.x = 0;
+                }
+                if (flags & 1) {
+                    data->unkA = 0;
+                }
 
-                    } else {
-                        sp34 = &subroutine_arg0 + 4;
-loop_42:
-                        var_sb = 0x100;
-                        var_r6 = 0;
-                        subroutine_arg0.unk1 = (u8) subroutine_arg0.unk18;
-                        sp38 = var_r7_2 + 1;
-                        if ((u32) (sp3C >> 0x18) < (u32) temp_r5->unk0) {
-loop_44:
-                            if (sp0 != subroutine_arg0.unk1) {
-                                temp_r3_2 = temp_r5->unk1C;
-                                temp_r2_2 = ((subroutine_arg0.unk1 * 0x10) + temp_r3_2)->unk4;
-                                var_sb = (s16) ((u32) ((var_sb * (s16) Div((temp_r5->unk8 - temp_r2_2) << 0x10, (((sp0 * 0x10) + temp_r3_2)->unk4 - temp_r2_2) << 8)) << 8) >> 0x10);
-                            }
-                            var_r6 += 1;
-                            if (var_r6 != 3) {
-                                temp_r0_10 = subroutine_arg0.unk1 + 1;
-                                subroutine_arg0.unk1 = temp_r0_10;
-                                if ((u32) temp_r0_10 < (u32) temp_r5->unk0) {
-                                    goto loop_44;
+                idx[0] = startIdx;
+                if ((u8)startIdx < data->unk0) {
+                    do {
+                        s16 weight = Q(1);
+                        u8 l = 0;
+                        idx[1] = startIdx;
+                        if ((u8)startIdx < data->unk0) {
+                            do {
+                                if (idx[0] != idx[1]) {
+                                    weight = (s16)((u32)((weight * (s16)Div(
+                                        (data->unk8 - ((AnimKeyframe *)data->unk1C)[idx[1]].frame) << 16,
+                                        (((AnimKeyframe *)data->unk1C)[idx[0]].frame - ((AnimKeyframe *)data->unk1C)[idx[1]].frame) << 8)) << 8) >> 16);
                                 }
-                            }
+                                l++;
+                            } while ((l != 3) && (++idx[1] < data->unk0));
                         }
-                        if (1 & var_sl) {
-                            var_r2_2 = 0x3FF & ((sp0 * 0x10) + temp_r5->unk1C)->unk6;
-                            if (var_r7_2 != 0) {
-                                temp_r4_3 = var_r2_2;
-                                temp_r3_3 = (s16) sp1C;
-                                temp_r2_3 = (temp_r4_3 - temp_r3_3) & 0x3FF;
-                                if ((s32) gSineTable[temp_r2_3] >= 0) {
-                                    var_r0 = temp_r3_3 + temp_r2_3;
+
+                        if (flags & 1) {
+                            s16 angle = ((AnimKeyframe *)data->unk1C)[idx[0]].rotation & 0x3FF;
+                            if (k != 0) {
+                                s16 diff = (angle - prevAngle) & 0x3FF;
+                                if (gSineTable[diff] >= 0) {
+                                    angle = prevAngle + diff;
                                 } else {
-                                    var_r0 = temp_r3_3 - ((temp_r3_3 - temp_r4_3) & 0x3FF);
+                                    angle = prevAngle - ((prevAngle - angle) & 0x3FF);
                                 }
-                                var_r2_2 = (s16) var_r0;
                             }
-                            temp_r5->unkA = (u16) (((s32) (((s16) (u16) var_r2_2 * var_sb) << 8) >> 0x10) + temp_r5->unkA);
-                            sp1C = (s32) (u16) var_r2_2;
+                            data->unkA += ((s32)((u16)angle * weight) << 8) >> 16;
+                            prevAngle = (u16)angle;
                         }
-                        if (4 & var_sl) {
-                            temp_r2_4 = var_sb;
-                            temp_r3_4 = (s32) (temp_r2_4 * ((sp0 * 0x10) + temp_r5->unk1C)->unkC) >> 8;
-                            sp34->unk0 = (s16) temp_r3_4;
-                            sp34->unk2 = (u16) ((s32) (temp_r2_4 * ((sp0 * 0x10) + temp_r5->unk1C)->unkE) >> 8);
-                            temp_r5->unk10 = (u16) (temp_r5->unk10 + temp_r3_4);
-                            temp_r5->unk12 = (u16) (sp34->unk2 + temp_r5->unk12);
+
+                        if (flags & 4) {
+                            tmpScale[0] = (weight * ((AnimKeyframe *)data->unk1C)[idx[0]].scale.v.x) >> 8;
+                            tmpScale[1] = (weight * ((AnimKeyframe *)data->unk1C)[idx[0]].scale.v.y) >> 8;
+                            data->unk10 += tmpScale[0];
+                            data->unk12 += tmpScale[1];
                         }
-                        if (2 & var_sl) {
-                            temp_r1 = (sp0 * 0x10) + temp_r5->unk1C;
-                            temp_r2_5 = var_sb;
-                            temp_r0_11 = (s32) (temp_r2_5 * (temp_r1->unk8 << 8)) >> 8;
-                            sp28 = temp_r0_11;
-                            sp2C = (s32) (temp_r2_5 * (temp_r1->unkA << 8)) >> 8;
-                            sp20 += temp_r0_11;
-                            sp24 += sp2C;
+
+                        if (flags & 2) {
+                            AnimKeyframe *kf2 = &((AnimKeyframe *)data->unk1C)[idx[0]];
+                            Vec2_32 delta;
+                            delta.x = (weight * (kf2->pos.v.x << 8)) >> 8;
+                            delta.y = (weight * (kf2->pos.v.y << 8)) >> 8;
+                            pos.x += delta.x;
+                            pos.y += delta.y;
                         }
-                        var_r7_2 = (u8) sp38;
-                        if (var_r7_2 != 3) {
-                            temp_r0_12 = sp0 + 1;
-                            sp0 = temp_r0_12;
-                            if ((u32) temp_r0_12 < (u32) temp_r5->unk0) {
-                                goto loop_42;
-                            }
-                        }
-                    }
-                }
-                if (2 & var_sl) {
-                    temp_r5->unkC = (s16) (sp20 >> 8);
-                    temp_r5->unkE = (s16) (sp24 >> 8);
-                }
-                if (temp_r5->unk14 != 0) {
-                    sub_80C5294(temp_r5);
-                    temp_r2_6 = temp_r5->unk14;
-                    if ((temp_r2_6 != 0) && !((temp_r5->unk4 | sp10) & 4) && !(1 & sp10)) {
-                        sub_80BF540(temp_r2_6, sp14);
-                    }
+
+                        k++;
+                    } while ((k != 3) && (++idx[0] < data->unk0));
                 }
             }
-        }
-        temp_r0_13 = sp40 + 0x10000;
-        var_r1 = temp_r0_13 >> 0x10;
-        if ((s32) ((s32) temp_r0_13 >> 0x10) < spC) {
-            goto loop_2;
+
+            if (flags & 2) {
+                data->unkC = pos.x >> 8;
+                data->unkE = pos.y >> 8;
+            }
+
+            if (data->spr14 != NULL) {
+                sub_80C5294(data);
+                if ((data->spr14 != NULL) && !((data->unk4 | mask) & 4) && !(mask & 1)) {
+                    sub_80BF540(data->spr14, frame);
+                }
+            }
         }
     }
-    return sp30;
+
+    return ret;
 }
+END_NONMATCH
 
-s32 sub_80C571C(s32 arg0, u8 arg1, s32 arg2) {
-    s32 sp0;
-    s32 sp4;
-    s32 sp8;
-    s32 spC;
-    Sprite *temp_r2_7;
-    s32 temp_r2;
-    s32 temp_r2_6;
-    s32 temp_r3_4;
-    s32 temp_r4;
-    s32 temp_r6;
-    s32 temp_r6_2;
-    s32 temp_r7_2;
-    u16 temp_ip;
-    u16 temp_r0;
-    u16 temp_r0_2;
-    u16 temp_r0_5;
-    u16 temp_r2_3;
-    u16 var_r0;
-    u16 var_r6;
-    u32 temp_r0_7;
-    u32 temp_r0_9;
-    u8 temp_r0_3;
-    u8 temp_r0_4;
-    u8 temp_r0_6;
-    u8 temp_r2_2;
-    u8 var_r1;
-    u8 var_r4;
-    u8 var_sb;
-    void *temp_r0_8;
-    void *temp_r1;
-    void *temp_r1_2;
-    void *temp_r2_4;
-    void *temp_r2_5;
-    void *temp_r3;
-    void *temp_r3_2;
-    void *temp_r3_3;
-    void *temp_r5;
-    void *temp_r7;
-    void *var_r2;
+NONMATCH("asm/non_matching/engine/code_z_1__sub_80C571C.inc", s32 sub_80C571C(UnknownIwramData **param0, u8 param1, u32 mask))
+{
+    u8 flags = 0;
+    s32 ret = 0;
+    s16 i;
 
-    sp0 = arg0;
-    sp4 = (s32) arg1;
-    var_sb = 0;
-    var_r1 = 0;
-    sp8 = 0;
-    if (sp4 <= 0) {
+    for (i = 0; i < param1; i++) {
+        UnknownIwramData *data = param0[i];
+        AnimKeyframe *kf;
+        u16 frame;
+        u16 lastFrame;
+        u8 j;
+        u8 found;
 
-    } else {
-loop_2:
-        temp_r4 = var_r1 << 0x10;
-        temp_r5 = *((temp_r4 >> 0xE) + sp0);
-        sub_80C571C(temp_r5 + 0x30, var_r1, arg2);
-        temp_r2 = temp_r5->unk1C;
-        temp_r0 = temp_r5->unk8 + 1;
-        temp_r5->unk8 = temp_r0;
-        var_r6 = temp_r0;
-        temp_r0_2 = (((temp_r5->unk0 * 0x10) + temp_r2) - 0x10)->unk4;
-        spC = temp_r4;
-        if ((u32) var_r6 > (u32) temp_r0_2) {
-            var_r6 = 0;
-            temp_r5->unk1 = 0U;
-        } else if (var_r6 == temp_r0_2) {
-            sp8 = -1;
+        sub_80C571C(data->unk30, i, mask);
+
+        kf = (AnimKeyframe *)data->unk1C;
+        frame = ++data->unk8;
+        lastFrame = kf[data->unk0 - 1].frame;
+        if (frame > lastFrame) {
+            frame = 0;
+            data->unk1 = 0;
+        } else if (frame == lastFrame) {
+            ret = -1;
         }
-        temp_r0_3 = temp_r5->unk1;
-        var_r2 = temp_r2 + (temp_r0_3 * 0x10);
-        var_r4 = temp_r0_3;
-        temp_r0_4 = temp_r5->unk0;
-        if ((u32) var_r4 < (u32) temp_r0_4) {
-            temp_r7 = temp_r5 + 4;
-loop_8:
-            temp_r0_5 = var_r2->unk4;
-            if (temp_r0_5 == var_r6) {
-                (void *)0x040000D4->unk0 = var_r2;
-                (void *)0x040000D4->unk4 = temp_r7;
-                (void *)0x040000D4->unk8 = 0x84000004;
-                temp_r5->unk1 = var_r4;
-                temp_r5->unk28 = (s32) (temp_r5->unk1C + (temp_r5->unk0 * 0x10) + (var_r4 * temp_r5->unk3 * 4) + 4);
-                if (temp_r5->unk14 == NULL) {
 
-                } else {
-                    sub_80C5294(temp_r5);
+        kf += data->unk1;
+        j = data->unk1;
+        found = 0;
+        for (; j < data->unk0; kf++, j++) {
+            if (kf->frame == frame) {
+                DmaCopy32(3, kf, &data->unk4, 0x10);
+                data->unk1 = j;
+                data->unk28 = (s32)((u32 *)((u8 *)data->unk1C + data->unk0 * 16) + j * data->unk3 + 1);
+                if (data->spr14 != NULL) {
+                    sub_80C5294(data);
                 }
-            } else {
-                if ((u32) temp_r0_5 > (u32) var_r6) {
-                    if (var_r4 != 0) {
-                        (void *)0x040000D4->unk0 = (void *) (var_r2 - 0x10);
-                        (void *)0x040000D4->unk4 = temp_r7;
-                        (void *)0x040000D4->unk8 = 0x84000004;
-                        temp_r5->unk8 = var_r6;
-                    }
-                    goto block_16;
+                found = 1;
+                break;
+            } else if (kf->frame > frame) {
+                if (j != 0) {
+                    DmaCopy32(3, --kf, &data->unk4, 0x10);
+                    data->unk8 = frame;
                 }
-                var_r2 += 0x10;
-                temp_r0_6 = var_r4 + 1;
-                temp_r0_7 = temp_r0_6 << 0x18;
-                var_r4 = temp_r0_6;
-                if (temp_r0_7 >= (u32) (temp_r0_4 << 0x18)) {
-                    goto block_16;
-                }
-                goto loop_8;
+                break;
             }
-        } else {
-block_16:
-            if (0 != 0) {
+        }
 
-            } else {
-                temp_r2_2 = var_r4 - 1;
-                temp_r5->unk1 = temp_r2_2;
-                temp_r6 = temp_r5->unk1C;
-                temp_r5->unk28 = (s32) (temp_r6 + (temp_r5->unk0 * 0x10) + (temp_r2_2 * temp_r5->unk3 * 4) + 4);
-                temp_r3 = (var_r4 * 0x10) + temp_r6;
-                temp_r1 = temp_r3 - 0x10;
-                if (temp_r1->unk8 != temp_r3->unk8) {
-                    var_sb |= 2;
-                }
-                if (temp_r1->unkC != temp_r3->unkC) {
-                    var_sb |= 4;
-                }
-                if (temp_r1->unk6 != temp_r3->unk6) {
-                    var_sb |= 1;
-                }
-                if (var_sb == 0) {
+        if (!found) {
+            u8 prevIdx = j - 1;
+            AnimKeyframe *base;
+            AnimKeyframe *cur;
+            AnimKeyframe *prev;
 
-                } else {
-                    temp_r7_2 = temp_r2_2 * 0x10;
-                    temp_r1_2 = temp_r7_2 + temp_r6;
-                    temp_r2_3 = temp_r1_2->unk4;
-                    temp_ip = (u16) Div((temp_r5->unk8 - temp_r2_3) << 0x10, (temp_r1_2->unk14 - temp_r2_3) << 8);
-                    if (4 & var_sb) {
-                        temp_r2_4 = temp_r7_2 + temp_r5->unk1C;
-                        temp_r3_2 = temp_r2_4 + 0x10;
-                        temp_r5->unk10 = (s16) (((s32) ((temp_r3_2->unkC - temp_r2_4->unkC) * temp_ip) >> 8) + (u16) temp_r2_4->unkC);
-                        temp_r5->unk12 = (s16) (((s32) ((temp_r3_2->unkE - temp_r2_4->unkE) * temp_ip) >> 8) + (u16) temp_r2_4->unkE);
-                    }
-                    if (2 & var_sb) {
-                        temp_r2_5 = temp_r7_2 + temp_r5->unk1C;
-                        temp_r3_3 = temp_r2_5 + 0x10;
-                        temp_r5->unkC = (s16) (((s32) ((temp_r3_3->unk8 - temp_r2_5->unk8) * temp_ip) >> 8) + (u16) temp_r2_5->unk8);
-                        temp_r5->unkE = (s16) (((s32) ((temp_r3_3->unkA - temp_r2_5->unkA) * temp_ip) >> 8) + (u16) temp_r2_5->unkA);
-                    }
-                    if (1 & var_sb) {
-                        temp_r0_8 = temp_r7_2 + temp_r5->unk1C;
-                        temp_r6_2 = 0x3FF & temp_r0_8->unk6;
-                        temp_r3_4 = 0x3FF & temp_r0_8->unk16;
-                        temp_r2_6 = temp_r3_4 - temp_r6_2;
-                        if ((s32) gSineTable[temp_r2_6 & 0x3FF] >= 0) {
-                            var_r0 = temp_r6_2 + (temp_r2_6 & 0x3FF);
-                        } else {
-                            var_r0 = temp_r6_2 - ((temp_r6_2 - temp_r3_4) & 0x3FF);
-                        }
-                        temp_r5->unkA = (s16) ((temp_r6_2 + ((s32) (((s16) var_r0 - temp_r6_2) * temp_ip) >> 8)) & 0x3FF);
-                    }
+            data->unk1 = prevIdx;
+            base = (AnimKeyframe *)data->unk1C;
+            data->unk28 = (s32)((u32 *)((u8 *)base + data->unk0 * 16) + prevIdx * data->unk3 + 1);
+
+            cur = &base[j];
+            prev = cur - 1;
+            if (prev->pos.raw != cur->pos.raw) {
+                flags |= 2;
+            }
+            if (prev->scale.raw != cur->scale.raw) {
+                flags |= 4;
+            }
+            if (prev->rotation != cur->rotation) {
+                flags |= 1;
+            }
+
+            if (flags != 0) {
+                u16 t = Div((data->unk8 - base[prevIdx].frame) << 16, (base[prevIdx + 1].frame - base[prevIdx].frame) << 8);
+
+                if (flags & 4) {
+                    AnimKeyframe *p0 = &((AnimKeyframe *)data->unk1C)[prevIdx];
+                    AnimKeyframe *p1 = p0 + 1;
+                    data->unk10 = (((p1->scale.v.x - p0->scale.v.x) * t) >> 8) + (u16)p0->scale.v.x;
+                    data->unk12 = (((p1->scale.v.y - p0->scale.v.y) * t) >> 8) + (u16)p0->scale.v.y;
                 }
-                temp_r2_7 = temp_r5->unk14;
-                if ((temp_r2_7 != NULL) && !((temp_r5->unk4 | arg2) & 4) && !(1 & arg2)) {
-                    if (temp_r2_7->frameFlags & 0x18000) {
-                        UpdateSpriteAnimation_BG(temp_r2_7);
+                if (flags & 2) {
+                    AnimKeyframe *p0 = &((AnimKeyframe *)data->unk1C)[prevIdx];
+                    AnimKeyframe *p1 = p0 + 1;
+                    data->unkC = (((p1->pos.v.x - p0->pos.v.x) * t) >> 8) + (u16)p0->pos.v.x;
+                    data->unkE = (((p1->pos.v.y - p0->pos.v.y) * t) >> 8) + (u16)p0->pos.v.y;
+                }
+                if (flags & 1) {
+                    AnimKeyframe *p0 = &((AnimKeyframe *)data->unk1C)[prevIdx];
+                    u16 a0 = p0->rotation & 0x3FF;
+                    u16 a1 = p0[1].rotation & 0x3FF;
+                    u16 target;
+                    if (gSineTable[(a1 - a0) & 0x3FF] >= 0) {
+                        target = a0 + ((a1 - a0) & 0x3FF);
                     } else {
-                        UpdateSpriteAnimation(temp_r2_7);
+                        target = a0 - ((a0 - a1) & 0x3FF);
                     }
+                    data->unkA = (a0 + ((((s16)target - (s16)a0) * t) >> 8)) & 0x3FF;
+                }
+            }
+
+            if ((data->spr14 != NULL) && !((data->unk4 | mask) & 4) && !(mask & 1)) {
+                if (data->spr14->frameFlags & 0x18000) {
+                    UpdateSpriteAnimation_BG(data->spr14);
+                } else {
+                    UpdateSpriteAnimation(data->spr14);
                 }
             }
         }
-        temp_r0_9 = spC + 0x10000;
-        var_r1 = (u8) (temp_r0_9 >> 0x10);
-        if ((s32) ((s32) temp_r0_9 >> 0x10) < sp4) {
-            goto loop_2;
-        }
     }
-    return sp8;
+
+    return ret;
 }
+END_NONMATCH
 
-void sub_80C59E8(void *param0, u8 param1, s32 *screenPos, u8 *arr4, s16 param4) {
-    u8 sp4;
-    SpriteTransform sp8;
-    s16 sp14;
-    s32 sp18;
-    s32 sp1C;
-    void *sp20;
-    s32 *sp24;
-    s32 sp28;
-    s32 sp2C;
-    s32 sp30;
-    Sprite *temp_r0_2;
-    Sprite *temp_r0_3;
-    Sprite *temp_r2_7;
-    Sprite *temp_r3_2;
-    Sprite *temp_r3_3;
-    Sprite *temp_r4;
-    s16 *temp_r2_2;
-    s16 temp_r0;
-    s16 temp_r1_3;
-    s16 temp_r2;
-    s16 temp_r2_3;
-    s16 temp_r3;
-    s32 *temp_r6;
-    s32 temp_r2_5;
-    s32 var_r1;
-    s32 var_r4;
-    s32 var_r6;
-    u32 temp_r1;
-    u32 temp_r1_2;
-    u32 temp_r2_4;
-    u32 temp_r2_6;
-    u32 var_r1_2;
-    u32 var_r7;
-    u8 var_r3;
-    void *temp_r5;
+void sub_80C59E8(UnknownIwramData **param0, u8 param1, Vec2_32 *screenPos, s16 *scale, s16 rotation)
+{
+    s16 localScale[2];
+    SpriteTransform transform;
+    s16 localRot;
+    Vec2_32 localPos;
+    s16 i;
 
-    sp20 = param0;
-    sp24 = screenPos;
-    var_r7 = (u32) (((u32) (param1 << 0x18) >> 8) + 0xFFFF0000) >> 0x10;
-    var_r1 = var_r7 << 0x10;
-    if (var_r1 < 0) {
-        return;
-    }
-    temp_r0 = (s16) (u16) (s32) param4;
-    sp28 = (s32) temp_r0;
-    sp2C = temp_r0 * 2;
-loop_3:
-    temp_r5 = *((var_r1 >> 0xE) + sp20);
-    (void *)0x040000D4->unk0 = (s32) (temp_r5 + 0x10);
-    (void *)0x040000D4->unk4 = &sp4;
-    (void *)0x040000D4->unk8 = 0x84000001;
-    if (sp28 != 0) {
-        temp_r3 = gSineTable[sp28 + 0x100];
-        temp_r2 = *(sp2C + gSineTable);
-        sp18 = ((s32) (temp_r5->unkC * temp_r3) >> 6) - ((s32) (temp_r2 * temp_r5->unkE) >> 6);
-        sp18.unk4 = (s32) (((s32) (temp_r5->unkC * temp_r2) >> 6) + ((s32) (temp_r3 * temp_r5->unkE) >> 6));
-    } else {
-        sp18 = temp_r5->unkC << 8;
-        sp18.unk4 = (s32) (temp_r5->unkE << 8);
-    }
-    if ((arr4->unk0 != 0x100) || (sp30 = var_r7 << 0x10, var_r4 = sp24->unk0, var_r6 = sp24->unk4, (arr4->unk2 != 0x100))) {
-        sp18 = (s32) (arr4->unk0 * sp18) >> 8;
-        sp1C = (s32) (arr4->unk2 * sp1C) >> 8;
-        var_r3 = 0;
-        sp30 = var_r7 << 0x10;
-        var_r4 = sp24->unk0;
-        var_r6 = sp24->unk4;
-        do {
-            temp_r2_2 = &(&subroutine_arg0)[var_r3];
-            temp_r2_2->unk4 = (s16) ((s32) (*((var_r3 * 2) + arr4) * temp_r2_2->unk4) >> 8);
-            var_r3 += 1;
-        } while ((u32) var_r3 <= 1U);
-    }
-    sp18 += var_r4;
-    sp1C += var_r6;
-    temp_r2_3 = (sp28 + temp_r5->unkA) & 0x3FF;
-    sp14 = temp_r2_3;
-    temp_r5->unk2C = (s16) sp14;
-    if (temp_r5->unk2 != 0) {
-        sub_80C59E8(temp_r5 + 0x30, temp_r5->unk2, &sp18, &sp4, (s16) (s32) temp_r2_3);
-    }
-    temp_r4 = temp_r5->unk14;
-    if (temp_r4 == NULL) {
+    for (i = param1 - 1; i >= 0; i--) {
+        UnknownIwramData *data = param0[i];
+        Sprite *s;
+        u8 j;
 
-    } else if (temp_r5->unk4 & 4) {
+        DmaCopy32(3, &data->unk10, localScale, 4);
 
-    } else {
-        temp_r6 = temp_r5->unk18;
-        temp_r1 = temp_r4->frameFlags;
-        if ((*temp_r6 & 4) && (0x4000 & temp_r1)) {
-
+        if (rotation != 0) {
+            localPos.x = ((COS(rotation) * data->unkC) >> 6) - ((SIN(rotation) * data->unkE) >> 6);
+            localPos.y = ((SIN(rotation) * data->unkC) >> 6) + ((COS(rotation) * data->unkE) >> 6);
         } else {
-            temp_r2_4 = 0xFFFFCFFF & temp_r1;
-            temp_r4->frameFlags = temp_r2_4;
-            temp_r4->frameFlags = temp_r2_4 | ((((u32) (temp_r5->unk4 & 0xC00000) >> 0x16) + ((u32) (*temp_r6 & 0xC00000) >> 0x16)) << 0xC);
-            temp_r4->oamFlags = (((u32) (temp_r5->unk4 & 0x3FE000) >> 0xD) + ((u32) (*temp_r6 & 0x3FE000) >> 0xD)) << 6;
-            if (!(*temp_r5->unk18 & 8)) {
-                goto block_37;
+            localPos.x = Q(data->unkC);
+            localPos.y = Q(data->unkE);
+        }
+
+        if ((scale[0] != Q(1)) || (scale[1] != Q(1))) {
+            localPos.x = (scale[0] * localPos.x) >> 8;
+            localPos.y = (scale[1] * localPos.y) >> 8;
+            j = 0;
+            do {
+                localScale[j] = (scale[j] * localScale[j]) >> 8;
+                j++;
+            } while (j <= 1);
+        }
+
+        localPos.x += screenPos->x;
+        localPos.y += screenPos->y;
+        {
+            s32 t = rotation + data->unkA;
+            u16 t2 = t & 0x3FF;
+            *(u16 *)&localRot = t2;
+            {
+                s32 v = localRot;
+                data->unk2C = v;
             }
-            if ((sp14 != 0) || (arr4->unk0 != 0x100) || (arr4->unk2 != 0x100) || (((u32) ((u32) (temp_r5->unk14->frameFlags & 0x18000) >> 0xF) > 1U) && (3 & gDispCnt))) {
-                temp_r3_2 = temp_r5->unk14;
-                temp_r1_2 = temp_r3_2->frameFlags & ~0x1F;
-                temp_r3_2->frameFlags = temp_r1_2;
-                temp_r3_2->frameFlags = temp_r1_2 | (0x20 | gNextFreeAffineIndex);
-                if ((sp14 != 0) || (temp_r1_3 = sp4.unk0, (temp_r1_3 != 0x100)) || ((s16) sp4.unk2 != temp_r1_3)) {
-                    gNextFreeAffineIndex += 1;
+            if (data->unk2 != 0) {
+                sub_80C59E8(data->unk30, data->unk2, &localPos, localScale, t2);
+            }
+        }
+
+        s = data->spr14;
+        if ((s != NULL) && !(data->unk4 & 4) && (!(*(const u32 *)data->unk18 & 4) || !(s->frameFlags & SPRITE_FLAG_MASK_ANIM_OVER))) {
+            const u32 *unk18 = (const u32 *)data->unk18;
+            u32 flags = s->frameFlags & ~SPRITE_FLAG_MASK_PRIORITY;
+            s->frameFlags = flags;
+            s->frameFlags = flags | ((((data->unk4 & 0xC00000) >> 22) + ((*unk18 & 0xC00000) >> 22)) << 12);
+            s->oamFlags = ((((data->unk4 & 0x3FE000) >> 13) + ((*unk18 & 0x3FE000) >> 13)) << 6);
+
+            if ((*(const u32 *)data->unk18 & 8)
+                && ((localRot != 0) || (scale[0] != Q(1)) || (scale[1] != Q(1))
+                    || ((SPRITE_FLAG_GET(data->spr14, BG_ID) > 1) && (gDispCnt & 3)))) {
+                Sprite *s2 = data->spr14;
+                u32 ff = s2->frameFlags & ~SPRITE_FLAG_MASK_ROT_SCALE;
+                s2->frameFlags = ff;
+                s2->frameFlags = ff | (SPRITE_FLAG_MASK_ROT_SCALE_ENABLE | gNextFreeAffineIndex);
+
+                if ((localRot != 0) || (localScale[0] != Q(1)) || (localScale[1] != localScale[0])) {
+                    gNextFreeAffineIndex++;
                 }
-                sp8.rotation = (u16) sp14;
-                temp_r2_5 = 0x01000000 >> 0x10;
-                if (((s32) sp4.unk0 > temp_r2_5) || ((s32) (s16) sp4.unk2 > temp_r2_5)) {
-                    var_r1_2 = temp_r5->unk14->frameFlags | 0x40;
+
+                transform.rotation = localRot;
+                if ((localScale[0] > (s16)Q(1)) || (localScale[1] > (s16)Q(1))) {
+                    data->spr14->frameFlags |= SPRITE_FLAG_MASK_ROT_SCALE_DOUBLE_SIZE;
                 } else {
-                    var_r1_2 = temp_r5->unk14->frameFlags & ~0x40;
+                    data->spr14->frameFlags &= ~SPRITE_FLAG_MASK_ROT_SCALE_DOUBLE_SIZE;
                 }
-                temp_r5->unk14->frameFlags = var_r1_2;
-                sp8.qScaleX = (s16) (u16) sp4.unk0;
-                sp8.qScaleY = (s16) sp4.unk2;
-                sp8.x = (s16) (sp18 >> 8);
-                sp8.y = (s16) (sp1C >> 8);
-                if (temp_r5->unk20->unk4 & 0xF0000000) {
-                    temp_r0_2 = temp_r5->unk14;
-                    sub_80BECF8(temp_r0_2, &sp8, (((u32) temp_r0_2->frameFlags >> 0xF) * 0x10) + &gEmptyTask);
+
+                transform.qScaleX = localScale[0];
+                transform.qScaleY = localScale[1];
+                transform.x = I(localPos.x);
+                transform.y = I(localPos.y);
+
+                if (((AnimSpriteEntry *)data->unk20)->tiles & 0xF0000000) {
+                    Sprite *spr = data->spr14;
+                    sub_80BECF8(spr, &transform, &gBgAffineRegs[(spr->frameFlags >> 15) - 2]);
                 } else {
-                    TransformSprite(temp_r5->unk14, &sp8);
+                    TransformSprite(data->spr14, &transform);
                 }
             } else {
-block_37:
-                temp_r5->unk14->x = (s16) (sp18 >> 8);
-                temp_r5->unk14->y = (s16) (sp1C >> 8);
-                temp_r3_3 = temp_r5->unk14;
-                temp_r2_6 = temp_r3_3->frameFlags & ~0x20;
-                temp_r3_3->frameFlags = temp_r2_6;
-                if (temp_r5->unk4 & 1) {
-                    temp_r3_3->frameFlags = temp_r2_6 | 0x400;
+                Sprite *s2;
+                data->spr14->x = I(localPos.x);
+                data->spr14->y = I(localPos.y);
+                s2 = data->spr14;
+                s2->frameFlags &= ~SPRITE_FLAG_MASK_ROT_SCALE_ENABLE;
+                if (data->unk4 & 1) {
+                    s2->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
                 }
-                if (temp_r5->unk4 & 2) {
-                    temp_r0_3 = temp_r5->unk14;
-                    temp_r0_3->frameFlags |= 0x800;
+                if (data->unk4 & 2) {
+                    data->spr14->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
                 }
             }
-            temp_r2_7 = temp_r5->unk14;
-            if (temp_r2_7->frameFlags & 0x18000) {
-                sub_80BE46C(temp_r2_7);
+
+            if (data->spr14->frameFlags & SPRITE_FLAG_MASK_BG_ID) {
+                sub_80BE46C(data->spr14);
             } else {
-                DisplaySprite(temp_r2_7);
+                DisplaySprite(data->spr14);
             }
         }
     }
-    var_r7 = (u32) (sp30 + 0xFFFF0000) >> 0x10;
-    var_r1 = var_r7 << 0x10;
-    if (var_r1 >= 0) {
-        goto loop_3;
-    }
 }
 
-void sub_80C5D58(void *arg0, u8 arg1, s32 *arg2, ? arg3) {
-    s32 sp0;
-    Sprite *temp_r0;
-    Sprite *temp_r2;
-    Sprite *temp_r2_3;
-    Sprite *temp_r4;
-    s32 *temp_r5;
-    s32 var_r0;
-    u32 temp_r2_2;
-    u32 var_r7;
-    void *temp_r6;
+void sub_80C5D58(UnknownIwramData **param0, u8 param1, Vec2_32 *screenPos)
+{
+    Vec2_32 pos;
+    s16 i;
 
-    var_r7 = (u32) (((u32) (arg1 << 0x18) >> 8) + 0xFFFF0000) >> 0x10;
-    var_r0 = var_r7 << 0x10;
-    if (var_r0 < 0) {
-        return;
-    }
-loop_3:
-    temp_r6 = *((var_r0 >> 0xE) + arg0);
-    sp0 = arg2->unk0 + (temp_r6->unkC << 8);
-    sp0.unk4 = (s32) (arg2->unk4 + (temp_r6->unkE << 8));
-    temp_r2 = temp_r6->unk14;
-    if ((temp_r2 != NULL) && !(temp_r6->unk4 & 4) && (!(*temp_r6->unk18 & 4) || !(temp_r2->frameFlags & 0x4000))) {
-        temp_r2->x = (s16) (sp0 >> 8);
-        temp_r6->unk14->y = (s16) ((s32) sp0.unk4 >> 8);
-        temp_r4 = temp_r6->unk14;
-        temp_r2_2 = temp_r4->frameFlags & ~0x20 & 0xFFFFCFFF;
-        temp_r4->frameFlags = temp_r2_2;
-        temp_r5 = temp_r6->unk18;
-        temp_r4->frameFlags = temp_r2_2 | ((((u32) (temp_r6->unk4 & 0xC00000) >> 0x16) + ((u32) (*temp_r5 & 0xC00000) >> 0x16)) << 0xC);
-        temp_r4->oamFlags = (((u32) (temp_r6->unk4 & 0x3FE000) >> 0xD) + ((u32) (*temp_r5 & 0x3FE000) >> 0xD)) << 6;
-        if (temp_r6->unk4 & 1) {
-            temp_r0 = temp_r6->unk14;
-            temp_r0->frameFlags |= 0x400;
-        }
-        temp_r2_3 = temp_r6->unk14;
-        if (temp_r6->unk4 & 2) {
-            temp_r2_3->frameFlags |= 0x800;
-        }
-        if (temp_r2_3->frameFlags & 0x18000) {
-            sub_80BE46C(temp_r2_3);
-        } else {
-            DisplaySprite(temp_r2_3);
-        }
-    }
-    if (temp_r6->unk2 != 0) {
-        sub_80C5D58(temp_r6 + 0x30, temp_r6->unk2, &sp0);
-    }
-    var_r7 = (u32) ((var_r7 << 0x10) + 0xFFFF0000) >> 0x10;
-    var_r0 = var_r7 << 0x10;
-    if (var_r0 >= 0) {
-        goto loop_3;
-    }
-}
+    for (i = param1 - 1; i >= 0; i--) {
+        UnknownIwramData *data = param0[i];
+        Sprite *s;
+        pos.x = screenPos->x + Q(data->unkC);
+        pos.y = screenPos->y + Q(data->unkE);
 
-s32 sub_80C5E9C(UnknownIwramData **arg0, u8 arg1, u8 arg2, u8 *arg3, s32 arg4, s32 arg5) {
-    void *sp8;
-    s32 spC;
-    s32 sp10;
-    s32 sp14;
-    s32 sp18;
-    s16 temp_r0;
-    s32 temp_r1;
-    s32 temp_r1_2;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    s32 temp_r2_3;
-    s32 temp_r5;
-    s8 temp_r3_3;
-    s8 temp_r4;
-    s8 temp_r5_2;
-    s8 temp_r5_3;
-    u32 temp_r0_2;
-    u32 var_r2;
-    void *temp_r0_3;
-    void *temp_r3;
-    void *temp_r3_2;
-    void *temp_r4_2;
-    void *temp_r6;
+        s = data->spr14;
+        if ((s != NULL) && !(data->unk4 & 4) && (!(*(u32 *)data->unk18 & 4) || !(s->frameFlags & SPRITE_FLAG_MASK_ANIM_OVER))) {
+            Sprite *s2;
 
-    sp8 = arg0;
-    spC = (s32) arg1;
-    sp10 = (s32) arg2;
-    sp14 = 0;
-    var_r2 = 0;
-    if (spC > 0) {
-        temp_r5 = sp10 * 8;
-        sp18 = (s32) (s16) (u16) arg4;
-        temp_r0 = (s16) (u16) arg5;
-        do {
-            temp_r2 = var_r2 << 0x10;
-            temp_r6 = *((temp_r2 >> 0xE) + sp8);
-            temp_r3 = temp_r6->unk14;
-            if (*(temp_r3 + 0x20 + temp_r5) != -1) {
-                temp_r4 = arg3->unk0;
-                temp_r2_2 = sp18 + temp_r4;
-                temp_r3_2 = temp_r3 + temp_r5;
-                temp_r5_2 = temp_r3_2->unk24;
-                temp_r1 = temp_r3->unk10 + temp_r5_2;
-                if (temp_r2_2 <= temp_r1) {
-                    if ((s32) (temp_r2_2 + (arg3->unk2 - temp_r4)) < temp_r1) {
-                        if (temp_r2_2 >= temp_r1) {
-                            goto block_6;
-                        }
-                    } else {
-                        goto block_7;
-                    }
-                } else {
-block_6:
-                    if ((s32) (temp_r1 + ((s8) temp_r3_2->unk26 - temp_r5_2)) >= temp_r2_2) {
-block_7:
-                        temp_r3_3 = arg3->unk1;
-                        temp_r2_3 = temp_r0 + temp_r3_3;
-                        temp_r0_3 = temp_r6->unk14;
-                        temp_r4_2 = temp_r0_3 + temp_r5;
-                        temp_r5_3 = temp_r4_2->unk25;
-                        temp_r1_2 = temp_r0_3->unk12 + temp_r5_3;
-                        if (temp_r2_3 <= temp_r1_2) {
-                            if ((s32) (temp_r2_3 + (arg3->unk3 - temp_r3_3)) < temp_r1_2) {
-                                if (temp_r2_3 >= temp_r1_2) {
-                                    goto block_10;
-                                }
-                            } else {
-                                sp14 = 1;
-                            }
-                        } else {
-block_10:
-                            if ((s32) (temp_r1_2 + ((s8) temp_r4_2->unk27 - temp_r5_3)) >= temp_r2_3) {
-                                sp14 = 1;
-                            }
-                        }
-                    }
-                }
+            s->x = I(pos.x);
+            data->spr14->y = I(pos.y);
+
+            s2 = data->spr14;
+            s2->frameFlags &= ~SPRITE_FLAG_MASK_ROT_SCALE_ENABLE;
+            s2->frameFlags &= ~SPRITE_FLAG_MASK_PRIORITY;
+            s2->frameFlags |= ((((data->unk4 & 0xC00000) >> 22) + ((*(const u32 *)data->unk18 & 0xC00000) >> 22)) << 12);
+            s2->oamFlags = ((((data->unk4 & 0x3FE000) >> 13) + ((*(const u32 *)data->unk18 & 0x3FE000) >> 13)) << 6);
+
+            if (data->unk4 & 1) {
+                data->spr14->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
             }
-            if ((temp_r6->unk2 != 0) && (sub_80C5E9C(temp_r6 + 0x30, temp_r6->unk2, sp10, arg3, sp18, (s32) temp_r0) != 0)) {
-                sp14 = 1;
+            if (data->unk4 & 2) {
+                data->spr14->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
             }
-            temp_r0_2 = temp_r2 + 0x10000;
-            var_r2 = temp_r0_2 >> 0x10;
-        } while ((s32) ((s32) temp_r0_2 >> 0x10) < spC);
+            s2 = data->spr14;
+
+            if (s2->frameFlags & SPRITE_FLAG_MASK_BG_ID) {
+                sub_80BE46C(s2);
+            } else {
+                DisplaySprite(s2);
+            }
+        }
+
+        if (data->unk2 != 0) {
+            sub_80C5D58(data->unk30, data->unk2, &pos);
+        }
     }
-    return sp14;
 }
-#endif
