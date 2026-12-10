@@ -2,14 +2,17 @@
 #include "core.h"
 #include "flags.h"
 #include "multi_boot.h"
+#include "multi_sio.h"
 #include "multi_sio_stuff.h"
 #include "bg_triangles.h"
 #include "code_0_1.h"
+#include "trig.h"
 #include "lib/m4a/m4a.h"
 #include "lib/m4a/m4a_internal.h"
 #include "data/sprite_tables.h"
 #include "game/game.h"
 #include "game/save.h"
+#include "game/screen_fade.h"
 #include "game/sa3/stage/stage.h"
 #include "game/game_over.h"
 #include "constants/animations.h"
@@ -23,12 +26,21 @@ typedef struct {
 } RectU8;
 
 typedef struct {
-    /* 0x00 */ u8 filler0[0x8C];
+    /* 0x00 */ ScreenFade fade;
+    /* 0x0C */ Background bgC;
+    /* 0x4C */ Background bg4C;
     /* 0x8C */ Sprite s8C;
     /* 0xB4 */ Sprite sB4;
-    /* 0xDC */ u8 fillerDC[0xC];
+    /* 0xDC */ u8 unkDC;
+    /* 0xDD */ u8 unkDD;
+    /* 0xDE */ u8 unkDE;
+    /* 0xDF */ u8 unkDF;
+    /* 0xE0 */ void *unkE0;
+    /* 0xE4 */ u32 unkE4;
     /* 0xE8 */ u32 unkE8;
-    /* 0xEC */ u8 fillerEC[0x8];
+    /* 0xEC */ u32 unkEC;
+    /* 0xF0 */ u16 unkF0;
+    /* 0xF2 */ u16 unkF2;
 } Task_F4_Data; /* size: 0xF4 */
 
 typedef struct {
@@ -47,15 +59,29 @@ typedef struct {
 } Task_80288F0_Data; /* size: 0x494 */
 
 extern RectU8 gUnknown_03000970[4];
+extern const u16 gUnknown_080CEF2C[6][3];
 extern const u16 gUnknown_080CEF50[4];
 extern Tilemap *gUnknown_080D1C0C[];
 extern u8 gUnknown_02035000[0xA000];
 
+extern void sa2__sub_8081604(void);
+extern void Task_F4_8027E70(void);
+extern void LaunchChaoMenu(s16 arg0, u8 arg1);
 extern s16 sub_8025D58(void);
 extern s16 sub_802610C(void);
 extern void sub_802613C(void);
 extern void sub_80022E8(s16 level);
 
+void sub_8027FD4(Task_F4_Data *data);
+void sub_80280AC(Task_F4_Data *data);
+void sub_8028160(Task_F4_Data *data);
+void sub_8028338(void);
+void Task_F4_80283CC(void);
+void Task_F4_8028418(void);
+void sub_8028448(void);
+void sub_8028478(void);
+void Task_F4_80284A4(void);
+void sub_80284E8(Task_F4_Data *data);
 s16 sub_8028530(void);
 s8 sa2__sub_8081D70(void);
 void sub_80285A0(u16 arg0);
@@ -78,6 +104,267 @@ s16 sub_8029368(void);
 u8 sub_80293BC(void);
 void Task_8029648(void);
 void TaskDestructor_8029774(Task *t);
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8027FD4.inc", void sub_8027FD4(Task_F4_Data *data))
+{
+    u16 table[6][3];
+    u8 *tiles = (u8 *)OBJ_VRAM0;
+    s32 lang;
+    Sprite *s;
+
+    memcpy(table, gUnknown_080CEF2C, sizeof(table));
+    lang = LOADED_SAVE->language;
+
+    s = &data->s8C;
+    s->tiles = tiles;
+    s->anim = table[lang][0];
+    s->variant = table[lang][1];
+    s->prevVariant = -1;
+    s->x = 120;
+    s->y = 140;
+    s->oamFlags = 0;
+    s->animCursor = 0;
+    s->qAnimDelay = 0;
+    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
+    s->palId = 0;
+    s->frameFlags = 0;
+    s->hitboxes[0].index = -1;
+    UpdateSpriteAnimation(s);
+
+    s = &data->sB4;
+    s->tiles = tiles + (table[lang][2] << 5);
+    s->anim = ANIM_MP_TXT_CHARS_AND_ACTS;
+    s->variant = 15;
+    s->prevVariant = -1;
+    s->x = 112;
+    s->y = 104;
+    s->oamFlags = 0;
+    s->animCursor = 0;
+    s->qAnimDelay = 0;
+    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
+    s->palId = 0;
+    s->frameFlags = 0;
+    s->hitboxes[0].index = -1;
+    UpdateSpriteAnimation(s);
+}
+END_NONMATCH
+
+void sub_80280AC(Task_F4_Data *data)
+{
+    Background *bg;
+
+    gBgCntRegs[0] = 0x1E0F;
+    gBgCntRegs[1] = 0x1C0A;
+
+    bg = &data->bgC;
+    bg->graphics.dest = (void *)BG_CHAR_ADDR(3);
+    bg->graphics.anim = 0;
+    bg->layoutVram = (u16 *)BG_SCREEN_ADDR(30);
+    bg->unk18 = 0;
+    bg->unk1A = 0;
+    bg->tilemapId = 0x189;
+    bg->unk1E = 0;
+    bg->unk20 = 0;
+    bg->unk22 = 0;
+    bg->unk24 = 0;
+    bg->targetTilesX = 32;
+    bg->targetTilesY = 32;
+    bg->paletteOffset = 0;
+    bg->flags = 0;
+    DrawBackground(bg);
+
+    bg = &data->bg4C;
+    bg->graphics.dest = (void *)BG_CHAR_ADDR(2);
+    bg->graphics.anim = 0;
+    bg->layoutVram = (u16 *)BG_SCREEN_ADDR(28);
+    bg->unk18 = 0;
+    bg->unk1A = 0;
+    bg->tilemapId = LOADED_SAVE->language + 0x177;
+    bg->unk1E = 0;
+    bg->unk20 = 0;
+    bg->unk22 = 0;
+    bg->unk24 = 0;
+    bg->targetTilesX = 32;
+    bg->targetTilesY = 32;
+    bg->paletteOffset = 0;
+    bg->flags = 0x11;
+    DrawBackground(bg);
+}
+
+void sub_8028160(Task_F4_Data *data)
+{
+    u8 *tiles = (u8 *)OBJ_VRAM0;
+    Background *bg;
+    Sprite *s;
+
+    gDispCnt |= DISPCNT_WIN0_ON;
+    gBgCntRegs[0] = 0x1E0F;
+    gBgCntRegs[1] = 0x1C0A;
+    gBgScrollRegs[0][0] = 0;
+    gBgScrollRegs[0][1] = 0;
+    gBgScrollRegs[1][0] = -0x20;
+    gBgScrollRegs[1][1] = -0x10;
+
+    DmaFill32(3, 0, (void *)(VRAM + 0x9FE0), 0x20);
+    gBgSprites_Unknown1[1] = 0xFF;
+    gBgSprites_Unknown2[1][0] = 0;
+    gBgSprites_Unknown2[1][1] = 0;
+    gBgSprites_Unknown2[1][2] = 0xFF;
+    gBgSprites_Unknown2[1][3] = 0x20;
+
+    bg = &data->bgC;
+    bg->graphics.dest = (void *)BG_CHAR_ADDR(3);
+    bg->graphics.anim = 0;
+    bg->layoutVram = (u16 *)BG_SCREEN_ADDR(30);
+    bg->unk18 = 0;
+    bg->unk1A = 0;
+    bg->tilemapId = 0x18C;
+    bg->unk1E = 0;
+    bg->unk20 = 0;
+    bg->unk22 = 0;
+    bg->unk24 = 0;
+    bg->targetTilesX = 30;
+    bg->targetTilesY = 20;
+    bg->paletteOffset = 0;
+    bg->flags = 0;
+    DrawBackground(bg);
+
+    bg = &data->bg4C;
+    bg->graphics.dest = (void *)BG_CHAR_ADDR(2);
+    bg->graphics.anim = 0;
+    bg->layoutVram = (u16 *)BG_SCREEN_ADDR(28);
+    bg->unk18 = 0;
+    bg->unk1A = 0;
+    bg->tilemapId = LOADED_SAVE->language + 0x18D;
+    bg->unk1E = 0;
+    bg->unk20 = 0;
+    bg->unk22 = 0;
+    bg->unk24 = 0;
+    bg->targetTilesX = 14;
+    bg->targetTilesY = 3;
+    bg->paletteOffset = 0;
+    bg->flags = 1;
+    DrawBackground(bg);
+
+    gWinRegs[WINREG_WIN0H] = 0xB8D0;
+    gWinRegs[WINREG_WIN0V] = 0x898;
+    gWinRegs[WINREG_WININ] = 0;
+    gWinRegs[WINREG_WINOUT] = 0x13;
+
+    s = &data->s8C;
+    s->tiles = tiles;
+    s->anim = ANIM_MP_SINGLEPAK_TRANSFER_SCREEN_CHAO;
+    s->variant = 0;
+    s->prevVariant = -1;
+    s->x = 80;
+    s->y = 108;
+    s->oamFlags = 0;
+    s->animCursor = 0;
+    s->qAnimDelay = 0;
+    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
+    s->palId = 0;
+    s->frameFlags = 0;
+    s->hitboxes[0].index = -1;
+    UpdateSpriteAnimation(s);
+
+    tiles += 0x600;
+    s = &data->sB4;
+    s->tiles = tiles;
+    s->anim = ANIM_MP_SINGLEPAK_TRANSFER_SCREEN_CHAO;
+    s->variant = 1;
+    s->prevVariant = -1;
+    s->x = 112;
+    s->y = 88;
+    s->oamFlags = 0;
+    s->animCursor = 0;
+    s->qAnimDelay = 0;
+    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
+    s->palId = 0;
+    s->frameFlags = 0;
+    s->hitboxes[0].index = -1;
+    UpdateSpriteAnimation(s);
+}
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028338.inc", void sub_8028338(void))
+{
+    IwramData dataOffset = gCurTask->data;
+    u16 *unkF0 = &((Task_F4_Data *)TASK_PTR(dataOffset))->unkF0;
+    Sprite *s;
+    u16 idx;
+
+    *unkF0 = (*unkF0 + 1) & 0x3FF;
+
+    idx = (*unkF0 * 8) & 0x3FF;
+    s = &((Task_F4_Data *)TASK_PTR(dataOffset))->s8C;
+    s->y = (((gSineTable[idx] >> 10) + 8) >> 1) + 0x67;
+    UpdateSpriteAnimation(s);
+    DisplaySprite(s);
+
+    idx = ((*unkF0 * 8) + 0x20) & 0x3FF;
+    s = &((Task_F4_Data *)TASK_PTR(dataOffset))->sB4;
+    s->y = (((gSineTable[idx] >> 10) + 8) >> 1) + 0x5D;
+    UpdateSpriteAnimation(s);
+    DisplaySprite(s);
+}
+END_NONMATCH
+
+void Task_F4_80283CC(void)
+{
+    IwramData dataOffset = gCurTask->data;
+
+    if (UpdateScreenFade((ScreenFade *)TASK_PTR(dataOffset)) != SCREEN_FADE_RUNNING) {
+        gMultiBootParam.masterp = ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE0;
+        gMultiBootParam.server_type = 0;
+        MultiBootInit(&gMultiBootParam);
+        gCurTask->main = sa2__sub_8081604;
+    }
+}
+
+void Task_F4_8028418(void)
+{
+    if (UpdateScreenFade((ScreenFade *)TASK_DATA(gCurTask)) != SCREEN_FADE_RUNNING) {
+        LaunchChaoMenu(1, 4);
+        TaskDestroy(gCurTask);
+    }
+}
+
+void sub_8028448(void)
+{
+    sub_80284E8(TASK_DATA(gCurTask));
+    gCurTask->main = Task_F4_8027E70;
+    MultiSioStart();
+    sub_8028338();
+}
+
+void sub_8028478(void)
+{
+    sub_80284E8(TASK_DATA(gCurTask));
+    gCurTask->main = Task_F4_80284A4;
+    sub_8028338();
+}
+
+void Task_F4_80284A4(void)
+{
+    if (gMultiSioStatusFlags & 0x10) {
+        if (gMultiSioStatusFlags & 0x40) {
+            gMultiSioSend.pat0.unk2++;
+        }
+        gCurTask->main = Task_F4_8027E70;
+    }
+    Task_F4_8027E70();
+    sub_8028338();
+}
+
+void sub_80284E8(Task_F4_Data *data)
+{
+    REG_IME = 0;
+    gIntrTable[INTR_INDEX_SIO] = (IntrFunc)gMultiSioIntrFuncBuf;
+    REG_IME = 1;
+    MultiSioInit((gMultiSioStatusFlags & 0xF00) >> 8);
+    data->unkDD = 0;
+    data->unkDF = 0;
+    gMultiSioStatusFlags = 0;
+}
 
 s16 sub_8028530(void)
 {
