@@ -263,10 +263,8 @@ void sub_805E5A0(Juggling *enemy)
     }
 }
 
-// (95.54%) https://decomp.me/scratch/c8QnG
-NONMATCH("asm/non_matching/game/enemies/juggling__sub_805E624.inc", void sub_805E624(Juggling *enemy))
+void sub_805E624(Juggling *enemy)
 {
-    s32 var_r0;
     u8 i;
 
     for (i = 0; i < 2; i++) {
@@ -278,11 +276,11 @@ NONMATCH("asm/non_matching/game/enemies/juggling__sub_805E624.inc", void sub_805
             }
 
             if (enemy->unkE[i] > Q(8)) {
-                var_r0 = (((SIN(((enemy->unkE[i] >> 0x4) & 0xFF) * 4)) >> 6) * 4) + 0x1200;
-                enemy->unk28[i].y = enemy->qPos.y - var_r0;
+                s32 val;
+                enemy->unk28[i].y = enemy->qPos.y - (val = (((SIN(((enemy->unkE[i] >> 0x4) & 0xFF) * 4)) >> 6) * 4) + 0x1200);
             } else {
-                var_r0 = (((SIN(((enemy->unkE[i] >> 0x4) & 0xFF) * 4)) >> 6) * 16) + 0x2000;
-                enemy->unk28[i].y = enemy->qPos.y - var_r0;
+                s32 val;
+                enemy->unk28[i].y = enemy->qPos.y - (val = (((SIN(((enemy->unkE[i] >> 0x4) & 0xFF) * 4)) >> 6) * 16) + 0x2000);
             }
         }
         if (i == 0) {
@@ -292,7 +290,6 @@ NONMATCH("asm/non_matching/game/enemies/juggling__sub_805E624.inc", void sub_805
         }
     }
 }
-END_NONMATCH
 
 AnimCmdResult sub_805E6E0(Juggling *enemy)
 {

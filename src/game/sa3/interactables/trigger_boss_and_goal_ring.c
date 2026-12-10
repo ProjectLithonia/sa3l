@@ -214,8 +214,7 @@ NONMATCH("asm/non_matching/game/interactables/boss_trigger__CreateEntity_Trigger
 }
 END_NONMATCH
 
-// (99.86%) https://decomp.me/scratch/e74VW
-NONMATCH("asm/non_matching/game/interactables/boss_trigger__Task_TriggerBossAndGoalRingInit.inc", void Task_TriggerBossAndGoalRingInit())
+void Task_TriggerBossAndGoalRingInit()
 {
     TriggerBossOrGoal *trig = TASK_DATA(gCurTask);
     TriggerCamState *camState = &trig->camState;
@@ -285,7 +284,10 @@ NONMATCH("asm/non_matching/game/interactables/boss_trigger__Task_TriggerBossAndG
 
     {
 #ifndef NON_MATCHING
-        register s32 x asm("r5") = I(camState->qMinX);
+        // TODO: Fake-match
+        s32 qx = camState->qMinX;
+        register s32 x asm("r5") = I(qx);
+        asm("" ::"r"(qx));
 #else
         s32 x = I(camState->qMinX);
 #endif
@@ -294,8 +296,24 @@ NONMATCH("asm/non_matching/game/interactables/boss_trigger__Task_TriggerBossAndG
             if (trig->unk3C > 4) {
                 gCamera.minX = x;
                 gCamera.maxX = I(camState->qMaxX);
-                gCamera.minY = I(camState->qMinY);
-                gCamera.maxY = I(camState->qMaxY);
+                {
+#ifndef NON_MATCHING
+                    // TODO: Fake-match
+                    s32 qy0 = camState->qMinY;
+                    register s32 minY asm("r5") = I(qy0);
+                    asm("" ::"r"(qy0));
+                    gCamera.minY = minY;
+                    {
+                        s32 qy1 = camState->qMaxY;
+                        register s32 maxY asm("r2") = I(qy1);
+                        asm("" ::"r"(qy1));
+                        gCamera.maxY = maxY;
+                    }
+#else
+                    gCamera.minY = I(camState->qMinY);
+                    gCamera.maxY = I(camState->qMaxY);
+#endif
+                }
 
 #ifndef NON_MATCHING
                 if (gStageData.act == ACT_BOSS) {
@@ -307,6 +325,7 @@ NONMATCH("asm/non_matching/game/interactables/boss_trigger__Task_TriggerBossAndG
 #else
                 if (gStageData.act == ACT_BOSS) {
                     u8 unusedZone = gStageData.zone - 4;
+                    (void)unusedZone;
                 }
 #endif
                 trig->unk2F = 2;
@@ -318,7 +337,6 @@ NONMATCH("asm/non_matching/game/interactables/boss_trigger__Task_TriggerBossAndG
 
     sub_803E700();
 }
-END_NONMATCH
 
 void sub_803E700()
 {
