@@ -279,8 +279,7 @@ bool32 sub_807AB0C(GemerlAttacks *strc10C)
 
 static inline void SetRot_gatk(SpriteTransform *tf, s32 angle) { tf->rotation = (angle - Q(1)) & 0x3FF; }
 
-// Matches 100% if sa2__sub_8004418 returns s32 instead of s16 (currently emits lsls/asrs #16)
-NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807ABB8.inc", bool32 sub_807ABB8(GemerlAttacks *strc10C))
+bool32 sub_807ABB8(GemerlAttacks *strc10C)
 {
     if (strc10C->unk27 != 0) {
         strc10C->unk16 += (strc10C->unk14 >> 2) + (strc10C->unk26 * 4);
@@ -293,10 +292,8 @@ NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807ABB8.inc", bool32 sub_80
     SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)((I(strc10C->unk10 - strc10C->unk8)), (I(strc10C->unkC - strc10C->unk4))));
     return 0U;
 }
-END_NONMATCH
 
-// Matches 100% if sa2__sub_8004418 returns s32 instead of s16 (currently emits lsls/asrs #16)
-NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AC48.inc", bool32 sub_807AC48(GemerlAttacks *strc10C))
+bool32 sub_807AC48(GemerlAttacks *strc10C)
 {
     const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
     s32 var_r7 = 0;
@@ -348,10 +345,8 @@ NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AC48.inc", bool32 sub_80
     SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)((I(strc10C->unk10 - strc10C->unk8)), (I(strc10C->unkC - strc10C->unk4))));
     return 0U;
 }
-END_NONMATCH
 
-// Matches 100% if sa2__sub_8004418 returns s32 instead of s16 (currently emits lsls/asrs #16)
-NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AD88.inc", bool32 sub_807AD88(GemerlAttacks *strc10C))
+bool32 sub_807AD88(GemerlAttacks *strc10C)
 {
     s16 sp0[10];
     u32 var_r5;
@@ -376,7 +371,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AD88.inc", bool32 sub_80
     SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)(I(strc10C->unk10 - strc10C->unk8), I(strc10C->unkC - strc10C->unk4)));
     return var_r5;
 }
-END_NONMATCH
 
 // (92.36%) https://decomp.me/scratch/zZvFM
 NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AE3C.inc", bool32 sub_807AE3C(GemerlAttacks *strc10C))

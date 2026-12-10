@@ -257,12 +257,10 @@ typedef struct {
     s16 unk6;
     s16 unk8;
     s16 unkA;
-    s8 unkC;
-    s8 unkD; // TODO: type
-    s8 unkE; // TODO: type
-    s8 unkF; // TODO: type
-    s8 unk10; // TODO: type
-    s16 unk12; // TODO: type
+    s16 unkC;
+    s16 unkE;
+    s16 unk10;
+    s16 unk12;
 } Strc_8E2EF8C_2;
 
 typedef struct {
