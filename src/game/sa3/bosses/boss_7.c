@@ -2585,20 +2585,43 @@ void sub_8078070(EggGravity104 *strc104, Vec2_32 *pos)
     }
 }
 
-// (98.57%) https://decomp.me/scratch/8NhQO
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_807813C.inc", void sub_807813C(EggGravity30 *strc30))
+void sub_807813C(EggGravity30 *strc30)
 {
 #ifndef NON_MATCHING
+    // TODO: Fake-match
+    register s32 unk20 asm("r0");
+    register s32 unkC asm("r3");
+    register s32 camX asm("r2");
     register s32 worldX asm("r5");
     register s32 worldX2 asm("r1");
     register s32 worldY asm("r0");
     register s32 worldY2 asm("r6");
+
+    unk20 = strc30->unk20;
+    unkC = strc30->unkC;
+    unk20 += unkC;
+    strc30->unk20 = unk20;
+    unk20 = I(unk20);
+    camX = gCamera.x;
+    worldX = unk20 + camX;
+    if (worldX > gCamera.maxX) {
+        strc30->unk5 = -1;
+        {
+            register s32 negUnkC asm("r0") = -unkC;
+            strc30->unkC = negUnkC;
+        }
+    } else if (worldX < gCamera.minX) {
+        strc30->unk5 = +1;
+        {
+            register s32 negUnkC asm("r0") = -unkC;
+            strc30->unkC = negUnkC;
+        }
+    }
 #else
     s32 worldX;
     s32 worldX2;
     s32 worldY;
     s32 worldY2;
-#endif
 
     strc30->unk20 += strc30->unkC;
     worldX = I(strc30->unk20) + gCamera.x;
@@ -2609,6 +2632,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_807813C.inc", void sub_80
         strc30->unk5 = +1;
         strc30->unkC = -strc30->unkC;
     }
+#endif
     strc30->unk24 += strc30->unk10;
 
     worldX2 = I(strc30->unk20);
@@ -2625,7 +2649,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_807813C.inc", void sub_80
         strc30->unk10 = -strc30->unk10;
     }
 }
-END_NONMATCH
 
 void sub_80781C0(Vec2_32 *arg0, s8 *arg1)
 {
@@ -3070,21 +3093,26 @@ void sub_8078B74(EggGravity30 *strc30)
 
 static inline s8 someFunc(s32 x, s32 y, u8 *r4) { return SA2_LABEL(sub_801F07C)(y, x, 0, 8, r4, SA2_LABEL(sub_801EE64)); }
 
-// (99.22%) https://decomp.me/scratch/s1tQ5
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_8078BAC.inc", s32 sub_8078BAC(EggGravity30 *strc30))
+s32 sub_8078BAC(EggGravity30 *strc30)
 {
     s8 temp_r0;
 #ifndef NON_MATCHING
+    // TODO: Fake-match
     register void *r4 asm("r4") = NULL;
     register u32 r1 asm("r1") = 0;
     register u32 r2 asm("r2") = 0;
+    s32 y;
     asm("" ::"r"(r1), "r"(r2));
+    y = strc30->pSpr28->y + gCamera.y;
+    asm("" ::"r"(r1), "r"(r2));
+    temp_r0 = SA2_LABEL(sub_801F07C)(y, r1, 0, 8, r4, ({
+                                         register void *fn asm("r3") = SA2_LABEL(sub_801EE64);
+                                         asm volatile("" : "+r"(r2));
+                                         fn;
+                                     }));
 #else
-    void *r4 = NULL;
-    u32 r1 = 0;
-    u32 r2 = 0;
+    temp_r0 = SA2_LABEL(sub_801F07C)(strc30->pSpr28->y + gCamera.y, 0, 0, 8, NULL, SA2_LABEL(sub_801EE64));
 #endif
-    temp_r0 = someFunc(0, strc30->pSpr28->y + gCamera.y, r4);
     if (temp_r0 < 0) {
         strc30->unk24 += Q(temp_r0);
         strc30->unk6 = -1;
@@ -3101,7 +3129,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_8078BAC.inc", s32 sub_807
         return 0;
     }
 }
-END_NONMATCH
 
 void TaskDestructor_8078C28(Task *t)
 {

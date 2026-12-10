@@ -1282,8 +1282,7 @@ void sub_878_8083BE4(UltimateGemerl *boss)
     }
 }
 
-// (97.78%) https://decomp.me/scratch/qwYhX
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_878_8083F8C.inc", void sub_878_8083F8C(UltimateGemerl *boss))
+void sub_878_8083F8C(UltimateGemerl *boss)
 {
     u8 i;
 
@@ -1381,13 +1380,33 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_878_8083F8C.inc", void su
                         break;
                     case 20:
                         if (--boss->strc10C[i].unk10 == 0) {
-                            do {
-
-                                boss->strc10C[i].unk10 = gUnknown_080D5D50[PseudoRandom32() % ARRAY_COUNT(gUnknown_080D5D50)];
-                                boss->strc10C[i].unk16 = PseudoRandom32() % 2u;
-                                boss->strc10C[i].unk12 = 0;
-                                boss->strc10C[i].unk14 += 0;
-                            } while (0);
+#ifndef NON_MATCHING
+                            // TODO: Fake-match
+                            register u32 r4 asm("r4") = gPseudoRandom * 0x196225;
+                            register u32 c asm("r5") = 0x3C6EF35F;
+                            u32 off;
+                            r4 += c;
+                            gPseudoRandom = r4;
+                            off = (r4 % ARRAY_COUNT(gUnknown_080D5D50)) << 1;
+                            {
+                                const u16 *tbl = gUnknown_080D5D50;
+                                asm("" : "+r"(tbl));
+                                off += (u32)tbl;
+                                boss->strc10C[i].unk10 = *(const u16 *)off;
+                            }
+                            {
+                                register u32 r1 asm("r1") = r4 * 0x196225;
+                                r1 += c;
+                                gPseudoRandom = r1;
+                                r1 &= 1;
+                                boss->strc10C[i].unk16 = r1;
+                            }
+                            boss->strc10C[i].unk12 = 0;
+#else
+                            boss->strc10C[i].unk10 = gUnknown_080D5D50[PseudoRandom32() % ARRAY_COUNT(gUnknown_080D5D50)];
+                            boss->strc10C[i].unk16 = PseudoRandom32() % 2u;
+                            boss->strc10C[i].unk12 = 0;
+#endif
                         }
                         break;
                 }
@@ -1434,7 +1453,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_878_8083F8C.inc", void su
             break;
     }
 }
-END_NONMATCH
 
 // TODO: Fake-match!
 void sub_878_808439C(UltimateGemerl *boss)
@@ -2309,8 +2327,7 @@ void unused_80856DC(s16 param0, s16 param1, s16 param2)
 
 static inline void temp(s16 input) { asm("" ::"r"(input)); };
 
-// (98.24%) https://decomp.me/scratch/Byk7d
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_8085784.inc", void sub_8085784(void))
+void sub_8085784(void)
 {
     s16 sp4;
     u16 angle;
@@ -2327,14 +2344,29 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_8085784.inc", void sub_80
     SA2_LABEL(sub_8005FB4)(0, 0, 0, 0x42, 0xA0);
 
 #ifndef NON_MATCHING
+    // TODO: Fake-match
     // Unused data
-    angle = 0x3C0;
-    temp(COS(angle));
-    temp(SIN(angle));
-
-    angle = 0x1C0;
-    temp(COS(angle));
-    temp(SIN(angle));
+    {
+        register u32 ang1 asm("r2") = 0x3C0;
+        register const s16 *tbl asm("r1") = gSineTable;
+        register u32 off asm("r3") = 0x100;
+        temp(*(const s16 *)((u32)tbl + ((ang1 + off) << 1)));
+        temp(*(const s16 *)((u32)tbl + (({
+                                 register u32 tmp asm("r0") = ang1 << 1;
+                                 tmp;
+                             }))));
+        {
+            register u32 ang2 asm("r2") = 0x1C0;
+            temp(*(const s16 *)((u32)tbl + (({
+                                     register u32 tmp asm("r0") = off + ang2;
+                                     tmp << 1;
+                                 }))));
+            temp(*(const s16 *)((u32)tbl + (({
+                                     register u32 tmp asm("r0") = ang2 << 1;
+                                     tmp;
+                                 }))));
+        }
+    }
 #endif
 
     r1 = 0;
@@ -2346,7 +2378,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_8085784.inc", void sub_80
     }
     SA2_LABEL(sub_8005FB4)(0, 0, 0, 0xE, 6);
 }
-END_NONMATCH
 
 // (87.12%) https://decomp.me/scratch/gQY3e
 NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_808587C.inc", void sub_808587C(s16 screenX, s16 screenY, u16 unkCE))
