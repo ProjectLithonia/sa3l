@@ -4,8 +4,13 @@
 #include "flags.h"
 #include "malloc_vram.h"
 #include "core.h"
+#include "trig.h"
 #include "color.h"
 #include "code_z_1.h"
+
+extern void sub_80BE46C(Sprite *s);
+extern void sub_80BECF8(Sprite *s, SpriteTransform *transform, BgAffineReg *affine);
+extern AnimCmdResult sub_80BF540(Sprite *s, u16 param1);
 
 // TODO: Merge code_z_2.c into this!
 

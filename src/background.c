@@ -1183,8 +1183,28 @@ void sa2__sub_8003EE4(u16 p0, s16 p1, s16 p2, s16 p3, s16 p4, s16 p5, s16 p6, Bg
 }
 
 // Not in SA2
-NONMATCH("asm/non_matching/engine/background__sub_80BECF8.inc", void sub_80BECF8(Sprite *s, void *maybeScreenFade, void *emptyTaskPtr)) { }
-END_NONMATCH
+void sub_80BECF8(Sprite *s, SpriteTransform *transform, BgAffineReg *affine)
+{
+    const SpriteOffset *dimensions;
+    u32 frameNum = s->frameNum;
+
+    if ((frameNum >> 28) == 0) {
+        dimensions = &gRefSpriteTables->dimensions[s->anim][frameNum];
+    } else {
+        dimensions = (const SpriteOffset *)(((u8 *)gRefSpriteTables->dimensions[s->anim]) + frameNum * 16);
+    }
+
+    s->x = dimensions->offsetX;
+    s->y = dimensions->offsetY;
+
+    affine->pa = (COS_24_8(transform->rotation) * (s16)Div(0x10000, transform->qScaleX)) >> 8;
+    affine->pb = (SIN_24_8(transform->rotation) * (s16)Div(0x10000, transform->qScaleX)) >> 8;
+    affine->pc = ((-SIN(transform->rotation) >> 6) * (s16)Div(0x10000, transform->qScaleY)) >> 8;
+    affine->pd = (COS_24_8(transform->rotation) * (s16)Div(0x10000, transform->qScaleY)) >> 8;
+
+    affine->x = ((s16)affine->pa * -transform->x + (s16)affine->pb * -transform->y) + (s->x << 8);
+    affine->y = ((s16)affine->pc * -transform->x + (s16)affine->pd * -transform->y) + (s->y << 8);
+}
 
 // (54.19%) https://decomp.me/scratch/6n5R5
 NONMATCH("asm/non_matching/engine/sa2__sub_8004010.inc", u32 sa2__sub_8004010(void))
@@ -1393,6 +1413,64 @@ static AnimCmdResult animCmd_SetOamOrder_BG(void *cursor, Sprite *s)
 }
 
 #if (GAME >= GAME_SA3)
-NONMATCH("asm/non_matching/engine/background__unused__sub_80BF1CC.inc", void sub_80BF1CC(void *param0)) { }
+NONMATCH("asm/non_matching/engine/background__unused__sub_80BF1CC.inc",
+         void sub_80BF1CC(Background *bg, u16 param1, u16 param2, u8 param3, u16 param4, u16 param5))
+{
+    s32 y = 0;
+
+    while (y < bg->targetTilesX) {
+        s32 tempY = param1 + y;
+        s32 divY = Div(tempY, bg->xTiles);
+        s32 modY = tempY - divY * bg->xTiles;
+        s32 remY = bg->targetTilesY;
+        s32 remX = bg->targetTilesX - y;
+        s32 spanX = bg->xTiles - modY;
+        s32 dmaBytes;
+        s32 x;
+        s32 nextY;
+
+        if (spanX > remX) {
+            spanX = remX;
+        }
+        dmaBytes = spanX * param3;
+        x = 0;
+        nextY = y + spanX;
+
+        if (x < remY) {
+            do {
+                s32 tempX = param2 + x;
+                s32 divX = Div(tempX, bg->yTiles);
+                s32 modX = tempX - divX * bg->yTiles;
+                s32 spanY = bg->yTiles - modX;
+                u16 metatile = ((const u16 *)((const u8 *)bg->metatileMap + (bg->mapWidth * 2) * divX))[divY];
+                s32 tileIndex = (metatile * bg->xTiles * bg->yTiles) + (modX * bg->xTiles + modY);
+                u8 *src = (u8 *)bg->layout + (tileIndex * param3);
+                u8 *dst = (u8 *)bg->layoutVram + bg->unk24 + (x * param4) + bg->unk22 + (y * param3);
+
+                x += spanY;
+                if (spanY > remY) {
+                    spanY = remY;
+                }
+                remY -= spanY;
+
+                if (spanY-- != 0) {
+                    vu32 *dmaRegs = (vu32 *)&REG_DMA3SAD;
+                    u32 cnt = (dmaBytes / 2) | 0x80000000;
+                    s32 srcStep = param5 * param3;
+
+                    do {
+                        dmaRegs[0] = (vu32)src;
+                        dmaRegs[1] = (vu32)dst;
+                        dmaRegs[2] = cnt;
+                        dmaRegs[2];
+                        dst += param4;
+                        src += srcStep;
+                    } while (spanY-- != 0);
+                }
+            } while (x < bg->targetTilesY);
+        }
+        y = nextY;
+    }
+}
 END_NONMATCH
 #endif

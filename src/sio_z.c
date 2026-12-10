@@ -66,13 +66,11 @@ static const u16 sIdent[4] ALIGNED(4) = { 0x494E, 0x544E, 0x4E45, 0x4F44 }; // s
 // Used as font for RenderText,
 // but the data was removed in production builds
 // It is curious that it is located here...
-const u8 Tileset_DebugAscii[] = {};
+extern const u8 Tileset_DebugAscii[];
 
-// NOTE(Jace): The palette is using the high-bit in some places, so we cannot (yet) use .pal files directly for those.
-//             (But also we kind of don't need to, since other platforms do not need these for features the GB Player provides.)
-const ColorRaw sPalette_082B5344[] = INCBIN_U16("graphics/tilemaps/gb_player/palette.gbapal.bin");
-const u8 gUnknown_082B5544[0x4000] = INCBIN_U8("graphics/tilemaps/gb_player/tileset.8bpp");
-const u16 gUnknown_082B9544[0x280] = INCBIN_U16("graphics/tilemaps/gb_player/tilemap.tilemap2");
+extern const ColorRaw sPalette_082B5344[0x100];
+extern const u8 gUnknown_082B5544[0x4000];
+extern const u16 gUnknown_082B9544[0x280];
 
 void sub_80C625C(void);
 void GBPlayerSioInterrupt();

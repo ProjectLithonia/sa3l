@@ -116,7 +116,6 @@ void sub_8027960() { }
 void sub_8028850() { }
 
 void sub_80C4EB0() { }
-void sub_80C59E8() { }
 
 void /* 0x080C7558 */ SoundBiasReset() { }
 void /* 0x080C7560 */ SoundBiasSet() { }

@@ -789,18 +789,15 @@ gUnknown_080DBD88:
 
     .global gPalette_080DBD90
 gPalette_080DBD90:
-    .incbin "graphics/gPalette_080DBD90.gbapal"
-    .incbin "graphics/gPalette_080DBDB0.gbapal"
+    .incbin "baserom_sa3.gba", 0x000DBD90, 0x40
 
     .global gPalette_080DBDD0
 gPalette_080DBDD0:
-    .incbin "graphics/gPalette_080DBDD0.gbapal"
-    .incbin "graphics/gPalette_080DBDF0.gbapal"
+    .incbin "baserom_sa3.gba", 0x000DBDD0, 0x40
 
     .global gPalette_080DBE10
 gPalette_080DBE10:
-    .incbin "graphics/gPalette_080DBE10.gbapal"
-    .incbin "graphics/gPalette_080DBE30.gbapal"
+    .incbin "baserom_sa3.gba", 0x000DBE10, 0x40
 
     .global gUnknown_080DBE50
 gUnknown_080DBE50:
