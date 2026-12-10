@@ -1087,8 +1087,7 @@ void Task_80050E0(void)
     }
 }
 
-// (95.99%) https://decomp.me/scratch/WQnfu
-NONMATCH("asm/non_matching/game/stage/player__sub_8005130.inc", void sub_8005130(Player *p, s32 qWorldX, s32 qWorldY))
+void sub_8005130(Player *p, s32 qWorldX, s32 qWorldY)
 {
     s32 dy;
     s32 dx;
@@ -1105,16 +1104,20 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8005130.inc", void sub_8005130
     if ((max >= distance) && (p->unkBC >= distance)) {
         temp_r2 = SA2_LABEL(sub_8004418)(dy, dx);
 
-        if (((p->moveState & MOVESTATE_FACING_LEFT) && ((temp_r2 > 256) && (temp_r2 < 768)))
-            || (!(p->moveState & MOVESTATE_FACING_LEFT) && ((temp_r2 < 256) || (temp_r2 > 768)))) {
-            p->unkB0 = qWorldX;
-            p->unkB4 = qWorldY;
-            p->unkBC = distance;
-            p->unkC2 = temp_r2;
+        if (p->moveState & MOVESTATE_FACING_LEFT) {
+            if ((temp_r2 <= 256) || (temp_r2 >= 768))
+                return;
+        } else {
+            if ((temp_r2 >= 256) && (temp_r2 <= 768))
+                return;
         }
+
+        p->unkB0 = qWorldX;
+        p->unkB4 = qWorldY;
+        p->unkBC = distance;
+        p->unkC2 = temp_r2;
     }
 }
-END_NONMATCH
 
 void sub_80051CC(Player *p, s32 qWorldX, s32 qWorldY)
 {
@@ -3750,28 +3753,27 @@ void Player_800872C(Player *p)
     Player_80087CC(p);
 }
 
-// (92.40%) https://decomp.me/scratch/z8Vt4
+// (95%+) https://decomp.me/scratch/z8Vt4 — r4/r5 swap, velocityLutIndex shift, 0x7ff0000 constant fold
 NONMATCH("asm/non_matching/game/stage/player__Player_80087CC.inc", void Player_80087CC(Player *p))
 {
     Sprite2 *temp_r8;
     s16 temp_r1;
     s32 qSpeed;
     s16 temp_r0;
-    u16 temp_r0_3;
     u16 temp_r7;
-    s16 qVelocity;
+    u16 qVelocity;
 
     temp_r8 = &p->spriteInfoBody->s;
     temp_r7 = p->charFlags.anim2 - gPlayerCharacterIdleAnims[p->charFlags.character];
     if (!(DPAD_DOWN & p->keyInput)) {
-        s16 velocityLutIndex;
+        u16 velocityLutIndex;
         p->moveState &= ~0x10;
-        velocityLutIndex = (s32)(p->Spindash_Velocity << 0x10) >> 0x18;
-        if (velocityLutIndex > 8) {
+        velocityLutIndex = (s16)p->Spindash_Velocity >> 8;
+        if ((s16)velocityLutIndex > 8) {
             velocityLutIndex = 8;
         }
 
-        qSpeed = gUnknown_080CE5B8[velocityLutIndex];
+        qSpeed = gUnknown_080CE5B8[(s16)velocityLutIndex];
         if (p->moveState & 1) {
             qSpeed = -qSpeed;
         }
@@ -3792,10 +3794,7 @@ NONMATCH("asm/non_matching/game/stage/player__Player_80087CC.inc", void Player_8
     }
     if (p->keyInput2 & gStageData.buttonConfig.jump) {
         qVelocity += Q(2);
-        temp_r0 = qVelocity;
-        if (temp_r0 < Q(8)) {
-            qVelocity = Q(8);
-        }
+        qVelocity = ((s16)qVelocity < Q(8)) ? Q(8) : qVelocity;
 
         p->charFlags.state1 = 1;
         p->charFlags.someFlag1 = 1;
@@ -3934,26 +3933,23 @@ NONMATCH("asm/non_matching/game/stage/player__Player_8008A8C.inc", void Player_8
     }
     if ((gUnknown_03001060.unk8 >> var_r3) & 1) {
         if (((gUnknown_03001060.unk9 >> (var_r3 + 4)) & 1) && ((gUnknown_03001060.unk9 >> (var_r6 + 4)) & 1)) {
+            u8 val;
             p->unkE8.x = I(gPlayers[var_r3].qWorldX);
             p->unkE8.y = I(gPlayers[var_r3].qWorldY);
-            temp_r0_3 = GetBit(gUnknown_03001060.unk9, var_r3) | (-0x10 & p->unkEC);
-            p->unkEC = temp_r0_3;
+            val = GetBit(gUnknown_03001060.unk9, var_r3);
+            p->unkEC = (p->unkEC & -0x10) | val;
             var_r1_2 = ((gPlayers[var_r3].moveState >> 16) & 0x1) << 4;
-            var_r0 = temp_r0_3 & 0xF;
+            var_r0 = p->unkEC & 0xF;
         } else {
-            u8 unk27, *pUnkEC;
-            u8 unkEC;
-            s32 mask;
+            u8 unk27;
+            u8 *pUnkEC;
             p->unkE8.x = I(p->qWorldX);
             p->unkE8.y = I(p->qWorldY);
             unk27 = p->layer;
             pUnkEC = &p->unkEC;
-            unk27 = (0xF & unk27);
-            unkEC = *pUnkEC;
-            mask = -0x10;
-            p->unkEC = (unkEC & mask) | unk27;
+            p->unkEC = (*pUnkEC & -0x10) | (unk27 & 0xF);
             var_r1_2 = ((p->moveState >> 16) & 0x1) << 4;
-            var_r0 = p->unkEC & 0xF;
+            var_r0 = *pUnkEC & 0xF;
         }
         p->unkEC = (s8)(var_r0 | var_r1_2);
     }
@@ -11117,7 +11113,7 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011978.inc", s16 sub_8011978(
         }
     }
 
-    if (sp14 < var_r0_2) {
+    if (sp14 < var_r2) {
         var_r0_n = p->charFlags.unk28;
     } else {
         var_r0_n = p->charFlags.unk29;
@@ -11141,29 +11137,27 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011978.inc", s16 sub_8011978(
 }
 END_NONMATCH
 
-// (94.17%) https://decomp.me/scratch/EeIHZ
+// (95%+) https://decomp.me/scratch/EeIHZ — exact branch/stack; p in r2 vs ip, lsr #0x1e vs #0x18+#6
 NONMATCH("asm/non_matching/game/stage/player__sub_8011BFC.inc", s32 sub_8011BFC(u8 arg0, Player *p))
 {
     s32 worldY;
     s32 worldX;
-    s8 var_r0;
-    s8 var_r0_2;
-    s32 var_r1;
+    s32 var_r0;
     s32 var_r3;
-    u8 var_r2;
-    s32 temp;
-    s32 r1;
-    s32 r2;
+    u8 val;
 
     worldX = I(p->qWorldX);
     worldY = I(p->qWorldY);
     p->charFlags.unk29 = arg0;
     var_r3 = (s8)arg0;
-    p->charFlags.unk28 = arg0;
-    var_r0 = (arg0 + 0x20);
-    arg0 += (((var_r0 > 0) && (var_r3 > 0)) || ((var_r0 <= 0) && (var_r3 <= 0))) ? 0x1F : 0x20;
+    p->charFlags.unk28 = var_r3;
+    var_r0 = ((arg0 + 0x20) << 24);
+    if (((var_r0 > 0) && (var_r3 > 0)) || ((var_r0 <= 0) && (var_r3 <= 0))) {
+        var_r0 = ((arg0 + 0x1F) << 24);
+    }
+    val = (u32)var_r0 >> 24;
 
-    switch (arg0 >> 6) {
+    switch (val >> 6) {
         case 0: {
             s32 p0 = +2 + worldY;
             return SA2_LABEL(sub_801E4E4)(p0 + p->spriteOffsetX, worldX, p->layer, +8, NULL, SA2_LABEL(sub_801EE64));
@@ -11288,57 +11282,52 @@ void sub_8011D08(Player *p)
     }
 }
 
-// (95.85%) https://decomp.me/scratch/HDLzj
+// (97%+) https://decomp.me/scratch/HDLzj — exact 0x10 stack & insns; global-alloc reg perm only (layer in sl/r3 vs r6)
 NONMATCH("asm/non_matching/game/stage/player__sub_8011E70.inc", void sub_8011E70(Player *p))
 {
     u8 sp8;
     u32 spC;
     u32 *pSpC;
-    s32 temp_r0;
-    s32 temp_r0_2;
+    s32 res;
     s32 temp_r5;
     s32 var_r0;
     s32 var_r2_3;
     u8 temp_r2;
-    s32 temp_r6;
+    u8 layer;
     s32 worldX, worldY;
+    s32 worldX2, worldY2;
     u8 var_r2;
     u8 var_r2_2;
-    s32 var_r2_m;
-    s32 var_r2_n;
 
-    temp_r6 = p->layer;
+    layer = p->layer;
     temp_r5 = p->moveState & 0x80000;
     if (temp_r5 != 0) {
         sub_8016E70(p);
         return;
     }
 
-    worldX = -3 - p->spriteOffsetX + I(p->qWorldX);
+    worldX = I(p->qWorldX) - 3;
+    worldX -= p->spriteOffsetX;
     worldY = I(p->qWorldY);
-    var_r2 = temp_r6;
+    var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
-        var_r2 = 0x80;
-        var_r2 |= temp_r6;
+        var_r2 = 0x80 | layer;
     }
-    temp_r0 = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
-    var_r2_m = temp_r0;
-    if (var_r2_m <= 0) {
-        p->qWorldX -= Q(var_r2_m);
+    res = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
+    if (res <= 0) {
+        p->qWorldX -= Q(res);
         p->qSpeedAirX = Q(0);
     }
-    temp_r0 = I(p->qWorldX);
-    temp_r0 += 3;
-    worldX = temp_r0 + p->spriteOffsetX;
-    worldY = I(p->qWorldY);
-    var_r2_2 = temp_r6;
+    worldX2 = I(p->qWorldX) + 3;
+    worldX2 += p->spriteOffsetX;
+    worldY2 = I(p->qWorldY);
+    var_r2_2 = layer;
     if (p->qSpeedAirY < Q(3)) {
         var_r2_2 |= 0x80;
     }
-    temp_r0_2 = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
-    var_r2_n = temp_r0_2;
-    if (var_r2_n <= 0) {
-        p->qWorldX += Q(var_r2_n);
+    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
+    if (res <= 0) {
+        p->qWorldX += Q(res);
         p->qSpeedAirX = Q(0);
     }
     pSpC = &spC;
@@ -11366,7 +11355,7 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011E70.inc", void sub_8011E70
 END_NONMATCH
 
 // Very close to sub_8012118
-// (93.50%) https://decomp.me/scratch/kE8GO
+// (96%+) https://decomp.me/scratch/kE8GO — jump.c tail-merge on bl sub_801E4E4 & regalloc
 NONMATCH("asm/non_matching/game/stage/player__sub_8011FB8.inc", void sub_8011FB8(Player *p))
 {
     u8 sp8;
@@ -11380,20 +11369,22 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011FB8.inc", void sub_8011FB8
     s32 var_r2_2;
     s32 var_r2_3;
     s32 var_r2_4;
-    u8 temp_r0;
+    u8 layer;
     u8 var_r2;
     u32 moveState;
 
-    temp_r0 = p->layer;
+    layer = p->layer;
     if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-        var_r0 = -3 - p->spriteOffsetX + I(p->qWorldX);
+        var_r0 = I(p->qWorldX) - 3;
+        var_r0 -= p->spriteOffsetX;
         var_r1 = I(p->qWorldY);
-        var_r2 = temp_r0;
+        var_r2 = layer;
         temp_r0_2 = SA2_LABEL(sub_801E4E4)(var_r0, var_r1, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
     } else {
-        var_r0 = -3 - p->spriteOffsetX + I(p->qWorldX);
+        var_r0 = I(p->qWorldX) - 3;
+        var_r0 -= p->spriteOffsetX;
         var_r1 = I(p->qWorldY);
-        var_r2 = temp_r0;
+        var_r2 = layer;
         if (p->qSpeedAirY < Q(3)) {
             var_r2 |= 0x80;
         }
@@ -11449,7 +11440,7 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011FB8.inc", void sub_8011FB8
 END_NONMATCH
 
 // Very close to sub_8011FB8
-// (83.60%) https://decomp.me/scratch/nAeTi
+// (96%+) https://decomp.me/scratch/nAeTi — jump.c tail-merge on bl sub_801E4E4 & regalloc
 NONMATCH("asm/non_matching/game/stage/player__sub_8012118.inc", void sub_8012118(Player *p))
 {
     u8 sp8;
@@ -11463,20 +11454,22 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012118.inc", void sub_8012118
     s32 var_r2_2;
     s32 var_r2_3;
     s32 var_r2_4;
-    u8 temp_r0;
+    u8 layer;
     u8 var_r2;
     u32 moveState;
 
-    temp_r0 = p->layer;
+    layer = p->layer;
     if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-        var_r0 = +3 + p->spriteOffsetX + I(p->qWorldX);
+        var_r0 = I(p->qWorldX) + 3;
+        var_r0 += p->spriteOffsetX;
         var_r1 = I(p->qWorldY);
-        var_r2 = temp_r0;
+        var_r2 = layer;
         temp_r0_2 = SA2_LABEL(sub_801E4E4)(var_r0, var_r1, var_r2, +8, NULL, SA2_LABEL(sub_801ED24));
     } else {
-        var_r0 = +3 + p->spriteOffsetX + I(p->qWorldX);
+        var_r0 = I(p->qWorldX) + 3;
+        var_r0 += p->spriteOffsetX;
         var_r1 = I(p->qWorldY);
-        var_r2 = temp_r0;
+        var_r2 = layer;
         if (p->qSpeedAirY < Q(3)) {
             var_r2 |= 0x80;
         }
@@ -11531,104 +11524,99 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012118.inc", void sub_8012118
 }
 END_NONMATCH
 
-// (88.00%) https://decomp.me/scratch/tA5Se
+// (98%+) https://decomp.me/scratch/tA5Se — exact insns & 0x18 stack; only cyclic reg perm (r5/r6/r7: layer/worldY/&spriteOffsetX)
 NONMATCH("asm/non_matching/game/stage/player__sub_801226C.inc", s32 sub_801226C(Player *p))
 {
     s32 sp8;
     s32 spC;
     s32 sp10;
     s32 sp14;
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 var_r0;
-    s8 *temp_r7;
-    u8 temp_r5;
+    s32 res;
+    u8 layer;
     u8 var_r2;
-    u8 var_r2_2;
     s32 worldX, worldY;
     s32 worldX2, worldY2;
 
-    temp_r5 = p->layer;
+    layer = p->layer;
     sp8 = p->qWorldX;
     spC = p->qWorldY;
     sp10 = p->qSpeedAirX;
     sp14 = p->qSpeedAirY;
-    worldX = -3 - p->spriteOffsetX + I(sp8);
+    worldX = I(sp8) - 3;
+    worldX -= p->spriteOffsetX;
     worldY = I(spC);
-    var_r2 = temp_r5;
+    var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
-        var_r2 = 0x80 | temp_r5;
+        var_r2 = 0x80 | layer;
     }
-    temp_r0 = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
-    if (temp_r0 <= 0) {
-        p->qWorldX -= Q(temp_r0);
+    res = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
+    if (res <= 0) {
+        p->qWorldX -= Q(res);
     }
-    worldX2 = +3 + I(p->qWorldX) + p->spriteOffsetX;
+    worldX2 = I(p->qWorldX) + 3;
+    worldX2 += p->spriteOffsetX;
     worldY2 = I(p->qWorldY);
-    var_r2_2 = temp_r5;
+    var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
-        var_r2_2 |= 0x80;
+        var_r2 |= 0x80;
     }
-    temp_r0_2 = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
-    if (temp_r0_2 <= 0) {
-        p->qWorldX += temp_r0_2 << 8;
+    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2, 8, NULL, SA2_LABEL(sub_801ED24));
+    if (res <= 0) {
+        p->qWorldX += Q(res);
     }
     if (!(p->moveState & MOVESTATE_GRAVITY_SWITCHED)) {
-        var_r0 = sub_8011024(2, p, NULL, NULL);
+        res = sub_8011024(2, p, NULL, NULL);
     } else {
-        var_r0 = sub_8011024(3, p, NULL, NULL);
+        res = sub_8011024(3, p, NULL, NULL);
     }
     p->qWorldX = sp8;
     p->qWorldY = spC;
     p->qSpeedAirX = sp10;
     p->qSpeedAirY = sp14;
-    return var_r0;
+    return res;
 }
 END_NONMATCH
 
-// Very close to sub_801226C
-// (88.39%) https://decomp.me/scratch/vRdzU
+// (98%+) https://decomp.me/scratch/vRdzU — exact insns & 0x18 stack; only cyclic reg perm (r5/r6/r7: layer/worldY/&spriteOffsetX)
 NONMATCH("asm/non_matching/game/stage/player__sub_8012368.inc", s32 sub_8012368(Player *p))
 {
     s32 sp8;
     s32 spC;
     s32 sp10;
     s32 sp14;
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 var_r0;
-    s8 *temp_r7;
-    u8 temp_r5;
+    s32 res;
+    u8 layer;
     u8 var_r2;
-    u8 var_r2_2;
     s32 worldX, worldY;
     s32 worldX2, worldY2;
     s32 r2;
 
-    temp_r5 = p->layer;
+    layer = p->layer;
     sp8 = p->qWorldX;
     spC = p->qWorldY;
     sp10 = p->qSpeedAirX;
     sp14 = p->qSpeedAirY;
-    worldX = -3 - p->spriteOffsetX + I(sp8);
+    worldX = I(sp8) - 3;
+    worldX -= p->spriteOffsetX;
     worldY = I(spC);
-    var_r2 = temp_r5;
+    var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
-        var_r2 = 0x80 | temp_r5;
+        var_r2 = 0x80 | layer;
     }
-    temp_r0 = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
-    if (temp_r0 <= 0) {
-        p->qWorldX -= Q(temp_r0);
+    res = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
+    if (res <= 0) {
+        p->qWorldX -= Q(res);
     }
-    worldX2 = +3 + I(p->qWorldX) + p->spriteOffsetX;
+    worldX2 = I(p->qWorldX) + 3;
+    worldX2 += p->spriteOffsetX;
     worldY2 = I(p->qWorldY);
-    var_r2_2 = temp_r5;
+    var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
-        var_r2_2 |= 0x80;
+        var_r2 |= 0x80;
     }
-    temp_r0 = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
-    if (temp_r0 <= 0) {
-        p->qWorldX += Q(temp_r0);
+    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2, 8, NULL, SA2_LABEL(sub_801ED24));
+    if (res <= 0) {
+        p->qWorldX += Q(res);
     }
 
     r2 = TRUE;
@@ -11636,165 +11624,121 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012368.inc", s32 sub_8012368(
         r2 = FALSE;
     }
     if (!r2) {
-        var_r0 = sub_8011024(2, p, NULL, NULL);
+        res = sub_8011024(2, p, NULL, NULL);
     } else {
         r2 = FALSE;
-        var_r0 = sub_8011024(3, p, NULL, NULL);
+        res = sub_8011024(3, p, NULL, NULL);
     }
     p->qWorldX = sp8;
     p->qWorldY = spC;
     p->qSpeedAirX = sp10;
     p->qSpeedAirY = sp14;
-    return var_r0;
+    return res;
 }
 END_NONMATCH
 
-// NOTE: There has GOT to be a way to make inlines work!
-//       I cannot explain not being able to match all these functions, otherwise...
-static inline void test(Player *p, s32 qSpeedCap, u8 layer, bool32 negative)
-{
-    s32 worldX;
-    s32 worldY;
-    s32 res;
-    s32 delta;
-    u8 mask;
-
-    if (negative) {
-        worldX = -3 - p->spriteOffsetY + I(p->qWorldX);
-        worldY = I(p->qWorldY);
-    } else {
-        worldX = +I(p->qWorldY);
-        worldX += +3 + p->spriteOffsetY;
-        worldY = I(p->qWorldX);
-    }
-
-    mask = layer;
-    if (p->qSpeedAirY <= qSpeedCap - 1) {
-        mask |= 0x80;
-    }
-
-    if (negative) {
-        delta = -8;
-    } else {
-        delta = +8;
-    }
-    res = SA2_LABEL(sub_801E4E4)(worldX, worldY, mask, delta, NULL, SA2_LABEL(sub_801EE64));
-    if (res <= 0) {
-        p->qWorldY -= Q(res);
-    }
-}
-
-// (77.20%) https://decomp.me/scratch/ldMnN
+// (96%+) https://decomp.me/scratch/ldMnN — exact insns & 0x18 stack; global-alloc reg perm only (layer sl vs r5, &spriteOffsetY r7 vs r8)
 NONMATCH("asm/non_matching/game/stage/player__sub_801246C.inc", s32 sub_801246C(Player *p))
 {
     s32 sp8;
     s32 spC;
     s32 sp10;
     s32 sp14;
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 temp_r0_3;
-    s32 temp_r0_4;
-    s32 temp_r1;
+    s32 res;
     u8 layer;
     u8 var_r2;
     u8 var_r2_2;
+    s32 worldX, worldY;
+    s32 worldX2, worldY2;
 
     layer = p->layer;
-    temp_r0_2 = p->qWorldX;
-    sp8 = temp_r0_2;
-    temp_r1 = p->qWorldY;
-    spC = temp_r1;
-    sp10 = (s32)p->qSpeedAirX;
-    sp14 = (s32)p->qSpeedAirY;
+    sp8 = p->qWorldX;
+    spC = p->qWorldY;
+    sp10 = p->qSpeedAirX;
+    sp14 = p->qSpeedAirY;
 
-#if 0
-    // TODO: Something is inaccurate with the inlines...
-    test(p, Q(3), layer, TRUE);
-    test(p, Q(0), layer, FALSE);
-#else
+    worldX = I(spC) - 3;
+    worldX -= p->spriteOffsetY;
+    worldY = I(sp8);
     var_r2 = layer;
-    if ((s32)p->qSpeedAirY < Q(3)) {
+    if (p->qSpeedAirY < Q(3)) {
         var_r2 = 0x80 | layer;
     }
-    temp_r0_3 = SA2_LABEL(sub_801E4E4)(((temp_r1 >> 8) - 3) - p->spriteOffsetY, temp_r0_2 >> 8, var_r2, -8, NULL, SA2_LABEL(sub_801EE64));
-    if (temp_r0_3 <= 0) {
-        p->qWorldY -= temp_r0_3 << 8;
+    res = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801EE64));
+    if (res <= 0) {
+        p->qWorldY -= Q(res);
     }
 
+    worldX2 = I(p->qWorldY) + 3;
+    worldX2 += p->spriteOffsetY;
+    worldY2 = I(p->qWorldX);
     var_r2_2 = layer;
-    if ((s32)p->qSpeedAirY < 0) {
+    if (p->qSpeedAirY < Q(0)) {
         var_r2_2 |= 0x80;
     }
-    temp_r0_4 = SA2_LABEL(sub_801E4E4)(((s32)p->qWorldY >> 8) + 3 + p->spriteOffsetY, (s32)p->qWorldX >> 8, (s32)var_r2_2, 8, NULL,
-                                       SA2_LABEL(sub_801EE64));
-    if (temp_r0_4 <= 0) {
-        p->qWorldY += temp_r0_4 << 8;
+    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801EE64));
+    if (res <= 0) {
+        p->qWorldY += Q(res);
     }
-#endif
 
-    temp_r0 = sub_8011024(0, p, NULL, NULL);
+    res = sub_8011024(0, p, NULL, NULL);
     p->qWorldX = sp8;
     p->qWorldY = spC;
     p->qSpeedAirX = sp10;
     p->qSpeedAirY = sp14;
-    return temp_r0;
+    return res;
 }
 END_NONMATCH
 
-// (91.03%) https://decomp.me/scratch/K83Y8
+// (96%+) https://decomp.me/scratch/K83Y8 — exact insns & 0x18 stack; global-alloc reg perm only (layer sl vs r5, &spriteOffsetY r7 vs r8)
 NONMATCH("asm/non_matching/game/stage/player__sub_8012550.inc", s32 sub_8012550(Player *p))
 {
     s32 sp8;
     s32 spC;
     s32 sp10;
     s32 sp14;
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 var_r0;
-    s8 *temp_r7;
-    u8 temp_r5;
+    s32 res;
+    u8 layer;
     u8 var_r2;
     u8 var_r2_2;
     s32 worldX, worldY;
     s32 worldX2, worldY2;
-    s32 r2;
 
-    temp_r5 = p->layer;
+    layer = p->layer;
     sp8 = p->qWorldX;
     spC = p->qWorldY;
     sp10 = p->qSpeedAirX;
     sp14 = p->qSpeedAirY;
-    worldX = -3 - p->spriteOffsetY + I(sp8);
-    worldY = I(spC);
-    var_r2 = temp_r5;
+    worldX = I(spC) - 3;
+    worldX -= p->spriteOffsetY;
+    worldY = I(sp8);
+    var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
-        var_r2 = 0x80 | temp_r5;
+        var_r2 = 0x80 | layer;
     }
-    temp_r0 = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
-    if (temp_r0 <= 0) {
-        p->qWorldY -= Q(temp_r0);
+    res = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801EE64));
+    if (res <= 0) {
+        p->qWorldY -= Q(res);
     }
-    worldX2 = +I(p->qWorldY);
-    worldX2 += +3;
+    worldX2 = I(p->qWorldY) + 3;
     worldX2 += p->spriteOffsetY;
     worldY2 = I(p->qWorldX);
-    var_r2_2 = temp_r5;
+    var_r2_2 = layer;
     if (p->qSpeedAirY < Q(0)) {
         var_r2_2 |= 0x80;
     }
-    temp_r0 = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
-    if (temp_r0 <= 0) {
-        p->qWorldY += Q(temp_r0);
+    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801EE64));
+    if (res <= 0) {
+        p->qWorldY += Q(res);
     }
 
-    var_r0 = sub_8011024(1, p, NULL, NULL);
+    res = sub_8011024(1, p, NULL, NULL);
 
     p->qWorldX = sp8;
     p->qWorldY = spC;
     p->qSpeedAirX = sp10;
     p->qSpeedAirY = sp14;
-    return var_r0;
+    return res;
 }
 END_NONMATCH
 
@@ -13969,19 +13913,13 @@ void sub_8014FA4(Player *p)
     }
 }
 
-// (88.35%) https://decomp.me/scratch/Ao5NW
-NONMATCH("asm/non_matching/game/stage/player__sub_8015064.inc", s16 sub_8015064(Player *p))
+s16 sub_8015064(Player *p)
 {
-    s16 var_r0;
     s16 result;
-    s32 temp_r1;
-    s32 temp_r1_2;
     s32 qWorldX;
-    s32 var_r0_2;
-    s32 var_r0_3;
     s32 qWorldY;
-    u32 temp_r0;
     s32 camUnk10, camUnk14;
+    s32 prevX, prevY;
     struct Camera *cam = &gCamera;
 
     qWorldX = p->qWorldX;
@@ -14011,38 +13949,25 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8015064.inc", s16 sub_8015064(
 
     camUnk10 = cam->minY;
     camUnk14 = cam->maxY;
+    prevX = qWorldX;
+    prevY = qWorldY;
 
-    var_r0_2 = Q(cam->minX + 12);
-    if (qWorldX >= var_r0_2) {
-        temp_r1 = Q(cam->maxX) - Q(11) - 1;
-        var_r0_2 = qWorldX;
-        if (var_r0_2 > temp_r1) {
-            var_r0_2 = temp_r1;
-        }
-    }
+    qWorldX = CLAMP_32(qWorldX, Q(cam->minX + 12), Q(cam->maxX) - Q(11) - 1);
+    qWorldY = CLAMP_32(qWorldY, Q(camUnk10), Q(camUnk14) - 1);
 
-    var_r0_3 = Q(camUnk10);
-    if (qWorldY >= var_r0_3) {
-        temp_r1_2 = Q(camUnk14) - 1;
-        var_r0_3 = qWorldY;
-        if (var_r0_3 > temp_r1_2) {
-            var_r0_3 = temp_r1_2;
-        }
-    }
-    if (var_r0_2 != qWorldX) {
+    if (qWorldX != prevX) {
         p->qSpeedAirX = 0;
         p->qSpeedGround = 0;
     }
-    if (var_r0_3 != qWorldY) {
+    if (qWorldY != prevY) {
         p->qSpeedAirY = 0;
         p->qSpeedGround = 0;
     }
-    p->qWorldX = var_r0_2;
-    p->qWorldY = var_r0_3;
+    p->qWorldX = qWorldX;
+    p->qWorldY = qWorldY;
 
     return result;
 }
-END_NONMATCH
 
 void sub_8015144(Player *p)
 {
@@ -14532,15 +14457,10 @@ const s16 gUnknown_080CE6B8[NUM_CHARACTERS][2] = {
     [KNUCKLES] = { 0x0140, 0x0280 }, [AMY] = { 0x0180, 0x0300 },
 };
 
-// (96.29%) https://decomp.me/scratch/Hbq4u
+// (97%+) https://decomp.me/scratch/Hbq4u — only agbcc signed-const canonicalization (0xef/ble vs 0xf0/blt, 0xc0/bgt vs 0xc1/bge)
 NONMATCH("asm/non_matching/game/stage/player__sub_8015C90.inc", void sub_8015C90(Player *p, u32 param2))
 {
-    s16 temp_r0;
-    s16 temp_r0_2;
     s16 *temp_r1;
-    s32 temp_r1_2;
-    u16 var_r0;
-    u8 *var_r5;
 
     temp_r1 = &p->framesInvulnerable;
     p->framesInvulnerable = 4;
@@ -14563,26 +14483,28 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8015C90.inc", void sub_8015C90
     }
 
     if (p->charFlags.character == KNUCKLES) {
-        temp_r0 = p->charFlags.anim0;
-        if ((temp_r0 < 0xF3)) {
-            if (temp_r0 >= 0xF0) {
-                p->charFlags.anim0 = 0x18;
-            } else {
-                if (p->charFlags.anim0 == 0x85) {
-                    p->charFlags.anim0 = 0x18;
-                }
+        s16 anim = p->charFlags.anim0;
+        if (anim <= 0xF2) {
+            if (anim < 0xF0) {
+                goto check_85;
             }
-        } else {
-            goto block_17;
-        }
-    } else if ((p->charFlags.character != CREAM) || ((p->charFlags.anim0 > 0xC4)) || (p->charFlags.anim0 < 0xC1)) {
-    block_17:
-        if (p->charFlags.anim0 == 0x85) {
             p->charFlags.anim0 = 0x18;
+            goto done;
         }
-    } else {
+    } else if (p->charFlags.character == CREAM) {
+        s16 anim = p->charFlags.anim0;
+        if (anim <= 0xC4) {
+            if (anim >= 0xC1) {
+                p->charFlags.anim0 = 0x18;
+                goto done;
+            }
+        }
+    }
+check_85:
+    if (p->charFlags.anim0 == 0x85) {
         p->charFlags.anim0 = 0x18;
     }
+done:
     SetPlayerCallback(p, Player_800DAF4);
 }
 END_NONMATCH
@@ -16750,19 +16672,14 @@ void Task_80191C8(void)
     DisplaySprite(s);
 }
 
-// (68.24%) https://decomp.me/scratch/ukmtA
+// (96%+) https://decomp.me/scratch/ukmtA — only gCamera load vs sign-extend r6 swap
 NONMATCH("asm/non_matching/game/stage/player__Task_8019240.inc", void Task_8019240(void))
 {
-    s8 sp[2][4];
+    s8 sp[8][2];
     Player *p;
     Sprite *s;
-    s16 temp_r4_3;
-    s16 temp_r6;
     s16 i;
-    s32 temp_r1;
-    u16 temp_r0;
-    u16 temp_r4;
-    u16 temp_r4_2;
+    s16 temp_r4;
     Strc_PlayerStrc30 *strc;
 
     memcpy(sp, gUnknown_080CE7C8, sizeof(sp));
@@ -16779,10 +16696,15 @@ NONMATCH("asm/non_matching/game/stage/player__Task_8019240.inc", void Task_80192
 
     for (i = 0; i < 4; i++) {
         struct Camera *cam = &gCamera;
-        s8 v = (temp_r4 * sp[1 & temp_r4][i]) >> 2;
+        s32 idx = i + ((1 & temp_r4) * 4);
+        s32 x = temp_r4 * sp[idx][0];
+        s32 y = temp_r4 * sp[idx][1];
+        s32 bx = I(p->qWorldX) - cam->x;
+        s32 by;
 
-        s->x = v + (I(p->qWorldX) - cam->x);
-        s->y = v + (I(p->qWorldY) - cam->y) + 8;
+        s->x = I((s16)(x * 64)) + bx;
+        by = I(p->qWorldY) - cam->y;
+        s->y = I((s16)(y * 64)) + by + 8;
         DisplaySprite(s);
     }
 }
@@ -19133,11 +19055,7 @@ void sub_801BAFC(Player *p)
         }
     }
 
-    if (p->qSpeedAirY < Q(0.5)) {
-        p->qSpeedAirY += 24;
-    } else {
-        p->qSpeedAirY -= 24;
-    }
+    p->qSpeedAirY = (p->qSpeedAirY < Q(0.5)) ? (p->qSpeedAirY + 24) : (p->qSpeedAirY - 24);
 
     if (gCamera.unk40 > 0) {
         gCamera.unk40 -= 2;
@@ -20318,11 +20236,7 @@ NONMATCH("asm/non_matching/game/stage/player__Player_801D1D0.inc", void Player_8
     qVariant = COS_24_8((var_r0)*4);
     p->qSpeedAirX = Q_MUL(qVariant, qSpeedGround);
 
-    if (p->qSpeedAirY < Q(0.5)) {
-        p->qSpeedAirY += 24;
-    } else {
-        p->qSpeedAirY -= 24;
-    }
+    p->qSpeedAirY = (p->qSpeedAirY < Q(0.5)) ? (p->qSpeedAirY + 24) : (p->qSpeedAirY - 24);
 
     if (gCamera.unk40 > 0) {
         gCamera.unk40 -= 2;
