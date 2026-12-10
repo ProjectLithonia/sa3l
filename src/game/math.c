@@ -490,8 +490,7 @@ void SA2_LABEL(sub_8084B54)(struct UNK_8085F1C_1 *matrix, u16 anglez, u16 angley
     matrix->unk14 = 0;
 }
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8084C70.inc",
-         void SA2_LABEL(sub_8084C70)(struct UNK_8085F1C_1 *m, s32 *eye, s32 *target, s16 *up))
+void SA2_LABEL(sub_8084C70)(struct UNK_8085F1C_1 *m, s32 *eye, s32 *target, s16 *up)
 {
     s32 sum;
 
@@ -540,30 +539,31 @@ NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8084C70.inc",
             m->unk2[1] = 0;
             m->unk2[2] = 0;
         }
+    }
 
-        {
-            s16 *upOut = &m->unk2[3];
-            m->unk2[3] = (fwd[1] * right[2] - fwd[2] * right[1]) >> 10;
-            upOut[1] = (fwd[2] * m->unk2[0] - m->unk2[6] * right[2]) >> 10;
-            upOut[2] = (m->unk2[6] * right[1] - fwd[1] * m->unk2[0]) >> 10;
-            sum = m->unk2[3] + m->unk2[4] + m->unk2[5];
-            if (sum < 0) {
-                sum = -sum;
-            }
-            if (sum > 0x20) {
-                s32 inv = 0x100000 / (u16)Sqrt(m->unk2[3] * m->unk2[3] + upOut[1] * upOut[1] + upOut[2] * upOut[2]);
-                m->unk2[3] = (inv * m->unk2[3]) >> 10;
-                upOut[1] = (inv * upOut[1]) >> 10;
-                upOut[2] = (inv * upOut[2]) >> 10;
-            } else {
-                m->unk2[3] = 0;
-                m->unk2[4] = 0x400;
-                m->unk2[5] = 0;
-            }
+    {
+        s16 *fwd = &m->unk2[6];
+        s16 *right = &m->unk2[0];
+        s16 *upOut = &m->unk2[3];
+        m->unk2[3] = (fwd[1] * right[2] - fwd[2] * right[1]) >> 10;
+        upOut[1] = (fwd[2] * m->unk2[0] - m->unk2[6] * right[2]) >> 10;
+        upOut[2] = (m->unk2[6] * right[1] - fwd[1] * m->unk2[0]) >> 10;
+        sum = m->unk2[3] + m->unk2[4] + m->unk2[5];
+        if (sum < 0) {
+            sum = -sum;
+        }
+        if (sum > 0x20) {
+            s32 inv = 0x100000 / (u16)Sqrt(m->unk2[3] * m->unk2[3] + upOut[1] * upOut[1] + upOut[2] * upOut[2]);
+            m->unk2[3] = (inv * m->unk2[3]) >> 10;
+            upOut[1] = (inv * upOut[1]) >> 10;
+            upOut[2] = (inv * upOut[2]) >> 10;
+        } else {
+            m->unk2[3] = 0;
+            m->unk2[4] = 0x400;
+            m->unk2[5] = 0;
         }
     }
 }
-END_NONMATCH
 
 void SA2_LABEL(sub_8084EAC)(struct UNK_8085F1C_1 *a)
 {

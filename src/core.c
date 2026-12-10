@@ -428,7 +428,7 @@ void EngineInit(void)
 #endif
     gFrameCount = 0;
 
-#ifdef BUG_FIX
+#if defined(BUG_FIX) && (defined(NON_MATCHING) || (ENGINE != ENGINE_3))
     for (i = 0; i < ARRAY_COUNT(gIntrTableTemplate); i++)
 #else
     for (i = 0; i < 15; i++)
