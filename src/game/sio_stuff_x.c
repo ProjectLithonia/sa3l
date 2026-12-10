@@ -1941,100 +1941,104 @@ void sub_8025BEC(u8 arg0)
     send->pat3_0.unk4 = arg0;
 }
 
-#if 0
-void sub_8025C20(u8 arg0) {
-    u32 temp_r2;
+void sub_8025C20(u8 arg0)
+{
+    union MultiSioData *send = &gMultiSioSend;
+    u32 playerIndex = gStageData.playerIndex = SIO_MULTI_CNT->id;
 
-    temp_r2 = gStageData.playerIndex = SIO_MULTI_CNT->id;
-    gMultiSioSend.pat0.unk0 = 0x6603;
-    gMultiSioSend.pat0.unk3 = (u8) temp_r2;
-    (&gMultiSioSend.pat0.unkF)[temp_r2] = gUnknown_03001060.unk4C[temp_r2];
-    gMultiSioSend.pat3_0.unk4 = arg0;
+    send->pat0.unk0 = 0x6603;
+    send->pat0.unk3 = playerIndex;
+    send->pat3_0.unkF[playerIndex] = gUnknown_03001060.unk4C[playerIndex];
+    send->pat3_0.unk4 = arg0;
 }
 
-void sub_8025C64(u8 arg0) {
-    u32 temp_r1;
+void sub_8025C64(u8 arg0)
+{
+    union MultiSioData *send = &gMultiSioSend;
+    u32 playerIndex = gStageData.playerIndex = SIO_MULTI_CNT->id;
 
-    temp_r1 = gStageData.playerIndex = SIO_MULTI_CNT->id;
-    gMultiSioSend.pat0.unk0 = 0x6605;
-    gMultiSioSend.pat0.unk3 = (u8) temp_r1;
-    gMultiSioSend.pat3_0.unk4 = arg0;
+    send->pat0.unk0 = 0x6605;
+    send->pat0.unk3 = playerIndex;
+    send->pat3_0.unk4 = arg0;
 }
 
-void sub_8025C8C(u8 arg0) {
-    u32 temp_r0;
-    u32 var_r2;
+void sub_8025C8C(u8 arg0)
+{
+    union MultiSioData *send = &gMultiSioSend;
+    u32 playerIndex = gStageData.playerIndex = SIO_MULTI_CNT->id;
 
-    temp_r0 = gStageData.playerIndex = SIO_MULTI_CNT->id;
-    var_r2 = temp_r0;
-    if ((var_r2 <= 1U) && !(gUnknown_03001060.unk7 & (4 << var_r2))) {
-        var_r2 += 2;
+    if (playerIndex <= 1U && !(gUnknown_03001060.unk7 & (4 << playerIndex))) {
+        playerIndex += 2;
     }
-    gMultiSioSend.pat0.unk0 = 0x6605;
-    gMultiSioSend.pat0.unk3 = (u8) var_r2;
-    gMultiSioSend.pat3_0.unk4 = arg0;
+    send->pat0.unk0 = 0x6605;
+    send->pat0.unk3 = playerIndex;
+    send->pat3_0.unk4 = arg0;
 }
 
-void sub_8025CD8(void) {
-    u32 temp_r0;
+void sub_8025CD8(void)
+{
+    union MultiSioData *send = &gMultiSioSend;
+    u32 playerIndex = gStageData.playerIndex = SIO_MULTI_CNT->id;
 
-    temp_r0 = gStageData.playerIndex = SIO_MULTI_CNT->id;
-    gMultiSioSend.pat0.unk3 = (u8) temp_r0;
-    gMultiSioSend.pat0.unk0 = 0x660A;
+    send->pat0.unk3 = playerIndex;
+    send->pat0.unk0 = 0x660A;
 }
 
-void sub_8025D00(void) {
+void sub_8025D00(void)
+{
     gMultiSioSend.pat0.unk0 = 0x660B;
 }
 
-void sub_8025D10(void) {
+void sub_8025D10(void)
+{
     gMultiSioSend.pat0.unk0 = 0x660C;
 }
 
-void sub_8025D20(u8 arg0) {
-    gMultiSioSend.pat0.unk0 = 0x660D;
-    gMultiSioSend.pat3_0.filler5[0] = arg0;
+void sub_8025D20(u8 arg0)
+{
+    union MultiSioData *send = &gMultiSioSend;
+    send->pat0.unk0 = 0x660D;
+    send->pat3_0.filler5[0] = arg0;
 }
 
-void sub_8025D34(u8 arg0) {
-    gMultiSioSend.pat0.unk0 = 0x660E;
-    gMultiSioSend.pat3_0.filler5[0] = arg0;
+void sub_8025D34(u8 arg0)
+{
+    union MultiSioData *send = &gMultiSioSend;
+    send->pat0.unk0 = 0x660E;
+    send->pat3_0.filler5[0] = arg0;
 }
 
-void sub_8025D48(void) {
+void sub_8025D48(void)
+{
     gMultiSioSend.pat0.unk0 = 0x660F;
 }
 
-s16 sub_8025D58(void) {
-    s32 sp0;
-    s16 temp_r1_2;
-    s16 var_r0;
-    u16 temp_r1;
-    u32 temp_r0;
-    u8 *temp_r2;
+s16 sub_8025D58(void)
+{
+    s16 i;
+    u32 flags;
 
     sub_80260F0();
     DmaFill32(3, 0, &gMultiSioSend, sizeof(gMultiSioSend));
-    DmaFill32(3, 0, &gMultiSioRecv, sizeof(gMultiSioSend));
-    DmaFill32(3, 0, &gUnknown_03001060, sizeof(gUnknown_03001060.unk0));
+    DmaFill32(3, 0, gMultiSioRecv, sizeof(gMultiSioRecv));
+    DmaFill32(3, 0, &gUnknown_03001060, 4);
 
-    for(var_r0 = 0; var_r0 < 4; var_r0++)
-    {
-        temp_r2 = &gUnknown_03001060.unk4C[var_r0];
-        *temp_r2 |= 0xFF;
-        gUnknown_03001060.unk0[var_r0] = 0;
+    for (i = 0; i < 4; i++) {
+        gUnknown_03001060.unk4C[i] |= 0xFF;
+        gUnknown_03001060.filler0[i] = 0;
     }
-    MultiSioInit(0U);
-    temp_r0 = MultiSioMain(&gMultiSioSend, gMultiSioRecv, 0U);
-    gMultiSioStatusFlags = temp_r0;
+    MultiSioInit(0);
+    flags = MultiSioMain(&gMultiSioSend, gMultiSioRecv, 0);
+    gMultiSioStatusFlags = flags;
     gStageData.playerIndex = SIO_MULTI_CNT->id;
     gMultiSioEnabled = 1;
-    if (0x80 & temp_r0) {
+    if (flags & 0x80) {
         MultiSioStart();
     }
-    return (s16) gStageData.playerIndex;
+    return gStageData.playerIndex;
 }
 
+#if 0
 s16 sub_8025E24(u8 arg0) {
     s32 var_r6;
     u8 *temp_r1;
