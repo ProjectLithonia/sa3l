@@ -1433,44 +1433,45 @@ skip:
     return var_r1;
 }
 
-// (70.68%) https://decomp.me/scratch/Cznjy
-NONMATCH("asm/non_matching/game/cx__sub_80B8FB8.inc", bool32 sub_80B8FB8(Struc_3001150_1C *strc, Player *partner, Player *p))
+bool32 sub_80B8FB8(Struc_3001150_1C *strc, Player *partner, Player *p)
 {
-    s32 temp_r0_2;
-    u32 var_r1;
+    s16 anim0 = p->charFlags.anim0;
     u32 var_r3;
-    s32 anim0 = p->charFlags.anim0;
+    s32 r;
 
+#ifndef NON_MATCHING
+    if (anim0 == 1) {
+        var_r3 = 0x20;
+    } else if (anim0 == 0) {
+        var_r3 = 0x20;
+    } else if (anim0 == 2) {
+        var_r3 = 0x1000;
+        asm("");
+    } else {
+        var_r3 = (anim0 == 6) ? 0x10 : 0x20;
+    }
+#else
+    // TODO: Fake-match
     switch (anim0) {
-        case 0: {
+        case 0:
+        case 1:
+        default:
             var_r3 = 0x20;
-        } break;
+            break;
 
-        case 1: {
-            var_r3 = 0x20;
-        } break;
-
-        case 2: {
+        case 2:
             var_r3 = 0x1000;
-        } break;
+            break;
 
-        case 6: {
+        case 6:
             var_r3 = 0x10;
-        } break;
-
-        default: {
-            var_r3 = 0x20;
-        } break;
+            break;
     }
+#endif
 
-    temp_r0_2 = PseudoRandom32();
-    var_r1 = 0;
-    if (var_r3 > (u32)((u32)(temp_r0_2 << 8) >> 0x10)) {
-        var_r1 = 1;
-    }
-    return var_r1;
+    r = PseudoRandom32();
+    return (var_r3 > (u32)((u32)(r << 8) >> 0x10)) ? 1 : 0;
 }
-END_NONMATCH
 
 /* ----- */
 

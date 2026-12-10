@@ -1510,8 +1510,7 @@ void sub_8050D40(void)
     }
 }
 
-//
-NONMATCH("asm/non_matching/game/stage/cam__sub_8050D90.inc", void sub_8050D90(void))
+void sub_8050D90(void)
 {
     s8 sp[0x20];
     s16 var_r1;
@@ -1526,13 +1525,29 @@ NONMATCH("asm/non_matching/game/stage/cam__sub_8050D90.inc", void sub_8050D90(vo
     gHBlankCopySize = 2;
     var_r3 = gBgOffsetsHBlankPrimary;
 
+#ifndef NON_MATCHING
+    {
+        register s16 *regs asm("r0") = (s16 *)gBgScrollRegs;
+        var_r1 = 0;
+        scrollY0 = regs[7];
+    }
+
+    for (; var_r1 < DISPLAY_HEIGHT; var_r1++) {
+        s16 scrollY = (((scrollY0 + var_r1) << 16) >> 19);
+        s32 prod = timer * sp[scrollY];
+        register u32 mask asm("r1") = 0xFF;
+        *var_r3 = prod & mask;
+        var_r3++;
+    }
+#else
+    // TODO: Fake-match
     for (var_r1 = 0, scrollY0 = gBgScrollRegs[3][1]; var_r1 < DISPLAY_HEIGHT; var_r1++) {
         s16 scrollY = (((scrollY0 + var_r1) << 16) >> 19);
         *var_r3 = (timer * sp[scrollY]) & 0xFF;
         var_r3++;
     }
+#endif
 }
-END_NONMATCH
 
 void sub_8050E18(void)
 {

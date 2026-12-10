@@ -112,13 +112,21 @@ const static u16 sBossSongIndices[] = {
 #endif // if 0
 
 // (95% regalloc) https://decomp.me/scratch/UtYve
-NONMATCH("asm/non_matching/game/shared/stage/smm__Task_StageMusicManager.inc", void Task_StageMusicManager(void))
+#if (GAME == GAME_SA3)
+#define MM_PLAYER_1 (gPlayers[gStageData.playerIndex])
+#else
+#define MM_PLAYER_1 (*GET_SP_PLAYER_V0(PLAYER_1))
+#endif
+
+void Task_StageMusicManager(void)
 {
     struct MP2KSongHeader *songHeader = gMPlayTable[0].info->songHeader;
 
     if (gMusicManagerState.unk0 == 0) {
+#if (GAME != GAME_SA3)
         Player *p = gPlayers;
-        u32 moveState = GET_SP_PLAYER_V0(PLAYER_1)->moveState;
+#endif
+        u32 moveState = MM_PLAYER_1.moveState;
         if (!(moveState & MOVESTATE_DEAD)) {
 #if (GAME >= GAME_SA2)
 #if (GAME == GAME_SA2)
@@ -141,10 +149,10 @@ NONMATCH("asm/non_matching/game/shared/stage/smm__Task_StageMusicManager.inc", v
                     && !(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_PAUSE)) {
                     do {
                         if (moveState & MOVESTATE_80) {
-                            if (GET_SP_PLAYER_V0(PLAYER_1)->unk56 != 14) {
+                            if (MM_PLAYER_1.unk56 != 14) {
                                 break;
                             }
-                            if (GET_SP_PLAYER_V0(PLAYER_1)->unk57 != 60) {
+                            if (MM_PLAYER_1.unk57 != 60) {
                                 break;
                             }
                         }
@@ -163,7 +171,7 @@ NONMATCH("asm/non_matching/game/shared/stage/smm__Task_StageMusicManager.inc", v
 #if (GAME <= GAME_SA2)
                            && !(GET_SP_PLAYER_V0(PLAYER_1)->itemEffect & PLAYER_ITEM_EFFECT__INVINCIBILITY)
 #elif (GAME == GAME_SA3)
-                       && !(GET_SP_PLAYER_V0(PLAYER_1)->framesInvincible > 0)
+                       && !(MM_PLAYER_1.framesInvincible > 0)
 #endif
                 ) {
                     SET_UNK5(1);
@@ -172,7 +180,7 @@ NONMATCH("asm/non_matching/game/shared/stage/smm__Task_StageMusicManager.inc", v
 #if (GAME <= GAME_SA2)
                            && !(GET_SP_PLAYER_V0(PLAYER_1)->itemEffect & PLAYER_ITEM_EFFECT__INVINCIBILITY)
 #elif (GAME == GAME_SA3)
-                       && !(GET_SP_PLAYER_V0(PLAYER_1)->framesInvincible <= 0)
+                       && !(MM_PLAYER_1.framesInvincible <= 0)
 #endif
                            && (gMusicManagerState.unk2 == 0)) {
                     gMusicManagerState.unk2 = 0;
@@ -231,7 +239,7 @@ NONMATCH("asm/non_matching/game/shared/stage/smm__Task_StageMusicManager.inc", v
         }
     }
 }
-END_NONMATCH
+#undef MM_PLAYER_1
 
 #if (GAME <= GAME_SA2)
 void CreateStageMusicManager(void)
