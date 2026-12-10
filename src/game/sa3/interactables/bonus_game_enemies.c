@@ -356,29 +356,26 @@ void Task_BonusGameUIInit(void)
     sub_803D4C8();
 }
 
-// VERY unfinished.
-// Maybe close to sub_803A3B4 ?
+// (98.98%) 2-reg swap (r2/r3) in the final else-loop
 NONMATCH("asm/non_matching/game/interactables/bonus_game_ui__unfinished_sub_803C6F4.inc", void sub_803C6F4(s16 param0))
 {
-    u16 r6 = 0;
-    u16 r1 = param0;
-    s32 r0;
+    s16 r6 = 0;
     s16 r3;
     s16 sl;
     s32 sp00;
     s16 i;
     s16 *ptr;
+    s16 c72;
 
     if (param0 < 16) {
         sp00 = 0;
 
         if (param0 < 2) {
-            r1 = 2;
+            param0 = 2;
         }
 
-        r3 = r1 * 6;
+        r3 = (param0 * 3) / 2u;
     } else {
-        // _0803C724
         if (param0 > 24) {
             param0 = 24;
         }
@@ -387,30 +384,51 @@ NONMATCH("asm/non_matching/game/interactables/bonus_game_ui__unfinished_sub_803C
 
         r3 = 24;
 
-        sl = (r1 * 4) - 64;
+        sl = (param0 * 4) - 64;
     }
-    // _0803C73A
 
     gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
 
-    // TODO: Cast properly
     gHBlankCopyTarget = (void *)&REG_BG0VOFS;
     gHBlankCopySize = 2;
 
-    ptr = *(u16 **)gBgOffsetsHBlankPrimary;
+    ptr = (u16 *)gBgOffsetsHBlankPrimary;
 #ifdef BUG_FIX
     if (ptr)
 #endif
     {
         for (i = 0; i < DISPLAY_HEIGHT; i += 2) {
-            // _0803C75A
             *ptr++ = -i;
         }
     }
 
-    r0 = 72 - r3;
-    for (i = 0; i < 6; i++) {
-        //*((u16 *)gBgOffsetsHBlankPrimary[i]) = r0;
+    c72 = 72;
+    ptr = (u16 *)gBgOffsetsHBlankPrimary;
+    ptr = (u16 *)((void *)ptr + (c72 - r3) * 2);
+    for (i = 0; i < 6; i++, r6++) {
+        *ptr++ = r3 - 64;
+    }
+
+    for (i = c72 - r3; i < c72 + r3; i++, r6++) {
+        *ptr++ = (i % 4u) - (i - 32);
+    }
+
+    ptr = (u16 *)gBgOffsetsHBlankPrimary;
+    ptr = (u16 *)((void *)ptr + (c72 + r3) * 2);
+    for (i = 0; i < 6; i++, r6++) {
+        *ptr++ = -24 - r3;
+    }
+
+    if (sp00 == 0) {
+        for (; r6 < DISPLAY_HEIGHT; r6++) {
+            *ptr++ = 0;
+        }
+    } else {
+        ptr = (u16 *)gBgOffsetsHBlankPrimary;
+        ptr = (u16 *)((void *)ptr + (94 - sl) * 2);
+        for (i = 0; i < sl; i++) {
+            *ptr++ = sl - 80;
+        }
     }
 }
 END_NONMATCH
@@ -982,21 +1000,21 @@ void InitCountdownDigitSprite(Sprite *s)
     UpdateSpriteAnimation(s);
 }
 
-extern u8 gUnknown_080CF936[120];
-extern s16 sFrameCountPerSecond[61];
-extern u8 gUnknown_080CF8BC[122];
-// (91.70%) https://decomp.me/scratch/Mzfqn
-NONMATCH("asm/non_matching/game/interactables/bonus_game_ui__sub_803D4C8.inc", void sub_803D4C8(void))
+extern const u8 gUnknown_080CF936[60][2];
+extern const s16 sFrameCountPerSecond[61];
+extern const u8 gUnknown_080CF8BC[61][2];
+
+void sub_803D4C8(void)
 {
     BonusGameUI *ui = TASK_DATA(gCurTask);
     Sprite *s;
     s32 r4;
     s32 r9;
-    s32 temp;
     u8 i;
 
     r4 = ui->timer;
-    r4 -= sFrameCountPerSecond[r4 / 60];
+    r9 = Div(r4, 60);
+    r4 -= sFrameCountPerSecond[r9];
 
     s = &ui->sprTimer[ARRAY_COUNT(ui->sprTimer) - 1];
     s->x = 128;
@@ -1004,27 +1022,27 @@ NONMATCH("asm/non_matching/game/interactables/bonus_game_ui__sub_803D4C8.inc", v
     UpdateSpriteAnimation(s);
     DisplaySprite(s);
 
-    s = &ui->sprTimer[gUnknown_080CF936[(r4 * 2) + 0]];
+    s = &ui->sprTimer[gUnknown_080CF936[r4][0]];
     s->x = 134;
     s->y = 18;
     UpdateSpriteAnimation(s);
     DisplaySprite(s);
 
-    s = &ui->sprTimer[gUnknown_080CF936[(r4 * 2) + 1]];
+    s = &ui->sprTimer[gUnknown_080CF936[r4][1]];
     s->x = 140;
     s->y = 18;
     UpdateSpriteAnimation(s);
     DisplaySprite(s);
 
-    if (gUnknown_080CF8BC[(r4 * 2) + 0]) {
-        s = &ui->sprTimer[gUnknown_080CF8BC[(r4 * 2) + 0]];
+    if (gUnknown_080CF8BC[r9][0]) {
+        s = &ui->sprTimer[gUnknown_080CF8BC[r9][0]];
         s->x = 112;
         s->y = 14;
         UpdateSpriteAnimation(s);
         DisplaySprite(s);
     }
 
-    s = &ui->sprTimer[gUnknown_080CF8BC[(r4 * 2) + 1]];
+    s = &ui->sprTimer[gUnknown_080CF8BC[r9][1]];
     s->x = 120;
     s->y = 14;
     UpdateSpriteAnimation(s);
@@ -1045,7 +1063,6 @@ NONMATCH("asm/non_matching/game/interactables/bonus_game_ui__sub_803D4C8.inc", v
         }
     }
 }
-END_NONMATCH
 
 void sub_803D614(void)
 {

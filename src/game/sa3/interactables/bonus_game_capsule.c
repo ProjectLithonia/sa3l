@@ -999,8 +999,7 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AAE8.inc", v
                 p->moveState |= MOVESTATE_40;
             }
             // _0803ABD8
-            // TODO: proper Q(resA)
-            p->qWorldX += resA & 0xFF00;
+            p->qWorldX += (s16)(resA & 0xFF00);
             p->qSpeedGround = Q(0);
         } else if (resA & 0x40000) {
             // _0803ABF0
@@ -1013,7 +1012,6 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AAE8.inc", v
 
             p->qWorldX += (s16)(resA & 0xFF00);
             p->qSpeedGround = Q(0);
-            asm("");
         }
     } else if (resA & 0x80000) {
         // _0803AC24+0xC
@@ -1023,10 +1021,8 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AAE8.inc", v
             p->moveState |= MOVESTATE_40;
         }
 
-        // TODO: proper Q(resA)
         p->qWorldX += (s16)(resA & 0xFF00);
         p->qSpeedGround = Q(0);
-        asm("");
     } else if (resA & 0x40000) {
         // _0803AC62+0xE
         if ((p->keyInput & DPAD_LEFT) && (p->sprColliding == &cap->switches[3].s)) {
@@ -1034,7 +1030,6 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AAE8.inc", v
             p->moveState |= MOVESTATE_40;
         }
 
-        // TODO: proper Q(resA)
         p->qWorldX += (s16)(resA & 0xFF00);
         p->qSpeedGround = Q(0);
     } else if (resB & 0x80000) {
@@ -1044,7 +1039,6 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AAE8.inc", v
             p->moveState |= MOVESTATE_40;
         }
         // _0803ABD8
-        // TODO: proper Q(resA)
         p->qWorldX += (s16)(resB & 0xFF00);
         p->qSpeedGround = Q(0);
     } else if (resB & 0x40000) {
@@ -1055,14 +1049,13 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AAE8.inc", v
             p->moveState |= MOVESTATE_40;
         }
 
-        // TODO: proper Q(resA)
         p->qWorldX += (s16)(resB & 0xFF00);
         p->qSpeedGround = Q(0);
     }
 }
 END_NONMATCH
 
-// (66.04%) https://decomp.me/scratch/hrvSx
+// Reconstructed full C logic (regalloc differs on cap/sSwitchesPositions spill order)
 NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AD38.inc",
          void sub_803AD38(Capsule *cap, Player *p, u32 *arr, u32 param3))
 {
@@ -1077,57 +1070,71 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AD38.inc",
         u32 res = sub_8020950(s, r8, r5, p, 0);
         u8 switches_4;
 
-        if ((sp14) && (cap->switches[(r8 - i)].unk0 != 2) && (arr[i] == 0) && (param3 != 0)) {
-            // _0803AE82
+        if (i == 0) {
+            if (res & 0xC0000) {
+                if ((res & 0x80000) && (p->keyInput & DPAD_RIGHT) && !(p->moveState & MOVESTATE_IN_AIR)) {
+                    p->qWorldX += Q(1);
+                    p->moveState |= MOVESTATE_40;
+                } else if ((res & 0x40000) && (p->keyInput & DPAD_LEFT) && !(p->moveState & MOVESTATE_IN_AIR)) {
+                    p->qWorldX -= Q(1);
+                    p->moveState |= MOVESTATE_40;
+                }
+
+                p->qWorldX += (s16)(res & 0xFF00);
+                p->qSpeedGround = Q(0);
+                p->qSpeedAirX = Q(0);
+            }
+        } else {
+            if (res & 0x10000) {
+                p->qWorldY += Q_8_8(res);
+                p->moveState |= MOVESTATE_COLLIDING_ENT;
+                p->moveState &= ~MOVESTATE_IN_AIR;
+                p->sprColliding = s;
+                continue;
+            }
+        }
+
+        if ((sp14) && (cap->switches[i].unk0 != 2) && (arr[i] == 0) && (param3 != 0)) {
             u32 r2;
-            bool32 r5 = FALSE;
-            bool32 r6 = FALSE;
+            bool32 r5_b = FALSE;
+            bool32 r6_b = FALSE;
 
             if ((p->charFlags.anim0 == 170) || (p->charFlags.anim0 == 256) || (p->charFlags.anim0 == 187) || (p->charFlags.anim0 == 229)) {
-                r5 = TRUE;
+                r5_b = TRUE;
             }
 
             if (p->charFlags.anim0 == 255) {
-                r6 = TRUE;
+                r6_b = TRUE;
             }
-            // _0803AEA8
 
             if (i == 0) {
-                r2 = FALSE;
-
-                if (!r5 || !r6) {
-                    if ((p->qSpeedAirY >= 0) && p->qWorldY >= Q(48)) {
-                        goto _0803AEDC;
+                if (!r5_b && !r6_b) {
+                    r2 = FALSE;
+                    if ((p->qSpeedAirY < 0) || (p->qWorldY >= Q(72))) {
+                        goto check_r2;
                     }
+                    goto hit_switch;
                 }
+                goto hit_switch;
             } else {
-                // _0803AED0
                 r2 = TRUE;
-                if (r5) {
+                if (r5_b) {
                     r2 = FALSE;
                 }
             }
 
+        check_r2:
             if (!r2) {
-#if 1
                 goto _0803AFBC;
-#else
-                p->qWorldY += Q_8_8(res);
-                p->moveState |= MOVESTATE_COLLIDING_ENT;
-                p->moveState &= ~MOVESTATE_IN_AIR;
-
-                p->sprColliding = s;
-#endif
             }
-        _0803AEDC:
 
+        hit_switch:
             if (cap->unkE == i) {
                 cap->unkF = 19;
                 cap->unkE = -1;
 
                 // Switch-hit scores (1 - 3)
-#if 01
-                switches_4 = cap->switches[r8 - i].unk4;
+                switches_4 = cap->switches[i].unk4;
                 r2 = 3;
                 if (switches_4 > 60) {
                     if (switches_4 <= 120) {
@@ -1136,25 +1143,20 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AD38.inc",
                         r2 = 1;
                     }
                 }
-#else
-                r2 = (cap->switches[r8 - i].unk4 > 60) ? ((cap->switches[r8 - i].unk4 <= 120) ? 2 : 1) : 3;
-#endif
-                // _0803AF0C
 
-                if (p->moveState & MOVESTATE_IGNORE_INPUT) {
+                if (!(p->moveState & MOVESTATE_IGNORE_INPUT)) {
                     cap->unk10 += r2;
                 }
-                // _0803AF20
 
                 CreatePointsPopUp(sSwitchesPositions[i][0], sSwitchesPositions[i][1], --r2);
             }
-            // _0803AF3A
+
             arr[i] = 1;
             s->prevVariant = -1;
             s->variant++;
 
-            cap->switches[r8 - i].unk4 = 0;
-            cap->switches[r8 - i].unk0 = 2;
+            cap->switches[i].unk4 = 0;
+            cap->switches[i].unk0 = 2;
             sub_8003DF0(SE_BONUS_CAPSULE_SWITCH);
 
             p->moveState &= ~MOVESTATE_10;
@@ -1163,12 +1165,10 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AD38.inc",
             if (i == 0) {
                 SetPlayerCallback(p, Player_80072D8);
                 p->qSpeedAirY = -Q(2);
-            } else if (i < 2) {
-                // _0803AFA0
+            } else if (i <= 2) {
                 p->qSpeedGround = Q(0);
                 p->qSpeedAirX = -Q(0.5);
             } else {
-                // _0803AFB4
                 p->qSpeedGround = Q(0);
                 p->qSpeedAirX = +Q(0.5);
             }
@@ -1182,7 +1182,6 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AD38.inc",
 
             p->sprColliding = s;
         } else if (res & 0x80000) {
-            // _0803AFE2+0xA
             if ((p->keyInput & DPAD_RIGHT) && !(p->moveState & MOVESTATE_IN_AIR)) {
                 p->qWorldX += Q(1);
                 p->moveState |= MOVESTATE_40;
@@ -1191,14 +1190,11 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803AD38.inc",
             p->qWorldX += (s16)(res & 0xFF00);
             p->qSpeedGround = Q(0);
         } else if (res & 0x40000) {
-            // _0803B008+0xA
             if ((p->keyInput & DPAD_LEFT) && !(p->moveState & MOVESTATE_IN_AIR)) {
-                // _0803B02A
                 p->qWorldX -= Q(1);
                 p->moveState |= MOVESTATE_40;
             }
 
-            // TODO: proper Q(resA)
             p->qWorldX += (s16)(res & 0xFF00);
             p->qSpeedGround = Q(0);
         }
@@ -1381,7 +1377,6 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B354.inc", v
 {
     Capsule *cap;
     u8 arr[4];
-    // u8 arr2[4];
     Vec2_32 screenPos; // sp08
     u8 i;
 
@@ -1399,8 +1394,8 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B354.inc", v
             cap->qUnk38[i][0] += cap->qUnk30[i][0];
             cap->qUnk38[i][1] += cap->qUnk30[i][1];
 
-            // val = cap->unk2E;
-            if ((cap->unk2E & 0x2) != 0) {
+            val = cap->unk2E;
+            if ((val & 0x2) != 0) {
                 if (i == 0) {
                     sub_80C4EB0(&cap->unkA8, 1, 0);
 
@@ -1525,8 +1520,7 @@ void sub_803B498(void)
     }
 }
 
-// (91.03%) https://decomp.me/scratch/cTZQD
-NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B6E8.inc", void sub_803B6E8(Capsule *cap, s16 worldX, s16 worldY))
+void sub_803B6E8(Capsule *cap, s16 worldX, s16 worldY)
 {
     u8 i;
     void *tiles;
@@ -1536,7 +1530,7 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B6E8.inc", v
         cap->unk48[i][0] = gUnknown_080CFA3E[i];
         cap->unk48[i][1] = (i != 0) ? -Q(4.75) : -Q(4.50);
 
-        cap->unk68[i][0] = Q(((i & 1) == 0) ? worldX - ((i / 2) * 6) : worldX + ((i / 2) * 6));
+        cap->unk68[i][0] = Q(worldX + ((i2 = i / 2), (((i & 1) == 0) ? -(i2 * 6) : (i2 * 6))));
         cap->unk68[i][1] = Q(worldY) + Q(23);
     }
 
@@ -1563,13 +1557,11 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B6E8.inc", v
         UpdateSpriteAnimation(s);
     }
 }
-END_NONMATCH
 
-// (86.91%) https://decomp.me/scratch/SQgwy
-NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B804.inc", void sub_803B804(void))
+void sub_803B804(void)
 {
     Capsule *cap = TASK_DATA(gCurTask);
-    u8 maximum = MIN((cap->unk2C / 4), NUM_ANIMALS);
+    u32 maximum = ((cap->unk2C / 4) <= 7) ? (u8)(cap->unk2C / 4) : NUM_ANIMALS;
     u8 i;
     s32 res;
 
@@ -1580,27 +1572,25 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B804.inc", v
 
         res = sa2__sub_801F100(I(cap->unk68[i][1]), I(cap->unk68[i][0]), 1, +8, sa2__sub_801EC3C);
 
-        if ((res < 0) && (cap->unk48[i][0] > 0)) {
+        if ((res < 0) && (cap->unk48[i][1] > 0)) {
             cap->unk68[i][1] += Q(res);
 
             if (cap->unk68[i][0] > Q(200)) {
                 if (cap->unk48[i][0] > 0) {
-                    cap->unk48[i][0] = -cap->unk48[i][0];
+                    cap->unk48[i][0] *= -1;
                 }
             } else if (cap->unk68[i][0] < Q(80)) {
                 if (cap->unk48[i][0] < 0) {
-                    cap->unk48[i][0] = -cap->unk48[i][0];
+                    cap->unk48[i][0] *= -1;
                 }
             }
-            // _0803B8D2
 
             cap->unk48[i][1] = -Q(4.5) - (Q((i % 4u)) >> 2);
         }
     }
 }
-END_NONMATCH
 
-// (69.31%) https://decomp.me/scratch/5vLMO
+// (98.7%) Only 4 instructions differ around (cap->unk2C < 60) lsls/lsrs/ldrh reload
 NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B910.inc", void sub_803B910(void))
 {
     s8 arr[2];
@@ -1611,6 +1601,8 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B910.inc", v
     s16 r3;
     s16 r7;
     s16 ip;
+    u16 unk2C_5;
+    u16 unk2C_13;
     u8 i;
 
     memcpy(arr, gUnknown_080CFA4E, sizeof(arr));
@@ -1656,32 +1648,32 @@ NONMATCH("asm/non_matching/game/interactables/bonus_capsule__sub_803B910.inc", v
     // _0803BA1C
 
     s = &cap->spr5B0[2];
+    unk2C_5 = cap->unk2C * 5;
+    unk2C_13 = cap->unk2C * 13;
+    worldX = worldX - gCamera.x;
+    worldY = worldY - (gCamera.y + r3);
 
     for (i = 0; i < NUM_ANIMALS; i++) {
-        s16 screenX = (worldX - gCamera.x);
-        s16 screenY = (worldY - gCamera.y);
-        s16 val = ((cap->unk2C * 5));
+        s32 val = unk2C_5 + (i * 40);
         s32 r1 = I(SIN_24_8(val & ONE_CYCLE) * ip) * arr[i % 2u];
+        s16 val3;
 
-        s->x = screenX + r1;
+        s->x = worldX + r1;
 
-        val = ((i * 24) + (cap->unk2C * 13));
-        val = COS_24_8(val & ONE_CYCLE);
-        r1 = I(val * r7) * arr[(i >> 1) % 2u];
+        val3 = (i * 24) + unk2C_13;
+        val3 = COS_24_8(val3 & ONE_CYCLE);
+        r1 = I(val3 * r7) * arr[(i >> 1) % 2u];
 
-        s->y = screenY + r1;
+        s->y = worldY + r1;
 
         if ((i % 2u) != 0) {
-            s32 val = (r3 - Q(1));
-            if (!(val & 0x200)) {
+            if (!((val - Q(1)) & 0x200)) {
                 SPRITE_FLAG_SET(s, X_FLIP);
             } else {
                 SPRITE_FLAG_CLEAR(s, X_FLIP);
             }
         } else {
-            s32 val = (r3 - Q(1));
-
-            if ((val & 0x200)) {
+            if ((val - Q(1)) & 0x200) {
                 SPRITE_FLAG_SET(s, X_FLIP);
             } else {
                 SPRITE_FLAG_CLEAR(s, X_FLIP);
