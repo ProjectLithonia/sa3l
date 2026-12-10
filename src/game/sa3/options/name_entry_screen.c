@@ -108,16 +108,16 @@ extern void sub_8000340(u16 arg0);
 extern void LaunchOptionsMenu(u16 arg0);
 extern void LaunchGameIntro(void);
 
-extern TileInfo2 gUnknown_080D73C8;
-extern TileInfo2 gUnknown_080D73D0[12];
-extern TileInfo2 gUnknown_080D7430;
-extern TileInfo2 gUnknown_080D7438;
-extern TileInfo2 gUnknown_080D7440;
-extern TileInfo2 gUnknown_080D7448;
-extern TileInfo2 gUnknown_080D7450;
-extern TileInfo2 gUnknown_080D7458;
-extern TileInfo2 gUnknown_080D7460;
-extern TileInfo2 gUnknown_080D7468;
+extern const TileInfo2 gUnknown_080D73C8;
+extern const TileInfo2 gUnknown_080D73D0[12];
+extern const TileInfo2 gUnknown_080D7430;
+extern const TileInfo2 gUnknown_080D7438;
+extern const TileInfo2 gUnknown_080D7440;
+extern const TileInfo2 gUnknown_080D7448;
+extern const TileInfo2 gUnknown_080D7450;
+extern const TileInfo2 gUnknown_080D7458;
+extern const TileInfo2 gUnknown_080D7460;
+extern const TileInfo2 gUnknown_080D7468;
 extern const u16 gUnknown_080D74A8[8];
 extern const u16 gUnknown_080D7470[14][2];
 extern const u8 gUnknown_080D74B8[22];
@@ -207,7 +207,7 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8091E84.inc", void sub_8091
     u8 lang = nes->language;
     Sprite *s;
     SpriteTransform *tf;
-    u8 i, i2;
+    u8 i;
 
     if (nes->initArg0 == 1) {
         var_r1 = 1;
@@ -369,14 +369,14 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8091E84.inc", void sub_8091
         UpdateSpriteAnimation(s);
     }
 
-    for (i2 = 0; i2 < 6; i2++) {
-        s = &nes->spr1DC[i2];
+    for (i = 0; i < 6; i++) {
+        s = &nes->spr1DC[i];
         s->tiles = nes->vram28;
         nes->vram28 += gUnknown_080D7458.numTiles * TILE_SIZE_4BPP;
 
-        if (LOADED_SAVE->playerName[i2] != 0xFFFF) {
-            s->variant = LOADED_SAVE->playerName[i2];
-            if (LOADED_SAVE->playerName[i2] > 0xFFU) {
+        if (LOADED_SAVE->playerName[i] != 0xFFFF) {
+            s->variant = LOADED_SAVE->playerName[i];
+            if (LOADED_SAVE->playerName[i] > 0xFFU) {
                 s->anim = gUnknown_080D7460.anim;
             } else {
                 s->anim = gUnknown_080D7458.anim;
@@ -621,82 +621,45 @@ void sub_8092604(void)
     }
 }
 
-// (74.72%) https://decomp.me/scratch/n4vSg
+// (90%+) https://decomp.me/scratch/n4vSg
 NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092690.inc", void Task_8092690(void))
 {
     NameEntryScreen *nes = TASK_DATA(gCurTask);
-    s32 sp0;
-    s32 sp4;
-    Sprite *temp_r1;
-    s16 temp_r0;
-    s32 temp_r0_5;
-    s32 temp_r0_6;
-    s32 temp_r1_2;
-    s32 temp_r1_3;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    s32 temp_r5;
+    volatile s32 sp0;
     s32 var_r1;
-    s32 var_r2_2;
-    s32 var_r2_3;
-    s32 var_r3;
-    u16 var_r0_2;
-    u16 var_r0_3;
-    u16 var_r0_4;
-    u8 temp_r0_2;
-    u8 temp_r0_3;
-    u8 temp_r0_4;
-    u8 temp_r5_2;
-    u8 temp_r5_3;
-    u8 temp_r6;
-    u8 var_r0;
-    u8 var_r1_2;
-    u8 var_r2;
-    u8 var_r3_2;
-    u8 var_r3_3;
-    u8 var_r3_4;
+    s32 var_r2;
+    u8 i;
+    u8 count;
+    u8 col, row;
 
-    /* Flowgraph is not reducible, falling back to gotos-only mode. */
-    temp_r5 = (0x196225 * gPseudoRandom) + 0x3C6EF35F;
-    gPseudoRandom = temp_r5;
-    sp0 = temp_r5;
-    var_r3 = (sp0 & 0xF) << 0x10;
-    if (var_r3 == 0) {
-        goto block_4;
+    sp0 = PseudoRandom32();
+    var_r1 = (sp0 & 0xF) << 0x10;
+    if (var_r1 != 0) {
+        do {
+            sp0 = PseudoRandom32();
+            var_r1 += 0xFFFF0000;
+        } while ((var_r1 >> 0x10) != 0);
     }
-    var_r1 = temp_r5;
-loop_2:
-    var_r1 = (0x196225 * var_r1) + 0x3C6EF35F;
-    sp0 = var_r1;
-    var_r3 += 0xFFFF0000;
-    if ((var_r3 >> 0x10) != 0) {
-        goto loop_2;
-    }
-    gPseudoRandom = var_r1;
-block_4:
     gPseudoRandom = sp0;
+
     sub_80933B0(nes);
     sub_80934B0(nes);
-    if (!(2 & gPressedKeys)) {
-        goto block_6;
+
+    if (2 & gPressedKeys) {
+        m4aSongNumStart(SE_ABORT);
+        sub_8092D1C(nes);
     }
-    m4aSongNumStart(SE_ABORT);
-    sub_8092D1C(nes);
-block_6:
-    if (!(0x200 & gPressedKeys)) {
-        goto block_8;
+    if (0x200 & gPressedKeys) {
+        nes->unk3 = 1;
+        nes->unkE = 1;
+        sub_80937DC(nes);
     }
-    nes->unk3 = 1;
-    nes->unkE = 1;
-    sub_80937DC(nes);
-block_8:
-    if (!(0x100 & gPressedKeys)) {
-        goto block_10;
+    if (0x100 & gPressedKeys) {
+        nes->unk3 = 2;
+        nes->unkE = 2;
+        sub_80937DC(nes);
     }
-    nes->unk3 = 2;
-    nes->unkE = 2;
-    sub_80937DC(nes);
-block_10:
+
     sub_80935E4(nes);
     sub_809380C(nes);
     sub_809382C(nes);
@@ -704,251 +667,143 @@ block_10:
     sub_8093640(nes);
     sub_80938B4(nes);
     sub_8093904(nes);
-    if (!(1 & gPressedKeys)) {
-        goto block_32;
+
+    if (1 & gPressedKeys) {
+        s16 unkE;
+        m4aSongNumStart(SE_SELECT);
+        unkE = (s16)nes->unkE;
+        switch (unkE) {
+            case 0:
+                count = 0;
+                for (i = 0; i < nes->unk5; i++) {
+                    Sprite *s = &nes->spr1DC[i];
+                    if ((s->variant == 0x4D) && (s->anim == 0x404)) {
+                        count++;
+                    }
+                }
+                if ((nes->unk5 != 0) && (count < nes->unk5)) {
+                    gCurTask->main = Task_8092A0C;
+                    return;
+                }
+                break;
+            case 1:
+                if (nes->unk6 != 0) {
+                    nes->unk6--;
+                }
+                break;
+            case 2:
+                if (nes->unk6 != nes->unk5) {
+                    nes->unk6++;
+                }
+                break;
+        }
     }
-    m4aSongNumStart(SE_SELECT);
-    temp_r0 = (s16)nes->unkE;
-    if (temp_r0 == 1) {
-        goto block_26;
-    }
-    if ((s32)temp_r0 > 1) {
-        goto block_15;
-    }
-    if (temp_r0 == 0) {
-        goto block_17;
-    }
-    goto block_32;
-block_15:
-    if (temp_r0 == 2) {
-        goto block_28;
-    }
-    goto block_32;
-block_17:
-    var_r3_2 = 0;
-    var_r2 = 0;
-    temp_r0_2 = nes->unk5;
-    if ((u32)temp_r0_2 <= 0U) {
-        goto block_23;
-    }
-loop_19:
-    temp_r1 = &nes->spr1DC[var_r2];
-    if (temp_r1->variant != 0x4D) {
-        goto block_22;
-    }
-    if (temp_r1->anim != 0x404) {
-        goto block_22;
-    }
-    var_r3_2 += 1;
-block_22:
-    var_r2 += 1;
-    if ((u32)var_r2 < (u32)temp_r0_2) {
-        goto loop_19;
-    }
-block_23:
-    if (temp_r0_2 == 0) {
-        goto block_32;
-    }
-    if ((u32)var_r3_2 >= (u32)temp_r0_2) {
-        goto block_32;
-    }
-    gCurTask->main = Task_8092A0C;
-    return;
-block_26:
-    temp_r0_3 = nes->unk6;
-    var_r1_2 = temp_r0_3;
-    if (var_r1_2 == 0) {
-        goto block_29;
-    }
-    var_r0 = temp_r0_3 - 1;
-    goto block_31;
-block_28:
-    temp_r0_4 = nes->unk6;
-    var_r1_2 = nes->unk5;
-    if (temp_r0_4 != var_r1_2) {
-        goto block_30;
-    }
-block_29:
-    nes->unk6 = var_r1_2;
-    goto block_32;
-block_30:
-    var_r0 = temp_r0_4 + 1;
-block_31:
-    nes->unk6 = var_r0;
-block_32:
+
     if (0xF0 & gRepeatedKeys) {
-        goto block_34;
+        m4aSongNumStart(SE_DPAD_SELECT);
+        if (0x40 & gRepeatedKeys) {
+            if ((s16)nes->unkE == 2) {
+                nes->unkE = 0;
+            } else {
+                nes->unkE++;
+            }
+        }
+        if (0x80 & gRepeatedKeys) {
+            if ((s16)nes->unkE == 0) {
+                nes->unkE = 2;
+            } else {
+                nes->unkE--;
+            }
+        }
+        if (0x20 & gRepeatedKeys) {
+            var_r2 = 0;
+            nes->unk3C = 0xBA;
+            if (nes->unk8 == 0) {
+                if (nes->unk40 == 0x34) {
+                    if ((s16)nes->unk12 == 0) {
+                        nes->unk40 = 0x84;
+                        nes->unk12 = 0x100;
+                    } else {
+                        nes->unk12 -= 0x10;
+                    }
+                } else {
+                    nes->unk40 -= 0x10;
+                }
+            }
+            if (var_r2 == 0) {
+                col = ((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4);
+                do {
+                    row = (u8)((s32)(nes->unk3C - 0x1A) >> 4);
+                    i = 0;
+                    if ((gUnknown_080D7470[0][0] != row) || (gUnknown_080D7470[0][1] != col)) {
+                        do {
+                            i++;
+                            if (i > 0xDU) {
+                                break;
+                            }
+                        } while ((gUnknown_080D7470[i][0] != row) || (gUnknown_080D7470[i][1] != col));
+                    }
+                    if (i == 0xE) {
+                        var_r2 = 1;
+                    } else {
+                        var_r2 = 0;
+                        nes->unk3C -= 0x10;
+                    }
+                } while (var_r2 == 0);
+            }
+            nes->unk7 = 0;
+            gCurTask->main = Task_8092AC8;
+            return;
+        }
+        if (0x10 & gRepeatedKeys) {
+            var_r2 = 0;
+            nes->unk3C = 0x1A;
+            if (nes->unk8 == 1) {
+                if (nes->unk40 == 0x84) {
+                    if ((s16)nes->unk12 == 0x100) {
+                        nes->unk40 = 0x34;
+                        nes->unk12 = 0;
+                    } else {
+                        nes->unk12 += 0x10;
+                    }
+                } else {
+                    nes->unk40 += 0x10;
+                }
+            }
+            if (var_r2 == 0) {
+                col = ((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4);
+                do {
+                    row = (u8)((s32)(nes->unk3C - 0x1A) >> 4);
+                    i = 0;
+                    if ((gUnknown_080D7470[0][0] != row) || (gUnknown_080D7470[0][1] != col)) {
+                        do {
+                            i++;
+                            if (i > 0xDU) {
+                                break;
+                            }
+                        } while ((gUnknown_080D7470[i][0] != row) || (gUnknown_080D7470[i][1] != col));
+                    }
+                    if (i == 0xE) {
+                        var_r2 = 1;
+                    } else {
+                        var_r2 = 0;
+                        nes->unk3C += 0x10;
+                    }
+                } while (var_r2 == 0);
+            }
+            nes->unk7 = 0;
+            gCurTask->main = Task_8092AC8;
+            return;
+        }
+        nes->unk3 = (u8)nes->unkE;
     }
-    return;
-block_34:
-    m4aSongNumStart(SE_DPAD_SELECT);
-    if (!(0x40 & gRepeatedKeys)) {
-        goto block_39;
-    }
-    if ((s16)nes->unkE != 2) {
-        goto block_37;
-    }
-    var_r0_2 = 0;
-    goto block_38;
-block_37:
-    var_r0_2 = nes->unkE + 1;
-block_38:
-    nes->unkE = var_r0_2;
-block_39:
-    if (!(0x80 & gRepeatedKeys)) {
-        goto block_44;
-    }
-    if ((s16)nes->unkE != 0) {
-        goto block_42;
-    }
-    var_r0_3 = 2;
-    goto block_43;
-block_42:
-    var_r0_3 = nes->unkE - 1;
-block_43:
-    nes->unkE = var_r0_3;
-block_44:
-    if (!(0x20 & gRepeatedKeys)) {
-        goto block_63;
-    }
-    nes->unk3C = 0xBA;
-    if (nes->unk8 != 0) {
-        goto block_51;
-    }
-    temp_r0_5 = nes->unk40;
-    if (temp_r0_5 != 0x34) {
-        goto block_50;
-    }
-    if ((s16)nes->unk12 != 0) {
-        goto block_49;
-    }
-    nes->unk40 = 0x84;
-    nes->unk12 = 0x100;
-    goto block_51;
-block_49:
-    nes->unk12 -= 0x10;
-    goto block_51;
-block_50:
-    nes->unk40 = temp_r0_5 - 0x10;
-block_51:
-    if (0 == 0) {
-        goto block_53;
-    }
-    goto block_81;
-block_53:
-    temp_r6 = ((s32)(nes->unk12 << 0x10) >> 0x14) + ((s32)(nes->unk40 - 0x34) >> 4);
-loop_54:
-    temp_r1_2 = nes->unk3C;
-    temp_r5_2 = (u8)((s32)(temp_r1_2 - 0x1A) >> 4);
-    var_r3_3 = 0;
-    if (gUnknown_080D7470[var_r3_3][0] != temp_r5_2) {
-        goto loop_56;
-    }
-    if (gUnknown_080D7470[var_r3_3][1] == temp_r6) {
-        goto block_59;
-    }
-loop_56:
-    var_r3_3 += 1;
-    if ((u32)var_r3_3 > 0xDU) {
-        goto block_59;
-    }
-    temp_r2 = var_r3_3 * 4;
-    if (gUnknown_080D7470[var_r3_3][0] != temp_r5_2) {
-        goto loop_56;
-    }
-    if (gUnknown_080D7470[var_r3_3][1] != temp_r6) {
-        goto loop_56;
-    }
-block_59:
-    var_r2_2 = 1;
-    if (var_r3_3 == 0xE) {
-        goto block_61;
-    }
-    var_r2_2 = 0;
-    nes->unk3C = temp_r1_2 - 0x10;
-block_61:
-    if (var_r2_2 == 0) {
-        goto loop_54;
-    }
-    goto block_81;
-block_63:
-    if (!(0x10 & gRepeatedKeys)) {
-        goto block_82;
-    }
-    nes->unk3C = 0x1A;
-    if (nes->unk8 != 1) {
-        goto block_70;
-    }
-    temp_r0_6 = nes->unk40;
-    if (temp_r0_6 != 0x84) {
-        goto block_69;
-    }
-    if ((s16)nes->unk12 != 0x100) {
-        goto block_68;
-    }
-    nes->unk40 = 0x34;
-    nes->unk12 = 0;
-    goto block_70;
-block_68:
-    nes->unk12 += 0x10;
-    goto block_70;
-block_69:
-    nes->unk40 = temp_r0_6 + 0x10;
-block_70:
-    if (0 != 0) {
-        goto block_81;
-    }
-    sp4 = (s32)(u8)(((s32)(nes->unk12 << 0x10) >> 0x14) + ((s32)(nes->unk40 - 0x34) >> 4));
-loop_72:
-    temp_r1_3 = nes->unk3C;
-    temp_r5_3 = (u8)((s32)(temp_r1_3 - 0x1A) >> 4);
-    var_r3_4 = 0;
-    if (gUnknown_080D7470[var_r3_4][0] != temp_r5_3) {
-        goto loop_74;
-    }
-    var_r0_4 = gUnknown_080D7470[var_r3_4][1];
-    goto block_77;
-loop_74:
-    var_r3_4 += 1;
-    if ((u32)var_r3_4 > 0xDU) {
-        goto block_78;
-    }
-    temp_r2_2 = var_r3_4 * 4;
-    if (gUnknown_080D7470[var_r3_4][0] != temp_r5_3) {
-        goto loop_74;
-    }
-    var_r0_4 = gUnknown_080D7470[var_r3_4][1];
-block_77:
-    if (var_r0_4 != sp4) {
-        goto loop_74;
-    }
-block_78:
-    var_r2_3 = 1;
-    if (var_r3_4 == 0xE) {
-        goto block_80;
-    }
-    var_r2_3 = 0;
-    nes->unk3C = temp_r1_3 + 0x10;
-block_80:
-    if (var_r2_3 == 0) {
-        goto loop_72;
-    }
-block_81:
-    nes->unk7 = 0;
-    gCurTask->main = Task_8092AC8;
-    return;
-block_82:
-    nes->unk3 = (u8)nes->unkE;
-    return;
 }
 END_NONMATCH
 
-// (85.55%) https://decomp.me/scratch/P1NFT
-NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092A0C.inc", void Task_8092A0C(void))
+void Task_8092A0C(void)
 {
     NameEntryScreen *nes = TASK_DATA(gCurTask);
-    u8 var_r3;
-    u8 var_r3_2;
+    u8 i;
 
     sub_80933B0(nes);
     sub_80934B0(nes);
@@ -958,34 +813,31 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092A0C.inc", void Task_80
     sub_80938B4(nes);
     sub_8093904(nes);
 
-    for (var_r3 = 0; var_r3 < nes->unk5; var_r3++) {
-        AnimId arrAnim = gUnknown_080D7458.anim;
-        Sprite *s = &nes->spr1DC[var_r3];
-        LOADED_SAVE->playerName[var_r3] = s->variant;
-        if (s->anim != arrAnim) {
-            LOADED_SAVE->playerName[var_r3] += 0x100;
+    for (i = 0; i < nes->unk5; i++) {
+        Sprite *s = &nes->spr1DC[i];
+        LOADED_SAVE->playerName[i] = s->variant;
+        if (s->anim != gUnknown_080D7458.anim) {
+            LOADED_SAVE->playerName[i] += 0x100;
         }
     }
-    for (var_r3_2 = nes->unk5; var_r3_2 < 6; var_r3_2++) {
-        LOADED_SAVE->playerName[var_r3_2] |= 0xFFFF;
+    for (i = nes->unk5; i < 6; i++) {
+        LOADED_SAVE->playerName[i] |= 0xFFFF;
     }
     gCurTask->main = Task_8093710;
 }
-END_NONMATCH
 
-// (82.03%) https://decomp.me/scratch/bOETy
+// (95%+) https://decomp.me/scratch/bOETy
 NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092AC8.inc", void Task_8092AC8(void))
 {
     NameEntryScreen *nes = TASK_DATA(gCurTask);
-    s32 sp0;
+    volatile s32 sp0;
     s32 temp_r2;
     s32 var_r0;
     s32 var_r1;
-    s32 var_r3;
     s32 var_r3_2;
     u8 temp_r0;
 
-    sp0 = var_r3 = PseudoRandom32();
+    sp0 = PseudoRandom32();
     var_r1 = (sp0 & 0xF) << 0x10;
     if (var_r1 != 0) {
         do {
@@ -1019,43 +871,44 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092AC8.inc", void Task_80
             m4aSongNumStart(SE_DPAD_SELECT);
             var_r0 = sub_8092F60(nes);
         }
+        if (var_r0 == 1) {
+            return;
+        }
     }
 
-    if (var_r0 != 1) {
-        nes->unk2 = ((s32)(nes->unk3C - 0x1A) >> 4) + gUnknown_080D74B8[((nes->unk12 >> 4) + ((nes->unk40 - 0x34) >> 4))];
-        if (0x200 & gPressedKeys) {
-            nes->unk3 = 1;
-            sub_80937DC(nes);
-        }
-        if (0x100 & gPressedKeys) {
-            nes->unk3 = 2;
-            sub_80937DC(nes);
-        }
-        sub_809386C(nes);
-        sub_80935A4(nes);
-        sub_8092274(nes);
+    nes->unk2 = ((s32)(nes->unk3C - 0x1A) >> 4) + gUnknown_080D74B8[(u8)(((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4))];
+    if (0x200 & gPressedKeys) {
+        nes->unk3 = 1;
+        sub_80937DC(nes);
+    }
+    if (0x100 & gPressedKeys) {
+        nes->unk3 = 2;
+        sub_80937DC(nes);
+    }
+    sub_809386C(nes);
+    sub_80935A4(nes);
+    sub_8092274(nes);
 
-        if ((1 & gPressedKeys) && ((u32)nes->unk6 <= 6U)) {
-            m4aSongNumStart(SE_SELECT);
-            temp_r0 = nes->unk2;
-            if (temp_r0 == 0xA) {
-                sub_8092D94(nes);
-            } else if (temp_r0 == 0x15) {
-                sub_8092EBC(nes);
-            } else if ((u32)nes->unk6 <= 5U) {
-                sub_8092CC8(nes);
-            }
+    if ((1 & gPressedKeys) && ((u32)nes->unk6 <= 6U)) {
+        m4aSongNumStart(SE_SELECT);
+        temp_r0 = nes->unk2;
+        if (temp_r0 == 0xA) {
+            sub_8092D94(nes);
+        } else if (temp_r0 == 0x15) {
+            sub_8092EBC(nes);
+        } else if ((u32)nes->unk6 <= 5U) {
+            sub_8092CC8(nes);
         }
-        temp_r2 = 0x300 & gInput;
-        if ((temp_r2 != 0x300) && (temp_r2 != 0)) {
-            sub_80935E4(nes);
-        }
-        if (8 & gPressedKeys) {
-            m4aSongNumStart(SE_SELECT);
-            nes->unk3 = 0;
-            nes->unkE = 0;
-            gCurTask->main = Task_8092690;
-        }
+    }
+    temp_r2 = 0x300 & gInput;
+    if ((temp_r2 != 0x300) && (temp_r2 != 0)) {
+        sub_80935E4(nes);
+    }
+    if (8 & gPressedKeys) {
+        m4aSongNumStart(SE_SELECT);
+        nes->unk3 = 0;
+        nes->unkE = 0;
+        gCurTask->main = Task_8092690;
     }
 }
 END_NONMATCH
@@ -1172,20 +1025,14 @@ void sub_8092EBC(NameEntryScreen *nes)
     }
 }
 
-// (91.52%) https://decomp.me/scratch/PTz8y
-NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8092F60.inc", u32 sub_8092F60(NameEntryScreen *nes))
+u32 sub_8092F60(NameEntryScreen *nes)
 {
     s32 temp_r1;
-    s32 temp_r1_3;
     s32 var_r0;
-    s32 var_r0_2;
     u8 temp_r1_2;
     u8 temp_r4;
-    u8 temp_r4_2;
     u8 temp_r5;
-    u8 temp_r5_2;
     u8 var_r3;
-    u8 var_r3_2;
 
     if (0x40 & gRepeatedKeys) {
         sub_80932E0(nes, 0);
@@ -1198,7 +1045,7 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8092F60.inc", u32 sub_8092F
     if (0x20 & gRepeatedKeys) {
     loop_5:
         temp_r1 = nes->unk3C;
-        if (nes->unk3C == 0x1A) {
+        if (temp_r1 == 0x1A) {
             temp_r1_2 = nes->unk7;
             if (temp_r1_2 == 0) {
                 nes->unk7 = 1;
@@ -1208,9 +1055,9 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8092F60.inc", u32 sub_8092F
             goto block_9;
         }
         nes->unk7 = 0;
-        nes->unk3C -= 0x10;
+        nes->unk3C = temp_r1 - 0x10;
     block_9:
-        temp_r5 = ((s32)(nes->unk40 - 0x34) >> 4) + ((s32)(nes->unk12 << 0x10) >> 0x14);
+        temp_r5 = ((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4);
         temp_r4 = (u8)((s32)(nes->unk3C - 0x1A) >> 4);
         var_r3 = 0;
         if ((gUnknown_080D7470[0][0] != temp_r4) || (gUnknown_080D7470[0][1] != temp_r5)) {
@@ -1226,15 +1073,15 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8092F60.inc", u32 sub_8092F
         if (var_r3 == 0xE) {
             var_r0 = 1;
         }
-        if (var_r0 != 0) {
-            goto block_32;
+        if (var_r0 == 0) {
+            goto loop_5;
         }
-        goto loop_5;
+        goto block_32;
     }
     if (0x10 & gRepeatedKeys) {
     loop_19:
-        temp_r1_3 = nes->unk3C;
-        if (temp_r1_3 == 0xBA) {
+        temp_r1 = nes->unk3C;
+        if (temp_r1 == 0xBA) {
             if (nes->unk7 == 0) {
                 nes->unk7 = 1;
                 nes->unk8 = 1;
@@ -1245,25 +1092,25 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8092F60.inc", u32 sub_8092F
             goto block_24;
         }
         nes->unk7 = 0;
-        nes->unk3C = temp_r1_3 + 0x10;
+        nes->unk3C = temp_r1 + 0x10;
     block_24:
-        temp_r5_2 = ((s32)(nes->unk12 << 0x10) >> 0x14) + ((s32)(nes->unk40 - 0x34) >> 4);
-        temp_r4_2 = (u8)((s32)(nes->unk3C - 0x1A) >> 4);
-        var_r3_2 = 0;
-        if ((gUnknown_080D7470[0][0] != temp_r4_2) || (gUnknown_080D7470[0][1] != temp_r5_2)) {
+        temp_r5 = ((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4);
+        temp_r4 = (u8)((s32)(nes->unk3C - 0x1A) >> 4);
+        var_r3 = 0;
+        if ((gUnknown_080D7470[0][0] != temp_r4) || (gUnknown_080D7470[0][1] != temp_r5)) {
         loop_26:
-            var_r3_2 += 1;
-            if ((u32)var_r3_2 <= 0xDU) {
-                if ((*gUnknown_080D7470[var_r3_2] != temp_r4_2) || (*((var_r3_2 * 4) + &gUnknown_080D7470[0][1]) != temp_r5_2)) {
+            var_r3 += 1;
+            if ((u32)var_r3 <= 0xDU) {
+                if ((gUnknown_080D7470[var_r3][0] != temp_r4) || (gUnknown_080D7470[var_r3][1] != temp_r5)) {
                     goto loop_26;
                 }
             }
         }
-        var_r0_2 = 0;
-        if (var_r3_2 == 0xE) {
-            var_r0_2 = 1;
+        var_r0 = 0;
+        if (var_r3 == 0xE) {
+            var_r0 = 1;
         }
-        if (var_r0_2 != 0) {
+        if (var_r0 != 0) {
             goto block_32;
         }
         goto loop_19;
@@ -1271,27 +1118,15 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8092F60.inc", u32 sub_8092F
 block_32:
     return 0U;
 }
-END_NONMATCH
 
-// (75.74%) https://decomp.me/scratch/GdA5O
+// (92%+) https://decomp.me/scratch/GdA5O
 NONMATCH("asm/non_matching/game/sa3/options/nes__sub_80930B8.inc", u32 sub_80930B8(NameEntryScreen *nes))
 {
     s32 temp_r1;
-    s32 temp_r1_2;
     s32 var_r7;
-    u16 temp_r0;
-    u8 temp_r0_2;
-    u8 temp_r0_3;
     u8 temp_r2;
-    u8 temp_r2_2;
     u8 temp_r4;
-    u8 temp_r4_2;
-    u8 temp_r4_3;
-    u8 temp_r4_4;
     u8 var_r3;
-    u8 var_r3_2;
-    u8 var_r3_3;
-    u8 var_r3_4;
 
     var_r7 = 0;
     if (0x40 & gRepeatedKeys) {
@@ -1307,56 +1142,56 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_80930B8.inc", u32 sub_80930
         loop_5:
             var_r3 += 1;
             if ((u32)var_r3 <= 0xDU) {
-                if ((*gUnknown_080D7470[var_r3] != temp_r4) || (*((var_r3 * 4) + &gUnknown_080D7470[0][1]) != temp_r2)) {
+                if ((gUnknown_080D7470[var_r3][0] != temp_r4) || (gUnknown_080D7470[var_r3][1] != temp_r2)) {
                     goto loop_5;
                 }
             }
         }
-        if (var_r3 == 0xE) {
-
-        } else {
+        if (var_r3 != 0xE) {
             sub_80932E0(nes, 1);
         }
     } else if (0x80 & gRepeatedKeys) {
         nes->unk12 += 0x60;
-        if (nes->unk12 >= 0x100) {
-            nes->unk40 = 0x84;
-            nes->unk12 = 0x100;
+        {
+            s32 unk12 = nes->unk12;
+            s32 max = 0x100;
+            if (unk12 >= max) {
+                nes->unk40 = 0x84;
+                nes->unk12 = max;
+            }
         }
-        temp_r2_2 = ((s32)(nes->unk12 << 0x10) >> 0x14) + ((s32)(nes->unk40 - 0x34) >> 4);
-        temp_r4_2 = (u8)((s32)(nes->unk3C - 0x1A) >> 4);
-        var_r3_2 = 0;
-        if ((gUnknown_080D7470[0][0] != temp_r4_2) || (gUnknown_080D7470[0][1] != temp_r2_2)) {
+        temp_r2 = ((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4);
+        temp_r4 = (u8)((s32)(nes->unk3C - 0x1A) >> 4);
+        var_r3 = 0;
+        if ((gUnknown_080D7470[0][0] != temp_r4) || (gUnknown_080D7470[0][1] != temp_r2)) {
         loop_16:
-            var_r3_2 += 1;
-            if ((u32)var_r3_2 <= 0xDU) {
-                if ((*gUnknown_080D7470[var_r3_2] != temp_r4_2) || (*((var_r3_2 * 4) + &gUnknown_080D7470[0][1]) != temp_r2_2)) {
+            var_r3 += 1;
+            if ((u32)var_r3 <= 0xDU) {
+                if ((gUnknown_080D7470[var_r3][0] != temp_r4) || (gUnknown_080D7470[var_r3][1] != temp_r2)) {
                     goto loop_16;
                 }
             }
         }
-        if (var_r3_2 == 0xE) {
-
-        } else {
+        if (var_r3 != 0xE) {
             sub_80932E0(nes, 0);
         }
     } else if (0x20 & gRepeatedKeys) {
         nes->unk3C = 0x1A;
-        temp_r0_2 = ((s32)(nes->unk12 << 0x10) >> 0x14) + ((s32)(nes->unk40 - 0x34) >> 4);
+        temp_r2 = ((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4);
         do {
             temp_r1 = nes->unk3C;
-            temp_r4_3 = (u8)((s32)(temp_r1 - 0x1A) >> 4);
-            var_r3_3 = 0;
-            if ((gUnknown_080D7470[0][0] != temp_r4_3) || (gUnknown_080D7470[0][1] != temp_r0_2)) {
+            temp_r4 = (u8)((s32)(temp_r1 - 0x1A) >> 4);
+            var_r3 = 0;
+            if ((gUnknown_080D7470[0][0] != temp_r4) || (gUnknown_080D7470[0][1] != temp_r2)) {
             loop_26:
-                var_r3_3 += 1;
-                if ((u32)var_r3_3 <= 0xDU) {
-                    if ((*gUnknown_080D7470[var_r3_3] != temp_r4_3) || (*((var_r3_3 * 4) + &gUnknown_080D7470[0][1]) != temp_r0_2)) {
+                var_r3 += 1;
+                if ((u32)var_r3 <= 0xDU) {
+                    if ((gUnknown_080D7470[var_r3][0] != temp_r4) || (gUnknown_080D7470[var_r3][1] != temp_r2)) {
                         goto loop_26;
                     }
                 }
             }
-            if (var_r3_3 != 0xE) {
+            if (var_r3 != 0xE) {
                 nes->unk3C = temp_r1 + 0x10;
             } else {
                 var_r7 = 1;
@@ -1364,22 +1199,22 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_80930B8.inc", u32 sub_80930
         } while (var_r7 == 0);
     } else if (0x10 & gRepeatedKeys) {
         nes->unk3C = 0xBA;
-        temp_r0_3 = ((s32)(nes->unk12 << 0x10) >> 0x14) + ((s32)(nes->unk40 - 0x34) >> 4);
+        temp_r2 = ((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4);
         do {
-            temp_r1_2 = nes->unk3C;
-            temp_r4_4 = (u8)((s32)(temp_r1_2 - 0x1A) >> 4);
-            var_r3_4 = 0;
-            if ((gUnknown_080D7470[0][0] != temp_r4_4) || (gUnknown_080D7470[0][1] != temp_r0_3)) {
+            temp_r1 = nes->unk3C;
+            temp_r4 = (u8)((s32)(temp_r1 - 0x1A) >> 4);
+            var_r3 = 0;
+            if ((gUnknown_080D7470[0][0] != temp_r4) || (gUnknown_080D7470[0][1] != temp_r2)) {
             loop_38:
-                var_r3_4 += 1;
-                if ((u32)var_r3_4 <= 0xDU) {
-                    if ((*gUnknown_080D7470[var_r3_4] != temp_r4_4) || (*((var_r3_4 * 4) + &gUnknown_080D7470[0][1]) != temp_r0_3)) {
+                var_r3 += 1;
+                if ((u32)var_r3 <= 0xDU) {
+                    if ((gUnknown_080D7470[var_r3][0] != temp_r4) || (gUnknown_080D7470[var_r3][1] != temp_r2)) {
                         goto loop_38;
                     }
                 }
             }
-            if (var_r3_4 != 0xE) {
-                nes->unk3C = temp_r1_2 - 0x10;
+            if (var_r3 != 0xE) {
+                nes->unk3C = temp_r1 - 0x10;
             } else {
                 var_r7 = 1;
             }

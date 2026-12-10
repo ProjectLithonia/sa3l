@@ -1330,58 +1330,45 @@ void sub_8095EF4(TimeRecordScreen *trs)
     }
 }
 
-// (59.54%) https://decomp.me/scratch/oBXl0
-NONMATCH("asm/non_matching/game/sa3/options/trs__sub_80960B8.inc", void sub_80960B8(TimeRecordScreen *trs))
+void sub_80960B8(TimeRecordScreen *trs)
 {
-    s32 sp0;
-    u32 sp4;
-    Sprite *temp_r2;
-    Sprite *temp_r2_2;
-    s32 *temp_r5;
-    s32 temp_r1_2;
-    u16 temp_r4;
-    u16 temp_r4_2;
-    u8 *temp_r7;
-    u8 temp_r0;
-    u8 temp_r0_2;
-    u8 temp_sl;
-    u8 var_sb;
-    u8 language = trs->language;
-    Sprite *s;
+    u8 unk1E;
+    u8 unk1F;
+    u8 i;
+    u32 langOffset;
 
-    sp4 = (language == 0) ? 0 : 1;
-    for (var_sb = 0; var_sb < 5; var_sb++) {
-        temp_r7 = &trs->recordData[trs->unk1F][trs->unk1E].chars[var_sb][0];
-        temp_r0 = trs->recordData[trs->unk1F][trs->unk1E].chars[var_sb][0];
-        if (temp_r0 < NUM_CHARACTERS) {
-            temp_r2 = &trs->spr34C[temp_r0];
-            temp_r4 = ((s32)trs->unk78[var_sb].x >> 8) + 0x20;
-            temp_r2->x = (s16)temp_r4;
-            temp_r5 = &trs->unk78[0].y + (var_sb * 8);
-            temp_r2->y = (s16)((s32)*temp_r5 >> 8);
-            temp_r2->frameFlags &= ~0x80;
-            DisplaySprite(temp_r2);
+    langOffset = (trs->language == 0) ? 0 : 1;
+    unk1E = (u8)trs->unk1E;
+    unk1F = (u8)trs->unk1F;
 
-            temp_r2 = &trs->spr414;
-            temp_r2->anim = gUnknown_080D8B44.anim;
-            temp_r2->variant = gUnknown_080D8B44.variant;
-            temp_r4_2 = temp_r4 + gUnknown_080D8BE7[((sp4 * 4) | sp4) + temp_r7[0]];
-            temp_r2->x = (s16)temp_r4_2;
-            temp_r2->y = (s16)((s32)*temp_r5 >> 8);
-            temp_r2->frameFlags &= ~0x80;
-            DisplaySprite(temp_r2);
+    for (i = 0; i < 5; i++) {
+        if (trs->recordData[unk1F][unk1E].chars[i][0] < NUM_CHARACTERS) {
+            Sprite *s = &trs->spr34C[trs->recordData[unk1F][unk1E].chars[i][0]];
+            u16 x = I(trs->unk78[i].x) + 0x20;
+            s->x = x;
+            s->y = I(trs->unk78[i].y);
+            s->frameFlags &= ~0x80;
+            DisplaySprite(s);
 
-            temp_r2 = &trs->spr34C[trs->recordData[trs->unk1F][trs->unk1E].chars[var_sb][1]];
-            temp_r2->x = temp_r4_2 + 0x10;
-            temp_r2->y = (s16)((s32)*temp_r5 >> 8);
-            temp_r2->frameFlags &= ~0x80;
-            DisplaySprite(temp_r2);
+            s = &trs->spr414;
+            s->anim = gUnknown_080D8B44.anim;
+            s->variant = gUnknown_080D8B44.variant;
+            x += gUnknown_080D8BE7[(langOffset * 5) + trs->recordData[unk1F][unk1E].chars[i][0]];
+            s->x = x;
+            s->y = I(trs->unk78[i].y);
+            s->frameFlags &= ~0x80;
+            DisplaySprite(s);
+
+            s = &trs->spr34C[trs->recordData[unk1F][unk1E].chars[i][1]];
+            s->x = x + 0x10;
+            s->y = I(trs->unk78[i].y);
+            s->frameFlags &= ~0x80;
+            DisplaySprite(s);
         } else {
             break;
         }
     }
 }
-END_NONMATCH
 
 void CreateTimeRecordScreen(u8 arg0)
 {
