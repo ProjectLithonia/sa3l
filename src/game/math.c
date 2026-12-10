@@ -58,11 +58,35 @@ bool8 SA2_LABEL(sub_8085D98)(UNK_8085DEC *thing, UNK_8085DEC *target);
 #define RAND_CONST               0x37119371;
 #define Q_6_10_MUL(qValA, qValB) ((qValA * qValB) >> 10)
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_80832FC.inc", void sa2__sub_80832FC()) { }
-END_NONMATCH
+s32 SA2_LABEL(sub_80832FC)(s32 a, s32 b, s32 c, s32 d, s32 e, u8 f)
+{
+    s64 e64 = e;
+    s32 t3_s;
+    s32 t2 = (e64 * e64) >> f;
+    s64 t3 = ((s64)t2 * e64) >> f;
+    s32 u;
+    s32 u2;
+    s64 acc;
+    t3_s = t3;
+    u = (1 << f) - e;
+    u2 = ((s64)u * (s64)u) >> f;
+    acc = (s64)(s32)(((s64)u2 * (s64)u) >> f) * a;
+    acc += (((s64)u2 * e64) >> f) * b * 3;
+    acc += (((s64)u * (s64)t2) >> f) * c * 3;
+    acc += (s64)t3_s * d;
+    return acc >> f;
+}
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_808343C.inc", void sa2__sub_808343C()) { }
-END_NONMATCH
+s32 SA2_LABEL(sub_808343C)(s32 a, s32 b, s32 c, s32 d, s32 e, u8 f)
+{
+    s32 e2 = ((s64)e * (s64)e) >> f;
+    s32 e3 = ((s64)e2 * (s64)e) >> f;
+    s64 acc = (s64)a * (((e3 << 1) - e2 - e2) - e2 + (1 << f));
+    acc += (s64)b * (((e3 - e2) - e2) + e);
+    acc += (s64)d * ((e2 * 2 + e2) - e3 - e3);
+    acc += (s64)c * (e3 - e2);
+    return acc >> f;
+}
 
 void SA2_LABEL(sub_8083504)(UNK_8085D14_2 *arg0, UNK_8085D14_2 *arg1, UNK_8085D14_2 *arg2)
 {
@@ -171,8 +195,15 @@ void SA2_LABEL(sub_8083798)(UNK_8085D14_2 *arg0)
     arg0->unkC = (0 - arg0->unkC);
 }
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8083858.inc", void sa2__sub_8083858()) { }
-END_NONMATCH
+void SA2_LABEL(sub_8083858)(UNK_8085D14 *arg0)
+{
+    u16 dist = Sqrt(arg0->unk0 * arg0->unk0 + arg0->unk2 * arg0->unk2 + arg0->unk4 * arg0->unk4 + arg0->unk6 * arg0->unk6);
+    s32 inv = 0x100000 / dist;
+    arg0->unk0 = (inv * arg0->unk0) >> 10;
+    arg0->unk2 = (inv * arg0->unk2) >> 10;
+    arg0->unk4 = (inv * arg0->unk4) >> 10;
+    arg0->unk6 = (inv * arg0->unk6) >> 10;
+}
 
 void SA2_LABEL(sub_80838CC)(UNK_8085D14 *arg0, UNK_8085D14 *arg1, UNK_8085D14 *arg2)
 {
@@ -193,36 +224,140 @@ void SA2_LABEL(sub_808399C)(UNK_8085D14 *arg0, UNK_8085D14 *arg1)
     arg0->unk6 = ((((arg0->unk6 * arg1->unk6) - (r6 * arg1->unk0)) - (r5 * arg1->unk2)) - (r4 * arg1->unk4)) >> 10;
 }
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8083A48.inc", void sa2__sub_8083A48()) { }
-END_NONMATCH
-
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8083B10.inc", void sa2__sub_8083B10()) { }
-END_NONMATCH
-
-// TODO: match this
-NONMATCH("asm/non_matching/game/math/sa2__sub_8083B88.inc",
-         void sa2__sub_8083B88(struct UNK_8085F1C_1 *a, struct UNK_8085F1C_1 *b, struct UNK_8085F1C_1 *c))
+void SA2_LABEL(sub_8083A48)(UNK_8085D14 *arg0, UNK_8085D14 *arg1)
 {
+    s16 r8 = arg1->unk0;
+    s16 r5 = arg1->unk2;
+    s16 r6 = arg1->unk4;
+    arg1->unk0 = (((arg0->unk6 * r8) + (arg0->unk0 * arg1->unk6) + (arg0->unk2 * r6)) - (arg0->unk4 * r5)) >> 10;
+    arg1->unk2 = (((arg0->unk6 * r5) - (arg0->unk0 * r6)) + (arg0->unk2 * arg1->unk6) + (arg0->unk4 * r8)) >> 10;
+    arg1->unk4 = ((((arg0->unk6 * r6) + (arg0->unk0 * r5)) - (arg0->unk2 * r8)) + (arg0->unk4 * arg1->unk6)) >> 10;
+    arg1->unk6 = ((((arg0->unk6 * arg1->unk6) - (arg0->unk0 * r8)) - (arg0->unk2 * r5)) - (arg0->unk4 * r6)) >> 10;
 }
-END_NONMATCH
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8083E44.inc", void sa2__sub_8083E44()) { }
-END_NONMATCH
+void SA2_LABEL(sub_8083B10)(UNK_8085D14 *arg0)
+{
+    u16 dist = Sqrt(arg0->unk0 * arg0->unk0 + arg0->unk2 * arg0->unk2 + arg0->unk4 * arg0->unk4 + arg0->unk6 * arg0->unk6);
+    s32 inv = 0x100000 / dist;
+    arg0->unk0 = (inv * -arg0->unk0) >> 10;
+    arg0->unk2 = (inv * -arg0->unk2) >> 10;
+    arg0->unk4 = (inv * -arg0->unk4) >> 10;
+    arg0->unk6 = (inv * arg0->unk6) >> 10;
+}
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8084090.inc", void sa2__sub_8084090()) { }
-END_NONMATCH
+void SA2_LABEL(sub_8083B88)(struct UNK_8085F1C_1 *a, struct UNK_8085F1C_1 *b, struct UNK_8085F1C_1 *c)
+{
+    c->unk2[0] = (a->unk2[0] * b->unk2[0] + a->unk2[1] * b->unk2[3] + a->unk2[2] * b->unk2[6]) >> 10;
+    c->unk2[1] = (a->unk2[0] * b->unk2[1] + a->unk2[1] * b->unk2[4] + a->unk2[2] * b->unk2[7]) >> 10;
+    c->unk2[2] = (a->unk2[0] * b->unk2[2] + a->unk2[1] * b->unk2[5] + a->unk2[2] * b->unk2[8]) >> 10;
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_80842E4.inc", void sa2__sub_80842E4()) { }
-END_NONMATCH
+    c->unk2[3] = (a->unk2[3] * b->unk2[0] + a->unk2[4] * b->unk2[3] + a->unk2[5] * b->unk2[6]) >> 10;
+    c->unk2[4] = (a->unk2[3] * b->unk2[1] + a->unk2[4] * b->unk2[4] + a->unk2[5] * b->unk2[7]) >> 10;
+    c->unk2[5] = (a->unk2[3] * b->unk2[2] + a->unk2[4] * b->unk2[5] + a->unk2[5] * b->unk2[8]) >> 10;
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_808442C.inc", void sa2__sub_808442C()) { }
-END_NONMATCH
+    c->unk2[6] = (a->unk2[6] * b->unk2[0] + a->unk2[7] * b->unk2[3] + a->unk2[8] * b->unk2[6]) >> 10;
+    c->unk2[7] = (a->unk2[6] * b->unk2[1] + a->unk2[7] * b->unk2[4] + a->unk2[8] * b->unk2[7]) >> 10;
+    c->unk2[8] = (a->unk2[6] * b->unk2[2] + a->unk2[7] * b->unk2[5] + a->unk2[8] * b->unk2[8]) >> 10;
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_808458C.inc", void sa2__sub_808458C()) { }
-END_NONMATCH
+    c->unk14 = ((s64)a->unk14 * b->unk2[0] + (s64)a->unk18 * b->unk2[3] + (s64)a->unk1C * b->unk2[6] + b->unk14) >> 10;
+    c->unk18 = ((s64)a->unk14 * b->unk2[1] + (s64)a->unk18 * b->unk2[4] + (s64)a->unk1C * b->unk2[7] + b->unk18) >> 10;
+    c->unk1C = ((s64)a->unk14 * b->unk2[2] + (s64)a->unk18 * b->unk2[5] + (s64)a->unk1C * b->unk2[8] + b->unk1C) >> 10;
+}
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_808477C.inc", void sa2__sub_808477C()) { }
-END_NONMATCH
+void SA2_LABEL(sub_8083E44)(struct UNK_8085F1C_1 *a, struct UNK_8085F1C_1 *b)
+{
+    s32 a0, a1, a2;
+
+    a0 = a->unk2[0];
+    a1 = a->unk2[1];
+    a2 = a->unk2[2];
+    a->unk2[0] = (a0 * b->unk2[0] + a1 * b->unk2[3] + a2 * b->unk2[6]) >> 10;
+    a->unk2[1] = (a0 * b->unk2[1] + a1 * b->unk2[4] + a2 * b->unk2[7]) >> 10;
+    a->unk2[2] = (a0 * b->unk2[2] + a1 * b->unk2[5] + a2 * b->unk2[8]) >> 10;
+
+    a0 = a->unk2[3];
+    a1 = a->unk2[4];
+    a2 = a->unk2[5];
+    a->unk2[3] = (a0 * b->unk2[0] + a1 * b->unk2[3] + a2 * b->unk2[6]) >> 10;
+    a->unk2[4] = (a0 * b->unk2[1] + a1 * b->unk2[4] + a2 * b->unk2[7]) >> 10;
+    a->unk2[5] = (a0 * b->unk2[2] + a1 * b->unk2[5] + a2 * b->unk2[8]) >> 10;
+
+    a0 = a->unk2[6];
+    a1 = a->unk2[7];
+    a2 = a->unk2[8];
+    a->unk2[6] = (a0 * b->unk2[0] + a1 * b->unk2[3] + a2 * b->unk2[6]) >> 10;
+    a->unk2[7] = (a0 * b->unk2[1] + a1 * b->unk2[4] + a2 * b->unk2[7]) >> 10;
+    a->unk2[8] = (a0 * b->unk2[2] + a1 * b->unk2[5] + a2 * b->unk2[8]) >> 10;
+
+    a0 = a->unk14;
+    a1 = a->unk18;
+    a2 = a->unk1C;
+    a->unk14 = ((s64)a0 * b->unk2[0] + (s64)a1 * b->unk2[3] + (s64)a2 * b->unk2[6] + b->unk14) >> 10;
+    a->unk18 = ((s64)a0 * b->unk2[1] + (s64)a1 * b->unk2[4] + (s64)a2 * b->unk2[7] + b->unk18) >> 10;
+    a->unk1C = ((s64)a0 * b->unk2[2] + (s64)a1 * b->unk2[5] + (s64)a2 * b->unk2[8] + b->unk1C) >> 10;
+}
+
+void SA2_LABEL(sub_8084090)(struct UNK_8085F1C_1 *a, struct UNK_8085F1C_1 *b)
+{
+    s32 b0, b1, b2;
+
+    b->unk14 = ((s64)a->unk14 * b->unk2[0] + (s64)a->unk18 * b->unk2[3] + (s64)a->unk1C * b->unk2[6] + b->unk14) >> 10;
+    b->unk18 = ((s64)a->unk14 * b->unk2[1] + (s64)a->unk18 * b->unk2[4] + (s64)a->unk1C * b->unk2[7] + b->unk18) >> 10;
+    b->unk1C = ((s64)a->unk14 * b->unk2[2] + (s64)a->unk18 * b->unk2[5] + (s64)a->unk1C * b->unk2[8] + b->unk1C) >> 10;
+
+    b0 = b->unk2[0];
+    b1 = b->unk2[3];
+    b2 = b->unk2[6];
+    b->unk2[0] = (b0 * a->unk2[0] + b1 * a->unk2[1] + b2 * a->unk2[2]) >> 10;
+    b->unk2[3] = (b0 * a->unk2[3] + b1 * a->unk2[4] + b2 * a->unk2[5]) >> 10;
+    b->unk2[6] = (b0 * a->unk2[6] + b1 * a->unk2[7] + b2 * a->unk2[8]) >> 10;
+
+    b0 = b->unk2[1];
+    b1 = b->unk2[4];
+    b2 = b->unk2[7];
+    b->unk2[1] = (b0 * a->unk2[0] + b1 * a->unk2[1] + b2 * a->unk2[2]) >> 10;
+    b->unk2[4] = (b0 * a->unk2[3] + b1 * a->unk2[4] + b2 * a->unk2[5]) >> 10;
+    b->unk2[7] = (b0 * a->unk2[6] + b1 * a->unk2[7] + b2 * a->unk2[8]) >> 10;
+
+    b0 = b->unk2[2];
+    b1 = b->unk2[5];
+    b2 = b->unk2[8];
+    b->unk2[2] = (b0 * a->unk2[0] + b1 * a->unk2[1] + b2 * a->unk2[2]) >> 10;
+    b->unk2[5] = (b0 * a->unk2[3] + b1 * a->unk2[4] + b2 * a->unk2[5]) >> 10;
+    b->unk2[8] = (b0 * a->unk2[6] + b1 * a->unk2[7] + b2 * a->unk2[8]) >> 10;
+}
+
+void SA2_LABEL(sub_80842E4)(s32 *src, struct UNK_8085F1C_1 *m, s32 *dst)
+{
+    dst[0] = ((s64)src[0] * m->unk2[0] + (s64)src[1] * m->unk2[3] + (s64)src[2] * m->unk2[6] + m->unk14) >> 10;
+    dst[1] = ((s64)src[0] * m->unk2[1] + (s64)src[1] * m->unk2[4] + (s64)src[2] * m->unk2[7] + m->unk18) >> 10;
+    dst[2] = ((s64)src[0] * m->unk2[2] + (s64)src[1] * m->unk2[5] + (s64)src[2] * m->unk2[8] + m->unk1C) >> 10;
+}
+
+void SA2_LABEL(sub_808442C)(s32 *vec, struct UNK_8085F1C_1 *m)
+{
+    vec[0] = ((s64)vec[0] * m->unk2[0] + (s64)vec[1] * m->unk2[3] + (s64)vec[2] * m->unk2[6] + m->unk14) >> 10;
+    vec[1] = ((s64)vec[0] * m->unk2[1] + (s64)vec[1] * m->unk2[4] + (s64)vec[2] * m->unk2[7] + m->unk18) >> 10;
+    vec[2] = ((s64)vec[0] * m->unk2[2] + (s64)vec[1] * m->unk2[5] + (s64)vec[2] * m->unk2[8] + m->unk1C) >> 10;
+}
+
+void SA2_LABEL(sub_808458C)(struct UNK_8085F1C_1 *m, s32 *src, s32 *dst)
+{
+    s32 w = (s64)0x100000 / (((s64)src[0] * m->unk14 + (s64)src[1] * m->unk18 + (s64)src[2] * m->unk1C + 0x100000) >> 10);
+    dst[0] = ((((s64)src[0] * m->unk2[0] + (s64)src[1] * m->unk2[1] + (s64)src[2] * m->unk2[2]) >> 10) * (s64)w) >> 10;
+    dst[1] = ((((s64)src[0] * m->unk2[3] + (s64)src[1] * m->unk2[4] + (s64)src[2] * m->unk2[5]) >> 10) * (s64)w) >> 10;
+    dst[2] = ((((s64)src[0] * m->unk2[6] + (s64)src[1] * m->unk2[7] + (s64)src[2] * m->unk2[8]) >> 10) * (s64)w) >> 10;
+}
+
+void SA2_LABEL(sub_808477C)(struct UNK_8085F1C_1 *m, s32 *vec)
+{
+    s32 x = vec[0];
+    s32 y = vec[1];
+    s32 w = 0x100000 / ((x * m->unk14 + y * m->unk18 + vec[2] * m->unk1C + 0x100000) >> 10);
+    vec[0] = ((((s64)x * m->unk2[0] + (s64)y * m->unk2[1] + (s64)vec[2] * m->unk2[2]) >> 10) * (s64)w) >> 10;
+    vec[1] = ((((s64)x * m->unk2[3] + (s64)y * m->unk2[4] + (s64)vec[2] * m->unk2[5]) >> 10) * (s64)w) >> 10;
+    vec[2] = ((((s64)x * m->unk2[6] + (s64)y * m->unk2[7] + (s64)vec[2] * m->unk2[8]) >> 10) * (s64)w) >> 10;
+}
 
 void SA2_LABEL(sub_8084904)(UNK_8085D14 *arg0, u16 arg1)
 {
@@ -290,8 +425,46 @@ void SA2_LABEL(sub_80849C4)(UNK_8085D14 *arg0, u16 arg1)
     arg0->unkA = temp_r0;
 }
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8084A24.inc", void sa2__sub_8084A24()) { }
-END_NONMATCH
+void SA2_LABEL(sub_8084A24)(UNK_8085D14 *arg0, u16 arg1, UNK_8085D14 *arg2)
+{
+    u32 *r1;
+    u8 i;
+    s32 sin, cos;
+    s32 oneMinusCos;
+    s32 x, y, z;
+    s32 xy, yz, zx;
+    s32 tmp;
+
+    r1 = (u32 *)arg0;
+    for (i = 0; i < sizeof(UNK_8085D14); i += 4) {
+        *r1++ = 0;
+    }
+    ((UNK_8085D14 *)r1)->unk12 = 0x400;
+    ((UNK_8085D14 *)r1)->unkA = 0x400;
+    ((UNK_8085D14 *)r1)->unk2 = 0x400;
+
+    sin = (u16)SIN(arg1) << 16;
+    cos = COS(arg1) >> 4;
+    x = arg2->unk0;
+    y = arg2->unk2;
+    xy = (((x * y) >> 10) * (oneMinusCos = 0x400 - cos)) << 6;
+    z = arg2->unk4;
+    yz = (((y * z) >> 10) * oneMinusCos) << 6;
+    zx = (((x * z) >> 10) * oneMinusCos) << 6;
+
+    arg0->unk2 = cos + ((((x * x) >> 10) * oneMinusCos) >> 10);
+    tmp = (arg2->unk4 * (sin >> 20)) >> 10;
+    arg0->unk4 = (xy >> 16) + tmp;
+    tmp = (arg2->unk2 * (sin >> 20)) >> 10;
+    arg0->unk6 = (zx >> 16) - tmp;
+    arg0->unk8 = (xy >> 16) - ((arg2->unk4 * (sin >> 20)) >> 10);
+    arg0->unkA = cos + ((((arg2->unk2 * arg2->unk2) >> 10) * oneMinusCos) >> 10);
+    tmp = (arg2->unk0 * (sin >> 20)) >> 10;
+    arg0->unkC = (yz >> 16) + tmp;
+    arg0->unkE = (zx >> 16) + ((arg2->unk2 * (sin >> 20)) >> 10);
+    arg0->unk10 = (yz >> 16) - ((arg2->unk0 * (sin >> 20)) >> 10);
+    arg0->unk12 = cos + ((((arg2->unk4 * arg2->unk4) >> 10) * oneMinusCos) >> 10);
+}
 
 void SA2_LABEL(sub_8084B54)(struct UNK_8085F1C_1 *matrix, u16 anglez, u16 angley, u16 anglex)
 {
@@ -317,19 +490,171 @@ void SA2_LABEL(sub_8084B54)(struct UNK_8085F1C_1 *matrix, u16 anglez, u16 angley
     matrix->unk14 = 0;
 }
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8084C70.inc", void sa2__sub_8084C70()) { }
+NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8084C70.inc",
+         void SA2_LABEL(sub_8084C70)(struct UNK_8085F1C_1 *m, s32 *eye, s32 *target, s16 *up))
+{
+    s32 sum;
+
+    m->unk14 = eye[0];
+    m->unk18 = eye[1];
+    m->unk1C = eye[2];
+
+    {
+        s16 *fwd = &m->unk2[6];
+        m->unk2[6] = target[0] - eye[0];
+        fwd[1] = target[1] - eye[1];
+        fwd[2] = target[2] - eye[2];
+        sum = m->unk2[6] + m->unk2[7] + m->unk2[8];
+        if (sum < 0) {
+            sum = -sum;
+        }
+        if (sum > 0x20) {
+            s32 inv = 0x100000 / (u16)Sqrt(m->unk2[6] * m->unk2[6] + fwd[1] * fwd[1] + fwd[2] * fwd[2]);
+            m->unk2[6] = (inv * m->unk2[6]) >> 10;
+            fwd[1] = (inv * fwd[1]) >> 10;
+            fwd[2] = (inv * fwd[2]) >> 10;
+        } else {
+            m->unk2[6] = 0;
+            m->unk2[7] = 0;
+            m->unk2[8] = 0x400;
+        }
+    }
+
+    {
+        s16 *fwd = &m->unk2[6];
+        s16 *right = &m->unk2[0];
+        m->unk2[0] = (up[1] * fwd[2] - up[2] * fwd[1]) >> 10;
+        right[1] = (up[2] * m->unk2[6] - up[0] * fwd[2]) >> 10;
+        right[2] = (up[0] * fwd[1] - up[1] * m->unk2[6]) >> 10;
+        sum = m->unk2[0] + m->unk2[1] + m->unk2[2];
+        if (sum < 0) {
+            sum = -sum;
+        }
+        if (sum > 0x20) {
+            s32 inv = 0x100000 / (u16)Sqrt(m->unk2[0] * m->unk2[0] + right[1] * right[1] + right[2] * right[2]);
+            m->unk2[0] = (inv * m->unk2[0]) >> 10;
+            right[1] = (inv * right[1]) >> 10;
+            right[2] = (inv * right[2]) >> 10;
+        } else {
+            m->unk2[0] = 0x400;
+            m->unk2[1] = 0;
+            m->unk2[2] = 0;
+        }
+
+        {
+            s16 *upOut = &m->unk2[3];
+            m->unk2[3] = (fwd[1] * right[2] - fwd[2] * right[1]) >> 10;
+            upOut[1] = (fwd[2] * m->unk2[0] - m->unk2[6] * right[2]) >> 10;
+            upOut[2] = (m->unk2[6] * right[1] - fwd[1] * m->unk2[0]) >> 10;
+            sum = m->unk2[3] + m->unk2[4] + m->unk2[5];
+            if (sum < 0) {
+                sum = -sum;
+            }
+            if (sum > 0x20) {
+                s32 inv = 0x100000 / (u16)Sqrt(m->unk2[3] * m->unk2[3] + upOut[1] * upOut[1] + upOut[2] * upOut[2]);
+                m->unk2[3] = (inv * m->unk2[3]) >> 10;
+                upOut[1] = (inv * upOut[1]) >> 10;
+                upOut[2] = (inv * upOut[2]) >> 10;
+            } else {
+                m->unk2[3] = 0;
+                m->unk2[4] = 0x400;
+                m->unk2[5] = 0;
+            }
+        }
+    }
+}
 END_NONMATCH
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8084EAC.inc", void sa2__sub_8084EAC()) { }
+void SA2_LABEL(sub_8084EAC)(struct UNK_8085F1C_1 *a)
+{
+    a->unk2[1] ^= a->unk2[3];
+    a->unk2[3] ^= a->unk2[1];
+    a->unk2[1] ^= a->unk2[3];
+
+    a->unk2[2] ^= a->unk2[6];
+    a->unk2[6] ^= a->unk2[2];
+    a->unk2[2] ^= a->unk2[6];
+
+    a->unk2[5] ^= a->unk2[7];
+    a->unk2[7] ^= a->unk2[5];
+    a->unk2[5] ^= a->unk2[7];
+}
+
+void SA2_LABEL(sub_8084EE0)(struct UNK_8085F1C_1 *m)
+{
+    struct UNK_8085F1C_1 copy;
+    s32 invDet;
+    s32 negInvDet;
+
+    invDet = 0x100000
+        / (m->unk2[0] * ((m->unk2[4] * m->unk2[8] - m->unk2[5] * m->unk2[7]) >> 10)
+           - m->unk2[1] * ((m->unk2[3] * m->unk2[8] - m->unk2[5] * m->unk2[6]) >> 10)
+           + m->unk2[2] * ((m->unk2[3] * m->unk2[7] - m->unk2[4] * m->unk2[6]) >> 10));
+
+    copy = *m;
+
+    m->unk2[0] = (invDet * ((copy.unk2[4] * copy.unk2[8] - copy.unk2[5] * copy.unk2[7]) >> 10)) >> 10;
+    negInvDet = -invDet;
+    m->unk2[1] = (negInvDet * ((copy.unk2[1] * copy.unk2[8] - copy.unk2[2] * copy.unk2[7]) >> 10)) >> 10;
+    m->unk2[2] = (invDet * ((copy.unk2[1] * copy.unk2[5] - copy.unk2[2] * copy.unk2[4]) >> 10)) >> 10;
+
+    m->unk2[3] = (negInvDet * ((copy.unk2[3] * copy.unk2[8] - copy.unk2[5] * copy.unk2[6]) >> 10)) >> 10;
+    m->unk2[4] = (invDet * ((copy.unk2[0] * copy.unk2[8] - copy.unk2[2] * copy.unk2[6]) >> 10)) >> 10;
+    m->unk2[5] = (negInvDet * ((copy.unk2[0] * copy.unk2[5] - copy.unk2[2] * copy.unk2[3]) >> 10)) >> 10;
+
+    m->unk2[6] = (invDet * ((copy.unk2[3] * copy.unk2[7] - copy.unk2[4] * copy.unk2[6]) >> 10)) >> 10;
+    m->unk2[7] = (negInvDet * ((copy.unk2[0] * copy.unk2[7] - copy.unk2[1] * copy.unk2[6]) >> 10)) >> 10;
+    m->unk2[8] = (invDet * ((copy.unk2[0] * copy.unk2[4] - copy.unk2[1] * copy.unk2[3]) >> 10)) >> 10;
+
+    ((s16 *)&m->unk14)[0] = -((s64)copy.unk14 * copy.unk2[0] + (s64)copy.unk18 * copy.unk2[3] + (s64)copy.unk1C * copy.unk2[6]) >> 10;
+    ((s16 *)&m->unk14)[1] = -((s64)copy.unk14 * copy.unk2[1] + (s64)copy.unk18 * copy.unk2[4] + (s64)copy.unk1C * copy.unk2[7]) >> 10;
+    ((s16 *)&m->unk14)[2] = -((s64)copy.unk14 * copy.unk2[2] + (s64)copy.unk18 * copy.unk2[5] + (s64)copy.unk1C * copy.unk2[8]) >> 10;
+}
+
+NONMATCH("asm/non_matching/game/math/sa2__unused_sub_80851E0.inc", void SA2_LABEL(sub_80851E0)(struct UNK_8085F1C_1 *p1))
+{
+    s32 x, y, z;
+    SA2_LABEL(sub_8084EAC)(p1);
+    x = -p1->unk14;
+    p1->unk14 = x;
+    y = -p1->unk18;
+    p1->unk18 = y;
+    z = -p1->unk1C;
+    p1->unk1C = z;
+    p1->unk14 = ((s64)x * p1->unk2[0] + (s64)y * p1->unk2[3] + (s64)z * p1->unk2[6]) >> 10;
+    p1->unk18 = ((s64)x * p1->unk2[1] + (s64)y * p1->unk2[4] + (s64)z * p1->unk2[7]) >> 10;
+    p1->unk1C = ((s64)x * p1->unk2[2] + (s64)y * p1->unk2[5] + (s64)z * p1->unk2[8]) >> 10;
+}
 END_NONMATCH
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8084EE0.inc", void sa2__sub_8084EE0()) { }
-END_NONMATCH
+NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8085314.inc", void SA2_LABEL(sub_8085314)(struct UNK_8085F1C_1 *p1, UNK_8085D14 *p2))
+{
+    s32 unk0 = p2->unk0 * 2;
+    s32 unk2 = p2->unk2 * 2;
+    s32 unk4 = p2->unk4 * 2;
+    s32 t0 = (unk0 * p2->unk6) << 6;
+    s32 t1 = (unk2 * p2->unk6) << 6;
+    s32 t2 = (unk4 * p2->unk6) << 6;
+    s32 t3 = (unk0 * p2->unk0) << 6;
+    s32 t4 = (unk2 * p2->unk0) << 6;
+    s32 t5 = (unk4 * p2->unk0) << 6;
+    s32 t6 = (unk2 * p2->unk2) << 6;
+    s32 t7 = (unk4 * p2->unk2) << 6;
+    s32 t8 = (unk4 * p2->unk4) << 6;
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_80851E0.inc", void sa2__sub_80851E0()) { }
-END_NONMATCH
-
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8085314.inc", void sa2__sub_8085314()) { }
+    p1->unk14 = 0;
+    p1->unk2[0] = 0x400 - ((t6 >> 16) + (t8 >> 16));
+    p1->unk2[1] = (t4 >> 16) - (t2 >> 16);
+    p1->unk2[2] = (t5 >> 16) + (t1 >> 16);
+    p1->unk2[3] = (t4 >> 16) + (t2 >> 16);
+    p1->unk2[4] = 0x400 - ((t8 >> 16) + (t3 >> 16));
+    p1->unk2[5] = (t7 >> 16) - (t0 >> 16);
+    p1->unk2[6] = (t5 >> 16) - (t1 >> 16);
+    p1->unk2[7] = (t7 >> 16) + (t0 >> 16);
+    p1->unk2[8] = 0x400 - ((t3 >> 16) + (t6 >> 16));
+    p1->unk1C = p1->unk14;
+    p1->unk18 = p1->unk14;
+}
 END_NONMATCH
 
 // void sub_8085314(struct UNK_8085F1C_1 *p1, struct UNK_8085F1C_1 *p2)
