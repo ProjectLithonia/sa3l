@@ -1,9 +1,15 @@
 #include "global.h"
 #include "core.h"
+#include "flags.h"
+#include "multi_boot.h"
 #include "multi_sio_stuff.h"
 #include "bg_triangles.h"
 #include "code_0_1.h"
 #include "lib/m4a/m4a.h"
+#include "lib/m4a/m4a_internal.h"
+#include "data/sprite_tables.h"
+#include "game/game.h"
+#include "game/save.h"
 #include "game/sa3/stage/stage.h"
 #include "game/game_over.h"
 #include "constants/animations.h"
@@ -15,6 +21,15 @@ typedef struct {
     u8 unk2;
     u8 unk3;
 } RectU8;
+
+typedef struct {
+    /* 0x00 */ u8 filler0[0x8C];
+    /* 0x8C */ Sprite s8C;
+    /* 0xB4 */ Sprite sB4;
+    /* 0xDC */ u8 fillerDC[0xC];
+    /* 0xE8 */ u32 unkE8;
+    /* 0xEC */ u8 fillerEC[0x8];
+} Task_F4_Data; /* size: 0xF4 */
 
 typedef struct {
     /* 0x000 */ Background bg0;
@@ -33,11 +48,25 @@ typedef struct {
 
 extern RectU8 gUnknown_03000970[4];
 extern const u16 gUnknown_080CEF50[4];
+extern Tilemap *gUnknown_080D1C0C[];
+extern u8 gUnknown_02035000[0xA000];
 
+extern s16 sub_8025D58(void);
 extern s16 sub_802610C(void);
 extern void sub_802613C(void);
 extern void sub_80022E8(s16 level);
 
+s16 sub_8028530(void);
+s8 sa2__sub_8081D70(void);
+void sub_80285A0(u16 arg0);
+s32 sa2__sub_8081E38(void *unused, u16 arg1);
+void sa2__sub_8081E90(Task_F4_Data *arg0);
+void sub_8028688(void);
+void sub_8028708(void);
+void sub_8028770(void);
+void sub_80287B8(void);
+void sub_80287CC(void);
+void sub_8028850(void);
 void Task_80288F0(void);
 void Task_8028AA4(void);
 void sub_8028C94(void);
@@ -49,6 +78,140 @@ s16 sub_8029368(void);
 u8 sub_80293BC(void);
 void Task_8029648(void);
 void TaskDestructor_8029774(Task *t);
+
+s16 sub_8028530(void)
+{
+    s32 res = MultiBootMain(&gMultiBootParam);
+
+    if (res == 0x50 || res == 0x60 || res == 0x70 || res == 0x71) {
+        sub_802613C();
+        return 1;
+    }
+
+    return 0;
+}
+
+s8 sa2__sub_8081D70(void)
+{
+    s8 count = 1;
+    u8 i = 1;
+
+    do {
+        if (GetBit(gMultiBootParam.response_bit, i) && GetBit(gMultiBootParam.client_bit, i)) {
+            count++;
+        }
+        i++;
+    } while (i <= 3);
+
+    return count;
+}
+
+void sub_80285A0(u16 arg0)
+{
+    IwramData dataOffset = gCurTask->data;
+    Sprite *s = &((Task_F4_Data *)TASK_PTR(dataOffset))->s8C;
+
+    UpdateSpriteAnimation(s);
+    DisplaySprite(s);
+
+    s = &((Task_F4_Data *)TASK_PTR(dataOffset))->sB4;
+    s->anim = ANIM_MP_TXT_CHARS_AND_ACTS;
+    s->variant = arg0 + 0xD;
+    UpdateSpriteAnimation(s);
+    DisplaySprite(s);
+}
+
+s32 sa2__sub_8081E38(void *unused, u16 arg1)
+{
+    if ((1 << (arg1 + 8)) & gMultiSioStatusFlags) {
+        if (!((1 << arg1) & gMultiSioStatusFlags)) {
+            u8 *ptr = &gUnknown_03001060.filler0[arg1];
+            u8 val = (*ptr)++;
+            if (val > 0xB4) {
+                return 0;
+            }
+        } else {
+            gUnknown_03001060.filler0[arg1] = 0;
+        }
+    }
+
+    return 1;
+}
+
+void sa2__sub_8081E90(Task_F4_Data *arg0)
+{
+    u32 width = 0x90;
+    u8 val = (width * arg0->unkE8) / 0x12000;
+    if (val > 0x90) {
+        val = 0x90;
+    }
+    *(u16 *)PLTT = 0;
+    gWinRegs[WINREG_WIN0H] = 0xB8D0;
+    gWinRegs[WINREG_WIN0V] = (0x98 - val) | 0x800;
+}
+
+void sub_8028688(void)
+{
+    u8 i;
+
+    CpuFill32(0, gUnknown_03000970, sizeof(gUnknown_03000970));
+    CpuFill32(0, &gStageData, 0xC8);
+    CURRENT_GAME_MODE = GAME_MODE_MP_SINGLE_PACK;
+    gStageData.difficulty = DIFFICULTY_NORMAL;
+    gStageData.playerIndex = SIO_MULTI_CNT->id;
+    CpuFill32(0, &gUnknown_03001060, 0x58);
+
+    for (i = 0; i < MULTI_SIO_PLAYERS_MAX; i++) {
+        gUnknown_03001060.unkC[i] = i;
+        gUnknown_03001060.unk4C[i] = i;
+    }
+}
+
+void sub_8028708(void)
+{
+    gTilemapsRef = gUnknown_080D1C0C;
+    gRefSpriteTables = &gSpriteTables;
+    gMultiSioEnabled = TRUE;
+    gFlags &= ~FLAGS_4000;
+    m4aSoundVSyncOn();
+    sub_8028688();
+    gStageData.language = (LOADED_SAVE->language != 0) ? 1 : 0;
+    sub_80287B8();
+}
+
+void sub_8028770(void)
+{
+    gMultiSioEnabled = TRUE;
+    gFlags &= ~FLAGS_4000;
+    gTilemapsRef = *(Tilemap ***)gUnknown_02035000;
+    gRefSpriteTables = (SpriteTables *)0x02022000;
+    sub_8025D58();
+    sub_80287B8();
+}
+
+void sub_80287B8(void)
+{
+    gUnknown_03001060.unk7 = 0;
+    sub_80287CC();
+}
+
+void sub_80287CC(void)
+{
+    IwramData dataOffset = TaskCreate(Task_80288F0, sizeof(Task_80288F0_Data), 0x1000, 0, NULL)->data;
+    Task_80288F0_Data *data = (Task_80288F0_Data *)TASK_PTR(dataOffset);
+
+    ((Task_80288F0_Data *)TASK_PTR(dataOffset))->unk488 = 0;
+    ((Task_80288F0_Data *)TASK_PTR(dataOffset))->unk48A = 0;
+    ((Task_80288F0_Data *)TASK_PTR(dataOffset))->unk48B = 0;
+    ((Task_80288F0_Data *)TASK_PTR(dataOffset))->unk48C = 0;
+    ((Task_80288F0_Data *)TASK_PTR(dataOffset))->unk48D = 0;
+    ((Task_80288F0_Data *)TASK_PTR(dataOffset))->unk492 = 0;
+
+    sub_8028DEC(data);
+    m4aMPlayAllStop();
+    m4aSongNumStart(MUS_VS_BGM_6);
+    gDispCnt &= ~DISPCNT_BG0_ON;
+}
 
 void sub_8028850(void)
 {
