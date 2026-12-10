@@ -43,35 +43,6 @@ u8 sGBPInterruptState = 0;
 
 void Stop() { }
 
-void sub_80274F4() { }
-void sub_8027578(MapEntity *me) { }
-void sub_80276A8() { }
-void sub_80276F4() { }
-void sub_802789C() { }
-void sub_80275B8(u32 level, u8 param1, u8 param2) { }
-void sub_8027538() { }
-void sub_8026254() { }
-void sub_8026478() { }
-void sub_80264F0() { }
-void sub_80268B8() { }
-void sub_8026720() { }
-void sub_80267E8() { }
-void sub_80274AC() { }
-void sub_80275F0() { }
-void sub_8027620(s16 screenX, s16 screenY) { }
-void sub_8027674() { }
-void sub_8027658() { }
-void sub_802773C() { }
-void sub_8027768() { }
-void sub_80277AC() { }
-void sub_80277F0() { }
-void sub_8027834() { }
-void sub_802785C() { }
-void sub_8027878() { }
-void sub_80278DC() { }
-void sub_8027960() { }
-void sub_8028850() { }
-
 void /* 0x080C7558 */ SoundBiasReset() { }
 void /* 0x080C7560 */ SoundBiasSet() { }
 
