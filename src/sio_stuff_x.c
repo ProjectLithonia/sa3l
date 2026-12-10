@@ -4,6 +4,7 @@
 #include "multi_boot.h"
 #include "multi_sio.h"
 #include "multi_sio_stuff.h"
+#include "sio32_multi_load.h"
 #include "bg_triangles.h"
 #include "code_0_1.h"
 #include "trig.h"
@@ -24,6 +25,12 @@ typedef struct {
     u8 unk2;
     u8 unk3;
 } RectU8;
+
+typedef struct {
+    u8 unk0;
+    u8 unk1;
+    u16 unk2;
+} UnkSio80278F8;
 
 typedef struct {
     /* 0x00 */ ScreenFade fade;
@@ -59,19 +66,33 @@ typedef struct {
 } Task_80288F0_Data; /* size: 0x494 */
 
 extern RectU8 gUnknown_03000970[4];
+extern const void *const gUnknown_080CEED8[];
+extern void *const gUnknown_080CEF08[];
 extern const u16 gUnknown_080CEF2C[6][3];
 extern const u16 gUnknown_080CEF50[4];
 extern Tilemap *gUnknown_080D1C0C[];
 extern u8 gUnknown_02035000[0xA000];
+extern u8 gUnknown_08E5C244[];
+extern u8 gUnknown_08E5F6B0[];
 
-extern void sa2__sub_8081604(void);
-extern void Task_F4_8027E70(void);
+extern void sub_80C6168(void);
 extern void LaunchChaoMenu(s16 arg0, u8 arg1);
 extern s16 sub_8025D58(void);
+extern void sub_80260F0(void);
 extern s16 sub_802610C(void);
 extern void sub_802613C(void);
 extern void sub_80022E8(s16 level);
 
+void sub_80278F8(UnkSio80278F8 *arg0);
+void sub_8027904(void);
+void sub_8027908(void);
+void sub_802790C(u16 arg0, u16 arg1);
+void sub_8027960(void);
+void Task_F4_8027ADC(void);
+void sa2__sub_8081604(void);
+void sub_8027D3C(void);
+void sa2__sub_8081A5C(void);
+void Task_F4_8027E70(void);
 void sub_8027FD4(Task_F4_Data *data);
 void sub_80280AC(Task_F4_Data *data);
 void sub_8028160(Task_F4_Data *data);
@@ -104,6 +125,303 @@ s16 sub_8029368(void);
 u8 sub_80293BC(void);
 void Task_8029648(void);
 void TaskDestructor_8029774(Task *t);
+
+void sub_80278F8(UnkSio80278F8 *arg0)
+{
+    gStageData.nextMapIndex = arg0->unk2;
+}
+
+void sub_8027904(void) { }
+
+void sub_8027908(void) { }
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_802790C.inc", void sub_802790C(u16 arg0, u16 arg1))
+{
+    u16 x;
+    Player *p = gPlayers;
+    p = &p[arg1];
+    x = arg0;
+    p->unk69 = x;
+    gStageData.unk8F = 1;
+    switch (x & 0xF0) {
+        case 0x10:
+            p->unk66 = 0x384;
+            break;
+        case 0x20:
+            sub_80296F8((u8)x);
+            break;
+    }
+}
+END_NONMATCH
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8027960.inc", void sub_8027960(void))
+{
+    s16 res;
+    u8 lang;
+    u32 dataOffset;
+    Task_F4_Data *data;
+    const void *src;
+
+    gDispCnt = DISPCNT_OBJ_1D_MAP | DISPCNT_OBJ_ON | DISPCNT_BG1_ON | DISPCNT_BG0_ON;
+    gBgScrollRegs[0][0] = 0;
+    gBgScrollRegs[0][1] = 0;
+    gBgScrollRegs[1][0] = 0;
+    gBgScrollRegs[1][1] = 0;
+
+    DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(2), 0x40);
+    gBgSprites_Unknown1[2] = 0;
+    gBgSprites_Unknown2[2][0] = 0;
+    gBgSprites_Unknown2[2][1] = 0;
+    gBgSprites_Unknown2[2][2] = 0xFF;
+    gBgSprites_Unknown2[2][3] = 0x40;
+
+    gBgSprites_Unknown1[1] = 0;
+    gBgSprites_Unknown2[1][0] = 0;
+    gBgSprites_Unknown2[1][1] = 0;
+    gBgSprites_Unknown2[1][2] = 0xFF;
+    gBgSprites_Unknown2[1][3] = 0x40;
+
+    gBgSprites_Unknown1[0] = 0;
+    gBgSprites_Unknown2[0][0] = 0;
+    gBgSprites_Unknown2[0][1] = 0;
+    gBgSprites_Unknown2[0][2] = 0xFF;
+    gBgSprites_Unknown2[0][3] = 0x40;
+
+    res = sub_8025D58();
+    if (res != 0) {
+        sub_802613C();
+        return;
+    }
+
+    lang = LOADED_SAVE->language;
+    dataOffset = TaskCreate(Task_F4_80283CC, sizeof(Task_F4_Data), 0x1000, 0, (TaskDestructor)(s32)res)->data;
+    data = (Task_F4_Data *)TASK_PTR(dataOffset);
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkF0 = res;
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDC = 0;
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDD = 0;
+    src = gUnknown_080CEED8[lang * 2];
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE0 = (void *)src;
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE4 = (uintptr_t)gUnknown_080CEED8[lang * 2 + 1] - (uintptr_t)src;
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE8 = res;
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkEC = res;
+
+    m4aSongNumStart(MUS_VS_MUSIC_1);
+    sub_80280AC(data);
+    sub_8027FD4(data);
+
+    data->fade.window = res;
+    data->fade.flags = 2;
+    data->fade.brightness = res;
+    data->fade.speed = 0x200;
+    data->fade.bldCnt = 0xFF;
+    data->fade.bldAlpha = res;
+    ScreenFadeUpdateValues(&data->fade);
+
+    *(s16 *)PLTT = res;
+    gUnknown_03001060.filler0[3] = 0;
+    gUnknown_03001060.filler0[2] = 0;
+    gUnknown_03001060.filler0[1] = 0;
+    gUnknown_03001060.filler0[0] = 0;
+    sub_80C6168();
+}
+END_NONMATCH
+
+void Task_F4_8027ADC(void)
+{
+    Task_F4_Data *data = TASK_DATA(gCurTask);
+
+    gUnknown_03001060.filler0[3] = 0;
+    gUnknown_03001060.filler0[2] = 0;
+    gUnknown_03001060.filler0[1] = 0;
+    gUnknown_03001060.filler0[0] = 0;
+    gMultiSioEnabled = FALSE;
+    sub_80260F0();
+
+    data->fade.window = 0;
+    data->fade.flags = 1;
+    data->fade.brightness = 0;
+    data->fade.speed = 0x200;
+    data->fade.bldCnt = 0xFF;
+    data->fade.bldAlpha = 0;
+    ScreenFadeUpdateValues(&data->fade);
+    gCurTask->main = Task_F4_8028418;
+}
+
+NONMATCH("asm/non_matching/engine/sio_stuff_x__sa2__sub_8081604.inc", void sa2__sub_8081604(void))
+{
+    u32 dataOffset = gCurTask->data;
+    Task_F4_Data *data = (Task_F4_Data *)TASK_PTR(dataOffset);
+    s16 count = sa2__sub_8081D70();
+    s8 clientBit;
+    s32 res;
+
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDC = count;
+    if (SIO_MULTI_CNT->id != 0) {
+        sub_802613C();
+        return;
+    }
+
+    clientBit = gMultiBootParam.client_bit & 0xE;
+    if (clientBit != 0) {
+        if (gMultiBootParam.probe_count == 0 && count > 1) {
+            sub_80285A0(count);
+            if (gPressedKeys & START_BUTTON) {
+                ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDD = 1;
+                gFlags |= 0x8000;
+                gFlags |= 0x4000;
+                m4aMPlayAllStop();
+                gFlags &= ~4;
+                m4aSoundVSyncOff();
+                DmaStop(0);
+                DmaStop(1);
+                DmaStop(2);
+                DmaStop(3);
+                MultiBootStartMaster(&gMultiBootParam, ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE0 + 0xC0,
+                                     ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE4 - 0xC0, 4, 1);
+            }
+        }
+    } else {
+        ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDD = clientBit;
+        gFlags &= ~0x4000;
+        gFlags &= ~0x8000;
+        m4aSoundVSyncOn();
+    }
+
+    if (data->unkDD == 0 && (gPressedKeys & B_BUTTON)) {
+        m4aSongNumStart(SE_ABORT);
+        gCurTask->main = Task_F4_8027ADC;
+        return;
+    }
+
+    res = sub_8028530();
+    if (res == 0 && MultiBootCheckComplete(&gMultiBootParam) != 0) {
+        sub_8028160(data);
+        data->unkDE = res;
+        gMultiSioSend.pat2.unk0 = res;
+        gMultiSioRecv[0].pat2.unk0 = res;
+        gMultiSioRecv[1].pat2.unk0 = res;
+        gMultiSioRecv[2].pat2.unk0 = res;
+        gMultiSioRecv[3].pat2.unk0 = res;
+        gMultiSioSend.pat0.unk2 = res;
+        gMultiSioSend.pat0.unk0 = 0xF001;
+        gMultiSioRecv[0].pat0.unk2 = 0;
+        gMultiSioRecv[1].pat0.unk2 = 0;
+        gMultiSioRecv[2].pat0.unk2 = 0;
+        gMultiSioRecv[3].pat0.unk2 = 0;
+        gCurTask->main = sub_8028448;
+    }
+}
+END_NONMATCH
+
+void sub_8027D3C(void)
+{
+    IwramData dataOffset = gCurTask->data;
+    u8 *unkDE;
+
+    MultiSioStop();
+    REG_IME = 0;
+    gIntrTable[INTR_INDEX_SIO] = Sio32MultiLoadIntr;
+    REG_IME = 1;
+
+    unkDE = &((Task_F4_Data *)TASK_PTR(dataOffset))->unkDE;
+    if (*unkDE == 4) {
+        if (LOADED_SAVE->language != 0) {
+            Sio32MultiLoadInit(gMultiSioStatusFlags & 0x80, gUnknown_08E5F6B0);
+        } else {
+            Sio32MultiLoadInit(gMultiSioStatusFlags & 0x80, gUnknown_08E5C244);
+        }
+    } else {
+        Sio32MultiLoadInit(gMultiSioStatusFlags & 0x80, gUnknown_080CEF08[*unkDE]);
+    }
+
+    gCurTask->main = sa2__sub_8081A5C;
+    sub_8028338();
+}
+
+void sa2__sub_8081A5C(void)
+{
+    u32 dataOffset = gCurTask->data;
+    Task_F4_Data *data = (Task_F4_Data *)TASK_PTR(dataOffset);
+    u32 sp0 = 0;
+    u32 *p;
+
+    if (Sio32MultiLoadMain(&sp0) != 0) {
+        gCurTask->main = sub_8028478;
+    }
+
+    p = &((Task_F4_Data *)TASK_PTR(dataOffset))->unkEC;
+    if (sp0 > *p) {
+        ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE8 += sp0 - *p;
+        *p = sp0;
+    } else if (sp0 < *p) {
+        u32 v = ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE8 + 0x2000;
+        v -= *p;
+        ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE8 = v;
+        ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE8 = v + sp0;
+        *p = sp0;
+    }
+
+    sa2__sub_8081E90(data);
+    sub_8028338();
+}
+
+void Task_F4_8027E70(void)
+{
+    struct Task *t = gCurTask;
+    IwramData dataOffset = t->data;
+    Task_F4_Data *data = (Task_F4_Data *)TASK_PTR(dataOffset);
+    u32 status;
+    s16 i;
+
+    if ((gMultiSioStatusFlags & 0x20) && ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDE <= 8) {
+        t->main = sub_8027D3C;
+    }
+
+    if (gMultiSioStatusFlags & 0x10) {
+        data->unkDD = 1;
+    }
+
+    gMultiSioSend.pat2.unk0 = (LOADED_SAVE->language != 0) ? 1 : 0;
+    gMultiSioStatusFlags = MultiSioMain(&gMultiSioSend, gMultiSioRecv, data->unkDD);
+
+    if (data->unkDF == 0) {
+        MultiSioStart();
+        data->unkDF = 1;
+    }
+
+    status = (gMultiSioStatusFlags & 0xF00) >> 8;
+    for (i = 1; i <= 3; i++) {
+        if (sa2__sub_8081E38(data, i) == 0) {
+            sub_802613C();
+            return;
+        }
+        if ((status << i) != 0) {
+            union MultiSioData *recv = &gMultiSioRecv[i];
+            if (recv->pat0.unk0 == 0x6001) {
+                s16 j;
+                for (j = 0; j <= 3; j++) {
+                    RectU8 *r = &gUnknown_03000970[j];
+                    r->unk0 = 0;
+                    r->unk1 = 0;
+                    r->unk2 = j;
+                    r->unk3 = 0;
+                }
+                TasksDestroyInPriorityRange(0, 0xFFFF);
+                gBackgroundsCopyQueueCursor = gBackgroundsCopyQueueIndex;
+                gBgSpritesCount = 0;
+                gVramGraphicsCopyCursor = gVramGraphicsCopyQueueIndex;
+                sub_8028708();
+                return;
+            }
+        }
+    }
+
+    sa2__sub_8081E90(data);
+    if (data->unkDE != gMultiSioRecv[0].pat0.unk2) {
+        data->unkDE = gMultiSioRecv[0].pat0.unk2;
+    }
+    sub_8028338();
+}
 
 NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8027FD4.inc", void sub_8027FD4(Task_F4_Data *data))
 {
