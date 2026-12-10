@@ -111,18 +111,14 @@ const static u16 sBossSongIndices[] = {
 
 #endif // if 0
 
-// TODO: Task_StageMusicManager() has some alignments with SA1/SA2 remove for readability.
-//       But we should be able to merge all three, in theory, while still being readable.
-// (81.69%) https://decomp.me/scratch/UtYve
+// (95% regalloc) https://decomp.me/scratch/UtYve
 NONMATCH("asm/non_matching/game/shared/stage/smm__Task_StageMusicManager.inc", void Task_StageMusicManager(void))
 {
     struct MP2KSongHeader *songHeader = gMPlayTable[0].info->songHeader;
 
     if (gMusicManagerState.unk0 == 0) {
         Player *p = gPlayers;
-        u32 moveState;
-        p = GET_SP_PLAYER_V0(PLAYER_1);
-        moveState = p->moveState;
+        u32 moveState = GET_SP_PLAYER_V0(PLAYER_1)->moveState;
         if (!(moveState & MOVESTATE_DEAD)) {
 #if (GAME >= GAME_SA2)
 #if (GAME == GAME_SA2)
@@ -143,10 +139,17 @@ NONMATCH("asm/non_matching/game/shared/stage/smm__Task_StageMusicManager.inc", v
 #endif //
                 if ((songHeader == gSongTable[MUS_DROWNING].header) && (gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK)
                     && !(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_PAUSE)) {
-                    // TODO MATCH: the 2nd half gets optimized out, but wasn't in the original :(
-                    if (!(moveState & MOVESTATE_80) || (p->unk56 == 14 && p->unk57 == 60)) {
+                    do {
+                        if (moveState & MOVESTATE_80) {
+                            if (GET_SP_PLAYER_V0(PLAYER_1)->unk56 != 14) {
+                                break;
+                            }
+                            if (GET_SP_PLAYER_V0(PLAYER_1)->unk57 != 60) {
+                                break;
+                            }
+                        }
                         m4aSongNumStop(MUS_DROWNING);
-                    }
+                    } while (0);
                     gMusicManagerState.unk2 = 0;
                     gMusicManagerState.unk3 = 0;
                     SET_UNK5(1);

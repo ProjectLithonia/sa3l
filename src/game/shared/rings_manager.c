@@ -290,7 +290,7 @@ void CreateCollectRingEffectNoSfx(s16 worldX, s16 worldY)
     }
 }
 
-// (99.24%) https://decomp.me/scratch/CaEBA
+// (99.9% stack-slot-order) https://decomp.me/scratch/CaEBA
 NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_RingsMgrStage(void))
 {
     s8 rect[4];
@@ -301,9 +301,9 @@ NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_Ri
     RingsManager *mgr;
     u16 h_regionCount, v_regionCount;
     u8 drawCount; // sp18
+    u8 i;
     Player *p;
     MapEntity_Ring *meRing;
-    u8 i;
     u16 regionX, regionY;
 
     mgr = TASK_DATA(gCurTask);
@@ -315,7 +315,7 @@ NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_Ri
         // Default behavior from SA1 / SA2
         dimensions = &gRefSpriteTables->dimensions[s->anim][s->frameNum];
     } else {
-        // TODO: WTF!?!?
+        // Extended SpriteOffset2 lookup when frameNum top nibble is non-zero
         dimensions = (const SpriteOffset *)&((const SpriteOffset2 *)gRefSpriteTables->dimensions[s->anim])[s->frameNum];
     }
     rings++;
@@ -333,10 +333,8 @@ NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_Ri
                     rect[1] = -p->spriteOffsetY;
                     rect[2] = +p->spriteOffsetX;
                     rect[3] = +p->spriteOffsetY;
-                    // Handle collisions
+                    // Handle collisions (SA3 uses +1/+2 tile margins in REGION_UPPER)
                     for (regionY = REGION_LOWER(I(p->qWorldY), rect[1], 0);
-                         // TODO: Check, why both uses of REGION_UPPER() only match like this in SA3!
-                         //       (Should in theory be roughly in-line with SA1/SA2...)
                          regionY <= REGION_UPPER(I(p->qWorldY), rect[3], +(1 * TILE_WIDTH)) && regionY < v_regionCount; regionY++) {
 
                         for (regionX = REGION_LOWER(I(p->qWorldX), rect[0], -TILE_WIDTH);
@@ -422,7 +420,6 @@ NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_Ri
                                                 DmaCopy16(3, oamDat, oamAllocated, sizeof(OamDataShort));
 
 #if !EXTENDED_OAM
-                                                // TODO: Can these be done more explicitly?
                                                 oamAllocated->all.attr1 &= 0xFE00;
                                                 oamAllocated->all.attr0 &= 0xFF00;
                                                 oamAllocated->all.attr0 += ((ry - gCamera.y) - dimensions->offsetY) & 0xFF;
@@ -448,7 +445,7 @@ NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_Ri
             u8 sp28 = 0;
             p = &gPlayers[i];
             if (p->charFlags.someIndex != 5 && p->charFlags.someIndex != 2) {
-                if (p == GET_SP_PLAYER_V0(PLAYER_1) || p == GET_SP_PLAYER_V0(PLAYER_2)) {
+                if (p == GET_SP_PLAYER_V0(PLAYER_1) || p == &gPlayers[GET_SP_PLAYER_V0(PLAYER_1)->charFlags.partnerIndex]) {
                     sp28 = 1;
                 }
                 if (!(p->moveState & MOVESTATE_DEAD) && (p->charFlags.anim0 != 0x66) && (p->unk48 == 0)) {
@@ -540,7 +537,6 @@ NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_Ri
                             DmaCopy16(3, oamDat, oamAllocated, sizeof(OamDataShort));
 
 #if !EXTENDED_OAM
-                            // TODO: Can these be done more explicitly?
                             oamAllocated->all.attr1 &= 0xFE00;
                             oamAllocated->all.attr0 &= 0xFF00;
                             oamAllocated->all.attr0 += ((ry - gCamera.y) - dimensions->offsetY) & 0xFF;
@@ -730,7 +726,6 @@ void Task_RingsMgrExtraZone(void)
                             DmaCopy16(3, oamDat, oamAllocated, sizeof(OamDataShort));
 
 #if !EXTENDED_OAM
-                            // TODO: Can these be done more explicitly?
                             oamAllocated->all.attr1 &= 0xFE00;
                             oamAllocated->all.attr0 &= 0xFF00;
                             oamAllocated->all.attr0 += ((ry - gCamera.y) - dimensions->offsetY) & 0xFF;

@@ -241,14 +241,11 @@ NONMATCH("asm/non_matching/engine/sub_8000414.inc", void sub_8000414(u16 stageId
 }
 END_NONMATCH
 
-// (96.96%) https://decomp.me/scratch/AejIb
-NONMATCH("asm/non_matching/engine/sub_8000538.inc", void sub_8000538(u16 stageId))
+void sub_8000538(u16 stageId)
 {
     u8 zone;
     u8 actType;
     u16 levelTimer;
-    s32 sp8;
-    u8 rank;
     s32 var_r3;
     s32 var_r5;
     u8 var_ip;
@@ -291,7 +288,7 @@ NONMATCH("asm/non_matching/engine/sub_8000538.inc", void sub_8000538(u16 stageId
 
     for (var_r6 = 0; var_r6 < 5; var_r6++) {
         if (LOADED_SAVE->timeRecords.table[zone][var_r5][var_r6].time > levelTimer) {
-            rank = var_r6;
+            u8 rank = var_r6;
             for (var_ip = 0; var_r6 < 4; var_r6++, var_ip++) {
                 LOADED_SAVE->timeRecords.table[zone][var_r5][(4 - var_ip)].character1
                     = LOADED_SAVE->timeRecords.table[zone][var_r5][(3 - var_ip)].character1;
@@ -303,7 +300,7 @@ NONMATCH("asm/non_matching/engine/sub_8000538.inc", void sub_8000538(u16 stageId
 
             LOADED_SAVE->timeRecords.table[zone][var_r5][rank].character1 = gPlayers[PLAYER_1].charFlags.character;
             LOADED_SAVE->timeRecords.table[zone][var_r5][rank].character2 = gPlayers[PLAYER_2].charFlags.character;
-            LOADED_SAVE->timeRecords.table[zone][var_r5][rank].time = stageId;
+            LOADED_SAVE->timeRecords.table[zone][var_r5][rank].time = levelTimer;
             break;
         }
     }
@@ -316,7 +313,6 @@ NONMATCH("asm/non_matching/engine/sub_8000538.inc", void sub_8000538(u16 stageId
         }
     }
 }
-END_NONMATCH
 
 bool16 GetZoneAndActTypeFromStageID(s16 stageID, u8 *zone, u8 *actType)
 {

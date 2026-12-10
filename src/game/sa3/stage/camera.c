@@ -1514,9 +1514,7 @@ void sub_8050D40(void)
 NONMATCH("asm/non_matching/game/stage/cam__sub_8050D90.inc", void sub_8050D90(void))
 {
     s8 sp[0x20];
-    s16 temp_r2_2;
     s16 var_r1;
-    u16 temp_r2;
     u32 timer;
     s16 *var_r3;
     s32 scrollY0;
@@ -1570,10 +1568,6 @@ NONMATCH("asm/non_matching/game/stage/cam__sub_8050EE4.inc", void sub_8050EE4(vo
     s16 var_r1;
     s32 temp_r6;
     s32 var_r0_2;
-    s32 var_r0_3;
-    s16 temp_r2;
-    u32 temp_r0;
-    u32 var_r0;
     s16 *var_r3;
     s16 oldScrollY;
 
@@ -1597,13 +1591,15 @@ NONMATCH("asm/non_matching/game/stage/cam__sub_8050EE4.inc", void sub_8050EE4(vo
 
     for (var_r1 = 0; var_r1 < DISPLAY_HEIGHT; var_r1++) {
         s16 index = (oldScrollY + var_r1);
+        s8 val;
         index >>= 3;
-        if (sp[index] == 0) {
+        val = sp[index];
+        if (val == 0) {
             *var_r3 = 0;
-        } else if (sp[index] == -1) {
-            *var_r3 = gCamera.x >> 6;
+        } else if (val == -1) {
+            *var_r3 = (gCamera.x >> 6) & 0xFF;
         } else {
-            *var_r3 = (temp_r6 >> (4 - sp[index])) & 0xFF;
+            *var_r3 = (temp_r6 >> (4 - val)) & 0xFF;
         }
 
         var_r3++;

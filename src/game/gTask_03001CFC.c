@@ -78,21 +78,17 @@ void Create_gTask_03001CFC(void)
     DmaFill16(3, 0, sub, sizeof(strc->unk28));
 }
 
-// (89.41%) https://decomp.me/scratch/mPhLU
-NONMATCH("asm/non_matching/game/c031__sub_802AE64.inc", void sub_802AE64(Player *p, s16 arg1))
+void sub_802AE64(Player *p, s16 arg1)
 {
     Strc_3001CFC *temp_sb;
     Strc_3001CFC_sub *sub;
     s32 var_r6;
     s32 var_r7;
-    s32 temp_r1;
     s32 temp_r2;
     s32 var_ip;
     s32 var_r0;
     s32 var_r3;
     s32 var_sb;
-    u16 var_r1;
-    s32 r1;
 
     temp_sb = TASK_DATA(gTask_03001CFC);
     sub = temp_sb->unk28;
@@ -110,64 +106,53 @@ NONMATCH("asm/non_matching/game/c031__sub_802AE64.inc", void sub_802AE64(Player 
     }
 
     if (GAME_MODE_IS_MULTI_PLAYER_NO_COOP(CURRENT_GAME_MODE)) {
-        r1 = arg1;
-        if (arg1 > 0x10) {
-            r1 = 0x10;
-        }
-        arg1 = r1;
+        arg1 = (arg1 > 0x10) ? 0x10 : arg1;
     } else {
-        r1 = arg1;
-        if (arg1 > 0x20) {
-            r1 = 0x20;
-        }
-        arg1 = r1;
+        arg1 = (arg1 > 0x20) ? 0x20 : arg1;
     }
     m4aSongNumStart(SE_LOST_RINGS);
 
     var_r3 = 0x488;
     temp_sb->unk2B0 = GetBit(p->moveState, 16);
     for (var_sb = 0, var_ip = 0; var_sb < 32; var_sb++, sub++) {
-        {
-            if (sub->unkC == 0) {
-                sub->unkC = 0xB4;
-                sub->unkE = (u16)p->layer;
-                sub->qWorldX = p->qWorldX;
-                sub->qWorldY = p->qWorldY;
-                if (var_r3 >= 0) {
-                    temp_r2 = var_r3 >> 8;
-                    if (temp_r2 > 5) {
-                        var_r0 = -temp_r2;
-                        var_r0 += 9;
-                    } else {
-                        var_r0 = temp_r2;
-                    }
-                    temp_r2 = var_r0;
-                    var_r6 = SIN((0xFF & var_r3) * 4) >> temp_r2;
-                    var_r7 = COS((0xFF & var_r3) * 4) >> temp_r2;
-                    var_r6 = var_r6 - (var_r6 >> 2);
-                    var_r7 = var_r7 - (var_r7 >> 2);
-                    var_r3 = (var_r3 + 0x10) | 0x80;
+        if (sub->unkC == 0) {
+            sub->unkC = 0xB4;
+            sub->unkE = (u16)p->layer;
+            sub->qWorldX = p->qWorldX;
+            sub->qWorldY = p->qWorldY;
+            if (var_r3 >= 0) {
+                temp_r2 = var_r3 >> 8;
+                if (temp_r2 > 5) {
+                    var_r0 = -temp_r2;
+                    var_r0 += 9;
+                } else {
+                    var_r0 = temp_r2;
                 }
-
-                sub->unk8 = var_r6;
-                sub->unkA = var_r7;
-                if (p->moveState & 0x10000) {
-                    sub->unkA = -sub->unkA;
-                }
-                var_r3 = 0 - var_r3;
-                var_r6 = 0 - var_r6;
-                sub->unk10 = 0;
-                if (!(PseudoRandom32() & 0x10000)) {
-                    sub->unk10 = 4;
-                }
-                sub->unk10 |= var_ip & 3;
-                if (++var_ip >= arg1)
-                    break;
+                temp_r2 = var_r0;
+                var_r6 = SIN((0xFF & var_r3) * 4) >> temp_r2;
+                var_r7 = COS((0xFF & var_r3) * 4) >> temp_r2;
+                var_r6 = var_r6 - (var_r6 >> 2);
+                var_r7 = var_r7 - (var_r7 >> 2);
+                var_r3 = (var_r3 + 0x10) | 0x80;
             }
+
+            sub->unk8 = var_r6;
+            sub->unkA = var_r7;
+            if (p->moveState & 0x10000) {
+                sub->unkA = -sub->unkA;
+            }
+            var_r3 = 0 - var_r3;
+            var_r6 = 0 - var_r6;
+            sub->unk10 = 0;
+            if (!(PseudoRandom32() & 0x10000)) {
+                sub->unk10 = 4;
+            }
+            sub->unk10 |= var_ip & 3;
+            if (++var_ip >= arg1)
+                break;
         }
     }
 }
-END_NONMATCH
 
 void sub_802AFFC(Strc_3001CFC *arg0, Strc_3001CFC_sub *sub, s32 arg2, s32 arg3)
 {

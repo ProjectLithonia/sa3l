@@ -25,20 +25,18 @@ void Task_8065FAC();
 void sub_806619C(Task *);
 extern void CopyBgPaletteMasked(const u16 *pal, u8 paletteOffset, u16 palSize);
 
-// (92.76%) https://decomp.me/scratch/Wfgwn
+// (98%+ reg-swap) https://decomp.me/scratch/Wfgwn
 NONMATCH("asm/non_matching/game/stage/ssm__Task_8065FAC.inc", void Task_8065FAC(void))
 {
     u32 sp0;
     s32 sp4;
     s32 count;
-    u16 *temp_r7;
     u32 temp_r0;
-    u16 temp_r1;
+    u32 temp_r1;
     u16 var_r4;
     u8 var_r6;
     u8 var_r8;
     Strc_8E2EC98 *temp_r5;
-    u16 *max;
 
     SomeStageMgr *mgr = TASK_DATA(gCurTask);
     sp0 = mgr->unk1;

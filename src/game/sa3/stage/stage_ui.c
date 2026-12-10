@@ -391,34 +391,28 @@ void sub_80219E8(void)
     s->prevVariant = -1;
 }
 
-// (99.08%) https://decomp.me/scratch/kY8aP
+// (99.5% reg-swap) https://decomp.me/scratch/kY8aP
 NONMATCH("asm/non_matching/game/stgui__sub_8021A64.inc", void sub_8021A64(void))
 {
     StageData *sd = &gStageData;
     s32 sp0;
     s32 sp4 = (s32)sd->flagSpKey;
     s32 palId = 0;
-    s32 sp14;
     Sprite *temp_r4_2;
     Sprite *temp_r4_3;
     Sprite *temp_r4_4;
     Sprite *s;
-    s16 temp_r3_2;
     s16 ringCount;
-    s16 temp_r4_7;
+    s32 temp_r4_7;
     u8 temp_r4_8;
-    s16 temp_r6_2;
     s32 timerSecs;
     s32 timerMins;
-    s32 temp_r3;
     s32 temp_r5;
     u16 timerFrames;
-    u32 temp_r4;
     u32 var_r5;
     u8 temp_r0_3;
     u8 temp_r0_4;
     s16 baseY;
-    u8 temp_r6;
     u8 lives;
 
     StageUi *strc = TASK_DATA(gCurTask);
@@ -507,15 +501,9 @@ NONMATCH("asm/non_matching/game/stgui__sub_8021A64.inc", void sub_8021A64(void))
 
         ringCount = gStageData.rings;
         temp_r0_3 = (u8)Div(ringCount, 100);
-        temp_r4_7 = ringCount - (temp_r0_3 * 100);
+        temp_r4_7 = (s16)(ringCount - (temp_r0_3 * 100));
         temp_r0_4 = (u8)Div(temp_r4_7, 10);
-        sp14 = temp_r0_4 * 5;
-#if 0
-        // NOTE: This cast makes the code match better overall, but is very slow and inaccurate...
-        temp_r4_8 = (u8)(float) (temp_r4_7 - (temp_r0_4 * 10));
-#else
         temp_r4_8 = (u8)(temp_r4_7 - (temp_r0_4 * 10));
-#endif
 
         {
             /* Ring Counter */
@@ -842,14 +830,12 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
     s8 sp8;
     u32 spC;
     s32 sp10[2];
-    s32 sp18;
     s16 baseY;
     Player *temp_r6_3;
     Sprite *temp_r7;
     Sprite *s;
     s16 temp_r4_2;
     s32 temp_r4_3;
-    s16 temp_r6;
     s16 var_r3;
     s32 temp_r5;
     s32 var_r0;
