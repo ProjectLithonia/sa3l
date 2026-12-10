@@ -359,8 +359,7 @@ void LoadCharacterSelectSprites(Code_2_0__270 *strc)
     strc->vramC += 0xD40;
 }
 
-// (80.59%) https://decomp.me/scratch/7VgAJ
-NONMATCH("asm/non_matching/game/sa3/c21__Task_270_809B8C8.inc", void Task_270_809B8C8(void))
+void Task_270_809B8C8(void)
 {
     Code_2_0__270 *strc = TASK_DATA(gCurTask);
     u8 *out;
@@ -378,34 +377,31 @@ NONMATCH("asm/non_matching/game/sa3/c21__Task_270_809B8C8.inc", void Task_270_80
         out = strc->unk4;
         unk10 = strc->unk10;
         if (a > b) {
-            switch (*out) {
-                case 29:
-                    *out = 36;
-                    TaskDestroy(gCurTask);
-                    return;
-
-                case 36:
+            if (*out == 29 || *out >= 36) {
+                if (*out == 36) {
                     *out = 37;
                     TaskDestroy(gCurTask);
                     return;
-
-                case 4:
-                    gCurTask->main = Task_270_809BF9C;
-                    return;
-            }
-        }
-        {
-            if ((*out == 0x1F)) {
-                if ((u32)(*unk10 + 0x3C00) > 0x16800U) {
+                } else {
+                    *out = 36;
                     TaskDestroy(gCurTask);
                     return;
                 }
-                gCurTask->main = Task_270_809BF9C;
             }
+            if (*out == 4) {
+                gCurTask->main = Task_270_809BF9C;
+                return;
+            }
+        }
+        if (*out == 0x1F) {
+            if ((u32)(*unk10 + 0x3C00) > 0x16800U) {
+                TaskDestroy(gCurTask);
+                return;
+            }
+            gCurTask->main = Task_270_809BF9C;
         }
     }
 }
-END_NONMATCH
 
 void sub_809B970(Code_2_0__270 *strc)
 {

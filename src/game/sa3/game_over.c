@@ -228,7 +228,6 @@ void AddRings(s16 count)
     }
 }
 
-#ifndef NON_MATCHING
 const u8 gUnknown_080CE52C[NUM_COURSE_ZONES][4]
     = { { MUS_OVERWORLD__ROUTE_99, MUS_ROUTE_99__ACT_1, MUS_ROUTE_99__ACT_2, MUS_ROUTE_99__ACT_3 },
         { MUS_OVERWORLD__SUNSET_HILL, MUS_SUNSET_HILL__ACT_1, MUS_SUNSET_HILL__ACT_2, MUS_SUNSET_HILL__ACT_3 },
@@ -237,29 +236,17 @@ const u8 gUnknown_080CE52C[NUM_COURSE_ZONES][4]
         { MUS_OVERWORLD__TWINKLE_SNOW, MUS_TWINKLE_SNOW__ACT_1, MUS_TWINKLE_SNOW__ACT_2, MUS_TWINKLE_SNOW__ACT_3 },
         { MUS_OVERWORLD__CYBER_TRACK, MUS_CYBER_TRACK__ACT_1, MUS_CYBER_TRACK__ACT_2, MUS_CYBER_TRACK__ACT_3 },
         { MUS_OVERWORLD__CHAOS_ANGEL, MUS_CHAOS_ANGEL__ACT_1, MUS_CHAOS_ANGEL__ACT_2, MUS_CHAOS_ANGEL__ACT_3 } };
-#endif
-// (92.91%) https://decomp.me/scratch/FqhOj
-NONMATCH("asm/non_matching/game/shared/go__sub_8002618.inc", void sub_8002618(void))
+
+void sub_8002618(void)
 {
     s16 act;
     u16 zone;
     u16 song;
-#ifndef NON_MATCHING
     u8 actSongs[NUM_COURSE_ZONES][4];
     memcpy(actSongs, gUnknown_080CE52C, sizeof(actSongs));
-#else
-    u8 actSongs[NUM_COURSE_ZONES][4]
-        = { { MUS_OVERWORLD__ROUTE_99, MUS_ROUTE_99__ACT_1, MUS_ROUTE_99__ACT_2, MUS_ROUTE_99__ACT_3 },
-            { MUS_OVERWORLD__SUNSET_HILL, MUS_SUNSET_HILL__ACT_1, MUS_SUNSET_HILL__ACT_2, MUS_SUNSET_HILL__ACT_3 },
-            { MUS_OVERWORLD__OCEAN_BASE, MUS_OCEAN_BASE__ACT_1, MUS_OCEAN_BASE__ACT_2, MUS_OCEAN_BASE__ACT_3 },
-            { MUS_OVERWORLD__TOY_KINGDOM, MUS_TOY_KINGDOM__ACT_1, MUS_TOY_KINGDOM__ACT_2, MUS_TOY_KINGDOM__ACT_3 },
-            { MUS_OVERWORLD__TWINKLE_SNOW, MUS_TWINKLE_SNOW__ACT_1, MUS_TWINKLE_SNOW__ACT_2, MUS_TWINKLE_SNOW__ACT_3 },
-            { MUS_OVERWORLD__CYBER_TRACK, MUS_CYBER_TRACK__ACT_1, MUS_CYBER_TRACK__ACT_2, MUS_CYBER_TRACK__ACT_3 },
-            { MUS_OVERWORLD__CHAOS_ANGEL, MUS_CHAOS_ANGEL__ACT_1, MUS_CHAOS_ANGEL__ACT_2, MUS_CHAOS_ANGEL__ACT_3 } };
-#endif
+
     act = gStageData.act;
     zone = gStageData.zone;
-    song = zone;
 
     if (gStageData.zone == 8) {
         song = MUS_VS__EX_BOSS;
@@ -283,12 +270,13 @@ NONMATCH("asm/non_matching/game/shared/go__sub_8002618.inc", void sub_8002618(vo
             case ACT_BOSS:
                 song = (actSongs[zone][1]);
                 break;
+            default:
+                return;
         }
     }
 
     CreateStageMusicManager(song);
 }
-END_NONMATCH
 
 void sub_80026BC(void)
 {
@@ -729,16 +717,19 @@ NONMATCH("asm/non_matching/game/shared/go__Task_8003084.inc", void Task_8003084(
     }
 
     for (var_r1 = 0; var_r1 < 4; var_r1++) {
-        if (GetBit(gUnknown_03001060.unk7, var_r1) && (gMultiSioRecv[var_r1].patU.unk0 != 0x68E8))
-            return;
+        if (GetBit(gUnknown_03001060.unk7, var_r1)) {
+            union MultiSioData *recv = &gMultiSioRecv[var_r1];
+            if (recv->patU.unk0 != 0x68E8)
+                return;
+        }
     }
 
     // Similar to Task_800303C (but without setting the task ptr), could be a macro?
     temp_r3 = (gStageData.unk5 >> (gStageData.playerIndex * 2)) & 3;
-    var_r1 = temp_r3;
-    if (var_r1 == 2) {
-        gStageData.unkB8 = var_r1;
-    } else if (var_r1 == 0) {
+    var_r2 = temp_r3;
+    if (var_r2 == 2) {
+        gStageData.unkB8 = var_r2;
+    } else if (var_r2 == 0) {
         gStageData.unkB8 = gStageData.playerIndex & 1;
     } else {
         gStageData.unkB8 = (gStageData.playerIndex ^ 1) & 1;
@@ -800,9 +791,11 @@ NONMATCH("asm/non_matching/game/shared/go__Task_8003288.inc", void Task_8003288(
     }
 
     for (var_r2 = 0; var_r2 < 4; var_r2++) {
-        if (GetBit(gUnknown_03001060.unk7, var_r2) && (gMultiSioRecv[var_r2].pat0.unk0 != 0x600E)
-            && (gMultiSioRecv[var_r2].pat0.unk0 != 0x6001)) {
-            return;
+        if (GetBit(gUnknown_03001060.unk7, var_r2)) {
+            union MultiSioData *recv = &gMultiSioRecv[var_r2];
+            if ((recv->pat0.unk0 != 0x600E) && (recv->pat0.unk0 != 0x6001)) {
+                return;
+            }
         }
     }
 
@@ -1229,23 +1222,20 @@ void Task_TimeOver_Update()
     }
 }
 
-NONMATCH("asm/non_matching/game/shared/go__sub_8003BD8.inc", void sub_8003BD8(void))
+void sub_8003BD8(void)
 {
     GameOver *temp_r2;
-    ScreenFade *fade;
 
     temp_r2 = TASK_DATA(gCurTask);
-    fade = &temp_r2->fade;
-    fade->window = 0;
-    fade->flags = 1;
-    fade->brightness = 0;
-    fade->speed = Q(0.5);
-    fade->bldCnt = 0xBF;
-    fade->bldAlpha = 0;
-    ScreenFadeUpdateValues(fade);
+    temp_r2->fade.window = 0;
+    temp_r2->fade.flags = 1;
+    temp_r2->fade.brightness = 0;
+    temp_r2->fade.speed = Q(0.5);
+    temp_r2->fade.bldCnt = 0xBF;
+    temp_r2->fade.bldAlpha = 0;
+    ScreenFadeUpdateValues(&temp_r2->fade);
     gCurTask->main = Task_8003C38;
 }
-END_NONMATCH
 
 void Task_8003C38(void)
 {
@@ -1263,23 +1253,20 @@ void Task_8003C38(void)
     TaskDestroy(gCurTask);
 }
 
-NONMATCH("asm/non_matching/game/shared/go__sub_8003CA4.inc", void sub_8003CA4(void))
+void sub_8003CA4(void)
 {
     GameOver *temp_r2;
-    ScreenFade *fade;
 
     temp_r2 = TASK_DATA(gCurTask);
-    fade = &temp_r2->fade;
-    fade->window = 0;
-    fade->flags = 1;
-    fade->brightness = 0;
-    fade->speed = Q(0.5);
-    fade->bldCnt = 0xBF;
-    fade->bldAlpha = 0;
-    ScreenFadeUpdateValues(fade);
+    temp_r2->fade.window = 0;
+    temp_r2->fade.flags = 1;
+    temp_r2->fade.brightness = 0;
+    temp_r2->fade.speed = Q(0.5);
+    temp_r2->fade.bldCnt = 0xBF;
+    temp_r2->fade.bldAlpha = 0;
+    ScreenFadeUpdateValues(&temp_r2->fade);
     gCurTask->main = Task_8004058;
 }
-END_NONMATCH
 
 void sub_8003D04(u8 zone)
 {
