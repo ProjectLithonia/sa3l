@@ -84,12 +84,12 @@ typedef struct {
 NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
          void sa2__sub_8005C54(u8 bg, u16 arg1, u16 arg2, u8 arg3, u8 arg4, s16 arg5, u16 arg6, u8 arg7, u16 arg8))
 {
-    u16 uArg5 = arg5;
     s8 dir = 1;
+    u16 uArg5 = arg5;
     u16 dx1, dx2;
     u16 *cursor;
     u16 val;
-    u16 rem;
+    s16 rem;
 
     if (arg5 == 0 || arg5 == 0x100) {
         gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
@@ -170,7 +170,7 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
                 val &= 0x1FF;
             }
         } else {
-            u16 step;
+            s16 step;
             u32 d = ((u32)0x10000 / (u32)(s16)uArg5) >> 8;
             u16 d16;
             d &= 0xFF;
@@ -580,7 +580,7 @@ void SA2_LABEL(sub_80064A8)(u8 bg, u8 param1, u8 param2, u8 param3, u8 param4, u
     }
 }
 
-NONMATCH("asm/non_matching/engine/sa2__unused_sub_800672C.inc", void sa2__sub_800672C(u8 bg, TriParam1 *arg1))
+void sa2__sub_800672C(u8 bg, TriParam1 *arg1)
 {
     s16 sp0[2];
     s16 sp4[2];
@@ -622,6 +622,8 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_800672C.inc", void sa2__sub_80
     sp0[1] = (arg1->unk4 - arg1->unk0);
     sp4[1] = (arg1->unk5 - arg1->unk1);
     spC[1] = (ABS(sp0[1]) * 2);
+    // TODO: Fake-match (swaps [sp+0x24]/[sp+0x28] spill slots)
+    MATCH_BREAK;
     sp10[1] = (ABS(sp4[1]) * 2);
 
     sp14[1] = arg1->unk0;
@@ -726,6 +728,7 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_800672C.inc", void sa2__sub_80
             sp0[1] = arg1->unk6 - arg1->unk4;
             sp4[1] = arg1->unk7 - arg1->unk5;
             spC[1] = (ABS(sp0[1]) * 2);
+            MATCH_BREAK;
             sp10[1] = (ABS(sp4[1]) * 2);
             sp8[1] = -sp4[1];
             sp14[1] = arg1->unk4;
@@ -734,6 +737,7 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_800672C.inc", void sa2__sub_80
             sp0[1] = arg1->unk6 - arg1->unk4;
             sp4[1] = arg1->unk7 - arg1->unk5;
             spC[1] = (ABS(sp0[1]) * 2);
+            MATCH_BREAK;
             sp10[1] = (ABS(sp4[1]) * 2);
             sp8[1] = -sp4[1];
             sp14[1] = arg1->unk4;
@@ -797,6 +801,7 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_800672C.inc", void sa2__sub_80
         sp0[1] = arg1->unk6 - arg1->unk4;
         sp4[1] = arg1->unk7 - arg1->unk5;
         spC[1] = (ABS(sp0[1]) * 2);
+        MATCH_BREAK;
         sp10[1] = (ABS(sp4[1]) * 2);
         sp8[1] = -sp4[1];
         sp14[1] = arg1->unk4;
@@ -843,7 +848,6 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_800672C.inc", void sa2__sub_80
         y++;
     }
 }
-END_NONMATCH
 
 void SA2_LABEL(sub_8006DB4)(u8 bg, u8 *arg1, s32 unused, s32 arg3)
 {
