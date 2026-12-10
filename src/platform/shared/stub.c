@@ -43,10 +43,6 @@ u8 sGBPInterruptState = 0;
 
 void Stop() { }
 
-void sub_80258D4(void) { }
-s16 sub_802610C() { return 0; }
-void sub_802613C() { }
-void sub_802616C() { }
 void sub_80274F4() { }
 void sub_8027578(MapEntity *me) { }
 void sub_80276A8() { }
@@ -54,45 +50,6 @@ void sub_80276F4() { }
 void sub_802789C() { }
 void sub_80275B8(u32 level, u8 param1, u8 param2) { }
 void sub_8027538() { }
-s16 sub_8025D58(void) { return 0; }
-void MultiSio_SendPlayerName() { }
-void sub_802440C() { }
-void sub_8024584() { }
-void sub_80244E4() { }
-void sub_80246B4() { }
-void sub_80258FC() { }
-void sub_8025908() { }
-void sub_80259EC() { }
-void sub_8024A4C() { }
-void sub_8024AC0() { }
-void sub_8024984() { }
-void sub_8024C68() { }
-void sub_8025948() { }
-void sub_8024B84() { }
-void sub_8024E1C() { }
-void sub_8024F84() { }
-void sub_8025024() { }
-void sub_80250EC() { }
-void sub_8024F1C() { }
-void sub_80251F8() { }
-void sub_8025360() { }
-void sub_8025998() { }
-void sub_80259F8() { }
-void sub_8025AFC() { }
-void sub_80253CC() { }
-void sub_8025460() { }
-void sub_8025A90() { }
-void sub_8025AA8() { }
-void sub_80254CC() { }
-void sub_80255B0() { }
-void sub_8025534() { }
-void sub_8025614() { }
-void sub_8025674() { }
-void sub_8025A38() { }
-void sub_8025B48() { }
-
-void sub_80260F0() { }
-void sub_80261B0() { }
 void sub_8026254() { }
 void sub_8026478() { }
 void sub_80264F0() { }
