@@ -941,8 +941,191 @@ void DisplaySprite(Sprite *s)
     }
 }
 
-NONMATCH("asm/non_matching/engine/sub_80C07E0.inc", void sub_80C07E0(Sprite *sprite)) { }
-END_NONMATCH
+void sub_80C07E0(Sprite *s)
+{
+    OamDataShort oamLocal;
+    OamData *oamPtr;
+    s32 x;
+    s32 y;
+    s32 sprWidth, sprHeight;
+    u8 i;
+    u16 *oamData;
+    u16 sp14;
+    s32 sp18;
+    u32 sp1C;
+    s32 yFlip;
+    s32 xFlip;
+    u32 sp28;
+    const SpriteOffset2 *dimensions;
+    u8 shapeAndSize;
+    char new_var;
+    const s32 *temp_r0_4;
+    u16 tileSize;
+    u16 totalSize;
+    u8 var_r7_2;
+    void *temp_r4_3;
+    u8 *var_r2_2;
+    u8 *var_r2_3;
+    u8 *var_r6;
+
+    sp14 = 0;
+    sp18 = 0;
+    sp1C = 0;
+    yFlip = 0;
+    xFlip = 0;
+    if (s->frameNum == -1) {
+        return;
+    }
+
+    if ((s->frameNum >> 28) == 0) {
+        dimensions = (const SpriteOffset2 *)&((const SpriteOffset *)gRefSpriteTables->dimensions[s->anim])[s->frameNum];
+    } else {
+        dimensions = &((const SpriteOffset2 *)gRefSpriteTables->dimensions[s->anim])[s->frameNum];
+    }
+
+    s->numSubFrames = (u8)dimensions->base.numSubframes;
+    x = s->x;
+    y = s->y;
+    if (s->frameFlags & SPRITE_FLAG_MASK_17) {
+        x -= gSpriteOffset.x;
+        y -= gSpriteOffset.y;
+    }
+    sprWidth = dimensions->base.width;
+    sprHeight = dimensions->base.height;
+    if (s->frameFlags & SPRITE_FLAG_MASK_ROT_SCALE_ENABLE) {
+        sp14 |= 0x100;
+        sp18 |= (s->frameFlags & SPRITE_FLAG_MASK_ROT_SCALE) << 9;
+        if (s->frameFlags & SPRITE_FLAG_MASK_ROT_SCALE_DOUBLE_SIZE) {
+            x -= (u32)sprWidth / 2;
+            y -= (u32)sprHeight / 2;
+            sprWidth *= 2;
+            sprHeight *= 2;
+            sp14 |= 0x200;
+        }
+    } else {
+        if (s->frameFlags & SPRITE_FLAG_MASK_Y_FLIP) {
+            s32 offsetY = dimensions->base.offsetY;
+            y -= sprHeight - offsetY;
+        } else {
+            s32 offsetY = dimensions->base.offsetY;
+            y -= offsetY;
+        }
+        if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
+            s32 offsetX = dimensions->base.offsetX;
+            x -= sprWidth - offsetX;
+        } else {
+            s32 offsetX = dimensions->base.offsetX;
+            x -= offsetX;
+        }
+
+        if (((s->frameFlags >> SPRITE_FLAG_SHIFT_Y_FLIP) & 1) != (dimensions->base.oamIndex >> 15)) {
+            yFlip = 1;
+        }
+        {
+            u32 checkA = (s->frameFlags >> SPRITE_FLAG_SHIFT_X_FLIP);
+            u32 check = (dimensions->base.oamIndex >> 14);
+            check = checkA ^ check;
+            if (check & 1) {
+                xFlip = 1;
+            }
+        }
+    }
+
+    if ((sprWidth == 0) || (((x + sprWidth) >= 0) && (x <= DISPLAY_WIDTH) && ((y + sprHeight) >= 0) && (y <= DISPLAY_HEIGHT))) {
+        u32 palId = (sp1C + (s->palId << 12)) << 0x10;
+        sp14 |= (SPRITE_FLAG_MASK_OBJ_MODE & s->frameFlags) << 3;
+        sp1C = (((SPRITE_FLAG_MASK_PRIORITY & s->frameFlags) << 0xE) | palId) >> 0x10;
+        oamData = (u16 *)gRefSpriteTables->oamData[s->anim];
+        s->oamBaseIndex = gOamFreeIndex;
+        for (i = 0; i < dimensions->base.numSubframes; i++) {
+            s32 sprX, sprY;
+            u8 subWidth, subHeight;
+
+            DmaCopy16(3, oamData + (((dimensions->base.oamIndex & 0x3FFF) + i) * 3), &oamLocal, sizeof(OamDataShort));
+            oamPtr = (OamData *)&oamLocal;
+
+            sprX = oamPtr->all.attr1 & 0x1FF;
+            if (sprX > 0xFF) {
+                sprX -= 0x200;
+            }
+            sprY = oamPtr->all.attr0 & 0xFF;
+            if (sprY > 0x7F) {
+                sprY -= 0x100;
+            }
+            oamPtr->all.attr1 &= 0xFE00;
+            oamPtr->all.attr0 &= 0xFE00;
+
+            new_var = (oamPtr->all.attr0 & 0xC000) >> 12;
+            shapeAndSize = new_var;
+            shapeAndSize |= ((oamPtr->all.attr1 & 0xC000) >> 14);
+            subHeight = gOamShapesSizes[shapeAndSize][1];
+            subWidth = gOamShapesSizes[shapeAndSize][0];
+
+            if ((yFlip | xFlip) != 0) {
+                if (yFlip != 0) {
+                    oamPtr->all.attr1 = oamPtr->all.attr1 ^ 0x2000;
+                    sprY = (sprHeight - subHeight) - sprY;
+                }
+                if (xFlip != 0) {
+                    oamPtr->all.attr1 ^= 0x1000;
+                    sprX = (sprWidth - subWidth) - sprX;
+                }
+            }
+            if (((y + sprY + subHeight) >= 0) && ((y + sprY) <= DISPLAY_HEIGHT) && ((x + sprX + subWidth) >= 0) && ((x + sprX) <= DISPLAY_WIDTH)) {
+                oamPtr->all.attr0 += ((y + sprY) & 0xFF);
+                oamPtr->all.attr1 += ((x + sprX) & 0x1FF);
+                oamPtr->all.attr0 |= sp14;
+                oamPtr->all.attr1 |= sp18;
+                oamPtr->all.attr2 |= sp1C;
+                if (oamPtr->all.attr0 & 0x2000) {
+                    oamPtr->all.attr2 += (oamPtr->all.attr2 & 0x3FF);
+                }
+
+                oamPtr->all.attr2 += GET_TILE_NUM(s->tiles);
+
+                {
+                    OamData *oam = OamMalloc(GET_SPRITE_OAM_ORDER(s));
+                    if (iwram_end == oam) {
+                        return;
+                    }
+                    DmaCopy16(3, &oamLocal, oam, sizeof(OamDataShort));
+                }
+            }
+        }
+
+        if ((s->frameNum >> 28) == 1) {
+            if (SPRITE_FLAG_MASK_26 & s->frameFlags) {
+                u32 unkC;
+                s->frameFlags = s->frameFlags & ~SPRITE_FLAG_MASK_26;
+                unkC = dimensions->unkC & 0xFFFFFF;
+                sp28 = dimensions->unkC >> 24;
+                temp_r0_4 = &gRefSpriteTables->unk18[unkC];
+                if (*temp_r0_4 >= 0) {
+                    tileSize = TILE_SIZE_4BPP;
+                    var_r2_2 = (u8 *)gRefSpriteTables->tiles_4bpp;
+                } else {
+                    tileSize = TILE_SIZE_8BPP;
+                    var_r2_2 = (u8 *)gRefSpriteTables->tiles_8bpp;
+                }
+                totalSize = tileSize;
+                var_r2_3 = &var_r2_2[*temp_r0_4++ * tileSize];
+                var_r6 = s->tiles;
+                for (var_r7_2 = 1; var_r7_2 < sp28; var_r7_2++) {
+                    temp_r4_3 = &var_r2_2[*temp_r0_4++ * tileSize];
+                    if (&var_r2_3[totalSize] == temp_r4_3) {
+                        totalSize += tileSize;
+                    } else {
+                        ADD_TO_GRAPHICS_QUEUE(var_r2_3, var_r6, totalSize);
+                        var_r6 += totalSize;
+                        totalSize = tileSize;
+                        var_r2_3 = temp_r4_3;
+                    }
+                }
+                ADD_TO_GRAPHICS_QUEUE(var_r2_3, var_r6, totalSize);
+            }
+        }
+    }
+}
 
 void DisplaySprites(Sprite *sprite, Vec2_16 *positions, u8 numPositions)
 {
