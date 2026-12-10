@@ -181,9 +181,8 @@ NONMATCH("asm/non_matching/game/interactables/air_bubbles__Task_BigAirBubble.inc
 {
     BigAirBubble *bubble = TASK_DATA(gCurTask);
     Sprite *s = &bubble->s;
-    u8 r8 = 0; // TODO: rename to 'variant'
+    u8 collected = 0;
     Player *p;
-    u8 *ptr;
     s16 worldX, worldY;
 
     worldX = I(bubble->qWorldX);
@@ -200,20 +199,20 @@ NONMATCH("asm/non_matching/game/interactables/air_bubbles__Task_BigAirBubble.inc
             s8 sp0C[4] = { -p->spriteOffsetX, -p->spriteOffsetY, +p->spriteOffsetX, +p->spriteOffsetY };
 
             if (!sub_802C080(p) && (p->moveState & MOVESTATE_IN_AIR)) {
-                if (sub_8020A58(s, 0, worldX, worldY, (Rect8 *)&sp0C, p, r8)) {
-                    r8 = 1;
+                if (sub_8020A58(s, 0, worldX, worldY, (Rect8 *)&sp0C, p, collected)) {
+                    collected = 1;
                     sub_8016D04(p);
                 }
             }
         }
         // _08043C82
 
-        if (r8 == 0) {
+        if (collected == 0) {
             if (bubble->unk8 < 5) {
                 bubble->unk8++;
 
                 if (bubble->unk8 == 5) {
-                    s->variant = r8;
+                    s->variant = collected;
                     s->prevVariant = -1;
                 }
             }

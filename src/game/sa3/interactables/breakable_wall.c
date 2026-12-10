@@ -315,63 +315,50 @@ void sub_8034D74(void)
     }
 }
 
-// (89.40%) https://decomp.me/scratch/L5NH9
-NONMATCH("asm/non_matching/game/interactables/breakable_wall__Task_8034E44.inc", void Task_8034E44(void))
+void Task_8034E44(void)
 {
     BreakableWall *wall = TASK_DATA(gCurTask);
     MapEntity *me = wall->base.me;
     Sprite *s = &wall->s;
 
-    if (wall->unk3A != 0) {
-        if (wall->unk3A == 40) {
-            goto lbl_destroy_task;
-        }
+    switch (wall->unk3A) {
+        case 0: {
+            s16 worldX, worldY;
+            u8 i;
 
-        goto inc_counter;
-    } else {
-        // _08034E84
-        s16 worldX, worldY;
-        u8 i;
+            for (i = 0; i < 4; i++) {
+                Player *p = &gPlayers[i];
 
-        for (i = 0; i < 4; i++) {
-            Player *p = &gPlayers[i];
-
-            if (p->sprColliding == s) {
-                p->sprColliding = NULL;
-                p->moveState &= ~MOVESTATE_COLLIDING_ENT;
+                if (p->sprColliding == s) {
+                    p->sprColliding = NULL;
+                    p->moveState &= ~MOVESTATE_COLLIDING_ENT;
+                }
             }
-        }
 
-        worldX = TO_WORLD_POS(wall->base.meX, wall->base.regionX);
-        worldX += (s32)(wall->s.hitboxes[0].b.right + ((wall->s.hitboxes[0].b.right & 0x80000000) >> 31)) >> 1;
+            worldX = TO_WORLD_POS(wall->base.meX, wall->base.regionX);
+            worldX += wall->s.hitboxes[0].b.right / 2;
 
-        worldY = TO_WORLD_POS(me->y, wall->base.regionY);
-        worldY += (s32)(wall->s.hitboxes[0].b.bottom + ((wall->s.hitboxes[0].b.bottom & 0x80000000) >> 31)) >> 1;
+            worldY = TO_WORLD_POS(me->y, wall->base.regionY);
+            worldY += wall->s.hitboxes[0].b.bottom / 2;
 
-        for (i = 0; i < 6; i++) {
-            s32 rand = PseudoRandom32() & 0x1FF;
+            for (i = 0; i < 6; i++) {
+                s32 rand = PseudoRandom32() & 0x1FF;
 
-            CreateBreakableWallDebris(worldX, worldY, 0x200, rand, 30, i, wall->s.tiles);
-        }
+                CreateBreakableWallDebris(worldX, worldY, 0x200, rand, 30, i, wall->s.tiles);
+            }
+        } break;
 
-        goto inc_counter;
+        case 40: {
+            SET_MAP_ENTITY_NOT_INITIALIZED(me, wall->base.meX);
+            TaskDestroy(gCurTask);
+            return;
+        } break;
     }
 
-    do {
-    lbl_destroy_task:
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, wall->base.meX);
-        TaskDestroy(gCurTask);
-        return;
-    } while (0);
-
-inc_counter:
     wall->unk3A++;
 }
-END_NONMATCH
 
-// (99.88%) https://decomp.me/scratch/XSZVN
-NONMATCH("asm/non_matching/game/interactables/breakable_wall__CreateBreakableWallDebris.inc",
-         void CreateBreakableWallDebris(s16 worldX, s16 worldY, s16 param2, s16 rand, u8 param4, u8 param5, void *tiles))
+void CreateBreakableWallDebris(s16 worldX, s16 worldY, s16 param2, s16 rand, u8 param4, u8 param5, void *tiles)
 {
     BreakableWallDebris *debris;
     struct Task *t;
@@ -390,8 +377,7 @@ NONMATCH("asm/non_matching/game/interactables/breakable_wall__CreateBreakableWal
     debris->unkE = param4;
     debris->qUnkC = 32;
 
-    randClamped = (rand & ONE_CYCLE);
-    debris->qUnk8 = (COS(randClamped & ONE_CYCLE) * param2) >> 14;
+    debris->qUnk8 = (COS((randClamped = (rand & ONE_CYCLE)) & ONE_CYCLE) * param2) >> 14;
     debris->qUnkA = (SIN(randClamped & ONE_CYCLE) * param2) >> 14;
 
     if (gStageData.act == ACT_BONUS_ENEMIES) {
@@ -426,7 +412,6 @@ NONMATCH("asm/non_matching/game/interactables/breakable_wall__CreateBreakableWal
     debris->qWorldY = Q(worldY);
     UpdateSpriteAnimation(sprNew);
 }
-END_NONMATCH
 
 void Task_Debris(void)
 {

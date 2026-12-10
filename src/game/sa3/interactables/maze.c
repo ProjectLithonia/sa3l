@@ -70,10 +70,7 @@ void CreateEntity_MazeEnter(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     sub_804D08C(s, i);
 }
 
-// (99.64%) https://decomp.me/scratch/ADZew
-// NOTE: Reg-alloc mismatch r9/sl
-NONMATCH("asm/non_matching/game/interactables/maze__CreateEntity_MazeCorner.inc",
-         void CreateEntity_MazeCorner(MapEntity *me, u16 regionX, u16 regionY, u8 id))
+void CreateEntity_MazeCorner(MapEntity *me, u16 regionX, u16 regionY, u8 id)
 {
     struct Task *t = TaskCreate(Task_MazeCorner, sizeof(Maze), 0x2100, 0, TaskDestructor_MazeCorner);
     Maze *maze = TASK_DATA(t);
@@ -90,7 +87,18 @@ NONMATCH("asm/non_matching/game/interactables/maze__CreateEntity_MazeCorner.inc"
 
     maze->unk3C = i;
 
-    i = GetFirstSetBitIndex(me->d.uData[4], 4);
+    i = ({
+        s16 bit;
+        ({
+            s32 res;
+            for (bit = 0; bit < 4; bit++) {
+                if (GetBit(me->d.uData[4], bit + 4)) {
+                    break;
+                }
+            }
+            res = bit;
+        });
+    });
 
     maze->unk3D = i;
     maze->unk3E = 0;
@@ -104,7 +112,6 @@ NONMATCH("asm/non_matching/game/interactables/maze__CreateEntity_MazeCorner.inc"
 
     sub_804D360(s, maze->unk3C, maze->unk3D);
 }
-END_NONMATCH
 
 void CreateEntity_MazeExit(MapEntity *me, u16 regionX, u16 regionY, u8 id)
 {

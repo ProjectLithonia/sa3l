@@ -262,10 +262,7 @@ u16 sub_8047EEC(void)
     return res >> 31;
 }
 
-// TODO: Remove goto
-//
-// (99.68%) https://decomp.me/scratch/uCl9p
-NONMATCH("asm/non_matching/game/interactables/minecart__sub_8048044.inc", void sub_8048044())
+void sub_8048044(void)
 {
     Minecart *cart = TASK_DATA(gCurTask);
     u8 *protation = &cart->rotation;
@@ -285,13 +282,9 @@ NONMATCH("asm/non_matching/game/interactables/minecart__sub_8048044.inc", void s
             if (res < 4) {
                 cart->qWorldY += Q(res);
 
-#if 01
-                goto lbl;
-#else
                 if (!(sp08 & 0x1)) {
-                    *protation = 0;
+                    *protation = sp08;
                 }
-#endif
             }
         } break;
 
@@ -302,7 +295,7 @@ NONMATCH("asm/non_matching/game/interactables/minecart__sub_8048044.inc", void s
                 cart->qWorldX -= Q(res);
 
                 if (!(sp08 & 0x1)) {
-                    *protation = 0;
+                    *protation = sp08;
                 }
             }
         } break;
@@ -314,7 +307,7 @@ NONMATCH("asm/non_matching/game/interactables/minecart__sub_8048044.inc", void s
                 cart->qWorldY -= Q(res);
 
                 if (!(sp08 & 0x1)) {
-                    *protation = 0;
+                    *protation = sp08;
                 }
             }
         } break;
@@ -325,9 +318,8 @@ NONMATCH("asm/non_matching/game/interactables/minecart__sub_8048044.inc", void s
             if (res < 4) {
                 cart->qWorldX += Q(res);
 
-            lbl:
                 if (!(sp08 & 0x1)) {
-                    *protation = 0;
+                    *protation = sp08;
                 }
             }
         } break;
@@ -351,7 +343,6 @@ NONMATCH("asm/non_matching/game/interactables/minecart__sub_8048044.inc", void s
         }
     }
 }
-END_NONMATCH
 
 void sub_8048218(void)
 {

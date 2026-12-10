@@ -19,7 +19,7 @@ typedef struct {
     /* 0x0C */ Sprite s[2];
     /* 0x5C */ u8 state;
     /* 0x5D */ u8 unk5D;
-    /* 0x5E */ s16 unk5E;
+    /* 0x5E */ u16 unk5E;
     /* 0x60 */ s16 unk60;
     /* 0x62 */ s16 worldX;
     /* 0x64 */ s16 worldY;
@@ -63,7 +63,6 @@ void CreateEntity_ClosingWall(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     sub_804AC58(wall);
 }
 
-// (94.46%) https://decomp.me/scratch/BEkaq
 // (99.84%) https://decomp.me/scratch/ximFR (by idefix)
 NONMATCH("asm/non_matching/game/interactables/closing_wall__Task_ClosingWall.inc", void Task_ClosingWall(void))
 {
