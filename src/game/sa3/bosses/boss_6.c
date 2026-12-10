@@ -806,20 +806,15 @@ void Task_Ball_807442C(void)
     sub_8074E18(ball);
 }
 
-// (92.39%) https://decomp.me/scratch/reR6q
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__sub_807467C.inc", void sub_807467C(EggPinballBall *ball, Player *inPlayer))
+void sub_807467C(EggPinballBall *ball, Player *inPlayer)
 {
     Sprite *temp_r7;
     s32 temp_r0_2;
     s32 temp_r0_3;
-    s32 temp_r1_3;
     EggPinball *boss;
     s32 var_r0;
     s32 var_r1;
-    u16 temp_r1;
-    u16 temp_r1_2;
     u16 temp_r5;
-    u16 var_r1_2;
     u8 temp_r0;
 
     boss = ball->boss;
@@ -847,27 +842,51 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__sub_807467C.inc", void sub_80
     temp_r5 = (u16)sa2__sub_8004418((s16)((s32)((inPlayer->qWorldY - ball->unk8) << 8) >> 0x10),
                                     (s16)((s32)((inPlayer->qWorldX - ball->unk4) << 8) >> 0x10));
     if ((sa2__sub_808558C((u16)ball->unk14, temp_r5, 0xAU) << 0x10) < 0) {
-        temp_r0_2 = ball->unk14 - temp_r5;
+#ifndef NON_MATCHING
+        // TODO: Fake-match (prevent jump.c tail-merge and force r1/r0 operand polarity)
+        register s32 u14 asm("r1") = ball->unk14;
+#else
+        s32 u14 = ball->unk14;
+#endif
+        temp_r0_2 = u14 - temp_r5;
         if (temp_r0_2 >= 0) {
-            var_r1 = ball->unk14 - temp_r0_2;
+            var_r1 = u14 - temp_r0_2;
             var_r0 = 0x3FF;
         } else {
-            var_r0 = ball->unk14 - ABS(temp_r5 - ball->unk14);
+            var_r0 = u14 - (temp_r5 - u14);
             var_r1 = 0x3FF;
         }
         ball->unk14 = var_r0 & var_r1;
     } else {
+#ifndef NON_MATCHING
+        // TODO: Fake-match (prevent jump.c tail-merge across if/else)
+        register s32 r1 asm("r1");
+        register s32 r0 asm("r0");
         temp_r0_3 = ball->unk14 - temp_r5;
         if (temp_r0_3 >= 0) {
-            var_r1_2 = ball->unk14 + temp_r0_3;
+            r1 = ball->unk14 + temp_r0_3;
+            r0 = 0x3FF;
+            asm("" : "+r"(r0), "+r"(r1));
         } else {
-            var_r1_2 = temp_r5;
+            r0 = 0x3FF;
+            r1 = temp_r5;
+            asm("" : "+r"(r0), "+r"(r1));
         }
-        ball->unk14 = var_r1_2 & 0x3FF;
+        r1 &= r0;
+        ball->unk14 = r1;
+#else
+        s32 val;
+        temp_r0_3 = ball->unk14 - temp_r5;
+        if (temp_r0_3 >= 0) {
+            val = ball->unk14 + temp_r0_3;
+        } else {
+            val = temp_r5;
+        }
+        ball->unk14 = val & 0x3FF;
+#endif
     }
-    temp_r1_3 = ball->unk10;
-    ball->unkC = (s16)((s32)(0 - (temp_r1_3 * gSineTable[(u16)ball->unk14 + 0x100])) >> 8);
-    ball->unkE = (s16)((s32)(0 - (temp_r1_3 * gSineTable[(u16)ball->unk14])) >> 8);
+    ball->unkC = (-(gSineTable[ball->unk14 + 0x100] * ball->unk10)) >> 8;
+    ball->unkE = (-(gSineTable[ball->unk14] * ball->unk10)) >> 8;
     inPlayer->qSpeedGround = 0 - ((s32)((u16)inPlayer->qSpeedGround << 0x10) >> 0x11);
     inPlayer->qSpeedAirX = 0 - ((s32)((u16)inPlayer->qSpeedAirX << 0x10) >> 0x11);
     inPlayer->qSpeedAirY = 0 - ((s32)((u16)inPlayer->qSpeedAirY << 0x10) >> 0x11);
@@ -886,7 +905,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__sub_807467C.inc", void sub_80
         sub_8020CE0(temp_r7, (s32)ball->unk4 >> 8, (s32)ball->unk8 >> 8, 0, inPlayer);
     }
 }
-END_NONMATCH
 
 void CreateEggPinballOuterPlatform(s32 posX, s32 posY, EggPinball *boss, u8 param3)
 {
@@ -919,20 +937,14 @@ void CreateEggPinballOuterPlatform(s32 posX, s32 posY, EggPinball *boss, u8 para
     UpdateSpriteAnimation(s);
 }
 
-// (94.70%) https://decomp.me/scratch/KvtXM
 NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Platform_OuterPlat.inc", void Task_Platform_OuterPlat(void))
 {
     EggPinballPlatform *platform = TASK_DATA(gCurTask);
     EggPinball *boss = platform->boss;
     s32 sp4;
     Sprite *sp8;
-    s32 temp_r0_2;
-    s32 temp_r1;
-    s32 temp_r3;
     Player *p;
-    u16 var_r0_2;
     u32 temp_r0;
-    u8 var_r0;
     u8 var_r5;
 
     sp8 = &platform->s;
@@ -946,9 +958,9 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Platform_OuterPlat.inc",
         temp_r0 = sub_8020950(sp8, I(platform->unkC), I(platform->unk10), p, 0);
         if (0x10000 & temp_r0) {
             p->qWorldY += Q_8_8(temp_r0);
-            SetBit(platform->unk20, var_r5);
+            platform->unk20 |= (1 << var_r5);
         } else {
-            ClearBit(platform->unk20, var_r5);
+            platform->unk20 &= ~(1 << var_r5);
         }
     }
 

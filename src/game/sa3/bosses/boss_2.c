@@ -986,14 +986,51 @@ s32 sub_806B6C8(EggWheeler *boss)
     return temp_ip;
 }
 
-// (83.85%) https://decomp.me/scratch/Dh15W
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806B788.inc", void sub_806B788(void))
+void sub_806B788(void)
 {
     s32 points[4];
     Player *p;
-    s32 temp_r2;
-    u16 temp_r0;
-    u8 var_r1;
+#ifndef NON_MATCHING
+    // TODO: Fake-match (global-alloc spills &gCurTask to r8, boss->unk2E to ip, x to r4, and pushes unused r5)
+    register s32 r5_unused asm("r5");
+    register u16 unk2E asm("ip");
+    register Task **r8_cur asm("r8");
+    Task **curTaskPtr = &gCurTask;
+    u8 var_r2;
+    EggWheeler *boss = TASK_DATA(*curTaskPtr);
+
+    asm("" : "=r"(r5_unused));
+    unk2E = boss->unk2E;
+    r8_cur = curTaskPtr;
+    {
+        register u16 cmpVal asm("r1") = unk2E;
+        if (cmpVal == 0) {
+            register s32 diff asm("r0") = (I(boss->unk0) - gCamera.x);
+            register s32 x asm("r4");
+            s32 px;
+            asm("" : "+r"(diff));
+            x = diff;
+            x += 10;
+            boss->unk2E = unk2E + 1;
+            px = gCamera.x + x;
+            points[0] = px;
+            points[1] = gCamera.maxY - 50;
+            points[2] = px;
+            points[3] = gCamera.maxY - 27;
+            sub_8078E34(points, EnablePlayerMovement);
+        }
+    }
+    if ((u8)boss->unk1C == 4) {
+        register Task **tPtr asm("r1");
+        for (var_r2 = 0; var_r2 < 2; var_r2++) {
+            p = GET_SP_PLAYER_V0(var_r2);
+            p->layer = 1;
+        }
+        tPtr = r8_cur;
+        (*tPtr)->main = sub_806CEB8;
+    }
+    asm("" : : "r"(r5_unused));
+#else
     u8 var_r2;
     EggWheeler *boss = TASK_DATA(gCurTask);
 
@@ -1014,8 +1051,8 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806B788.inc", void sub_80
 
         gCurTask->main = sub_806CEB8;
     }
+#endif
 }
-END_NONMATCH
 
 bool32 sub_806B844(EggWheeler *boss)
 {
@@ -1684,17 +1721,49 @@ void sub_806C5D4(EggWheeler *boss)
     boss->unk0 += boss->unk38;
 }
 
-// (94.31%) https://decomp.me/scratch/BeEwS
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C6FC.inc", u32 sub_806C6FC(EggWheeler *boss))
+u32 sub_806C6FC(EggWheeler *boss)
 {
-    s32 temp_r0_3;
-    s32 temp_r1;
-    s32 temp_r4;
+#ifndef NON_MATCHING
+    // TODO: Fake-match (global-alloc register pinning matching sub_806CF70 idiom)
+    register u32 var_r6 asm("r6") = 0;
+    register s32 r4 asm("r4") = boss->unk4;
+    register s32 r3 asm("r3");
+    register s32 r0 asm("r0");
+    register struct Camera *cam asm("r5");
+    s32 temp_r0;
+    asm("mov %0, %1" : "=r"(r3) : "r"(r4));
+    r3 >>= 8;
+    r0 = r4 >> 8;
+    cam = &gCamera;
+    r0 -= cam->y;
+    if (r0 > 0x14) {
+        register s32 r1 asm("r1");
+        r0 = cam->maxY;
+        r1 = r3;
+        r1 += 0x30;
+        var_r6 = (u8)(r0 - r1);
+    }
+    r0 = var_r6 << 24;
+    asm("" : : "r"(var_r6));
+    temp_r0 = r0 >> 24;
+    if (temp_r0 < -1) {
+        s32 val;
+        r0 = r4 + (temp_r0 << 8);
+        boss->unk4 = r0;
+        boss->unk24 = 1;
+        val = gUnknown_080D57C0[boss->unk2A];
+        boss->unk3C = (val << 8) - (val << 9);
+        boss->unk44 = 0;
+        if (boss->unk2A < 4) {
+            boss->unk2A++;
+        }
+        CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x91);
+        return 1U;
+    }
+#else
     s8 temp_r0;
-    u16 temp_r0_2;
-    u8 var_r6;
+    u8 var_r6 = 0;
 
-    var_r6 = 0;
     if ((s32)(I(boss->unk4) - gCamera.y) > 0x14) {
         var_r6 = gCamera.maxY - ((boss->unk4 >> 8) + 0x30);
     }
@@ -1706,13 +1775,13 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C6FC.inc", u32 sub_806
         val = gUnknown_080D57C0[boss->unk2A];
         boss->unk3C = (val << 8) - (val << 9);
         boss->unk44 = 0;
-        temp_r0_2 = (u16)boss->unk2A;
         if (boss->unk2A < 4) {
             boss->unk2A++;
         }
         CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x91);
         return 1U;
     }
+#endif
     boss->unk44 += ((s8)(u8)boss->unk24 * 4);
     boss->unk3C += boss->unk44;
     if (boss->unk3C > 0x600) {
@@ -1721,7 +1790,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C6FC.inc", u32 sub_806
     boss->unk4 += boss->unk3C;
     return 0U;
 }
-END_NONMATCH
 
 void sub_806C7B0(void)
 {
@@ -1854,9 +1922,14 @@ void sub_806CA28(EggWheeler *boss)
     s->prevVariant = -1;
 }
 
-// (98.76%) https://decomp.me/scratch/7MGp4
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806CAA4.inc", s32 sub_806CAA4(Strc_806CAA4 *arg0))
+s32 sub_806CAA4(Strc_806CAA4 *inArg0)
 {
+#ifndef NON_MATCHING
+    // TODO: Fake-match (global-alloc puts arg0 in r7 instead of r5)
+    register Strc_806CAA4 *arg0 asm("r5") = inArg0;
+#else
+    Strc_806CAA4 *arg0 = inArg0;
+#endif
     Sprite *temp_r8;
     u8 var_sl;
     Player *p = NULL;
@@ -1930,7 +2003,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806CAA4.inc", s32 sub_806
     }
     return sp8;
 }
-END_NONMATCH
 
 void sub_806CCB0(Player *p)
 {
@@ -2137,9 +2209,32 @@ bool32 sub_806CF70(EggWheeler *boss)
     }
 }
 
-// (87.12%) https://decomp.me/scratch/kYVcQ
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806CFD4.inc", bool32 sub_806CFD4(EggWheeler *boss))
+bool32 sub_806CFD4(EggWheeler *inBoss)
 {
+#ifndef NON_MATCHING
+    // TODO: Fake-match (global-alloc register order r4/r1/r3/r0/r5 skipping r2)
+    register EggWheeler *boss asm("r4") = inBoss;
+    register s32 r0 asm("r0");
+    register s32 camY asm("r1");
+    register s32 y asm("r3");
+
+    r0 = I(boss->unk4);
+    camY = gCamera.y;
+    y = r0 - camY;
+    y <<= 8;
+    r0 = -Q(120);
+    if ((y <= r0) || (y += ({ register s32 step asm("r5") = -Q(4); asm("" : "+r"(step)); step; }), (y < r0))) {
+        y = r0;
+        asm("" : "+r"(y));
+        r0 = Q(camY) + y;
+        boss->unk4 = r0;
+        return 1U;
+    }
+    r0 = Q(camY) + y;
+    boss->unk4 = r0;
+    return 0U;
+#else
+    EggWheeler *boss = inBoss;
     s32 y = (((s32)boss->unk4 >> 8) - gCamera.y);
 
     y <<= 8;
@@ -2150,8 +2245,8 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806CFD4.inc", bool32 sub_
     }
     boss->unk4 = Q(gCamera.y) + y;
     return 0U;
+#endif
 }
-END_NONMATCH
 
 void sub_806D01C(EggWheeler *boss)
 {

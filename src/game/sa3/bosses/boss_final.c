@@ -1782,8 +1782,6 @@ void sub_807C518(HyperEggRobo *arg0, u8 arg1);
 NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DB60.inc", void sub_807DB60(HyperEggRobo *boss))
 {
     u8 i;
-    s32 spC;
-    s32 sp10;
     HyberEggRoboStrc144 *strc144;
     Sprite *s;
     s32 temp_r6_2;
@@ -1808,7 +1806,8 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DB60.inc", void sub_80
                 temp_sl = strc144->qWorld.x;
                 temp_r6_2 = strc144->qWorld.y;
                 boss2 = TASK_DATA(gCurTask);
-                for (var_sb = 0; var_sb < ARRAY_COUNT(boss2->players); var_sb++) {
+                var_sb = 0;
+                do {
                     Player *p = boss2->players[var_sb];
                     if (sub_802C080(p) == 0) {
                         if (p->moveState & MOVESTATE_COLLIDING_ENT) {
@@ -1820,7 +1819,8 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DB60.inc", void sub_80
                             sub_8020CE0(s, temp_sl >> 8, temp_r6_2 >> 8, 0, p);
                         }
                     }
-                }
+                    var_sb++;
+                } while (var_sb < ARRAY_COUNT(boss2->players));
             }
         }
 
