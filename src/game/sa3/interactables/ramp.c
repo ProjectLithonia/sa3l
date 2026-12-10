@@ -90,8 +90,7 @@ u8 sub_8031BAC(Player *p)
     }
 }
 
-// (94.21%) https://decomp.me/scratch/37MIJ
-NONMATCH("asm/non_matching/game/interactables/ramp__sub_8031C10.inc", void sub_8031C10(u8 param0))
+void sub_8031C10(u8 param0)
 {
     Ramp *ramp = TASK_DATA(gCurTask);
     Sprite *s = &ramp->s;
@@ -103,7 +102,7 @@ NONMATCH("asm/non_matching/game/interactables/ramp__sub_8031C10.inc", void sub_8
     worldX = ramp->worldX;
     worldY = ramp->worldY;
 
-    // TODO: WHAT THE .... is that condition!?!?!?
+    // Original code checks (i == 0), effectively running once for player 0
     for (i = 0; (i == 0); i++) {
         if ((CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) && (i != 0)) {
             continue;
@@ -161,7 +160,7 @@ NONMATCH("asm/non_matching/game/interactables/ramp__sub_8031C10.inc", void sub_8
                     continue;
                 } else {
                     // _08031DEA
-                    if (((ABS(I(p->qWorldX) - worldX) >= 0) && (ABS(I(p->qWorldX) - worldX) < 20)) && (p->qSpeedAirY >= 0)) {
+                    if ((ABS(I(p->qWorldX) - worldX) < 20) && (p->qSpeedAirY >= 0)) {
                         s16 dx = I(p->qWorldX) - ramp->worldX;
                         s32 x;
 
@@ -169,7 +168,6 @@ NONMATCH("asm/non_matching/game/interactables/ramp__sub_8031C10.inc", void sub_8
                             dx = -dx;
                         }
 
-                        // TODO: CLAMP
                         dx += 20;
 
                         if (dx < 0)
@@ -208,18 +206,16 @@ NONMATCH("asm/non_matching/game/interactables/ramp__sub_8031C10.inc", void sub_8
 
             if ((p->qSpeedAirY >= 0) && !(gStageData.buttonConfig.jump & p->keyInput2) && !(p->moveState & MOVESTATE_IN_AIR)
                 && ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s))
-                && ((((I(p->qWorldX) - worldX) >= 0) && ((I(p->qWorldX) - worldX) < 20))
-                    || (((I(p->qWorldX) - worldX) < 0) && (worldX - I(p->qWorldX) < 20)))) {
+                && (ABS(I(p->qWorldX) - worldX) < 20)) {
                 s16 dx;
                 s32 x;
 
-                dx = I(p->qWorldX) - worldX;
+                dx = I(p->qWorldX) - ramp->worldX;
 
                 if (ramp->unk39 != 0) {
                     dx = -dx;
                 }
 
-                // TODO: CLAMP
                 dx += 20;
 
                 if (dx < 0)
@@ -234,7 +230,6 @@ NONMATCH("asm/non_matching/game/interactables/ramp__sub_8031C10.inc", void sub_8
             // _08031F86
 
             if (p->qSpeedGround >= Q(9.25)) {
-                // TODO: Why is worldX different depending on direction?
                 if (p->qSpeedGround < 0) {
                     p->qWorldX += +Q(4);
                     p->qWorldY += -Q(1);
@@ -268,7 +263,6 @@ NONMATCH("asm/non_matching/game/interactables/ramp__sub_8031C10.inc", void sub_8
         }
     }
 }
-END_NONMATCH
 
 bool32 sub_803205C(Ramp *ramp, Player *p)
 {

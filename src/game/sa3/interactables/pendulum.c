@@ -186,7 +186,7 @@ NONMATCH("asm/non_matching/game/interactables/pendulum__sub_804BEE4.inc", void s
         anim = ANIM_PENDULUM;
     }
 
-    // TODO: Create a macro for this kind of situation.
+    /* ANIM_PENDULUM and ANIM_PENDULUM_CYBER share the same 25+1 tile allocation */
     pend->tiles = VramMalloc(MAX_TILES_VARIANT(ANIM_PENDULUM, 0) + MAX_TILES_VARIANT(ANIM_PENDULUM, 1));
 
     s = &pend->sprBalls[PEND_LEFT].s;

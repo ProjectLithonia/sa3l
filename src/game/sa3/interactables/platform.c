@@ -411,9 +411,7 @@ bool16 sub_802F2C8(void)
 }
 
 // (99.47%) https://decomp.me/scratch/XXByX
-// TODO: The non-match of this is basically the same as Task_802F698.
-//       So if one of them gets a match, the other one's should be free.
-//       It's about the multiple "Platform" pointers being accessed differently.
+// Differs only on qWorldY vs platform2 spill/r9 regalloc when platform2->flags_4 is used
 NONMATCH("asm/non_matching/game/interactables/platform__Task_802F368.inc", void Task_802F368(void))
 {
     Platform *platform = TASK_DATA(gCurTask);
@@ -518,7 +516,7 @@ NONMATCH("asm/non_matching/game/interactables/platform__Task_802F368.inc", void 
             }
         }
     } else {
-        if (platform->flags_4) {
+        if (platform2->flags_4) {
             s32 res = sa2__sub_801F100(I(platform->shared.qWorldY), I(platform->shared.qWorldX), 1, 8, sa2__sub_801EC3C);
 
             if (res <= 0) {
@@ -536,11 +534,8 @@ NONMATCH("asm/non_matching/game/interactables/platform__Task_802F368.inc", void 
     }
 }
 END_NONMATCH
-
-// (99,47%) https://decomp.me/scratch/BytA3
-// TODO: The non-match of this is basically the same as Task_802F368.
-//       So if one of them gets a match, the other one's should be free.
-//       It's about the multiple "Platform" pointers being accessed differently.
+// (99.47%) https://decomp.me/scratch/BytA3
+// Differs only on qWorldY vs platform2 spill/r9 regalloc when platform2->flags_4 is used
 NONMATCH("asm/non_matching/game/interactables/platform__Task_802F698.inc", void Task_802F698(void))
 {
     Platform *platform = TASK_DATA(gCurTask);
@@ -647,7 +642,7 @@ NONMATCH("asm/non_matching/game/interactables/platform__Task_802F698.inc", void 
             }
         }
     } else {
-        if ((platform->flags_4) && (platform2->kindA != 0xFF)) {
+        if ((platform2->flags_4) && (platform2->kindA != 0xFF)) {
 
             s32 res = sa2__sub_801F100(I(platform->shared.qWorldY) + s->hitboxes[0].b.bottom, I(platform->shared.qWorldX), 1, 8,
                                        sa2__sub_801EC3C);

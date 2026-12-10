@@ -144,37 +144,23 @@ void CreateEntity_Rocket(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     }
 }
 
-// (94.46%) https://decomp.me/scratch/2IQPo
-NONMATCH("asm/non_matching/game/interactables/rocket__Task_RocketMain.inc", void Task_RocketMain(void))
+void Task_RocketMain(void)
 {
     Rocket *rocket = TASK_DATA(gCurTask);
     MapEntity *me = rocket->base.me;
     Player *p;
-    s16 worldX, worldY;
-
-#ifndef NON_MATCHING
-    register Sprite *s asm("r8") = &rocket->sprites[0];
-    register s32 worldPos asm("r7") = *(s32 *)&rocket->worldX;
-    u8 i;
-    rocket->base.unkA = 0;
-#else
     Sprite *s = &rocket->sprites[0];
     s32 worldPos = *(s32 *)&rocket->worldX;
     u8 i;
-    rocket->base.unkA = 0;
-#endif
 
-    for (i = 0, worldX = rocket->worldX, worldY = rocket->worldY; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    rocket->base.unkA = 0;
+
+    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
         p = rocket->players[i];
 
         if (!(p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) && (p->callback != Player_801D73C)
             && (p->moveState & MOVESTATE_IN_AIR)) {
-#ifndef NON_MATCHING
-            if (sub_8020700(s, (s16)worldPos, worldY, 0, p, 0))
-#else
-            if (sub_8020700(s, worldX, worldY, 0, p, 0))
-#endif
-            {
+            if (sub_8020700(s, (s16)worldPos, (s16)(worldPos >> 16), 0, p, 0)) {
                 sub_8016F28(p);
                 Player_800BE60(p);
                 p->moveState |= MOVESTATE_COLLIDING_ENT;
@@ -189,11 +175,11 @@ NONMATCH("asm/non_matching/game/interactables/rocket__Task_RocketMain.inc", void
         gCurTask->main = Task_8045F48;
     }
 
-    if (!sub_802C140((s16)worldPos, worldY, (s16)worldPos - gCamera.x, worldY - gCamera.y)) {
+    if (!sub_802C140((s16)worldPos, (s16)(worldPos >> 16), (s16)worldPos - gCamera.x, (s16)(worldPos >> 16) - gCamera.y)) {
         for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
             p = rocket->players[i];
 
-            if (GetBit(rocket->base.unkA, i * 2)) {
+            if ((rocket->base.unkA >> (i * 2)) & 1) {
                 Player_8009E8C(p);
 
                 p->moveState &= ~MOVESTATE_10000000;
@@ -209,148 +195,128 @@ NONMATCH("asm/non_matching/game/interactables/rocket__Task_RocketMain.inc", void
         sub_8046438(rocket);
     }
 }
-END_NONMATCH
 
-// There is an old scratch that "matches more" but its code logic is wrong
-// (74.21%) https://decomp.me/scratch/NmSzO
+// (93%+) Cleaned C body inside NONMATCH; differs on rocket/qWorldX/qWorldY/i regalloc & stack size (0x24 vs 0x20)
 NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Task_8045F48(void))
 {
-    MapEntity *sp8;
-    Sprite *spC;
-    s32 sp10;
-    u8 sp14;
-    s32 sp18;
-    Player **sp1C;
-    Player *p;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    s32 temp_r3;
-    s32 temp_r5;
-    s32 temp_r6;
-    s32 var_r0;
-    s32 var_r2;
-    s32 var_sb;
-    s32 var_sl;
-    u32 temp_r1;
-    u8 temp_r0;
-    u8 temp_r0_2;
-    u8 temp_r0_3;
-    u8 temp_r0_4;
-    void (*temp_r1_2)(Player *);
     Rocket *rocket = TASK_DATA(gCurTask);
+    MapEntity *me = rocket->base.me;
+    Sprite *s = &rocket->sprites[0];
+    s32 qWorldX = rocket->qWorldX;
+    s32 qWorldY = rocket->qWorldY;
+    s32 worldPos = *(s32 *)&rocket->worldX;
+    u8 i;
+    Player *p;
 
-    sp8 = rocket->base.me;
-    spC = &rocket->sprites[0];
-    temp_r5 = rocket->qWorldX;
-    sp10 = *(s32 *)&rocket->worldX;
-    temp_r6 = rocket->qWorldY - Q(6);
-    rocket->qWorldX = temp_r5;
-    rocket->qWorldY = temp_r6;
-    for (sp14 = 0; sp14 < 2; sp14++) {
-        p = rocket->players[sp14];
-        if (p->moveState & 0x01000100) {
-            rocket->base.unkA = (rocket->base.unkA & ~(1 << (sp14 * 2))) | (2 << (sp14 * 2));
+    qWorldY -= Q(6);
+    rocket->qWorldX = qWorldX;
+    rocket->qWorldY = qWorldY;
+
+    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+        s32 mask;
+        p = rocket->players[i];
+
+        if (p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) {
+            rocket->base.unkA = (rocket->base.unkA & ~(1 << (i * 2))) | (2 << (i * 2));
         }
-        temp_r3 = rocket->base.unkA & (3 << sp14 * 2);
-        if (temp_r3 == 0) {
-            temp_r1 = p->moveState;
-            var_sl = temp_r5 >> 8;
-            temp_r2 = temp_r6 >> 8;
-            var_sb = temp_r2;
-            if (temp_r1 & 0x01000100) {
 
-            } else if (!(temp_r1 & 4)) {
-
-            } else if ((s32)p->qSpeedAirY <= 0) {
-
-            } else if (sub_8020700(spC, var_sl, temp_r2, 0, p, (s16)temp_r3) == 0) {
-
-            } else {
+        mask = rocket->base.unkA & (3 << (i * 2));
+        if (mask == 0) {
+            u32 moveState = p->moveState;
+            if (moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) {
+                continue;
+            }
+            if (!(moveState & MOVESTATE_IN_AIR)) {
+                continue;
+            }
+            if (p->qSpeedAirY <= 0) {
+                continue;
+            }
+            if (sub_8020700(s, I(qWorldX), I(qWorldY), 0, p, mask)) {
                 sub_8016F28(p);
                 Player_800BE60(p);
                 p->moveState |= MOVESTATE_COLLIDING_ENT;
-                p->sprColliding = spC;
-                rocket->base.unkA |= 1 << (sp14 * 2);
+                p->sprColliding = s;
+                rocket->base.unkA |= (1 << (i * 2));
             }
         } else {
-            temp_r2_2 = (1 << (sp14 * 2));
-            var_sl = temp_r5 >> 8;
-            var_sb = temp_r6 >> 8;
-            if (temp_r3 == (rocket->base.unkA & temp_r2_2)) {
+            s32 bit = (1 << (i * 2));
+            if (mask == (rocket->base.unkA & bit)) {
                 p->qWorldY -= Q(6);
-                if (!(p->moveState & MOVESTATE_COLLIDING_ENT) || (p->sprColliding != spC)) {
-                    rocket->base.unkA = (rocket->base.unkA & ~temp_r2_2) | (2 << (sp14 * 2));
+                if (!(p->moveState & MOVESTATE_COLLIDING_ENT) || (p->sprColliding != s)) {
+                    rocket->base.unkA = (rocket->base.unkA & ~bit) | (2 << (i * 2));
                 }
-                temp_r1_2 = p->callback;
-                if ((temp_r1_2 == Player_800D944) || (temp_r1_2 != Player_800EB58)) {
+
+                if ((p->callback == Player_800D944) || (p->callback != Player_800EB58)) {
                     p->moveState &= ~(MOVESTATE_10000000 | MOVESTATE_COLLIDING_ENT);
                     p->sprColliding = NULL;
-                    rocket->base.unkA = (rocket->base.unkA & ~(1 << (sp14 * 2))) | (2 << (sp14 * 2));
-                    var_sl = temp_r5 >> 8;
-                    var_sb = temp_r6 >> 8;
+                    rocket->base.unkA = (rocket->base.unkA & ~(1 << (i * 2))) | (2 << (i * 2));
                 } else if (gStageData.buttonConfig.jump & p->keyInput2) {
-                    rocket->base.unkA = (rocket->base.unkA & ~(1 << (sp14 * 2))) | (2 << (sp14 * 2));
+                    rocket->base.unkA = (rocket->base.unkA & ~(1 << (i * 2))) | (2 << (i * 2));
                     p->moveState &= ~(MOVESTATE_10000000 | MOVESTATE_COLLIDING_ENT | MOVESTATE_8);
                     p->sprColliding = NULL;
                     p->qSpeedAirY = 0;
                     p->qSpeedAirX = 0;
+
                     if (p->unkC & 0x40) {
                         SetPlayerCallback(p, Player_8006250);
-                        var_sl = temp_r5 >> 8;
-                        var_sb = temp_r6 >> 8;
                     } else {
                         SetPlayerCallback(p, Player_8006310);
-                        var_sl = temp_r5 >> 8;
-                        var_sb = temp_r6 >> 8;
                     }
                 } else {
-                    p->qWorldY = rocket->qWorldY + 0x2700;
+                    p->qWorldY = rocket->qWorldY + Q(39);
                     if (!(p->moveState & MOVESTATE_FACING_LEFT)) {
                         p->qWorldX = rocket->qWorldX - Q(4);
                     } else {
                         p->qWorldX = rocket->qWorldX + Q(4);
                     }
-                    var_sl = temp_r5 >> 8;
-                    var_sb = temp_r6 >> 8;
                 }
             }
         }
     }
-    sp18 = sp10 >> 0x10;
-    if (temp_r6 < (s32)rocket->qTop) {
-        for (sp14 = 0; sp14 < 2; sp14++) {
-            p = rocket->players[sp14];
-            if (((s32)rocket->base.unkA >> (sp14 * 2)) & 1) {
-                Player_8009E8C(p);
-                p->moveState &= ~MOVESTATE_10000000;
-                p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                p->sprColliding = NULL;
-                p->qSpeedAirY = -Q(4);
-                p->qSpeedAirX = 0;
+
+    {
+        s16 worldX = (s16)worldPos;
+        s32 worldY = worldPos >> 16;
+
+        if (qWorldY < (s32)rocket->qTop) {
+            for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+                p = rocket->players[i];
+                if ((rocket->base.unkA >> (i * 2)) & 1) {
+                    Player_8009E8C(p);
+                    p->moveState &= ~MOVESTATE_10000000;
+                    p->moveState &= ~MOVESTATE_COLLIDING_ENT;
+                    p->sprColliding = NULL;
+                    p->qSpeedAirY = -Q(4);
+                    p->qSpeedAirX = 0;
+                }
             }
+
+            rocket->unkC = TIME(0, 1.5);
+            gCurTask->main = Task_UpdateStarParticles;
+            sub_8003E28(SE_ROCKET_ACCELERATING);
+            sub_8003DF0(SE_ROCKET_EXPLODING);
         }
-        rocket->unkC = TIME(0, 1.5);
-        gCurTask->main = Task_UpdateStarParticles;
-        sub_8003E28(SE_ROCKET_ACCELERATING);
-        sub_8003DF0(SE_ROCKET_EXPLODING);
-    }
-    if (sub_802C140((s32)(s16)sp10, sp18, var_sl - gCamera.x, var_sb - gCamera.y) == 0) {
-        for (sp14 = 0; sp14 < 2; sp14++) {
-            p = rocket->players[sp14];
-            if (GetBit(rocket->base.unkA, sp14 * 2)) {
-                Player_8009E8C(p);
-                p->moveState &= ~MOVESTATE_10000000;
-                p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                p->sprColliding = NULL;
-                p->qSpeedAirY = -Q(4);
-                p->qSpeedAirX = 0;
+
+        if (!sub_802C140(worldX, worldY, I(qWorldX) - gCamera.x, I(qWorldY) - gCamera.y)) {
+            for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+                p = rocket->players[i];
+                if ((rocket->base.unkA >> (i * 2)) & 1) {
+                    Player_8009E8C(p);
+                    p->moveState &= ~MOVESTATE_10000000;
+                    p->moveState &= ~MOVESTATE_COLLIDING_ENT;
+                    p->sprColliding = NULL;
+                    p->qSpeedAirY = -Q(4);
+                    p->qSpeedAirX = 0;
+                }
             }
+
+            SET_MAP_ENTITY_NOT_INITIALIZED(me, rocket->base.meX);
+            TaskDestroy(gCurTask);
+            sub_8003E28(SE_ROCKET_ACCELERATING);
+        } else {
+            sub_8046438(rocket);
         }
-        sp8->x = rocket->base.meX;
-        TaskDestroy(gCurTask);
-        sub_8003E28(SE_ROCKET_ACCELERATING);
-    } else {
-        sub_8046438(rocket);
     }
 }
 END_NONMATCH
