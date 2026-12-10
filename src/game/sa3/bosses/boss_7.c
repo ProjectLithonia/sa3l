@@ -1891,7 +1891,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
     s8 temp_r0_8;
     s8 temp_r1_4;
     s8 temp_r1_5;
-    s8 temp_r1_6;
     s8 temp_r2_3;
     s8 temp_r2_5;
     s8 temp_r5;
@@ -2030,7 +2029,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
                 if ((sp8 != 0) && (sp8 != 0x14)) {
                     for (var_r1_5 = 0; var_r1_5 < 21; var_r1_5++) {
                         if (var_r1_5 != sp8) {
-                            strc100->unk58[temp_r1_6] = 0;
+                            strc100->unk58[var_r1_5] = 0;
                         }
                     }
                     if (spC == 0) {
@@ -2043,7 +2042,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
                     } else {
                         strc100->unk58[sp8] = gUnknown_080D5998[sp8] + 1;
                     }
-                    strc100->unkB5 = 0; // subroutine_arg0.unk8;
+                    strc100->unkB5 = sp8;
                     if (temp_r4->moveState & 0x10000) {
                         temp_r0_11 = strc100->unk58 + ((sp8 << 0x18) >> 0x16);
                         *temp_r0_11 = 0 - *temp_r0_11;
@@ -2054,7 +2053,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
                 }
             }
         }
-        var_r0_4 = 0; // subroutine_arg0.unk8;
+        var_r0_4 = sp8;
 
     } else {
         if ((strc100->unkB4 != -1) && (temp_r2[strc100->unkB4] != 0)) {
@@ -2618,7 +2617,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_807813C.inc", void sub_80
     worldY += gCamera.y;
     worldY2 = worldY;
 
-    if (SA2_LABEL(sub_801F07C)(worldY, worldX2, 1, 8, NULL, sa2__sub_801EE64) < 0) {
+    if ((s8)SA2_LABEL(sub_801F07C)(worldY, worldX2, 1, 8, NULL, sa2__sub_801EE64) < 0) {
         strc30->unk6 = -1;
         strc30->unk10 = -strc30->unk10;
     } else if (worldY2 < gCamera.minY) {

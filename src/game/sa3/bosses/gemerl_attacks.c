@@ -277,48 +277,31 @@ bool32 sub_807AB0C(GemerlAttacks *strc10C)
     return 0U;
 }
 
-// (96.09%) https://decomp.me/scratch/Z06eQ
+static inline void SetRot_gatk(SpriteTransform *tf, s32 angle) { tf->rotation = (angle - Q(1)) & 0x3FF; }
+
+// Matches 100% if sa2__sub_8004418 returns s32 instead of s16 (currently emits lsls/asrs #16)
 NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807ABB8.inc", bool32 sub_807ABB8(GemerlAttacks *strc10C))
 {
-    s32 temp_r1;
-    s32 temp_r2;
-    s32 rotation;
-    SpriteTransform *tf;
-    s32 dx, dy;
-
     if (strc10C->unk27 != 0) {
         strc10C->unk16 += (strc10C->unk14 >> 2) + (strc10C->unk26 * 4);
-        strc10C->unk18 += (strc10C->unk14 >> 1) + 32;
     } else {
         strc10C->unk16 -= (strc10C->unk14 >> 2) + (strc10C->unk26 * 4);
-        strc10C->unk18 += (strc10C->unk14 >> 1) + 32;
     }
+    strc10C->unk18 += (strc10C->unk14 >> 1) + 32;
     strc10C->unk4 += strc10C->unk16;
     strc10C->unk8 += strc10C->unk18;
-    rotation = SA2_LABEL(sub_8004418)((I(strc10C->unk10 - strc10C->unk8)), (I(strc10C->unkC - strc10C->unk4)));
-    tf = &strc10C->tf60;
-    rotation -= Q(1);
-    tf->rotation = (rotation)&0x3FF;
+    SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)((I(strc10C->unk10 - strc10C->unk8)), (I(strc10C->unkC - strc10C->unk4))));
     return 0U;
 }
 END_NONMATCH
 
-// (98.69%) https://decomp.me/scratch/KfevY
+// Matches 100% if sa2__sub_8004418 returns s32 instead of s16 (currently emits lsls/asrs #16)
 NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AC48.inc", bool32 sub_807AC48(GemerlAttacks *strc10C))
 {
-    s16 var_r0;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    s32 var_r0_2;
-    s32 var_r0_3;
-    s32 var_r7;
-    u8 *var_r5;
-    u8 temp_r1;
-    s32 rotation;
-    SpriteTransform *tf;
     const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
+    s32 var_r7 = 0;
+    s32 temp_r2;
 
-    var_r7 = 0;
     if ((s32)strc10C->unk18 > -Q(3)) {
         strc10C->unk18 = (u16)strc10C->unk18 - 0x30;
     } else {
@@ -362,21 +345,15 @@ NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AC48.inc", bool32 sub_80
             strc10C->unk4 = ((gCamera.minX - 0x14) << 8) - ((0x32 - (strc10C->unk26 * 4)) << 0xA);
         }
     }
-    rotation = SA2_LABEL(sub_8004418)((I(strc10C->unk10 - strc10C->unk8)), (I(strc10C->unkC - strc10C->unk4)));
-    tf = &strc10C->tf60;
-    rotation -= Q(1);
-    tf->rotation = (rotation)&0x3FF;
+    SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)((I(strc10C->unk10 - strc10C->unk8)), (I(strc10C->unkC - strc10C->unk4))));
     return 0U;
 }
 END_NONMATCH
 
-// (93.86%) https://decomp.me/scratch/P8qmG
+// Matches 100% if sa2__sub_8004418 returns s32 instead of s16 (currently emits lsls/asrs #16)
 NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AD88.inc", bool32 sub_807AD88(GemerlAttacks *strc10C))
 {
     s16 sp0[10];
-    s32 temp_r1;
-    s32 temp_r2;
-    u16 var_r0;
     u32 var_r5;
 
     memcpy(sp0, gUnknown_080D5BD8, sizeof(sp0));
@@ -396,7 +373,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AD88.inc", bool32 sub_80
     }
     strc10C->unk4 += strc10C->unk16;
     strc10C->unk8 += strc10C->unk18;
-    strc10C->tf60.rotation = (SA2_LABEL(sub_8004418)(I(strc10C->unk10 - strc10C->unk8), I(strc10C->unkC - strc10C->unk4)) - Q(1)) & 0x3FF;
+    SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)(I(strc10C->unk10 - strc10C->unk8), I(strc10C->unkC - strc10C->unk4)));
     return var_r5;
 }
 END_NONMATCH
@@ -521,29 +498,33 @@ bool32 sub_807B064(GemerlAttacks *strc10C)
     return 0U;
 }
 
-// (95.30%) https://decomp.me/scratch/qmZ5P
+// 99% match: differs only by r0/r1 swap in (unk16 > 0 && unk4 > Q(gCamera.maxX)) branch
 NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807B10C.inc", bool32 sub_807B10C(GemerlAttacks *strc10C))
 {
     SpriteTransform *var_r2;
-    u16 temp_r4;
     u16 angle;
     s16 unk16;
+    SpriteTransform *tf = &strc10C->tf60;
 
-    temp_r4 = (strc10C->tf60.rotation - Q(1)) & 0x3FF;
-    unk16 = strc10C->unk16 = (u32)((COS(temp_r4) * ((strc10C->unk14 >> 1) + 0x40)) << 6) >> 16;
-    strc10C->unk18 = (s16)((SIN(temp_r4) * ((strc10C->unk14 >> 1) + 0x40)) >> 10);
+    angle = (tf->rotation - Q(1)) & 0x3FF;
+    unk16 = (u32)((COS(angle) * ((strc10C->unk14 >> 1) + 0x40)) << 6) >> 16;
+    strc10C->unk16 = unk16;
+    strc10C->unk18 = (s16)((SIN(angle) * ((strc10C->unk14 >> 1) + 0x40)) >> 10);
     strc10C->unk4 += strc10C->unk16;
     strc10C->unk8 += strc10C->unk18;
     if ((unk16 < 0) && (strc10C->unk4 < Q(gCamera.minX))) {
         strc10C->unk4 = Q(gCamera.minX);
         angle = 0x220;
+        var_r2 = tf;
     } else if ((unk16 > 0) && (strc10C->unk4 > Q(gCamera.maxX))) {
         strc10C->unk4 = Q(gCamera.maxX);
         angle = 0x3E0;
+        var_r2 = &strc10C->tf60;
     } else {
         angle = strc10C->tf60.rotation + 0x100;
+        var_r2 = &strc10C->tf60;
     }
-    strc10C->tf60.rotation = (angle - Q(1)) & 0x3FF;
+    var_r2->rotation = (angle - Q(1)) & 0x3FF;
     return 0U;
 }
 END_NONMATCH

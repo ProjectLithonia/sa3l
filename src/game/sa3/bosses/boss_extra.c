@@ -2612,7 +2612,8 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_808587C.inc", void sub_80
                     uScreenY = (winreg_t)(screenY - 6);
                     var_r6 = uScreenY;
                     pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    var_r5_2 = (winreg_t)uScreenX;
+                    var_r4_3 = (winreg_t)uScreenX;
+                    var_r5_2 = var_r4_3;
                     sp4[1] = 0U;
                     sp4[0] = 0U;
                     var_r7 = 0;
