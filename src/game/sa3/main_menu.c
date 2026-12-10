@@ -211,7 +211,7 @@ void CreateMainMenu(s16 highlitButton, u8 arg1)
 }
 
 // (98.09%) https://decomp.me/scratch/V4Nme
-NONMATCH("asm/non_matching/game/sa3/mm__sub_808738C.inc", void sub_808738C(MainMenu *menu))
+void sub_808738C(MainMenu *menu)
 {
     u32 lang;
     u8 i;
@@ -254,7 +254,19 @@ NONMATCH("asm/non_matching/game/sa3/mm__sub_808738C.inc", void sub_808738C(MainM
     menu->unk38[0].x = 0x18C00;
     menu->unk38[0].y = 0x1A00 + menu->unk18[0].y;
     menu->unk38[1].x = 0x18C00;
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    {
+        register s32 c4600 asm("r1") = 0x4600;
+        register s32 y0 asm("r2") = menu->unk18[0].y;
+        register s32 res asm("r0");
+        asm("" : "+r"(c4600));
+        res = y0 + c4600;
+        menu->unk38[1].y = res;
+    }
+#else
     menu->unk38[1].y = 0x4600 + menu->unk18[0].y;
+#endif
     menu->unk48 = 0x3C00;
     menu->unk4C = menu->unk18[0].y;
     menu->unk6 = 0;
@@ -262,11 +274,23 @@ NONMATCH("asm/non_matching/game/sa3/mm__sub_808738C.inc", void sub_808738C(MainM
     menu->unk54 = 0;
     menu->unk68 = 0x100;
     menu->unk6A = 0x100;
-    menu->language = LOADED_SAVE->language;
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    {
+        register s32 off asm("r7") = offsetof(SaveGame, language);
+        register s32 langVal = *((u8 *)LOADED_SAVE + off);
+        register MainMenu *m asm("r1") = menu;
+        m->language = langVal;
+        m->unk14 = -1;
+        m->vram78 = OBJ_VRAM0;
+    }
+#else
+    lang = LOADED_SAVE->language;
+    menu->language = lang;
     menu->unk14 = -1;
     menu->vram78 = OBJ_VRAM0;
+#endif
 }
-END_NONMATCH
 
 void sub_8087498(MainMenu *menu)
 {

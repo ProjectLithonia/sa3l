@@ -687,7 +687,7 @@ void Task_800303C(void)
     gCurTask->main = Task_8003084;
 }
 
-NONMATCH("asm/non_matching/game/shared/go__Task_8003084.inc", void Task_8003084(void))
+void Task_8003084(void)
 {
     s16 var_r1;
     s16 temp_r3;
@@ -710,6 +710,10 @@ NONMATCH("asm/non_matching/game/shared/go__Task_8003084.inc", void Task_8003084(
             gStageData.unk5 = recv->unk12;
             gStageData.levelTimer = recv->levelTimer;
             send = &gMultiSioSend.patU;
+#ifndef NON_MATCHING
+            // TODO: Fake-match
+            asm("" ::: "memory");
+#endif
             send->unk0 = 0x68E8;
             send->unk12 = gStageData.unk5;
             send->levelTimer = gStageData.levelTimer;
@@ -718,7 +722,14 @@ NONMATCH("asm/non_matching/game/shared/go__Task_8003084.inc", void Task_8003084(
 
     for (var_r1 = 0; var_r1 < 4; var_r1++) {
         if (GetBit(gUnknown_03001060.unk7, var_r1)) {
+#ifndef NON_MATCHING
+            // TODO: Fake-match
+            register s32 off asm("r0") = var_r1 * sizeof(union MultiSioData);
+            register u32 base asm("r1") = (u32)gMultiSioRecv;
+            register union MultiSioData *recv asm("r1") = (union MultiSioData *)(off + base);
+#else
             union MultiSioData *recv = &gMultiSioRecv[var_r1];
+#endif
             if (recv->patU.unk0 != 0x68E8)
                 return;
         }
@@ -746,7 +757,6 @@ NONMATCH("asm/non_matching/game/shared/go__Task_8003084.inc", void Task_8003084(
     gStageData.platformTimers[7] = TIME(0, 6);
     gCurTask->main = sub_80031C8;
 }
-END_NONMATCH
 
 void sub_80031C8(void)
 {

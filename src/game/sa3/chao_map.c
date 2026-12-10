@@ -261,8 +261,7 @@ void Task_80233C8(void)
     }
 }
 
-// (98.82%) https://decomp.me/scratch/wYxOV
-NONMATCH("asm/non_matching/game/sa3/chao_map__sub_8023440.inc", void sub_8023440(void))
+void sub_8023440(void)
 {
     Sprite *sprites;
     Sprite *s;
@@ -276,11 +275,29 @@ NONMATCH("asm/non_matching/game/sa3/chao_map__sub_8023440.inc", void sub_8023440
     Vec2_16 *var_sl;
     ChaoMapPos *temp_r2;
     ChaoMap *chaomap = TASK_DATA(gCurTask);
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    s32 tmp;
 
+    var_r1 = (chaomap->unk0 > 4) ? 4 : chaomap->unk0;
+    {
+        register s32 r0 asm("r0") = (u16)var_r1 << 16;
+        asm("" : "+r"(r0));
+        tmp = r0 >> 16;
+    }
+
+    var_r4 = tmp * 10;
+    {
+        register s32 r0 asm("r0") = (s32)var_r2;
+        asm("" : : "r"(r0));
+    }
+    var_r2 = (tmp + 4) * 10;
+#else
     var_r1 = (chaomap->unk0 > 4) ? 4 : chaomap->unk0;
 
     var_r4 = var_r1 * 10;
     var_r2 = (var_r1 + 4) * 10;
+#endif
 
     if (var_r2 > 70) {
         var_r2 = 70;
@@ -328,7 +345,6 @@ NONMATCH("asm/non_matching/game/sa3/chao_map__sub_8023440.inc", void sub_8023440
         }
     }
 }
-END_NONMATCH
 
 void ChaoMap_DestroySprites(void)
 {

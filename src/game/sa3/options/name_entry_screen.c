@@ -356,7 +356,7 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8091E84.inc", void sub_8091
         s->tiles = nes->vram28;
         nes->vram28 += gUnknown_080D7458.numTiles * TILE_SIZE_4BPP;
         s->anim = gUnknown_080D7458.anim;
-        s->variant = nes->unk2 + gUnknown_080D7458.variant;
+        s->variant = gUnknown_080D7458.variant + nes->unk2;
         s->prevVariant = -1;
         s->x = (s16)((s32)nes->unk3C >> 8);
         s->y = (s16)((s32)nes->unk40 >> 8);
@@ -626,19 +626,15 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092690.inc", void Task_80
 {
     NameEntryScreen *nes = TASK_DATA(gCurTask);
     volatile s32 sp0;
-    s32 var_r1;
+    s16 var_r1;
     s32 var_r2;
     u8 i;
     u8 count;
     u8 col, row;
 
     sp0 = PseudoRandom32();
-    var_r1 = (sp0 & 0xF) << 0x10;
-    if (var_r1 != 0) {
-        do {
-            sp0 = PseudoRandom32();
-            var_r1 += 0xFFFF0000;
-        } while ((var_r1 >> 0x10) != 0);
+    for (var_r1 = (sp0 & 0xF); var_r1 != 0; var_r1--) {
+        sp0 = PseudoRandom32();
     }
     gPseudoRandom = sp0;
 
@@ -827,23 +823,19 @@ void Task_8092A0C(void)
 }
 
 // (95%+) https://decomp.me/scratch/bOETy
-NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092AC8.inc", void Task_8092AC8(void))
+void Task_8092AC8(void)
 {
     NameEntryScreen *nes = TASK_DATA(gCurTask);
     volatile s32 sp0;
     s32 temp_r2;
     s32 var_r0;
-    s32 var_r1;
+    s16 var_r1;
     s32 var_r3_2;
     u8 temp_r0;
 
     sp0 = PseudoRandom32();
-    var_r1 = (sp0 & 0xF) << 0x10;
-    if (var_r1 != 0) {
-        do {
-            sp0 = PseudoRandom32();
-            var_r1 -= Q(256);
-        } while ((var_r1 >> 0x10) != 0);
+    for (var_r1 = (sp0 & 0xF); var_r1 != 0; var_r1--) {
+        sp0 = PseudoRandom32();
     }
     gPseudoRandom = sp0;
     if (2 & gPressedKeys) {
@@ -876,7 +868,10 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092AC8.inc", void Task_80
         }
     }
 
-    nes->unk2 = ((s32)(nes->unk3C - 0x1A) >> 4) + gUnknown_080D74B8[(u8)(((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4))];
+    {
+        u8 idx = (((s32)(nes->unk40 - 0x34) >> 4) + (nes->unk12 >> 4));
+        nes->unk2 = gUnknown_080D74B8[idx] + ((s32)(nes->unk3C - 0x1A) >> 4);
+    }
     if (0x200 & gPressedKeys) {
         nes->unk3 = 1;
         sub_80937DC(nes);
@@ -911,7 +906,6 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__Task_8092AC8.inc", void Task_80
         gCurTask->main = Task_8092690;
     }
 }
-END_NONMATCH
 
 void sub_8092CC8(NameEntryScreen *nes)
 {
@@ -1280,38 +1274,49 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_80932E0.inc", void sub_8093
 }
 END_NONMATCH
 
-// (84.82%) https://decomp.me/scratch/mbEYt
-NONMATCH("asm/non_matching/game/sa3/options/nes__sub_80933B0.inc", void sub_80933B0(NameEntryScreen *nes))
+void sub_80933B0(NameEntryScreen *nes)
 {
-    u32 sp0;
-    u32 sp4;
-    s32 temp_r1_2;
-    s32 temp_r1_3;
-    u16 var_r3;
+    u8 sp0;
     u32 temp_r2_2;
-    u16 var_r0;
-    u8 i;
-    u8 temp_r1;
-    u8 temp_r2;
     u8 temp_r5;
+    u8 temp_r2;
+    u8 i;
+    u16 var_r3;
+    u16 var_r0;
     winreg_t *ptr;
+    u32 tbl;
+    u32 zero;
+    u32 two;
+    u32 unkC = (u16)nes->unkC >> 8;
 
     gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
 
     temp_r5 = (u8)((s32)nes->unk30 >> 8);
-    temp_r2 = temp_r5 + ((u16)nes->unkC >> 8);
-    sp0 = (temp_r2 + 0xE8);
+    temp_r2 = temp_r5 + unkC;
+    sp0 = (u8)(temp_r2 + 0xE8);
     temp_r2_2 = (u32)(nes->unk2C << 8) >> 0x10;
     gHBlankCopyTarget = (void *)&REG_WIN0H;
     gHBlankCopySize = sizeof(winreg_t);
     ptr = gBgOffsetsHBlankPrimary;
-    for (i = 0; i < DISPLAY_HEIGHT; i++) {
-        if ((i >= (u32)temp_r5) && ((s32)i < (s32)(temp_r5 + 0xC))) {
-            var_r3 = temp_r2_2 + gUnknown_080D74CE[i - temp_r5][0];
-            var_r0 = temp_r2_2 + gUnknown_080D74CE[i - temp_r5][1];
-        } else if (((s32)i >= (s32)(temp_r2 - 12)) && (i < (u32)temp_r2)) {
-            var_r3 = temp_r2_2 + gUnknown_080D74CE[i - sp0][0];
-            var_r0 = temp_r2_2 + gUnknown_080D74CE[i - sp0][1];
+    i = 0;
+    tbl = (u32)gUnknown_080D74CE;
+    zero = i;
+    two = 2;
+    for (; i < DISPLAY_HEIGHT; i++) {
+        if ((i >= temp_r5) && ((s32)i < (s32)(temp_r5 + 0xC))) {
+            u32 off = (i - temp_r5) * 4;
+            u32 a = *(u16 *)(zero + off + tbl);
+            u32 b;
+            var_r3 = temp_r2_2 + a;
+            b = *(u16 *)(off + two + tbl);
+            var_r0 = temp_r2_2 + b;
+        } else if (((s32)i >= (s32)(temp_r2 - 12)) && (i < temp_r2)) {
+            u32 off = (i - sp0) * 4;
+            u32 a = *(u16 *)(zero + off + tbl);
+            u32 b;
+            var_r3 = temp_r2_2 + a;
+            b = *(u16 *)(off + two + tbl);
+            var_r0 = temp_r2_2 + b;
         } else {
             var_r3 = (temp_r2_2 + 30);
             var_r0 = (temp_r2_2 + 0xD3);
@@ -1320,7 +1325,6 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_80933B0.inc", void sub_8093
         ptr += 1;
     }
 }
-END_NONMATCH
 
 void sub_80934B0(NameEntryScreen *nes)
 {

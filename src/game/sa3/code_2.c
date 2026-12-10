@@ -448,8 +448,7 @@ void sub_809B970(Code_2_0__270 *strc)
     strc->unk9 = var_r0_3;
 }
 
-// (99.51%) https://decomp.me/scratch/WJqsx
-NONMATCH("asm/non_matching/game/sa3/c21__sub_809BA58.inc", bool32 sub_809BA58(Code_2_0__270 *strc))
+bool32 sub_809BA58(Code_2_0__270 *strc)
 {
     Sprite *s;
     s16 var_r0_2;
@@ -491,7 +490,14 @@ NONMATCH("asm/non_matching/game/sa3/c21__sub_809BA58.inc", bool32 sub_809BA58(Co
                 s32 unk9 = *(vu8 *)&strc->unk9;
                 switch (unk9) {
                     case 2: {
+#ifndef NON_MATCHING
+                        // TODO: Fake-match
+                        register u32 c asm("r0") = var_r8;
+                        asm("" : "+r"(c));
+                        if (c == 0) {
+#else
                         if (var_r8 == 0) {
+#endif
                             sp0 = gUnknown_080D943E[0];
                             var_sl = gUnknown_080D9404[0];
                         } else {
@@ -504,7 +510,14 @@ NONMATCH("asm/non_matching/game/sa3/c21__sub_809BA58.inc", bool32 sub_809BA58(Co
                     } break;
 
                     case 3: {
+#ifndef NON_MATCHING
+                        // TODO: Fake-match
+                        register u32 c asm("r1") = var_r8;
+                        asm("" : "+r"(c));
+                        if (c == 0) {
+#else
                         if (var_r8 == 0) {
+#endif
                             sp0 = gUnknown_080D943E[1];
                             var_sl = gUnknown_080D9404[4];
                         } else {
@@ -516,7 +529,14 @@ NONMATCH("asm/non_matching/game/sa3/c21__sub_809BA58.inc", bool32 sub_809BA58(Co
                     } break;
 
                     case 4: {
+#ifndef NON_MATCHING
+                        // TODO: Fake-match
+                        register u32 c asm("r2") = var_r8;
+                        asm("" : "+r"(c));
+                        if (c == 0) {
+#else
                         if (var_r8 == 0) {
+#endif
                             sp0 = gUnknown_080D943E[2];
                             var_sl = gUnknown_080D9404[2];
                         } else {
@@ -528,7 +548,14 @@ NONMATCH("asm/non_matching/game/sa3/c21__sub_809BA58.inc", bool32 sub_809BA58(Co
                     } break;
 
                     case 5: {
+#ifndef NON_MATCHING
+                        // TODO: Fake-match
+                        register u32 c asm("r0") = var_r8;
+                        asm("" : "+r"(c));
+                        if (c == 1) {
+#else
                         if (var_r8 == 1) {
+#endif
                             sp0 = (u32)gUnknown_080D9444[0];
                             sp4 = (u32)gUnknown_080D9444[2];
                             var_sl = gUnknown_080D9404[7];
@@ -549,8 +576,18 @@ NONMATCH("asm/non_matching/game/sa3/c21__sub_809BA58.inc", bool32 sub_809BA58(Co
         }
     } else if (*strc->unk4 == 0x19 || *strc->unk4 == 0x1A || *strc->unk4 == 0x1B) {
     block_41:
+#ifndef NON_MATCHING
+        // TODO: Fake-match
+        {
+            register u32 z asm("r0") = 0;
+            asm("" : "+r"(z));
+            strc->unk9 = z;
+            sp8 = z;
+        }
+#else
         strc->unk9 = 0;
         sp8 = 0;
+#endif
         {
             u32 unk4 = *strc->unk4;
             if (unk4 == 0x1B) {
@@ -560,7 +597,14 @@ NONMATCH("asm/non_matching/game/sa3/c21__sub_809BA58.inc", bool32 sub_809BA58(Co
         goto block_46;
     } else {
         if (*strc->unk4 == 0x1C) {
+#ifndef NON_MATCHING
+            // TODO: Fake-match
+            register u32 z asm("r1") = 0;
+            asm("" : "+r"(z));
+            sp8 = z;
+#else
             sp8 = 0;
+#endif
             strc->unk9 = 1;
         }
 
@@ -674,7 +718,6 @@ ret_1:
 
     return 1U;
 }
-END_NONMATCH
 
 // returns VRAM tile pointer
 void *CreateSomeTask_809BF3C(void *param0, void *param1, void *param2, void *param3, void *tiles)
