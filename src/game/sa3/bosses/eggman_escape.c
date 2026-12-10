@@ -6,6 +6,7 @@
 #include "game/sa3/stage/stage.h" // gStageData
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/player_callbacks.h"
+#include "game/shared/stage/terrain_collision.h"
 #include "game/sa3/bosses/eggman_escape.h"
 #include "constants/animations.h"
 #include "constants/move_states.h"
@@ -71,10 +72,61 @@ void TaskDestructor_C8_807A500(struct Task *t);
 
 extern void sub_8027658();
 extern void sub_8027620(s16 screenX, s16 screenY);
+extern void sub_80BE46C(Sprite *s);
+extern void sub_80BECF8(Sprite *s, SpriteTransform *transform, BgAffineReg *affine);
 
 extern const Strc_80D5A6C gUnknown_080D5A6C[10];
+extern const u8 gUnknown_080D5AE4[4];
 extern const u16 gUnknown_080D5AE8[7];
 extern const s16 gUnknown_080D5AF6[4];
+
+typedef struct {
+    /* 0x00 */ u16 anim;
+    /* 0x02 */ u8 variant;
+    /* 0x03 */ u8 tileCount;
+    /* 0x04 */ u32 tiles;
+} EggescAnimSpriteEntry;
+
+typedef struct {
+    /* 0x00 */ u16 anim;
+    /* 0x02 */ u8 variant;
+    /* 0x03 */ u8 unk3;
+    /* 0x04 */ u32 unk4;
+    /* 0x08 */ u8 filler8[0xC];
+    /* 0x14 */ s32 unk14;
+    /* 0x18 */ s32 unk18;
+} EggescColorStruct;
+
+typedef struct EggescNode {
+    /* 0x00 */ u8 unk0;
+    /* 0x01 */ u8 unk1;
+    /* 0x02 */ u8 unk2;
+    /* 0x03 */ u8 unk3;
+    /* 0x04 */ u32 unk4;
+    union {
+        struct {
+            /* 0x08 */ u16 unk8;
+            /* 0x0A */ u16 unkA;
+            /* 0x0C */ s16 unkC;
+            /* 0x0E */ s16 unkE;
+        } init;
+        struct {
+            /* 0x08 */ s32 qWorldY;
+            /* 0x0C */ s32 qWorldX;
+        } pos;
+    } u;
+    /* 0x10 */ s16 unk10;
+    /* 0x12 */ s16 unk12;
+    /* 0x14 */ Sprite *spr14;
+    /* 0x18 */ const EggescColorStruct *unk18;
+    /* 0x1C */ s32 *unk1C;
+    /* 0x20 */ EggescAnimSpriteEntry *unk20;
+    /* 0x24 */ s32 *unk24;
+    /* 0x28 */ s32 unk28;
+    /* 0x2C */ s16 unk2C;
+    /* 0x2E */ u16 unk2E;
+    /* 0x30 */ struct EggescNode *unk30[0];
+} EggescNode;
 
 void sub_8078DB0(s16 anim, s8 pattern, s16 param2, bool8 param3)
 {
@@ -164,18 +216,292 @@ void sub_8078E34(s32 *param0, VoidFn fn)
     s->frameFlags = 0x2000;
 }
 
-// TODO: This *might* be an inline function?
-//       It is unused, but there's similar structure below it.
-//       But usually an implementation of an inlined function appears later in OG code
-NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__GemerlUnusedRecursiveFunc.inc", void GemerlUnusedRecursiveFunc()) { }
+void GemerlUnusedRecursiveFunc(EggescNode **param0, u8 param1, Vec2_32 *screenPos, s16 *scale, s16 rotation, u8 *arg5)
+{
+    s16 localScale[2];
+    Vec2_32 localPos;
+    s16 localRot;
+    s16 i;
+
+    for (i = param1 - 1; i >= 0; i--) {
+        EggescNode *data = param0[i];
+        u8 j;
+
+        DmaCopy32(3, &data->unk10, localScale, 4);
+
+        if (rotation != 0) {
+            localPos.x = ((COS(rotation) * data->u.init.unkC) >> 6) - ((SIN(rotation) * data->u.init.unkE) >> 6);
+            localPos.y = ((SIN(rotation) * data->u.init.unkC) >> 6) + ((COS(rotation) * data->u.init.unkE) >> 6);
+        } else {
+            localPos.x = Q(data->u.init.unkC);
+            localPos.y = Q(data->u.init.unkE);
+        }
+
+        if ((scale[0] != Q(1)) || (scale[1] != Q(1))) {
+            localPos.x = (scale[0] * localPos.x) >> 8;
+            localPos.y = (scale[1] * localPos.y) >> 8;
+            j = 0;
+            do {
+                localScale[j] = (scale[j] * localScale[j]) >> 8;
+                j++;
+            } while (j <= 1);
+        }
+
+        localPos.x += screenPos->x;
+        localPos.y += screenPos->y;
+        {
+            s32 t = rotation + data->u.init.unkA;
+            localRot = t & 0x3FF;
+        }
+        data->unk2C = localRot;
+
+        if (data->unk2 != 0) {
+            GemerlUnusedRecursiveFunc(data->unk30, data->unk2, &localPos, localScale, localRot, arg5);
+        }
+
+        (*arg5)++;
+        data->u.pos.qWorldX = localPos.x + Q(gCamera.x);
+        data->u.pos.qWorldY = localPos.y + Q(gCamera.y);
+
+        if ((i + *arg5) & 2) {
+            data->unk10 = COS(localRot) >> 4;
+        } else {
+            data->unk10 = -COS(localRot) >> 4;
+        }
+
+        if ((i + *arg5) & 4) {
+            data->unk12 = SIN(localRot) >> 4;
+        } else {
+            data->unk12 = -SIN(localRot) >> 4;
+        }
+    }
+}
+
+// Blocker: agbcc keeps i in r4 & unk18 in r6 (pushing qX to r8 & inverting loop header)
+// vs target's qX in r6, i in r8, unk18 in ip, and top bge; b.
+NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079194.inc", void sub_8079194(EggescNode **arg0, u8 arg1, u8 arg2, u8 *arg3))
+{
+    s16 localScale[2];
+    SpriteTransform transform;
+    s16 localRot;
+    s16 i;
+
+    memcpy(localScale, gUnknown_080D5AE4, sizeof(localScale));
+    *(u16 *)&localRot = 4;
+
+    for (i = arg1 - 1; i >= 0; i--) {
+        EggescNode *node = arg0[i];
+        s32 qX = node->u.pos.qWorldX;
+        s32 qY = node->u.pos.qWorldY;
+        s32 res;
+        s32 screenX;
+        s32 camX;
+        Sprite *s;
+
+        node->unk12 += 0x40;
+        qX += node->unk10;
+        qY += node->unk12;
+
+        res = SA2_LABEL(sub_801F07C)(I(qY), I(qX), 1, 8, NULL, SA2_LABEL(sub_801EE64));
+        if ((res < 0) && (node->unk12 > 0)) {
+            node->unk12 = (node->unk12 - (node->unk12 << 6)) >> 6;
+            node->unk10 = ((node->unk10 << 6) - node->unk10) >> 6;
+            qY += Q(res + 1);
+        }
+
+        camX = gCamera.x;
+        screenX = I(qX);
+        if (((camX > screenX) && (node->unk10 < 0)) || (((camX + DISPLAY_WIDTH) < screenX) && (node->unk10 > 0))) {
+            node->unk10 *= -1;
+        }
+
+        node->u.pos.qWorldX = qX;
+        node->u.pos.qWorldY = qY;
+
+        if (((gStageData.timer + (i * 8)) & 0x1F) == 0) {
+            sub_8079758(6, screenX, I(qY), 0, 0, 0x14, 0, arg3);
+        }
+
+        qX -= Q(gCamera.x);
+        qY -= Q(gCamera.y);
+
+        if (node->unk2 != 0) {
+            sub_8079194(node->unk30, node->unk2, arg2, arg3);
+        }
+
+        if (node->unk2C != 0) {
+            s32 v = node->unk2C;
+            *(u16 *)&localRot = v;
+        }
+
+        s = node->spr14;
+        if ((s != NULL) && (!(*(const u32 *)node->unk18 & 4) || !(s->frameFlags & SPRITE_FLAG_MASK_ANIM_OVER))) {
+            const u32 *unk18 = (const u32 *)node->unk18;
+            u32 flags = s->frameFlags & ~SPRITE_FLAG_MASK_PRIORITY;
+            s->frameFlags = flags;
+            s->frameFlags = flags | ((((node->unk4 & 0xC00000) >> 22) + ((*unk18 & 0xC00000) >> 22)) << 12);
+            s->oamFlags = ((((node->unk4 & 0x3FE000) >> 13) + ((*unk18 & 0x3FE000) >> 13)) << 6);
+
+            if ((*(const u32 *)node->unk18 & 8)
+                && ((localRot != 0) || ((SPRITE_FLAG_GET(node->spr14, BG_ID) > 1) && (gDispCnt & 3)))) {
+                Sprite *s2 = node->spr14;
+                u32 ff = s2->frameFlags & ~SPRITE_FLAG_MASK_ROT_SCALE;
+                s2->frameFlags = ff;
+                s2->frameFlags = ff | (SPRITE_FLAG_MASK_ROT_SCALE_ENABLE | gNextFreeAffineIndex);
+                gNextFreeAffineIndex++;
+                node->spr14->frameFlags |= SPRITE_FLAG_MASK_ROT_SCALE_DOUBLE_SIZE;
+
+                transform.rotation = localRot;
+                transform.qScaleX = localScale[0];
+                transform.qScaleY = localScale[1];
+                transform.x = I(qX);
+                transform.y = I(qY);
+
+                if (node->unk20->tiles & 0xF0000000) {
+                    Sprite *spr = node->spr14;
+                    sub_80BECF8(spr, &transform, &gBgAffineRegs[(spr->frameFlags >> 15) - 2]);
+                } else {
+                    TransformSprite(node->spr14, &transform);
+                }
+            } else {
+                Sprite *s2;
+                node->spr14->x = I(qX);
+                node->spr14->y = I(qY);
+                s2 = node->spr14;
+                s2->frameFlags &= ~SPRITE_FLAG_MASK_ROT_SCALE_ENABLE;
+                if (node->unk4 & 1) {
+                    s2->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+                }
+                if (node->unk4 & 2) {
+                    node->spr14->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
+                }
+            }
+
+            if (arg2 != 0) {
+                if (node->spr14->frameFlags & SPRITE_FLAG_MASK_BG_ID) {
+                    sub_80BE46C(node->spr14);
+                } else {
+                    DisplaySprite(node->spr14);
+                }
+            }
+        }
+    }
+}
 END_NONMATCH
 
-// Very similar to sub_8079468
-NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079194.inc", void sub_8079194(u8 *arg0, u8 arg1, u8 arg2, u8 *arg3)) { }
-END_NONMATCH
+// Same register allocation blocker as sub_8079194.
+NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079468.inc", void sub_8079468(EggescNode **arg0, u8 arg1, u8 arg2, u8 *arg3))
+{
+    s16 localScale[2];
+    SpriteTransform transform;
+    s16 localRot;
+    s16 i;
 
-// Very similar to sub_8079194
-NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079468.inc", void sub_8079468(u8 *arg0, u8 arg1, u8 arg2, u8 *arg3)) { }
+    memcpy(localScale, gUnknown_080D5AE4, sizeof(localScale));
+    *(u16 *)&localRot = 4;
+
+    for (i = arg1 - 1; i >= 0; i--) {
+        EggescNode *node = arg0[i];
+        s32 qX = node->u.pos.qWorldX;
+        s32 qY = node->u.pos.qWorldY;
+        s32 res;
+        s32 screenX;
+        s32 camX;
+        Sprite *s;
+
+        node->unk12 += 0x40;
+        qX += node->unk10;
+        qY += node->unk12;
+
+        if (node->unk12 < -0x400) {
+            node->unk12 += 0x400;
+        }
+
+        res = SA2_LABEL(sub_801F07C)(I(qY), I(qX), 1, 8, NULL, SA2_LABEL(sub_801EE64));
+        if ((res < 0) && (node->unk12 > 0)) {
+            node->unk12 = (node->unk12 - (node->unk12 << 6)) >> 6;
+            node->unk10 = ((node->unk10 << 6) - node->unk10) >> 6;
+            qY += Q(res + 1);
+        }
+
+        camX = gCamera.x;
+        screenX = I(qX);
+        if ((((camX + 16) > screenX) && (node->unk10 < 0)) || (((camX + (DISPLAY_WIDTH - 16)) < screenX) && (node->unk10 > 0))) {
+            node->unk10 *= -1;
+        }
+
+        node->u.pos.qWorldX = qX;
+        node->u.pos.qWorldY = qY;
+
+        if (((gStageData.timer + (i * 8)) & 0x1F) == 0) {
+            sub_8079758(6, screenX, I(qY), 0, 0, 0x14, 0, arg3);
+        }
+
+        qX -= Q(gCamera.x);
+        qY -= Q(gCamera.y);
+
+        if (node->unk2 != 0) {
+            sub_8079194(node->unk30, node->unk2, arg2, arg3);
+        }
+
+        if (node->unk2C != 0) {
+            s32 v = node->unk2C;
+            *(u16 *)&localRot = v;
+        }
+
+        s = node->spr14;
+        if ((s != NULL) && (!(*(const u32 *)node->unk18 & 4) || !(s->frameFlags & SPRITE_FLAG_MASK_ANIM_OVER))) {
+            const u32 *unk18 = (const u32 *)node->unk18;
+            u32 flags = s->frameFlags & ~SPRITE_FLAG_MASK_PRIORITY;
+            s->frameFlags = flags;
+            s->frameFlags = flags | ((((node->unk4 & 0xC00000) >> 22) + ((*unk18 & 0xC00000) >> 22)) << 12);
+            s->oamFlags = ((((node->unk4 & 0x3FE000) >> 13) + ((*unk18 & 0x3FE000) >> 13)) << 6);
+
+            if ((*(const u32 *)node->unk18 & 8)
+                && ((localRot != 0) || ((SPRITE_FLAG_GET(node->spr14, BG_ID) > 1) && (gDispCnt & 3)))) {
+                Sprite *s2 = node->spr14;
+                u32 ff = s2->frameFlags & ~SPRITE_FLAG_MASK_ROT_SCALE;
+                s2->frameFlags = ff;
+                s2->frameFlags = ff | (SPRITE_FLAG_MASK_ROT_SCALE_ENABLE | gNextFreeAffineIndex);
+                gNextFreeAffineIndex++;
+                node->spr14->frameFlags |= SPRITE_FLAG_MASK_ROT_SCALE_DOUBLE_SIZE;
+
+                transform.rotation = localRot;
+                transform.qScaleX = localScale[0];
+                transform.qScaleY = localScale[1];
+                transform.x = I(qX);
+                transform.y = I(qY);
+
+                if (node->unk20->tiles & 0xF0000000) {
+                    Sprite *spr = node->spr14;
+                    sub_80BECF8(spr, &transform, &gBgAffineRegs[(spr->frameFlags >> 15) - 2]);
+                } else {
+                    TransformSprite(node->spr14, &transform);
+                }
+            } else {
+                Sprite *s2;
+                node->spr14->x = I(qX);
+                node->spr14->y = I(qY);
+                s2 = node->spr14;
+                s2->frameFlags &= ~SPRITE_FLAG_MASK_ROT_SCALE_ENABLE;
+                if (node->unk4 & 1) {
+                    s2->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+                }
+                if (node->unk4 & 2) {
+                    node->spr14->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
+                }
+            }
+
+            if (arg2 != 0) {
+                if (node->spr14->frameFlags & SPRITE_FLAG_MASK_BG_ID) {
+                    sub_80BE46C(node->spr14);
+                } else {
+                    DisplaySprite(node->spr14);
+                }
+            }
+        }
+    }
+}
 END_NONMATCH
 
 struct Task *sub_8079758(u8 stateIndex, s16 x, s16 y, s16 arg3, u16 angle, u8 arg5, s16 arg6, u8 *vram)

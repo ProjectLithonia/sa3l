@@ -801,73 +801,57 @@ void sub_80725FC(EggChaserBoss *boss)
     }
 }
 
-// (85.61%) https://decomp.me/scratch/thhCX
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_5__sub_80728B4.inc", void sub_80728B4(EggChaserBoss *boss))
+static inline void sub_80734EC_inline(Player *p)
 {
-    Player *p;
-    Player *partner;
-    Sprite *sprMaceNode;
-    Sprite *sprMace;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    u16 temp_r4_5;
-    u16 temp_r4_6;
-    u16 temp_r5_2;
-    u8 var_r4;
-    u8 var_r4_2;
-    u8 var_r5;
-    u8 var_r5_2;
-    EggChaserBossPlatform *platform;
-    EggChaserBoss *taskBoss;
+    u8 i;
+    EggChaserBoss *taskBoss = TASK_DATA(gCurTask);
+    Sprite *s = &taskBoss->sprMace;
+
+    if (sub_802C080(p) == 0) {
+        sub_8020CE0(s, I(taskBoss->unk40), I(taskBoss->unk44), 0, p);
+
+        s = &taskBoss->sprMaceNode;
+        for (i = 0; i < 8; i++) {
+            sub_8020CE0(s, I(taskBoss->unk48[i].x), I(taskBoss->unk48[i].y), 0, p);
+        }
+    }
+}
+
+void sub_80728B4(EggChaserBoss *boss)
+{
+    u8 i;
 
     Sprite *sprCockpit = &boss->sprCockpit;
     Sprite *sprEggman = &boss->sprEggman;
     Sprite *sprRail = &boss->sprRail;
     Sprite *sprRailPiece = &boss->sprRailPiece;
-    Sprite *sprGears = boss->sprGears;
+    Sprite *s = boss->sprGears;
 
-    sprGears->x = I(boss->qWorldX) - gCamera.x - 120;
-    sprGears->y = I(boss->qWorldY) - gCamera.y;
-    UpdateSpriteAnimation(sprGears);
-    DisplaySprite(sprGears);
-    sprGears = &boss->sprGears[1];
-    sprGears->x = I(boss->qWorldX) - gCamera.x + 120;
-    sprGears->y = I(boss->qWorldY) - gCamera.y;
-    UpdateSpriteAnimation(sprGears);
-    DisplaySprite(sprGears);
+    s->x = I(boss->qWorldX) - gCamera.x - 120;
+    s->y = I(boss->qWorldY) - gCamera.y;
+    UpdateSpriteAnimation(s);
+    DisplaySprite(s);
+    s = &boss->sprGears[1];
+    s->x = I(boss->qWorldX) - gCamera.x + 120;
+    s->y = I(boss->qWorldY) - gCamera.y;
+    UpdateSpriteAnimation(s);
+    DisplaySprite(s);
 
     if (sprCockpit->variant == 2) {
-        sprMace = &boss->sprMace;
-        sprMace->x = I(boss->unk40) - gCamera.x;
-        sprMace->y = I(boss->unk44) - gCamera.y;
-        DisplaySprite(sprMace);
-        sprMaceNode = &boss->sprMaceNode;
+        s = &boss->sprMace;
+        s->x = I(boss->unk40) - gCamera.x;
+        s->y = I(boss->unk44) - gCamera.y;
+        DisplaySprite(s);
+        s = &boss->sprMaceNode;
 
-        for (var_r5 = 0; var_r5 < 8; var_r5++) {
-            sprMaceNode->x = I(boss->unk48[var_r5].x) - gCamera.x;
-            sprMaceNode->y = I(boss->unk48[var_r5].y) - gCamera.y;
-            DisplaySprite(sprMaceNode);
+        for (i = 0; i < 8; i++) {
+            s->x = I(boss->unk48[i].x) - gCamera.x;
+            s->y = I(boss->unk48[i].y) - gCamera.y;
+            DisplaySprite(s);
         }
 
-        p = boss->players[0];
-        taskBoss = TASK_DATA(gCurTask);
-        sprMace = &boss->sprMace;
-        if (sub_802C080(p) == 0) {
-            sub_8020CE0(sprMace, I(taskBoss->unk40), I(taskBoss->unk44), 0, p);
-            for (var_r4 = 0; var_r4 < 8; var_r4++) {
-                sub_8020CE0(&taskBoss->sprMaceNode, I(taskBoss->unk48[var_r4].x), I(taskBoss->unk48[var_r4].y), 0, p);
-            }
-        }
-        partner = boss->players[1];
-        taskBoss = TASK_DATA(gCurTask);
-        sprMace = &taskBoss->sprMace;
-        if (sub_802C080(partner) == 0) {
-            sub_8020CE0(sprMace, I(taskBoss->unk40), I(taskBoss->unk44), 0, partner);
-
-            for (var_r4 = 0; var_r4 < 8; var_r4++) {
-                sub_8020CE0(&taskBoss->sprMaceNode, I(taskBoss->unk48[var_r4].x), I(taskBoss->unk48[var_r4].y), 0, partner);
-            }
-        }
+        sub_80734EC_inline(boss->players[0]);
+        sub_80734EC_inline(boss->players[1]);
     }
     sprCockpit->x = I(boss->qWorldX + boss->unk10) - gCamera.x;
     sprCockpit->y = I(boss->qWorldY) - gCamera.y;
@@ -896,12 +880,11 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_5__sub_80728B4.inc", void sub_80
     sprRailPiece->y = I(boss->qWorldY) - gCamera.y;
     sprRailPiece->frameFlags &= 0xFFFFFBFF;
 
-    for (var_r5_2 = 0; var_r5_2 < 23; var_r5_2++) {
+    for (i = 0; i < 23; i++) {
         DisplaySprite(sprRailPiece);
         sprRailPiece->x += 8;
     }
 }
-END_NONMATCH
 
 void sub_8072B80(EggChaserBoss *boss)
 {

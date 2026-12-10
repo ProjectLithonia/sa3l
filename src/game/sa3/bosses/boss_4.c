@@ -1094,50 +1094,45 @@ void Task_Guard_806FC2C(void)
 }
 
 // (81.29%) https://decomp.me/scratch/dowwf
+// Blocker: agbcc keeps confetti in r7 & idx in r2 (sub sp, #8) instead of spilling confetti to [sp, #0xc] & keeping idx in r4.
 NONMATCH("asm/non_matching/game/sa3/bosses/boss_4__sub_806FE98.inc", void sub_806FE98(EggCube *boss))
 {
     s32 sp4;
     s32 sp8;
-    Sprite *s;
-    s16 var_r0;
-    s32 temp_r1;
-    s32 temp_r1_2;
-    s32 temp_r2_2;
-    u8 confettiSpriteIndex;
-    u8 var_r5;
+    u8 i;
     EggCubeConfetti *confetti = TASK_DATA(TaskCreate(Task_26C_806FFCC, sizeof(EggCubeConfetti), 0x2300U, 0U, NULL));
 
     confetti->unk268 = 0x96;
     sp4 = boss->qWorldX + Q(20);
     sp8 = boss->qWorldY - Q(40);
 
-    for (var_r5 = 0; var_r5 < 24; var_r5++) {
-        s32 r0, r1;
-        s16 *vecs208;
-        s32 *qWorldXY = &confetti->qWorldPos[var_r5];
-        *qWorldXY++ = sp4;
-        *qWorldXY++ = sp8;
-        vecs208 = &confetti->qVelocities[var_r5];
+    for (i = 0; i < 24; i++) {
+        s32 vy;
+        s32 vx;
+        u8 idx;
+        Sprite *s;
 
-        temp_r2_2 = (var_r5 - 16) * 16;
-        if (1 & var_r5) {
-            *vecs208 = temp_r2_2 - 16;
+        confetti->qWorldPos[i * 2 + 0] = sp4;
+        confetti->qWorldPos[i * 2 + 1] = sp8;
+
+        vx = (i - 16) * 16;
+        if (i & 1) {
+            confetti->qVelocities[i * 2 + 0] = vx - 16;
         } else {
-            *vecs208 = temp_r2_2 + 16;
+            confetti->qVelocities[i * 2 + 0] = vx + 16;
         }
-        vecs208++;
-        r1 = -Q(2);
-        r1 -= ((2 & var_r5) << 5);
-        r1 -= ((1 & var_r5) << 6);
-        *vecs208 = r1;
+        vy = -Q(2);
+        vy -= ((u8)(i & 2)) << 5;
+        vy -= (i & 1) << 6;
+        confetti->qVelocities[i * 2 + 1] = vy;
 
-        confettiSpriteIndex = var_r5 % CONFETTI_SPRITE_COUNT;
-        s = &confetti->sprites8[confettiSpriteIndex];
-        s->tiles = boss->vram3C + confettiSpriteIndex * TILE_SIZE_4BPP;
+        idx = i % CONFETTI_SPRITE_COUNT;
+        s = &confetti->sprites8[idx];
+        s->tiles = boss->vram3C + idx * TILE_SIZE_4BPP;
         s->anim = ANIM_BOSS_4_CONFETTI;
-        s->variant = confettiSpriteIndex;
-        if (confettiSpriteIndex >= ANIM_BOSS_4_CONFETTI_PATTERN_COUNT) {
-            s->variant = confettiSpriteIndex - ANIM_BOSS_4_CONFETTI_PATTERN_COUNT;
+        s->variant = idx;
+        if (idx >= ANIM_BOSS_4_CONFETTI_PATTERN_COUNT) {
+            s->variant = idx - ANIM_BOSS_4_CONFETTI_PATTERN_COUNT;
         }
         s->oamFlags = 0;
         s->animCursor = 0;
