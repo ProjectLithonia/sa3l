@@ -3753,27 +3753,23 @@ void Player_800872C(Player *p)
     Player_80087CC(p);
 }
 
-// (95%+) https://decomp.me/scratch/z8Vt4 — r4/r5 swap, velocityLutIndex shift, 0x7ff0000 constant fold
-NONMATCH("asm/non_matching/game/stage/player__Player_80087CC.inc", void Player_80087CC(Player *p))
+void Player_80087CC(Player *p)
 {
     Sprite2 *temp_r8;
-    s16 temp_r1;
     s32 qSpeed;
-    s16 temp_r0;
     u16 temp_r7;
-    u16 qVelocity;
+    s16 qVelocity;
 
     temp_r8 = &p->spriteInfoBody->s;
     temp_r7 = p->charFlags.anim2 - gPlayerCharacterIdleAnims[p->charFlags.character];
     if (!(DPAD_DOWN & p->keyInput)) {
-        u16 velocityLutIndex;
         p->moveState &= ~0x10;
-        velocityLutIndex = (s16)p->Spindash_Velocity >> 8;
-        if ((s16)velocityLutIndex > 8) {
-            velocityLutIndex = 8;
+        qVelocity = p->Spindash_Velocity >> 8;
+        if (qVelocity > 8) {
+            qVelocity = 8;
         }
 
-        qSpeed = gUnknown_080CE5B8[(s16)velocityLutIndex];
+        qSpeed = gUnknown_080CE5B8[qVelocity];
         if (p->moveState & 1) {
             qSpeed = -qSpeed;
         }
@@ -3784,17 +3780,15 @@ NONMATCH("asm/non_matching/game/stage/player__Player_80087CC.inc", void Player_8
     }
 
     qVelocity = p->Spindash_Velocity;
-    temp_r1 = (s16)qVelocity;
-    if (temp_r1 != 0) {
-        temp_r0 = temp_r1 - (qVelocity >> 5);
-        qVelocity = temp_r0;
-        if (temp_r0 << 0x10 <= 0) {
+    if (qVelocity != 0) {
+        qVelocity -= (qVelocity >> 5);
+        if (qVelocity <= 0) {
             qVelocity = 0;
         }
     }
     if (p->keyInput2 & gStageData.buttonConfig.jump) {
         qVelocity += Q(2);
-        qVelocity = ((s16)qVelocity < Q(8)) ? Q(8) : qVelocity;
+        qVelocity = (qVelocity < Q(8)) ? Q(8) : qVelocity;
 
         p->charFlags.state1 = 1;
         p->charFlags.someFlag1 = 1;
@@ -3816,7 +3810,6 @@ NONMATCH("asm/non_matching/game/stage/player__Player_80087CC.inc", void Player_8
         }
     }
 }
-END_NONMATCH
 
 void Player_800891C(Player *p)
 {
@@ -9753,14 +9746,11 @@ void sub_800FF68(Player *p)
     UpdateSpriteAnimation(s);
 }
 
-// (99.86%) https://decomp.me/scratch/pBsMo
-// NOTE: Reg-swap
-NONMATCH("asm/non_matching/game/stage/player__Task_SuperSonic_TagActionAnimUpdate.inc", void Task_SuperSonic_TagActionAnimUpdate(void))
+void Task_SuperSonic_TagActionAnimUpdate(void)
 {
     Player *p0 = &gPlayers[PLAYER_1];
     PlayerUnk148 *unk148 = p0->unk148.ptr;
-    struct Task **t = &gCurTask;
-    Strc_800FF68 *strc = TASK_DATA(*t);
+    Strc_800FF68 *strc = TASK_DATA(gCurTask);
     Sprite *s = &strc->s;
     Player *p;
 
@@ -9814,18 +9804,18 @@ NONMATCH("asm/non_matching/game/stage/player__Task_SuperSonic_TagActionAnimUpdat
     strc->qWorldY = p->qWorldY;
 
     if (CURRENT_GAME_MODE != GAME_MODE_MP_STORY_COOP) {
-        if (gPlayers->charFlags.anim0 != 290) {
-            TaskDestroy(*t);
+        if (p0->charFlags.anim0 != 290) {
+            TaskDestroy(gCurTask);
             return;
         }
     } else if (gStageData.playerIndex == 0) {
         if (p->unk26 != 1) {
-            TaskDestroy(*t);
+            TaskDestroy(gCurTask);
             return;
         }
     } else if (!((gStageData.buttonConfig.jump | gStageData.buttonConfig.attack | gStageData.buttonConfig.trick) & p->keyInput)
                || (0xA & p->unk14C.arr_u8[0])) {
-        TaskDestroy(*t);
+        TaskDestroy(gCurTask);
         return;
     }
 
@@ -9834,7 +9824,6 @@ NONMATCH("asm/non_matching/game/stage/player__Task_SuperSonic_TagActionAnimUpdat
     UpdateSpriteAnimation(s);
     DisplaySprite(s);
 }
-END_NONMATCH
 
 bool32 sub_8010184(Sprite *s, s32 offsetX, s32 offsetY, s16 hbIndex, Player *p)
 {
@@ -11047,8 +11036,7 @@ block_43:
     return 0;
 }
 
-// (87.57%) https://decomp.me/scratch/0sHHf
-NONMATCH("asm/non_matching/game/stage/player__sub_8011978.inc", s16 sub_8011978(s16 arg0, Player *p))
+s16 sub_8011978(s16 arg0, Player *p)
 {
     s32 sp8;
     s32 spC;
@@ -11065,30 +11053,46 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011978.inc", s16 sub_8011978(
     temp_r1 = p->layer;
     sp8 = (u16)arg0;
     switch (arg0) {
-        case 0:
-            sp14 = SA2_LABEL(sub_801E4E4)(I(sp10) + p->spriteOffsetY, +I(spC) - 2 - p->spriteOffsetX, temp_r1, +8, &p->charFlags.unk28,
-                                          SA2_LABEL(sub_801EE64));
-            var_r2 = SA2_LABEL(sub_801E4E4)(I(sp10) + p->spriteOffsetY, +I(spC) + 2 + p->spriteOffsetX, temp_r1, +8, &p->charFlags.unk29,
+        case 0: {
+            s32 isp10 = I(sp10);
+            s32 a = isp10 + p->spriteOffsetY;
+            s32 ispC = I(spC);
+            s32 b = ispC - 2;
+            b -= p->spriteOffsetX;
+            sp14 = SA2_LABEL(sub_801E4E4)(a, b, temp_r1, +8, &p->charFlags.unk28, SA2_LABEL(sub_801EE64));
+            var_r2 = SA2_LABEL(sub_801E4E4)(isp10 + p->spriteOffsetY, (ispC += 2) + p->spriteOffsetX, temp_r1, +8, &p->charFlags.unk29,
                                             SA2_LABEL(sub_801EE64));
-            break;
-        case 1:
-            sp14 = SA2_LABEL(sub_801E4E4)(I(sp10) - p->spriteOffsetY, +2 + I(spC) + p->spriteOffsetX, temp_r1, -8, &p->charFlags.unk28,
-                                          SA2_LABEL(sub_801EE64));
-            var_r2 = SA2_LABEL(sub_801E4E4)(I(sp10) - p->spriteOffsetY, -2 + I(spC) - p->spriteOffsetX, temp_r1, -8, &p->charFlags.unk29,
+        } break;
+        case 1: {
+            s32 isp10 = I(sp10);
+            s32 a = isp10 - p->spriteOffsetY;
+            s32 ispC = I(spC);
+            s32 b = ispC + 2;
+            b += p->spriteOffsetX;
+            sp14 = SA2_LABEL(sub_801E4E4)(a, b, temp_r1, -8, &p->charFlags.unk28, SA2_LABEL(sub_801EE64));
+            var_r2 = SA2_LABEL(sub_801E4E4)(isp10 - p->spriteOffsetY, (ispC -= 2) - p->spriteOffsetX, temp_r1, -8, &p->charFlags.unk29,
                                             SA2_LABEL(sub_801EE64));
-            break;
-        case 2:
-            sp14 = SA2_LABEL(sub_801E4E4)(I(spC) - p->spriteOffsetY, +I(sp10) - 2 - p->spriteOffsetX, temp_r1, -8, &p->charFlags.unk28,
-                                          SA2_LABEL(sub_801ED24));
-            var_r2 = SA2_LABEL(sub_801E4E4)(I(spC) - p->spriteOffsetY, +I(sp10) + 2 + p->spriteOffsetX, temp_r1, -8, &p->charFlags.unk29,
+        } break;
+        case 2: {
+            s32 ispC = I(spC);
+            s32 a = ispC - p->spriteOffsetY;
+            s32 isp10 = I(sp10);
+            s32 b = isp10 - 2;
+            b -= p->spriteOffsetX;
+            sp14 = SA2_LABEL(sub_801E4E4)(a, b, temp_r1, -8, &p->charFlags.unk28, SA2_LABEL(sub_801ED24));
+            var_r2 = SA2_LABEL(sub_801E4E4)(ispC - p->spriteOffsetY, (isp10 += 2) + p->spriteOffsetX, temp_r1, -8, &p->charFlags.unk29,
                                             SA2_LABEL(sub_801ED24));
-            break;
-        case 3:
-            sp14 = SA2_LABEL(sub_801E4E4)(I(spC) + p->spriteOffsetY, +2 + I(sp10) + p->spriteOffsetX, temp_r1, +8, &p->charFlags.unk28,
-                                          SA2_LABEL(sub_801ED24));
-            var_r2 = SA2_LABEL(sub_801E4E4)(I(spC) + p->spriteOffsetY, -2 - p->spriteOffsetX + I(sp10), temp_r1, +8, &p->charFlags.unk29,
+        } break;
+        case 3: {
+            s32 ispC = I(spC);
+            s32 a = ispC + p->spriteOffsetY;
+            s32 isp10 = I(sp10);
+            s32 b = isp10 + 2;
+            b += p->spriteOffsetX;
+            sp14 = SA2_LABEL(sub_801E4E4)(a, b, temp_r1, +8, &p->charFlags.unk28, SA2_LABEL(sub_801ED24));
+            var_r2 = SA2_LABEL(sub_801E4E4)(ispC + p->spriteOffsetY, (isp10 -= 2) - p->spriteOffsetX, temp_r1, +8, &p->charFlags.unk29,
                                             SA2_LABEL(sub_801ED24));
-            break;
+        } break;
     }
 
     var_r0_2 = var_r2;
@@ -11135,7 +11139,6 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011978.inc", s16 sub_8011978(
     }
     return 0;
 }
-END_NONMATCH
 
 // (95%+) https://decomp.me/scratch/EeIHZ — exact branch/stack; p in r2 vs ip, lsr #0x1e vs #0x18+#6
 NONMATCH("asm/non_matching/game/stage/player__sub_8011BFC.inc", s32 sub_8011BFC(u8 arg0, Player *p))
@@ -11282,22 +11285,20 @@ void sub_8011D08(Player *p)
     }
 }
 
-// (97%+) https://decomp.me/scratch/HDLzj — exact 0x10 stack & insns; global-alloc reg perm only (layer in sl/r3 vs r6)
-NONMATCH("asm/non_matching/game/stage/player__sub_8011E70.inc", void sub_8011E70(Player *p))
+void sub_8011E70(Player *p)
 {
     u8 sp8;
     u32 spC;
     u32 *pSpC;
-    s32 res;
     s32 temp_r5;
     s32 var_r0;
     s32 var_r2_3;
     u8 temp_r2;
-    u8 layer;
+    u32 layer;
     s32 worldX, worldY;
     s32 worldX2, worldY2;
-    u8 var_r2;
-    u8 var_r2_2;
+    u32 var_r2;
+    u32 var_r2_2;
 
     layer = p->layer;
     temp_r5 = p->moveState & 0x80000;
@@ -11306,28 +11307,34 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011E70.inc", void sub_8011E70
         return;
     }
 
-    worldX = I(p->qWorldX) - 3;
-    worldX -= p->spriteOffsetX;
+    {
+        s32 tmp = I(p->qWorldX);
+        tmp -= 3;
+        worldX = tmp - p->spriteOffsetX;
+    }
     worldY = I(p->qWorldY);
     var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
         var_r2 = 0x80 | layer;
     }
-    res = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
-    if (res <= 0) {
-        p->qWorldX -= Q(res);
+    var_r2_3 = SA2_LABEL(sub_801E4E4)(worldX, worldY, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
+    if (var_r2_3 <= 0) {
+        p->qWorldX -= Q(var_r2_3);
         p->qSpeedAirX = Q(0);
     }
-    worldX2 = I(p->qWorldX) + 3;
-    worldX2 += p->spriteOffsetX;
+    {
+        s32 tmp = I(p->qWorldX);
+        tmp += 3;
+        worldX2 = tmp + p->spriteOffsetX;
+    }
     worldY2 = I(p->qWorldY);
     var_r2_2 = layer;
     if (p->qSpeedAirY < Q(3)) {
         var_r2_2 |= 0x80;
     }
-    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
-    if (res <= 0) {
-        p->qWorldX += Q(res);
+    var_r2_3 = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
+    if (var_r2_3 <= 0) {
+        p->qWorldX += Q(var_r2_3);
         p->qSpeedAirX = Q(0);
     }
     pSpC = &spC;
@@ -11352,54 +11359,53 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011E70.inc", void sub_8011E70
         p->qSpeedAirY = 0;
     }
 }
-END_NONMATCH
 
-// Very close to sub_8012118
-// (96%+) https://decomp.me/scratch/kE8GO — jump.c tail-merge on bl sub_801E4E4 & regalloc
-NONMATCH("asm/non_matching/game/stage/player__sub_8011FB8.inc", void sub_8011FB8(Player *p))
+void sub_8011FB8(Player *p)
 {
     u8 sp8;
     u32 spC;
     u32 *pSpC;
-    s32 temp_r0_2;
-    s32 var_r0;
     s32 var_r0_2;
     s32 var_r0_3;
-    s32 var_r1;
     s32 var_r2_2;
     s32 var_r2_3;
     s32 var_r2_4;
-    u8 layer;
-    u8 var_r2;
+    u32 layer;
+    u32 var_r2;
     u32 moveState;
 
     layer = p->layer;
-    if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-        var_r0 = I(p->qWorldX) - 3;
-        var_r0 -= p->spriteOffsetX;
-        var_r1 = I(p->qWorldY);
-        var_r2 = layer;
-        temp_r0_2 = SA2_LABEL(sub_801E4E4)(var_r0, var_r1, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
+    moveState = p->moveState & MOVESTATE_GRAVITY_SWITCHED;
+    if (moveState != 0) {
+        s32 x;
+        {
+            s32 tmp = I(p->qWorldX);
+            tmp -= 3;
+            x = tmp - p->spriteOffsetX;
+        }
+        var_r2_2 = SA2_LABEL(sub_801E4E4)(x, I(p->qWorldY), layer, -8, NULL, SA2_LABEL(sub_801ED24));
     } else {
-        var_r0 = I(p->qWorldX) - 3;
-        var_r0 -= p->spriteOffsetX;
-        var_r1 = I(p->qWorldY);
+        s32 x;
+        s32 y;
+        {
+            s32 tmp = I(p->qWorldX);
+            tmp -= 3;
+            x = tmp - p->spriteOffsetX;
+        }
+        y = I(p->qWorldY);
         var_r2 = layer;
         if (p->qSpeedAirY < Q(3)) {
             var_r2 |= 0x80;
         }
-        temp_r0_2 = SA2_LABEL(sub_801E4E4)(var_r0, var_r1, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
+        var_r2_2 = SA2_LABEL(sub_801E4E4)(x, y, var_r2, -8, NULL, SA2_LABEL(sub_801ED24));
     }
-    var_r2_2 = temp_r0_2;
     if (var_r2_2 <= 0) {
         p->qWorldX -= Q(var_r2_2);
         p->qSpeedAirX = 0;
         p->qSpeedGround = p->qSpeedAirY;
     }
 
-    moveState = p->moveState & 0x10000;
-    pSpC = &spC;
-    if (moveState == 0) {
+    if ((moveState = p->moveState & MOVESTATE_GRAVITY_SWITCHED), pSpC = &spC, moveState == 0) {
         var_r0_2 = sub_8011024(2, p, &sp8, pSpC);
     } else {
         var_r0_2 = sub_8011024(3, p, &sp8, pSpC);
@@ -11414,15 +11420,15 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011FB8.inc", void sub_8011FB8
             p->qSpeedAirY = 0;
         }
     } else if (p->qSpeedAirY >= 0) {
-        pSpC = &spC;
+        u32 *pSpC2 = &spC;
         var_r2_3 = 1;
         if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
             var_r2_3 = 0;
         }
         if (var_r2_3 == 0) {
-            var_r0_3 = sub_8011024(2, p, &sp8, pSpC);
+            var_r0_3 = sub_8011024(2, p, &sp8, pSpC2);
         } else {
-            var_r0_3 = sub_8011024(3, p, &sp8, pSpC);
+            var_r0_3 = sub_8011024(3, p, &sp8, pSpC2);
         }
         var_r2_4 = var_r0_3;
         if (var_r2_4 <= 0) {
@@ -11437,54 +11443,53 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011FB8.inc", void sub_8011FB8
         }
     }
 }
-END_NONMATCH
 
-// Very close to sub_8011FB8
-// (96%+) https://decomp.me/scratch/nAeTi — jump.c tail-merge on bl sub_801E4E4 & regalloc
-NONMATCH("asm/non_matching/game/stage/player__sub_8012118.inc", void sub_8012118(Player *p))
+void sub_8012118(Player *p)
 {
     u8 sp8;
     u32 spC;
     u32 *pSpC;
-    s32 temp_r0_2;
-    s32 var_r0;
     s32 var_r0_2;
     s32 var_r0_3;
-    s32 var_r1;
     s32 var_r2_2;
     s32 var_r2_3;
     s32 var_r2_4;
-    u8 layer;
-    u8 var_r2;
+    u32 layer;
+    u32 var_r2;
     u32 moveState;
 
     layer = p->layer;
-    if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-        var_r0 = I(p->qWorldX) + 3;
-        var_r0 += p->spriteOffsetX;
-        var_r1 = I(p->qWorldY);
-        var_r2 = layer;
-        temp_r0_2 = SA2_LABEL(sub_801E4E4)(var_r0, var_r1, var_r2, +8, NULL, SA2_LABEL(sub_801ED24));
+    moveState = p->moveState & MOVESTATE_GRAVITY_SWITCHED;
+    if (moveState != 0) {
+        s32 x;
+        {
+            s32 tmp = I(p->qWorldX);
+            tmp += 3;
+            x = tmp + p->spriteOffsetX;
+        }
+        var_r2_2 = SA2_LABEL(sub_801E4E4)(x, I(p->qWorldY), layer, +8, NULL, SA2_LABEL(sub_801ED24));
     } else {
-        var_r0 = I(p->qWorldX) + 3;
-        var_r0 += p->spriteOffsetX;
-        var_r1 = I(p->qWorldY);
+        s32 x;
+        s32 y;
+        {
+            s32 tmp = I(p->qWorldX);
+            tmp += 3;
+            x = tmp + p->spriteOffsetX;
+        }
+        y = I(p->qWorldY);
         var_r2 = layer;
         if (p->qSpeedAirY < Q(3)) {
             var_r2 |= 0x80;
         }
-        temp_r0_2 = SA2_LABEL(sub_801E4E4)(var_r0, var_r1, var_r2, +8, NULL, SA2_LABEL(sub_801ED24));
+        var_r2_2 = SA2_LABEL(sub_801E4E4)(x, y, var_r2, +8, NULL, SA2_LABEL(sub_801ED24));
     }
-    var_r2_2 = temp_r0_2;
     if (var_r2_2 <= 0) {
         p->qWorldX += Q(var_r2_2);
         p->qSpeedAirX = 0;
         p->qSpeedGround = p->qSpeedAirY;
     }
 
-    moveState = p->moveState & 0x10000;
-    pSpC = &spC;
-    if (moveState == 0) {
+    if ((moveState = p->moveState & MOVESTATE_GRAVITY_SWITCHED), pSpC = &spC, moveState == 0) {
         var_r0_2 = sub_8011024(2, p, &sp8, pSpC);
     } else {
         var_r0_2 = sub_8011024(3, p, &sp8, pSpC);
@@ -11499,15 +11504,15 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012118.inc", void sub_8012118
             p->qSpeedAirY = 0;
         }
     } else if (p->qSpeedAirY >= 0) {
-        pSpC = &spC;
+        u32 *pSpC2 = &spC;
         var_r2_3 = 1;
         if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
             var_r2_3 = 0;
         }
         if (var_r2_3 == 0) {
-            var_r0_3 = sub_8011024(2, p, &sp8, pSpC);
+            var_r0_3 = sub_8011024(2, p, &sp8, pSpC2);
         } else {
-            var_r0_3 = sub_8011024(3, p, &sp8, pSpC);
+            var_r0_3 = sub_8011024(3, p, &sp8, pSpC2);
         }
         var_r2_4 = var_r0_3;
         if (var_r2_4 <= 0) {
@@ -11522,28 +11527,29 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012118.inc", void sub_8012118
         }
     }
 }
-END_NONMATCH
 
-// (98%+) https://decomp.me/scratch/tA5Se — exact insns & 0x18 stack; only cyclic reg perm (r5/r6/r7: layer/worldY/&spriteOffsetX)
-NONMATCH("asm/non_matching/game/stage/player__sub_801226C.inc", s32 sub_801226C(Player *p))
+s32 sub_801226C(Player *p)
 {
     s32 sp8;
     s32 spC;
     s32 sp10;
     s32 sp14;
     s32 res;
-    u8 layer;
-    u8 var_r2;
+    u32 layer = p->layer;
+    u32 var_r2;
+    u32 var_r2_2;
     s32 worldX, worldY;
     s32 worldX2, worldY2;
 
-    layer = p->layer;
     sp8 = p->qWorldX;
     spC = p->qWorldY;
     sp10 = p->qSpeedAirX;
     sp14 = p->qSpeedAirY;
-    worldX = I(sp8) - 3;
-    worldX -= p->spriteOffsetX;
+    {
+        s32 tmp = I(sp8);
+        tmp -= 3;
+        worldX = tmp - p->spriteOffsetX;
+    }
     worldY = I(spC);
     var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
@@ -11553,14 +11559,17 @@ NONMATCH("asm/non_matching/game/stage/player__sub_801226C.inc", s32 sub_801226C(
     if (res <= 0) {
         p->qWorldX -= Q(res);
     }
-    worldX2 = I(p->qWorldX) + 3;
-    worldX2 += p->spriteOffsetX;
-    worldY2 = I(p->qWorldY);
-    var_r2 = layer;
-    if (p->qSpeedAirY < Q(3)) {
-        var_r2 |= 0x80;
+    {
+        s32 tmp = I(p->qWorldX);
+        tmp += 3;
+        worldX2 = tmp + p->spriteOffsetX;
     }
-    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2, 8, NULL, SA2_LABEL(sub_801ED24));
+    worldY2 = I(p->qWorldY);
+    var_r2_2 = layer;
+    if (p->qSpeedAirY < Q(3)) {
+        var_r2_2 |= 0x80;
+    }
+    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
     if (res <= 0) {
         p->qWorldX += Q(res);
     }
@@ -11575,29 +11584,30 @@ NONMATCH("asm/non_matching/game/stage/player__sub_801226C.inc", s32 sub_801226C(
     p->qSpeedAirY = sp14;
     return res;
 }
-END_NONMATCH
 
-// (98%+) https://decomp.me/scratch/vRdzU — exact insns & 0x18 stack; only cyclic reg perm (r5/r6/r7: layer/worldY/&spriteOffsetX)
-NONMATCH("asm/non_matching/game/stage/player__sub_8012368.inc", s32 sub_8012368(Player *p))
+s32 sub_8012368(Player *p)
 {
     s32 sp8;
     s32 spC;
     s32 sp10;
     s32 sp14;
     s32 res;
-    u8 layer;
-    u8 var_r2;
+    u32 layer = p->layer;
+    u32 var_r2;
+    u32 var_r2_2;
     s32 worldX, worldY;
     s32 worldX2, worldY2;
     s32 r2;
 
-    layer = p->layer;
     sp8 = p->qWorldX;
     spC = p->qWorldY;
     sp10 = p->qSpeedAirX;
     sp14 = p->qSpeedAirY;
-    worldX = I(sp8) - 3;
-    worldX -= p->spriteOffsetX;
+    {
+        s32 tmp = I(sp8);
+        tmp -= 3;
+        worldX = tmp - p->spriteOffsetX;
+    }
     worldY = I(spC);
     var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
@@ -11607,14 +11617,17 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012368.inc", s32 sub_8012368(
     if (res <= 0) {
         p->qWorldX -= Q(res);
     }
-    worldX2 = I(p->qWorldX) + 3;
-    worldX2 += p->spriteOffsetX;
-    worldY2 = I(p->qWorldY);
-    var_r2 = layer;
-    if (p->qSpeedAirY < Q(3)) {
-        var_r2 |= 0x80;
+    {
+        s32 tmp = I(p->qWorldX);
+        tmp += 3;
+        worldX2 = tmp + p->spriteOffsetX;
     }
-    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2, 8, NULL, SA2_LABEL(sub_801ED24));
+    worldY2 = I(p->qWorldY);
+    var_r2_2 = layer;
+    if (p->qSpeedAirY < Q(3)) {
+        var_r2_2 |= 0x80;
+    }
+    res = SA2_LABEL(sub_801E4E4)(worldX2, worldY2, var_r2_2, 8, NULL, SA2_LABEL(sub_801ED24));
     if (res <= 0) {
         p->qWorldX += Q(res);
     }
@@ -11635,30 +11648,30 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012368.inc", s32 sub_8012368(
     p->qSpeedAirY = sp14;
     return res;
 }
-END_NONMATCH
 
-// (96%+) https://decomp.me/scratch/ldMnN — exact insns & 0x18 stack; global-alloc reg perm only (layer sl vs r5, &spriteOffsetY r7 vs r8)
-NONMATCH("asm/non_matching/game/stage/player__sub_801246C.inc", s32 sub_801246C(Player *p))
+s32 sub_801246C(Player *p)
 {
     s32 sp8;
     s32 spC;
     s32 sp10;
     s32 sp14;
     s32 res;
-    u8 layer;
-    u8 var_r2;
-    u8 var_r2_2;
+    u32 layer = p->layer;
+    u32 var_r2;
+    u32 var_r2_2;
     s32 worldX, worldY;
     s32 worldX2, worldY2;
 
-    layer = p->layer;
     sp8 = p->qWorldX;
     spC = p->qWorldY;
     sp10 = p->qSpeedAirX;
     sp14 = p->qSpeedAirY;
 
-    worldX = I(spC) - 3;
-    worldX -= p->spriteOffsetY;
+    {
+        s32 tmp = I(spC);
+        tmp -= 3;
+        worldX = tmp - p->spriteOffsetY;
+    }
     worldY = I(sp8);
     var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
@@ -11669,8 +11682,11 @@ NONMATCH("asm/non_matching/game/stage/player__sub_801246C.inc", s32 sub_801246C(
         p->qWorldY -= Q(res);
     }
 
-    worldX2 = I(p->qWorldY) + 3;
-    worldX2 += p->spriteOffsetY;
+    {
+        s32 tmp = I(p->qWorldY);
+        tmp += 3;
+        worldX2 = tmp + p->spriteOffsetY;
+    }
     worldY2 = I(p->qWorldX);
     var_r2_2 = layer;
     if (p->qSpeedAirY < Q(0)) {
@@ -11688,29 +11704,30 @@ NONMATCH("asm/non_matching/game/stage/player__sub_801246C.inc", s32 sub_801246C(
     p->qSpeedAirY = sp14;
     return res;
 }
-END_NONMATCH
 
-// (96%+) https://decomp.me/scratch/K83Y8 — exact insns & 0x18 stack; global-alloc reg perm only (layer sl vs r5, &spriteOffsetY r7 vs r8)
-NONMATCH("asm/non_matching/game/stage/player__sub_8012550.inc", s32 sub_8012550(Player *p))
+s32 sub_8012550(Player *p)
 {
     s32 sp8;
     s32 spC;
     s32 sp10;
     s32 sp14;
     s32 res;
-    u8 layer;
-    u8 var_r2;
-    u8 var_r2_2;
+    u32 layer = p->layer;
+    u32 var_r2;
+    u32 var_r2_2;
     s32 worldX, worldY;
     s32 worldX2, worldY2;
 
-    layer = p->layer;
     sp8 = p->qWorldX;
     spC = p->qWorldY;
     sp10 = p->qSpeedAirX;
     sp14 = p->qSpeedAirY;
-    worldX = I(spC) - 3;
-    worldX -= p->spriteOffsetY;
+
+    {
+        s32 tmp = I(spC);
+        tmp -= 3;
+        worldX = tmp - p->spriteOffsetY;
+    }
     worldY = I(sp8);
     var_r2 = layer;
     if (p->qSpeedAirY < Q(3)) {
@@ -11720,8 +11737,12 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012550.inc", s32 sub_8012550(
     if (res <= 0) {
         p->qWorldY -= Q(res);
     }
-    worldX2 = I(p->qWorldY) + 3;
-    worldX2 += p->spriteOffsetY;
+
+    {
+        s32 tmp = I(p->qWorldY);
+        tmp += 3;
+        worldX2 = tmp + p->spriteOffsetY;
+    }
     worldY2 = I(p->qWorldX);
     var_r2_2 = layer;
     if (p->qSpeedAirY < Q(0)) {
@@ -11733,14 +11754,12 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8012550.inc", s32 sub_8012550(
     }
 
     res = sub_8011024(1, p, NULL, NULL);
-
     p->qWorldX = sp8;
     p->qWorldY = spC;
     p->qSpeedAirX = sp10;
     p->qSpeedAirY = sp14;
     return res;
 }
-END_NONMATCH
 
 // NOTE: Fake-match!
 void sub_8012634(Player *p)
@@ -14457,8 +14476,7 @@ const s16 gUnknown_080CE6B8[NUM_CHARACTERS][2] = {
     [KNUCKLES] = { 0x0140, 0x0280 }, [AMY] = { 0x0180, 0x0300 },
 };
 
-// (97%+) https://decomp.me/scratch/Hbq4u — only agbcc signed-const canonicalization (0xef/ble vs 0xf0/blt, 0xc0/bgt vs 0xc1/bge)
-NONMATCH("asm/non_matching/game/stage/player__sub_8015C90.inc", void sub_8015C90(Player *p, u32 param2))
+void sub_8015C90(Player *p, u32 param2)
 {
     s16 *temp_r1;
 
@@ -14483,31 +14501,29 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8015C90.inc", void sub_8015C90
     }
 
     if (p->charFlags.character == KNUCKLES) {
-        s16 anim = p->charFlags.anim0;
-        if (anim <= 0xF2) {
-            if (anim < 0xF0) {
-                goto check_85;
-            }
-            p->charFlags.anim0 = 0x18;
-            goto done;
-        }
-    } else if (p->charFlags.character == CREAM) {
-        s16 anim = p->charFlags.anim0;
-        if (anim <= 0xC4) {
-            if (anim >= 0xC1) {
+        switch (p->charFlags.anim0) {
+            case 0xF0:
+            case 0xF1:
+            case 0xF2:
                 p->charFlags.anim0 = 0x18;
                 goto done;
-            }
+        }
+    } else if (p->charFlags.character == CREAM) {
+        switch (p->charFlags.anim0) {
+            case 0xC1:
+            case 0xC2:
+            case 0xC3:
+            case 0xC4:
+                p->charFlags.anim0 = 0x18;
+                goto done;
         }
     }
-check_85:
     if (p->charFlags.anim0 == 0x85) {
         p->charFlags.anim0 = 0x18;
     }
 done:
     SetPlayerCallback(p, Player_800DAF4);
 }
-END_NONMATCH
 
 s32 Player_8015D7C(Player *p)
 {
@@ -16672,8 +16688,7 @@ void Task_80191C8(void)
     DisplaySprite(s);
 }
 
-// (96%+) https://decomp.me/scratch/ukmtA — only gCamera load vs sign-extend r6 swap
-NONMATCH("asm/non_matching/game/stage/player__Task_8019240.inc", void Task_8019240(void))
+void Task_8019240(void)
 {
     s8 sp[8][2];
     Player *p;
@@ -16695,20 +16710,18 @@ NONMATCH("asm/non_matching/game/stage/player__Task_8019240.inc", void Task_80192
     UpdateSpriteAnimation(s);
 
     for (i = 0; i < 4; i++) {
-        struct Camera *cam = &gCamera;
         s32 idx = i + ((1 & temp_r4) * 4);
-        s32 x = temp_r4 * sp[idx][0];
-        s32 y = temp_r4 * sp[idx][1];
-        s32 bx = I(p->qWorldX) - cam->x;
+        s32 x = sp[idx][0] * temp_r4;
+        s32 y = sp[idx][1] * temp_r4;
+        s32 bx = I(p->qWorldX) - gCamera.x;
         s32 by;
 
         s->x = I((s16)(x * 64)) + bx;
-        by = I(p->qWorldY) - cam->y;
+        by = I(p->qWorldY) - gCamera.y;
         s->y = I((s16)(y * 64)) + by + 8;
         DisplaySprite(s);
     }
 }
-END_NONMATCH
 
 void TaskDestructor_8019318(Task *t)
 {
@@ -20174,8 +20187,8 @@ void sub_801D16C(Player *p)
     }
 }
 
-// (98.60%) https://decomp.me/scratch/DkLi0
-NONMATCH("asm/non_matching/game/stage/player__Player_801D1D0.inc", void Player_801D1D0(Player *p))
+// TODO: Fake-match
+void Player_801D1D0(Player *p)
 {
     u32 var_r0;
     s8 var_r2;
@@ -20232,11 +20245,27 @@ NONMATCH("asm/non_matching/game/stage/player__Player_801D1D0.inc", void Player_8
     }
     p->unk148.arr_u8[0] = var_r2;
 
+#ifndef NON_MATCHING
+    {
+        register const s16 *tbl asm("r1") = gSineTable;
+        register u32 r2_tmp asm("r2") = (u8)var_r2;
+        register u32 r0_tmp asm("r0");
+        asm("" : "=r"(r2_tmp) : "0"(r2_tmp));
+        r0_tmp = r2_tmp << 24;
+        var_r0 = (r0_tmp >> 21) + 512;
+        qVariant = Q_2_14_TO_Q_24_8(*(const s16 *)(var_r0 + (uintptr_t)tbl));
+    }
+#else
     var_r0 = (u8)var_r2;
     qVariant = COS_24_8((var_r0)*4);
+#endif
     p->qSpeedAirX = Q_MUL(qVariant, qSpeedGround);
 
-    p->qSpeedAirY = (p->qSpeedAirY < Q(0.5)) ? (p->qSpeedAirY + 24) : (p->qSpeedAirY - 24);
+    if (p->qSpeedAirY < Q(0.5)) {
+        p->qSpeedAirY += 24;
+    } else {
+        p->qSpeedAirY -= 24;
+    }
 
     if (gCamera.unk40 > 0) {
         gCamera.unk40 -= 2;
@@ -20244,7 +20273,6 @@ NONMATCH("asm/non_matching/game/stage/player__Player_801D1D0.inc", void Player_8
         gCamera.unk40 += 4;
     }
 }
-END_NONMATCH
 
 bool16 sub_801D2FC(Player *p)
 {
