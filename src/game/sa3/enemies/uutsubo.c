@@ -232,83 +232,58 @@ void Task_805D3EC(void)
 NONMATCH("asm/non_matching/game/enemies/uutsubo__sub_805D47C.inc", bool32 sub_805D47C(Uutsubo *enemy))
 {
     Stack_805D47C stack;
-    s32 var_r1;
-    s32 var_r3;
     s32 var_r3_2;
     s32 var_r4;
-    u16 *var_sb;
-    u16 temp_r0;
     u8 i;
-    u8 var_r2_2;
-    u16 unk8;
 
     stack.sp8.x = enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]));
     stack.sp8.y = enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]));
     stack.sp0.x = enemy->qHeadPos.x;
     stack.sp0.y = enemy->qHeadPos.y;
-    enemy->qPos.y = enemy->qHeadPos.y + (((stack.sp8.y - enemy->qHeadPos.y) >> 6) * (enemy->unk8[0] >> 6));
-    enemy->qPos.x = enemy->qHeadPos.x + (((stack.sp8.x - enemy->qHeadPos.x) >> 6) * (enemy->unk8[0] >> 6));
+    enemy->qPos.y = stack.sp0.y + (((stack.sp8.y - stack.sp0.y) >> 6) * (enemy->unk8[0] >> 6));
+    enemy->qPos.x = stack.sp0.x + (((stack.sp8.x - stack.sp0.x) >> 6) * (enemy->unk8[0] >> 6));
     enemy->unk8[0] += 0x80;
-    if ((enemy->unk8[0] >> 0x6) < 0x40) {
-        if (enemy->tf.rotation == 0) {
-            var_r1 = ABS(enemy->qPos.x - enemy->qHeadPos.x);
 
-            if (var_r1 < Q(58)) {
-                var_r3 = enemy->qPos.y;
-                if (enemy->qPos.y != 0) {
-                    goto block_6;
-                }
-                stack.result = 0;
-            } else {
-                stack.result = 1;
-            }
-        } else {
-        block_6:
-            if (ABS(enemy->qHeadPos.y - stack.sp0.y) > 0x39FF) {
-                stack.result = 1;
-            } else {
-                stack.result = 0;
-            }
+    if ((enemy->unk8[0] >> 6) < 0x40) {
+        if ((enemy->tf.rotation == 0 && (ABS(enemy->qPos.x - enemy->qHeadPos.x) > 0x39FF))
+            || (enemy->tf.rotation != 0 && (ABS(enemy->qPos.y - stack.sp0.y) > 0x39FF))) {
+            goto set_1;
         }
-    } else {
-        stack.result = 1;
+        goto set_0;
     }
+set_1:
+    stack.result = 1;
+    goto after_set;
+set_0:
+    stack.result = 0;
+after_set:
 
     enemy->qBodyPositions[0].x = enemy->qPos.x;
     enemy->qBodyPositions[0].y = enemy->qPos.y;
 
-    for (i = 0; i < 5 - 1; i++) {
-#ifndef NON_MATCHING
-        register s32 var_r0 asm("r0");
-        register s32 var_r1 asm("r1");
-#else
-        s32 var_r0;
-        s32 var_r1;
-#endif
-
+    for (i = 0; i < 4; i++) {
         if (i == 0) {
             var_r3_2 = 14;
         } else {
             var_r3_2 = 10;
         }
         if (enemy->tf.rotation == 0) {
-            var_r0 = enemy->qBodyPositions[i].x;
-            var_r1 = enemy->qBodyPositions[i + 1].x;
-            var_r4 = var_r0 - var_r1;
+            var_r4 = ((enemy->qBodyPositions[i].x - enemy->qBodyPositions[i + 1].x) >= 0)
+                ? (enemy->qBodyPositions[i].x - enemy->qBodyPositions[i + 1].x)
+                : (enemy->qBodyPositions[i + 1].x - enemy->qBodyPositions[i].x);
         } else {
-            var_r0 = enemy->qBodyPositions[i].y;
-            var_r1 = enemy->qBodyPositions[i + 1].y;
-            var_r4 = var_r0 - var_r1;
-        }
-        if (var_r4 < 0) {
-            var_r4 = var_r0 - var_r1;
+            var_r4 = ((enemy->qBodyPositions[i].y - enemy->qBodyPositions[i + 1].y) >= 0)
+                ? (enemy->qBodyPositions[i].y - enemy->qBodyPositions[i + 1].y)
+                : (enemy->qBodyPositions[i + 1].y - enemy->qBodyPositions[i].y);
         }
         if (var_r4 >= Q(var_r3_2)) {
             stack.sp0.x = enemy->qHeadPos.x;
             stack.sp0.y = enemy->qHeadPos.y;
-            enemy->qBodyPositions[i + 2].x += ((u16)enemy->unk8[i] >> 6) * ((s32)(stack.sp8.y - enemy->qHeadPos.y) >> 6);
-            enemy->qBodyPositions[i + 2].x += ((u16)enemy->unk8[i] >> 6) * ((s32)(stack.sp8.x - enemy->qHeadPos.x) >> 6);
-            enemy->unk8[i] += 0x80;
+            enemy->qBodyPositions[i + 1].y = stack.sp0.y;
+            enemy->qBodyPositions[i + 1].x = stack.sp0.x;
+            enemy->qBodyPositions[i + 1].y += (((stack.sp8.y - stack.sp0.y) >> 6) * (enemy->unk8[i + 1] >> 6));
+            enemy->qBodyPositions[i + 1].x += (((stack.sp8.x - stack.sp0.x) >> 6) * (enemy->unk8[i + 1] >> 6));
+            enemy->unk8[i + 1] += 0x80;
         }
     }
 
@@ -316,31 +291,19 @@ NONMATCH("asm/non_matching/game/enemies/uutsubo__sub_805D47C.inc", bool32 sub_80
 }
 END_NONMATCH
 
-// (48.36%) https://decomp.me/scratch/nPgUO
-NONMATCH("asm/non_matching/game/enemies/uutsubo__sub_805D5F0.inc", bool32 sub_805D5F0(Uutsubo *enemy))
+bool32 sub_805D5F0(Uutsubo *enemy)
 {
-    s32 sp14;
-    Vec2_32 *temp_r3_3;
-    s16 *temp_r5_3;
-    s16 temp_r0;
-    s16 temp_r1_2;
-    s32 *temp_r4_2;
-    s32 temp_r3;
-    s32 temp_r3_2;
-    s32 temp_r5;
-    s32 temp_r5_2;
-    s32 temp_r6;
-    u16 temp_r1;
-    u32 temp_r4;
-    u8 var_r3;
-    u8 var_r8;
+    Vec2_32 sp[2];
+    u8 i;
+    u8 var_r8 = 0;
 
-    var_r8 = 0;
-    temp_r5 = enemy->qHeadPos.x;
-    temp_r3 = enemy->qHeadPos.y;
-    temp_r4 = enemy->unk8[0] >> 6;
-    enemy->qPos.y = temp_r3 + (temp_r4 * ((s32)((enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]))) - temp_r3) >> 6));
-    enemy->qPos.x = temp_r5 + (temp_r4 * ((s32)((enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]))) - temp_r5) >> 6));
+    sp[0].x = enemy->qHeadPos.x;
+    sp[0].y = enemy->qHeadPos.y;
+    sp[1].x = enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]));
+    sp[1].y = enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]));
+
+    enemy->qPos.y = sp[0].y + (((sp[1].y - sp[0].y) >> 6) * (enemy->unk8[0] >> 6));
+    enemy->qPos.x = sp[0].x + (((sp[1].x - sp[0].x) >> 6) * (enemy->unk8[0] >> 6));
     enemy->unk8[0] -= 64;
     if ((enemy->unk8[0] >> 6) > 0x3FU) {
         enemy->unk8[0] = 0;
@@ -348,16 +311,18 @@ NONMATCH("asm/non_matching/game/enemies/uutsubo__sub_805D5F0.inc", bool32 sub_80
     }
     enemy->qBodyPositions[0].x = enemy->qPos.x;
 
-    for (var_r3 = 0; var_r3 < 4; var_r3++) {
-        enemy->qBodyPositions[(var_r3 + 1)].y = enemy->qHeadPos.y;
-        enemy->qBodyPositions[(var_r3 + 1)].x = enemy->qHeadPos.x;
-        enemy->qBodyPositions[(var_r3 + 1)].y
-            += ((u16)enemy->unk8[(var_r3 + 1)] >> 6) * ((s32)((enemy->qUnk28.y - (enemy->region[1] << 0x10)) - enemy->qHeadPos.y) >> 6);
-        enemy->qBodyPositions[(var_r3 + 1)].x
-            += ((u16)enemy->unk8[(var_r3 + 1)] >> 6) * ((s32)((enemy->qUnk28.x - (enemy->region[0] << 0x10)) - enemy->qHeadPos.x) >> 6);
-        enemy->unk8[(var_r3 + 1)] = enemy->unk8[(var_r3 + 1)] - 64;
-        if ((enemy->unk8[(var_r3 + 1)] >> 6) > 0x3FU) {
-            enemy->unk8[(var_r3 + 1)] = 0;
+    for (i = 0; i < 4; i++) {
+        sp[0].x = enemy->qHeadPos.x;
+        sp[0].y = enemy->qHeadPos.y;
+        sp[1].x = enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]));
+        sp[1].y = enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]));
+        enemy->qBodyPositions[i + 1].y = sp[0].y;
+        enemy->qBodyPositions[i + 1].x = sp[0].x;
+        enemy->qBodyPositions[i + 1].y += (((sp[1].y - sp[0].y) >> 6) * (enemy->unk8[i + 1] >> 6));
+        enemy->qBodyPositions[i + 1].x += (((sp[1].x - sp[0].x) >> 6) * (enemy->unk8[i + 1] >> 6));
+        enemy->unk8[i + 1] -= 64;
+        if ((enemy->unk8[i + 1] >> 6) > 0x3FU) {
+            enemy->unk8[i + 1] = 0;
             var_r8 += 1;
         }
     }
@@ -368,7 +333,6 @@ NONMATCH("asm/non_matching/game/enemies/uutsubo__sub_805D5F0.inc", bool32 sub_80
 
     return FALSE;
 }
-END_NONMATCH
 
 void sub_805D708(Uutsubo *enemy, Vec2_32 *param2, u16 *param3, s32 param4)
 {

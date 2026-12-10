@@ -213,45 +213,23 @@ END_NONMATCH
 // (78.64%) https://decomp.me/scratch/gRwMF
 NONMATCH("asm/non_matching/game/enemies/euc__sub_805C280.inc", bool32 sub_805C280(EnemyUnknownStruc0 *arg0))
 {
-    s32 zero = 0;
-    MapEntity *temp_r1_2;
+    u16 zero = 0;
+    s16 worldX = I(arg0->posX);
+    s16 worldY = I(arg0->posY);
+    s16 spawnX = TO_WORLD_POS_RAW(worldX, arg0->regionX);
+    s16 spawnY = TO_WORLD_POS_RAW(worldY, arg0->regionY);
     Sprite *s;
-    Sprite *temp_r3_3;
-    s32 temp_r1;
-    s32 temp_r3;
-    s32 temp_r4_2;
     s16 qWorldX, qWorldY;
-    s32 temp_r5_2;
-    s32 temp_r5_4;
-    s32 temp_r7;
-    s32 temp_sb;
-    s32 temp_sb_2;
-    Player *temp_r7_2;
-    Player *temp_sb_3;
-    s8 temp_r6;
-    u16 temp_r0_4;
-    u16 temp_r4_3;
-    u16 temp_r4_5;
-    u16 temp_r5_3;
-    u16 temp_r5_5;
-    u16 temp_sb_4;
-    u16 temp_sl_2;
-    EUC_Strc40 *temp_r0;
-    void *temp_r4_4;
-    s16 spawnX = TO_WORLD_POS_RAW(I(arg0->posX), arg0->regionX);
-    s16 spawnY = TO_WORLD_POS_RAW(I(arg0->posY), arg0->regionY);
     s8 meX;
 
     s = arg0->spr;
-    qWorldX = (gCamera.x + s->x);
-    qWorldY = (gCamera.y + s->y);
+    qWorldX = (s->x + gCamera.x);
+    qWorldY = (s->y + gCamera.y);
     if (arg0->unk4 != 0) {
         if (gStageData.act != 9) {
             sub_805CEBC__inline(Q(qWorldX), Q(qWorldY), zero, zero, 0, arg0->p);
         } else {
-            qWorldX = Q(s->x + gCamera.x);
-            qWorldY = Q(s->y + gCamera.y);
-            sub_805CEBC__inline(qWorldX, qWorldY, zero, zero, 0, arg0->p);
+            sub_805CEBC__inline(Q(s->x + gCamera.x), Q(s->y + gCamera.y), zero, zero, 0, arg0->p);
         }
         if (GAME_MODE_IS_MULTI_PLAYER(CURRENT_GAME_MODE)) {
             sub_8027578(arg0->me);
@@ -265,23 +243,30 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C280.inc", bool32 sub_805C28
 #endif
     {
         meX = arg0->me->x;
-        if ((GAME_MODE_IS_MULTI_PLAYER(CURRENT_GAME_MODE)) && (meX >= -6 && meX <= -3)) {
+        if ((GAME_MODE_IS_MULTI_PLAYER(CURRENT_GAME_MODE)) && !(meX < -6) && !(meX > -3)) {
             if (gStageData.act != 9) {
-                temp_r4_3 = arg0->regionX;
-                temp_r5_3 = arg0->regionY;
-                temp_sb_3 = arg0->p;
+                u16 temp_r4_3 = arg0->regionX;
+                u16 temp_r5_3 = arg0->regionY;
+                Player *temp_sb_3 = arg0->p;
+                u16 temp_sb_4;
+                u16 temp_sl_2;
+                s32 posX, posY;
+                Player *temp_r4_4;
+
                 sub_805CEBC__inline(arg0->posX, arg0->posY, temp_r4_3, temp_r5_3, 0, temp_sb_3);
                 temp_sb_4 = arg0->regionX;
                 temp_sl_2 = arg0->regionY;
+                posX = arg0->posX;
+                posY = arg0->posY;
                 temp_r4_4 = &gPlayers[6 + meX];
-                sub_805CF38__inline(arg0->posX, arg0->posY, temp_sb_4, temp_sl_2, temp_r4_4);
+                sub_805CF38__inline(posX, posY, temp_sb_4, temp_sl_2, temp_r4_4);
             } else {
                 sub_805CEBC__inline(arg0->posX, arg0->posY, arg0->regionX, arg0->regionY, 0, arg0->p);
             }
 
             return 1U;
         } else {
-            if (!sub_805CF90(spawnX, spawnY, arg0->spr->x, arg0->spr->y)) {
+            if (!sub_805CF90(spawnX, spawnY, s->x, s->y)) {
                 if (arg0->me != NULL) {
                     SET_MAP_ENTITY_NOT_INITIALIZED(arg0->me, arg0->meX);
                 }
@@ -295,13 +280,8 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C280.inc", bool32 sub_805C28
 }
 END_NONMATCH
 
-// (88.72%) https://decomp.me/scratch/BywUv
-NONMATCH("asm/non_matching/game/enemies/euc__sub_805C510.inc", bool32 sub_805C510(Sprite *s))
+bool32 sub_805C510(Sprite *s)
 {
-    s16 temp_r2_5;
-    s16 temp_r4;
-    s16 inSpriteY;
-    s16 cheeseSpriteY;
     u16 absWidth0;
     u16 absHeight0;
     u16 absWidth1;
@@ -323,50 +303,20 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C510.inc", bool32 sub_805C51
     absHeight1 = ABS(sprCheese->hitboxes[1].b.top - sprCheese->hitboxes[1].b.bottom);
 
     if ((absWidth0 != 0) || (absHeight0 != 0)) {
-        temp_r4 = s->x;
-        temp_r2_5 = sprCheese->x;
-        if (temp_r4 <= temp_r2_5) {
-            if ((temp_r4 + absWidth0) < temp_r2_5) {
-                if (temp_r4 < temp_r2_5) {
-                    return result;
-                }
-            } else {
-                goto block_16;
-            }
-        }
-        {
-        block_15:
-            if ((sprCheese->x + absWidth1) >= s->x) {
-            block_16:
-                inSpriteY = s->y;
-                cheeseSpriteY = sprCheese->y;
-                if (inSpriteY <= cheeseSpriteY) {
-                    if ((inSpriteY + absHeight0) < cheeseSpriteY) {
-                        if (inSpriteY >= cheeseSpriteY) {
-                            goto block_19;
-                        }
-                    } else {
-                        goto block_20;
-                    }
-                } else {
-                block_19:
-                    if ((sprCheese->y + absHeight1) >= s->y) {
-                    block_20:
-                        result = 1;
-                    }
-                }
-            }
+        if (((s->x <= sprCheese->x && (s->x + absWidth0) >= sprCheese->x)
+             || (s->x >= sprCheese->x && (sprCheese->x + absWidth1) >= s->x))
+            && ((s->y <= sprCheese->y && (s->y + absHeight0) >= sprCheese->y)
+                || (s->y >= sprCheese->y && (sprCheese->y + absHeight1) >= s->y))) {
+            result = 1;
         }
     }
     return result;
 }
-END_NONMATCH
 
 // (97.62%) https://decomp.me/scratch/xn8lP
 NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(EnemyUnknownStruc0 *arg0))
 {
     Sprite *s;
-    Task *temp_r0;
     s32 worldY;
     s32 worldX;
     s32 qWorldY;
@@ -374,11 +324,11 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(E
     u8 i;
     Player *p = NULL;
     u32 sp8 = 0;
-    s32 posX = I(arg0->posX);
-    s32 posY = I(arg0->posY);
 
-    worldX = TO_WORLD_POS_RAW(posX, arg0->regionX);
-    worldY = TO_WORLD_POS_RAW(posY, arg0->regionY);
+    worldX = I(arg0->posX);
+    worldY = I(arg0->posY);
+    worldX = TO_WORLD_POS_RAW(worldX, arg0->regionX);
+    worldY = TO_WORLD_POS_RAW(worldY, arg0->regionY);
     s = arg0->spr;
     qWorldX = Q(worldX);
     qWorldY = Q(worldY);
@@ -387,10 +337,6 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(E
         qWorldX -= Q(16);
     }
     sub_8004D68(qWorldX, qWorldY);
-
-#ifndef NON_MATCHING
-    asm("" ::"r"(s->anim));
-#endif
 
     i = 0;
     do {
@@ -414,16 +360,12 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(E
                         sp8 = 1;
                     }
                 } else {
-                    sub_8020CE0(s, worldX, worldY, 0, p);
-                    sub_8020CE0(s, worldX, worldY, 1, p);
+                    goto hurt_player;
                 }
             } else {
                 if (sub_8020700(s, worldX, worldY, 0, p, 1)) {
                     if (I(p->qWorldX) < worldX) {
                         arg0->dirX = +1;
-#ifndef NON_MATCHING
-                        asm("");
-#endif
                     } else {
                         arg0->dirX = -1;
                     }
@@ -443,14 +385,12 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(E
                     sp8 = 1;
                 } else if (sub_8020700(s, worldX, worldY, 0, p, 0)) {
                     if (p->framesInvincible == 0) {
+                    hurt_player:
                         sub_8020CE0(s, worldX, worldY, 0, p);
                         sub_8020CE0(s, worldX, worldY, 1, p);
                     } else {
                         if (I(p->qWorldX) < worldX) {
                             arg0->dirX = +1;
-#ifndef NON_MATCHING
-                            asm("");
-#endif
                         } else {
                             arg0->dirX = -1;
                         }
@@ -481,8 +421,7 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(E
 }
 END_NONMATCH
 
-// (99.91%) https://decomp.me/scratch/07C6C
-NONMATCH("asm/non_matching/game/enemies/euc__sub_805C890.inc", bool32 sub_805C890(EnemyUnknownStruc0 *param0, s8 param1))
+bool32 sub_805C890(EnemyUnknownStruc0 *param0, s8 param1)
 {
     bool32 result;
     u8 i;
@@ -548,17 +487,28 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C890.inc", bool32 sub_805C89
                             u32 *moveState;
                             sub_8020CE0(s, worldX, worldY, 0, p);
                             sub_8020CE0(s, worldX, worldY, 1, p);
-                            players = &gPlayers[PLAYER_1];
-                            moveState = &players[p->charFlags.partnerIndex].moveState;
 #ifndef NON_MATCHING
-                            asm("" ::"r"(moveState));
-#endif
-                            if (*moveState & MOVESTATE_1000000) {
+                            players = &gPlayers[PLAYER_1];
+                            {
+                                u32 offset = p->charFlags.partnerIndex * sizeof(Player);
+                                moveState = &players->moveState;
+                                asm("" ::"r"(moveState));
+                                offset += (u32)moveState;
+                                if (*(u32 *)offset & MOVESTATE_1000000) {
+                                    innerPartner = GET_SP_PLAYER_V1(PLAYER_2);
+                                    sub_8020CE0(s, worldX, worldY, 0, innerPartner);
+                                    innerPartner = GET_SP_PLAYER_V1(PLAYER_2);
+                                    sub_8020CE0(s, worldX, worldY, 1, innerPartner);
+                                }
+                            }
+#else
+                            if (gPlayers[p->charFlags.partnerIndex].moveState & MOVESTATE_1000000) {
                                 innerPartner = GET_SP_PLAYER_V1(PLAYER_2);
                                 sub_8020CE0(s, worldX, worldY, 0, innerPartner);
                                 innerPartner = GET_SP_PLAYER_V1(PLAYER_2);
                                 sub_8020CE0(s, worldX, worldY, 1, innerPartner);
                             }
+#endif
                         } else {
                         lbl:
                             sub_80044CC(p);
@@ -582,7 +532,6 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C890.inc", bool32 sub_805C89
 
     return result;
 }
-END_NONMATCH
 
 void sub_805CB70(Player *p, Sprite *s, u32 collision, s32 x, UNUSED s32 y, s8 dir)
 {

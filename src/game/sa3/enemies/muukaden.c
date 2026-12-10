@@ -92,17 +92,17 @@ NONMATCH("asm/non_matching/game/enemies/muukaden__CreateMuukaden.inc",
     }
     enemy->unkA[i] = 0;
 
-    CpuFill16(0, &enemy->sprites[0].hitboxes[2].b, sizeof(enemy->sprites[0].hitboxes[2].b));
-    CpuFill16(0, &enemy->sprites[1].hitboxes[2].b, sizeof(enemy->sprites[1].hitboxes[2].b));
-    CpuFill16(0, &enemy->sprites[2].hitboxes[2].b, sizeof(enemy->sprites[2].hitboxes[2].b));
-    CpuFill16(0, &enemy->sprites[3].hitboxes[2].b, sizeof(enemy->sprites[3].hitboxes[2].b));
-    CpuFill16(0, &enemy->sprites[4].hitboxes[2].b, sizeof(enemy->sprites[4].hitboxes[2].b));
-
     CpuFill16(0, &enemy->sprites[0].hitboxes[1].b, sizeof(enemy->sprites[0].hitboxes[1].b));
     CpuFill16(0, &enemy->sprites[1].hitboxes[1].b, sizeof(enemy->sprites[1].hitboxes[1].b));
     CpuFill16(0, &enemy->sprites[2].hitboxes[1].b, sizeof(enemy->sprites[2].hitboxes[1].b));
     CpuFill16(0, &enemy->sprites[3].hitboxes[1].b, sizeof(enemy->sprites[3].hitboxes[1].b));
     CpuFill16(0, &enemy->sprites[4].hitboxes[1].b, sizeof(enemy->sprites[4].hitboxes[1].b));
+
+    CpuFill16(0, &enemy->sprites[0].hitboxes[0].b, sizeof(enemy->sprites[0].hitboxes[0].b));
+    CpuFill16(0, &enemy->sprites[1].hitboxes[0].b, sizeof(enemy->sprites[1].hitboxes[0].b));
+    CpuFill16(0, &enemy->sprites[2].hitboxes[0].b, sizeof(enemy->sprites[2].hitboxes[0].b));
+    CpuFill16(0, &enemy->sprites[3].hitboxes[0].b, sizeof(enemy->sprites[3].hitboxes[0].b));
+    CpuFill16(0, &enemy->sprites[4].hitboxes[0].b, sizeof(enemy->sprites[4].hitboxes[0].b));
 }
 END_NONMATCH
 

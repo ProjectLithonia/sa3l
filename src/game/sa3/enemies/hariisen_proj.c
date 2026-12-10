@@ -398,14 +398,11 @@ void sub_8061E5C(HariisenProj *enemy)
     UpdateSpriteAnimation((Sprite *)s);
 }
 
-// (99.78%) https://decomp.me/scratch/d0Gv6
-NONMATCH("asm/non_matching/game/enemies/hariisen__sub_8061F50.inc", bool32 sub_8061F50(HariisenProj *proj))
+bool32 sub_8061F50(HariisenProj *proj)
 {
     Vec2_32 sp00[2];
     u8 i;
-    s32 r0;
-    s32 r1;
-
+    s32 three = 3;
     s32 shift = 6;
 
     for (i = 0; i < HSEN_COUNT_A; i++) {
@@ -421,14 +418,7 @@ NONMATCH("asm/non_matching/game/enemies/hariisen__sub_8061F50.inc", bool32 sub_8
             proj->qUnk2C[i].x = sp00[0].x;
             proj->qUnk2C[i].y += ((sp00[1].y - sp00[0].y) >> shift) * (proj->unkC[i] >> 6);
             proj->qUnk2C[i].x += ((sp00[1].x - sp00[0].x) >> shift) * (proj->unkC[i] >> 6);
-            r0 = 3;
-#ifndef NON_MATCHING
-            asm("" ::"r"(r0));
-#endif
-            r1 = r0 << 8;
-            r0 = proj->unkC[i];
-            r0 += r1;
-            proj->unkC[i] = r0;
+            proj->unkC[i] += three << 8;
         }
     }
 
@@ -453,20 +443,12 @@ NONMATCH("asm/non_matching/game/enemies/hariisen__sub_8061F50.inc", bool32 sub_8
             proj->qUnk3C[i].x = sp00[0].x;
             proj->qUnk3C[i].y += ((sp00[1].y - sp00[0].y) >> shift) * (proj->unk14[i] >> 6);
             proj->qUnk3C[i].x += ((sp00[1].x - sp00[0].x) >> shift) * (proj->unk14[i] >> 6);
-            r0 = 3;
-#ifndef NON_MATCHING
-            asm("" ::"r"(r0));
-#endif
-            r1 = r0 << 8;
-            r0 = proj->unk14[i];
-            r0 += r1;
-            proj->unk14[i] = r0;
+            proj->unk14[i] += three << 8;
         }
     }
 
     return FALSE;
 }
-END_NONMATCH
 
 bool32 sub_80620EC(HariisenProj *proj)
 {

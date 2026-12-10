@@ -319,15 +319,12 @@ bool32 sub_80592E0(Condor *enemy)
     }
 }
 
-// Incomplete! (Maybe buzzer.c:sub_805A04C can help fix this?)
-// (72.44%) https://decomp.me/scratch/qkJgd
-NONMATCH("asm/non_matching/game/enemies/condor__sub_805933C.inc", bool32 sub_805933C(Condor *enemy))
+bool32 sub_805933C(Condor *enemy)
 {
     Sprite *s = &enemy->s;
     Player *p;
     s32 worldX;
     s32 worldY;
-    s32 qWorldX;
     s32 dir;
     u8 i;
 
@@ -336,26 +333,28 @@ NONMATCH("asm/non_matching/game/enemies/condor__sub_805933C.inc", bool32 sub_805
     worldX = (TO_WORLD_POS_RAW(worldX, enemy->region[0]));
     worldY = (TO_WORLD_POS_RAW(worldY, enemy->region[1]));
 
-    for (i = 0, qWorldX = Q(worldX); i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = EUC_GetPlayer(i);
+    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+        p = EUC_GetPlayer(i);
         if (p == NULL)
             break;
 
         dir = (u16)sa2__sub_8004418(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
 
-        if (!((((u16)(dir - 1) <= 254) && (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))
-              || ((((u16)(dir + (-Q(1) - 1)) > 254)) || (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP)))
-            && ((isBetween(ABS(worldX - I(p->qWorldX)), 0, 100) && isBetween(ABS((worldY - 26) - I(p->qWorldY)), 0, 100)
-                 && (worldY < I(p->qWorldY) - 26)))) {
-            enemy->qUnk10 = p->qWorldX - Q(0);
-            enemy->qUnk14 = p->qWorldY - Q(26);
-            return TRUE;
+        if ((((u16)(dir - 1) <= 254) && (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))
+            || ((((u16)(dir + (-Q(1) - 1)) <= 254)) && !(s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))) {
+            if (ABS(worldX - I(p->qWorldX)) < 100) {
+                s32 wy26 = worldY + 26;
+                if ((ABS(wy26 - I(p->qWorldY)) < 100) && (worldY < I(p->qWorldY) - 26)) {
+                    enemy->qUnk10 = p->qWorldX;
+                    enemy->qUnk14 = p->qWorldY - Q(26);
+                    return TRUE;
+                }
+            }
         }
     }
 
     return FALSE;
 }
-END_NONMATCH
 
 static void InitSpriteProjectile(CondorProjectile *proj)
 {
