@@ -410,24 +410,24 @@ bool16 sub_802F2C8(void)
     }
 }
 
-// (99.47%) https://decomp.me/scratch/XXByX
-// Differs only on qWorldY vs platform2 spill/r9 regalloc when platform2->flags_4 is used
-NONMATCH("asm/non_matching/game/interactables/platform__Task_802F368.inc", void Task_802F368(void))
+void Task_802F368(void)
 {
     Platform *platform = TASK_DATA(gCurTask);
     PlatformShared *shared = &platform->shared;
     Platform *platform2 = TASK_DATA(gCurTask);
 #ifndef NON_MATCHING
+    // TODO: Fake-match
     register Sprite *s asm("sl") = &platform->s;
+    register s32 qWorldY asm("sb");
 #else
     Sprite *s = &platform->s;
+    s32 qWorldY;
 #endif
     Player *p;
-    s32 qWorldY;
     s16 i;
 
     qWorldY = shared->qWorldY;
-    platform->shared.qWorldY += platform->kindA * 42;
+    platform->shared.qWorldY = qWorldY + platform->kindA * 42;
     platform->kindA++;
 
     qWorldY -= shared->qWorldY;
@@ -533,26 +533,26 @@ NONMATCH("asm/non_matching/game/interactables/platform__Task_802F368.inc", void 
         }
     }
 }
-END_NONMATCH
-// (99.47%) https://decomp.me/scratch/BytA3
-// Differs only on qWorldY vs platform2 spill/r9 regalloc when platform2->flags_4 is used
-NONMATCH("asm/non_matching/game/interactables/platform__Task_802F698.inc", void Task_802F698(void))
+
+void Task_802F698(void)
 {
     Platform *platform = TASK_DATA(gCurTask);
     PlatformShared *shared = &platform->shared;
     Platform *platform2 = TASK_DATA(gCurTask);
 #ifndef NON_MATCHING
+    // TODO: Fake-match
     register Sprite *s asm("sl") = &platform->s;
+    register s32 qWorldY asm("sb");
 #else
     Sprite *s = &platform->s;
+    s32 qWorldY;
 #endif
     Player *p;
-    s32 qWorldY;
     s16 i;
 
     qWorldY = shared->qWorldY;
     if (platform->kindA != 0xFF) {
-        platform->shared.qWorldY += platform->kindA * 42;
+        platform->shared.qWorldY = qWorldY + platform->kindA * 42;
         platform->kindA++;
     }
 
@@ -656,7 +656,6 @@ NONMATCH("asm/non_matching/game/interactables/platform__Task_802F698.inc", void 
         DrawPlatformShared(&platform->shared, s);
     }
 }
-END_NONMATCH
 
 static void InitSprite(u16 kindA, u16 kindA2MakeWoodPlatform, Sprite *s)
 {

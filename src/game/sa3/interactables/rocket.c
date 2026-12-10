@@ -196,7 +196,7 @@ void Task_RocketMain(void)
     }
 }
 
-// (93%+) Cleaned C body inside NONMATCH; differs on rocket/qWorldX/qWorldY/i regalloc & stack size (0x24 vs 0x20)
+// Cleaned C body inside NONMATCH; differs on rocket/qWorldX/qWorldY/i regalloc & stack size (0x24 vs 0x20)
 NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Task_8045F48(void))
 {
     Rocket *rocket = TASK_DATA(gCurTask);
@@ -251,7 +251,7 @@ NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Ta
                     p->moveState &= ~(MOVESTATE_10000000 | MOVESTATE_COLLIDING_ENT);
                     p->sprColliding = NULL;
                     rocket->base.unkA = (rocket->base.unkA & ~(1 << (i * 2))) | (2 << (i * 2));
-                } else if (gStageData.buttonConfig.jump & p->keyInput2) {
+                } else if (p->keyInput2 & gStageData.buttonConfig.jump) {
                     rocket->base.unkA = (rocket->base.unkA & ~(1 << (i * 2))) | (2 << (i * 2));
                     p->moveState &= ~(MOVESTATE_10000000 | MOVESTATE_COLLIDING_ENT | MOVESTATE_8);
                     p->sprColliding = NULL;

@@ -201,7 +201,7 @@ NONMATCH("asm/non_matching/game/interactables/rotating_handle__Task_80326D8.inc"
             if (p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) {
                 continue;
             }
-            if (sub_8020700(&handle->s, worldX, worldY, 0, p, 0) != 1) {
+            if (sub_8020700(s, worldX, worldY, 0, p, 0) != 1) {
                 continue;
             }
             attachedPlayer = handle->player;
@@ -237,7 +237,7 @@ NONMATCH("asm/non_matching/game/interactables/rotating_handle__Task_80326D8.inc"
             gCurTask->main = Task_8032A8C;
             asm("");
         } else {
-            if (gStageData.buttonConfig.jump & p->keyInput2) {
+            if (p->keyInput2 & gStageData.buttonConfig.jump) {
                 p->charFlags.unk2C_04 = 1;
                 SetPlayerCallback(p, Player_800DB30);
                 p->moveState &= ~(MOVESTATE_10000000 | MOVESTATE_8);
@@ -247,23 +247,41 @@ NONMATCH("asm/non_matching/game/interactables/rotating_handle__Task_80326D8.inc"
                 switch (handle->unk3C) {
                     case 0:
                         var_r4 = (0x20 - temp_r6) & 0x3FF;
-                        p->qWorldX += (SIN(temp_r6) >> 1);
-                        p->qWorldY += (COS(temp_r6) >> 1);
-                        break;
+                        p->qWorldX += ({
+                            s32 sv = SIN(temp_r6);
+                            sv >> 1;
+                        });
+                        goto add_y;
                     case 1:
                         var_r4 = (temp_r6 + 0x20) & 0x3FF;
-                        p->qWorldX -= (SIN(temp_r6) >> 1);
-                        p->qWorldY -= (COS(temp_r6) >> 1);
-                        break;
+                        p->qWorldX += ({
+                            s32 sv = SIN(temp_r6);
+                            sv >> 1;
+                        });
+                        goto sub_y;
                     case 2:
                         var_r4 = (temp_r6 + 0x1E0) & 0x3FF;
-                        p->qWorldX -= (SIN(temp_r6) >> 1);
-                        p->qWorldY += (COS(temp_r6) >> 1);
+                        p->qWorldX -= ({
+                            s32 sv = SIN(temp_r6);
+                            sv >> 1;
+                        });
+                    add_y:
+                        p->qWorldY += ({
+                            s32 cv = COS(temp_r6);
+                            cv >> 1;
+                        });
                         break;
                     case 3:
                         var_r4 = (0x220 - temp_r6) & 0x3FF;
-                        p->qWorldX -= (SIN(temp_r6) >> 1);
-                        p->qWorldY -= (COS(temp_r6) >> 1);
+                        p->qWorldX -= ({
+                            s32 sv = SIN(temp_r6);
+                            sv >> 1;
+                        });
+                    sub_y:
+                        p->qWorldY -= ({
+                            s32 cv = COS(temp_r6);
+                            cv >> 1;
+                        });
                         break;
                     default:
                         var_r4 = 0;

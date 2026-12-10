@@ -189,14 +189,12 @@ NONMATCH("asm/non_matching/game/interactables/windup_block__Task_WindupBlock.inc
             if (block->unk6D != 2) {
                 if (!(block->unk6F & 0x2)) {
                     if ((res & 0x40000) && (block->unk68 > block->unk64)) {
-                        u32 dx = (u32)res >> 8;
-
-                        p->qWorldX += Q((s8)dx);
+                        p->qWorldX += Q((s8)((u32)res >> 8));
 
                         if (!(p->moveState & MOVESTATE_IN_AIR)
                             && ((p->charFlags.anim0 == 0) || (p->charFlags.anim0 == 8) || (p->charFlags.anim0 == 0x21)
                                 || (p->charFlags.anim0 == 9))) {
-                            block->unk68 -= (s8)dx >> 1;
+                            block->unk68 -= (s8)((u32)res >> 8) >> 1;
 
                             if ((p->keyInput & DPAD_LEFT) || (p->charFlags.someIndex == 3)) {
                                 block->unk6C_05 = 15;
@@ -212,14 +210,12 @@ NONMATCH("asm/non_matching/game/interactables/windup_block__Task_WindupBlock.inc
                     }
                 } else {
                     if ((res & 0x80000) && (block->unk68 < block->unk64)) {
-                        u32 dx = (u32)res >> 8;
-
-                        p->qWorldX += Q((s8)dx);
+                        p->qWorldX += Q((s8)((u32)res >> 8));
 
                         if (!(p->moveState & MOVESTATE_IN_AIR)
                             && ((p->charFlags.anim0 == 0) || (p->charFlags.anim0 == 8) || (p->charFlags.anim0 == 0x21)
                                 || (p->charFlags.anim0 == 9))) {
-                            block->unk68 -= (s8)dx >> 1;
+                            block->unk68 -= (s8)((u32)res >> 8) >> 1;
 
                             if ((p->keyInput & DPAD_RIGHT) || (p->charFlags.someIndex == 3)) {
                                 block->unk6C_05 = 15;
