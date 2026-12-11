@@ -1,9 +1,11 @@
 """Extractor for data/sound.s (M4A voicegroups, tables, samples, and songs, Phase 3)."""
 
 import struct
+from pathlib import Path
 from typing import Dict, List, Set, Tuple
 
-from extractors.common import format_u8_array
+from extractors.common import format_incbin_array, format_u8_array
+from extractors.roundtrip import extract_aif_verified
 
 ROM_BASE = 0x08000000
 
@@ -230,7 +232,21 @@ def _walk_tracks(
     return ptr_sites
 
 
-def _emit_voicegroups(rom: bytes) -> str:
+def _collect_sample_offsets(rom: bytes) -> List[int]:
+    sample_offs: Set[int] = set()
+    for i in range(NUM_VOICEGROUPS):
+        off = VG_START + i * 12
+        t, _, _, _, w1, _ = struct.unpack_from("<BBBBII", rom, off)
+        if t not in (0x40, 0x80) and (t & 0x7) in (0, 3):
+            if (ROM_BASE + SAMPLES_START) <= w1 < (ROM_BASE + SAMPLES_END):
+                sample_offs.add(w1 - ROM_BASE)
+    sorted_samples = sorted(sample_offs)
+    assert sorted_samples and sorted_samples[0] == SAMPLES_START
+    assert all(o % 4 == 0 for o in sorted_samples)
+    return sorted_samples
+
+
+def _emit_voicegroups(rom: bytes, sample_sym_by_off: Dict[int, str]) -> str:
     lines = [f"static const struct MP2KVoiceGroup sVoiceGroups[{NUM_VOICEGROUPS}] __attribute__((aligned(4))) = {{"]
     for i in range(NUM_VOICEGROUPS):
         off = VG_START + i * 12
@@ -264,7 +280,7 @@ def _emit_voicegroups(rom: bytes) -> str:
                 elif (ROM_BASE + CGB_WAVE_START) <= w1 < (ROM_BASE + CGB_WAVE_END):
                     wav_expr = f"(struct WaveData *)&sCgbWaveData[0x{w1 - ROM_BASE - CGB_WAVE_START:X}]"
                 elif (ROM_BASE + SAMPLES_START) <= w1 < (ROM_BASE + SAMPLES_END):
-                    wav_expr = f"(struct WaveData *)&sWaveSamples[0x{w1 - ROM_BASE - SAMPLES_START:X}]"
+                    wav_expr = f"(struct WaveData *){sample_sym_by_off[w1 - ROM_BASE]}"
                 else:
                     raise ValueError(f"Unexpected wav ptr 0x{w1:08X} in voicegroup {i} (type 0x{t:02X})")
             else:
@@ -302,9 +318,12 @@ def _emit_song_table(rom: bytes) -> Tuple[str, Set[int]]:
     return "\n".join(lines), song_hdrs
 
 
-def extract_sound(rom: bytes) -> str:
+def extract_sound(rom: bytes, assets_dir: Path = Path("extracted/assets")) -> str:
     assert (VG_END - VG_START) % 12 == 0
     assert (SONG_TABLE_END - SONG_TABLE_START) % 8 == 0
+
+    sorted_samples = _collect_sample_offsets(rom)
+    sample_sym_by_off = {soff: f"gSoundWaveSample_{i:03d}" for i, soff in enumerate(sorted_samples)}
 
     song_table_c, song_hdrs = _emit_song_table(rom)
     song_hdrs.discard(DUMMY_SONG_START)
@@ -390,8 +409,9 @@ def extract_sound(rom: bytes) -> str:
         f"static const u8 sKeySplitData[0x{KS_END - KS_START:X}];",
         f"static const u8 sCgbWaveData[0x{CGB_WAVE_END - CGB_WAVE_START:X}];",
         f"static const u8 sDummySongHeader[0x{DUMMY_SONG_END - DUMMY_SONG_START:X}];",
-        f"static const u8 sWaveSamples[0x{SAMPLES_END - SAMPLES_START:X}];",
     ]
+    for i in range(len(sorted_samples)):
+        fwd_decls.append(f"extern const u8 gSoundWaveSample_{i:03d}[];")
     for idx, (ts, h, _) in enumerate(song_blocks):
         if h == ts:
             continue
@@ -421,13 +441,24 @@ def extract_sound(rom: bytes) -> str:
     parts.append("\n".join(fwd_decls))
 
     # Definitions in exact ROM order (0x000E3610 .. 0x002B483C):
-    parts.append(_emit_voicegroups(rom))
+    parts.append(_emit_voicegroups(rom, sample_sym_by_off))
     parts.append(format_u8_array("sKeySplitData", rom[KS_START:KS_END], align=4, static=True))
     parts.append(format_u8_array("sCgbWaveData", rom[CGB_WAVE_START:CGB_WAVE_END], align=4, static=True))
     parts.append(_emit_mplay_table(rom))
     parts.append(song_table_c)
     parts.append(format_u8_array("sDummySongHeader", rom[DUMMY_SONG_START:DUMMY_SONG_END], align=4, static=True))
-    parts.append(format_u8_array("sWaveSamples", rom[SAMPLES_START:SAMPLES_END], align=4, static=True))
+
+    samples_dir = assets_dir / "sound" / "samples"
+    for i, soff in enumerate(sorted_samples):
+        next_off = sorted_samples[i + 1] if i + 1 < len(sorted_samples) else SAMPLES_END
+        raw = rom[soff:next_off]
+        sym = f"gSoundWaveSample_{i:03d}"
+        aif_path = samples_dir / f"sample_{i:03d}.aif"
+        if extract_aif_verified(raw, aif_path):
+            pcm_path = (samples_dir / f"sample_{i:03d}.pcm.bin").as_posix()
+            parts.append(format_incbin_array("u8", sym, [pcm_path], align=4))
+        else:
+            parts.append(format_u8_array(sym, raw, align=4))
 
     # Emit each [track_block, song_header] in exact ROM order
     for idx, (ts, h, h_end) in enumerate(song_blocks):

@@ -403,6 +403,8 @@ win32: ; @$(MAKE) PLATFORM=win32 CPU_ARCH=i386
 
 #### RECIPES ####
 
+$(EXTRACTED_ASSETS_DIR)/%.s: $(EXTRACTED_ASSETS_DIR)/%.mid ; $(MID2AGB) $< $@
+
 %.s: ;
 %.png: ;
 %.pal: ;
@@ -420,7 +422,6 @@ win32: ; @$(MAKE) PLATFORM=win32 CPU_ARCH=i386
 %.8bpp.rl: %.8bpp ; $(GFX) $< $@
 %.bin.rl: %.bin ; $(GFX) $< $@
 %.pcm.bin: %.aif ; $(AIF) $< $@
-$(EXTRACTED_ASSETS_DIR)/%.s: $(EXTRACTED_ASSETS_DIR)/%.mid ; $(MID2AGB) $< $@
 
 chao_garden/mb_chao_garden.gba.lz: chao_garden/mb_chao_garden.gba 
 	$(GFX) $< $@ -search 1
