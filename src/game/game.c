@@ -159,14 +159,18 @@ void SetDefaultDisplaySettings(void)
     gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
 }
 
-// (98.95) https://decomp.me/scratch/jbM4q
-NONMATCH("asm/non_matching/engine/sub_8000414.inc", void sub_8000414(u16 stageId))
+void sub_8000414(u16 stageId)
 {
     u8 zone;
     u8 actType;
     s32 zoneAcc;
     u32 var_r4;
+#ifndef NON_MATCHING
+    u32 var_r5;
+#else
+    // TODO: Fake-match
     u8 var_r5;
+#endif
     u32 levelTimer;
     s32 contZone;
 
@@ -198,6 +202,30 @@ NONMATCH("asm/non_matching/engine/sub_8000414.inc", void sub_8000414(u16 stageId
             }
         }
 
+#ifndef NON_MATCHING
+        {
+            register u32 r5 asm("r5");
+            switch (actType) {
+                case 1:
+                    r5 = 0;
+                    break;
+                case 2:
+                    r5 = 1;
+                    break;
+                case 4:
+                    r5 = 2;
+                    break;
+                case 8:
+                    r5 = 3;
+                    break;
+                default:
+                    r5 = 0xFF;
+                    break;
+            }
+            var_r5 = r5;
+        }
+        if (var_r5 != 0xFF) {
+#else
         switch (actType) {
             case 1:
                 var_r5 = 0;
@@ -216,6 +244,7 @@ NONMATCH("asm/non_matching/engine/sub_8000414.inc", void sub_8000414(u16 stageId
                 break;
         }
         if (var_r5 != (u8)-1) {
+#endif
             if (levelTimer <= gMedalTimes[stageId][0]) {
                 var_r4 = 0;
             } else {
@@ -239,7 +268,6 @@ NONMATCH("asm/non_matching/engine/sub_8000414.inc", void sub_8000414(u16 stageId
         }
     }
 }
-END_NONMATCH
 
 void sub_8000538(u16 stageId)
 {

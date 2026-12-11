@@ -26,7 +26,7 @@ void sub_806619C(Task *);
 extern void CopyBgPaletteMasked(const u16 *pal, u8 paletteOffset, u16 palSize);
 
 // (98%+ reg-swap) https://decomp.me/scratch/Wfgwn
-NONMATCH("asm/non_matching/game/stage/ssm__Task_8065FAC.inc", void Task_8065FAC(void))
+void Task_8065FAC(void)
 {
     u32 sp0;
     s32 sp4;
@@ -42,17 +42,29 @@ NONMATCH("asm/non_matching/game/stage/ssm__Task_8065FAC.inc", void Task_8065FAC(
     sp0 = mgr->unk1;
 
     for (var_r8 = 0; var_r8 < gUnknown_080D5248[sp0]; var_r8++) {
+#ifndef NON_MATCHING
+        // TODO: Fake-match
+        register u32 idx asm("r6");
+#else
+        u32 idx;
+#endif
         temp_r5 = gUnknown_08E2EC98[sp0];
         temp_r0 = gUnknown_08E2EC98[sp0][var_r8].unk0;
         temp_r1 = temp_r5[var_r8].unk2;
         sp4 = temp_r5[var_r8].unk4;
-        var_r6 = mgr->padd2[var_r8];
-        var_r4 = var_r6 * (temp_r1 + 1);
+        idx = mgr->padd2[var_r8];
+        var_r4 = idx * (temp_r1 + 1);
         count = temp_r5[var_r8].ptr[var_r4];
         if ((u32)(gStageData.timer - mgr->timers[var_r8]) > (count + 1)) {
+            s32 next;
             gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
             var_r4 += 1 + temp_r5[var_r8].unk2;
-            if (var_r6 + 1 >= sp4) {
+            next = (s32)idx + 1;
+#ifndef NON_MATCHING
+            // TODO: Fake-match
+            asm("" : : "r"(idx));
+#endif
+            if (next >= sp4) {
                 var_r4 = 0;
             }
             if (FLAGS_10000 & gFlags) {
@@ -63,14 +75,14 @@ NONMATCH("asm/non_matching/game/stage/ssm__Task_8065FAC.inc", void Task_8065FAC(
             }
             mgr->timers[var_r8] = gStageData.timer;
 
-            if (++var_r6 >= (u32)sp4) {
+            var_r6 = next;
+            if (var_r6 >= (u32)sp4) {
                 var_r6 = 0;
             }
             mgr->padd2[var_r8] = var_r6;
         }
     }
 }
-END_NONMATCH
 
 // This task gets created when entering any stage (except for Sonic Factory & Chao Garden)
 void sub_806611C(u8 arg0)

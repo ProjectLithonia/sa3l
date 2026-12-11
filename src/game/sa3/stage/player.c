@@ -11140,27 +11140,46 @@ s16 sub_8011978(s16 arg0, Player *p)
     return 0;
 }
 
-// (95%+) https://decomp.me/scratch/EeIHZ — exact branch/stack; p in r2 vs ip, lsr #0x1e vs #0x18+#6
-NONMATCH("asm/non_matching/game/stage/player__sub_8011BFC.inc", s32 sub_8011BFC(u8 arg0, Player *p))
+#ifdef NON_MATCHING
+// TODO: Fake-match
+#endif
+s32 sub_8011BFC(u8 arg0, Player *p)
 {
     s32 worldY;
     s32 worldX;
     s32 var_r0;
+#ifndef NON_MATCHING
+    register s32 var_r3 asm("r3");
+    register u32 val asm("r2");
+#else
     s32 var_r3;
     u8 val;
+#endif
 
     worldX = I(p->qWorldX);
     worldY = I(p->qWorldY);
     p->charFlags.unk29 = arg0;
+#ifndef NON_MATCHING
+    var_r0 = arg0 << 24;
+    var_r3 = var_r0 >> 24;
+    {
+        register u32 tmp asm("r0") = (u32)var_r0 >> 24;
+        p->charFlags.unk28 = tmp;
+    }
+#else
     var_r3 = (s8)arg0;
     p->charFlags.unk28 = var_r3;
+#endif
     var_r0 = ((arg0 + 0x20) << 24);
     if (((var_r0 > 0) && (var_r3 > 0)) || ((var_r0 <= 0) && (var_r3 <= 0))) {
         var_r0 = ((arg0 + 0x1F) << 24);
     }
     val = (u32)var_r0 >> 24;
+#ifndef NON_MATCHING
+    asm("" : "+r"(val));
+#endif
 
-    switch (val >> 6) {
+    switch ((s32)(val >> 6)) {
         case 0: {
             s32 p0 = +2 + worldY;
             return SA2_LABEL(sub_801E4E4)(p0 + p->spriteOffsetX, worldX, p->layer, +8, NULL, SA2_LABEL(sub_801EE64));
@@ -11184,7 +11203,6 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8011BFC.inc", s32 sub_8011BFC(
             return 0;
     }
 }
-END_NONMATCH
 
 // TODO: Fake-match!
 void sub_8011D08(Player *p)
