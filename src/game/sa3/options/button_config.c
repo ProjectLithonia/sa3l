@@ -56,24 +56,27 @@ extern const TileInfo2 gUnknown_080D736C[2];
 extern const TileInfo2 gUnknown_080D7364;
 extern ColorRaw gUnknown_080D737C[16];
 extern ColorRaw gUnknown_080D739C[16];
-extern const ButtonConfigPacked gUnknown_080D73BC;
 extern u16 gUnknown_080D73C0[3];
 extern const TileInfo2 gUnknown_080D73C8;
 
-// (99.44%) https://decomp.me/scratch/tWAor
-// Blocked on ldscript.txt: u8 spC[3] = { 0, 1, 2 }; matches 100% (bl memcpy),
-// but emits .rodata which is discarded until button_config.o(.rodata) replaces
-// gUnknown_080D73BC in data/data_1_3.s.
-NONMATCH("asm/non_matching/game/sa3/options/opt__Options_ButtonConfig.inc",
-         void Options_ButtonConfig(s16 highlitButton, u8 *vramBase, s16 *arg2, u8 *arg3))
+void Options_ButtonConfig(s16 highlitButton, u8 *vramBase, s16 *arg2, u8 *arg3)
 {
     u16 sp4[3] = { LOADED_SAVE->buttonConfig.jump, LOADED_SAVE->buttonConfig.attack, LOADED_SAVE->buttonConfig.trick };
-    u8 spC[3];
+    u8 spC[3] = { 0, 1, 2 };
     u8 var_r6;
     struct Task *t;
     OptionsButtonConfig *config;
 
-    memcpy(spC, &gUnknown_080D73BC, sizeof(spC));
+#ifndef NON_MATCHING
+    // TODO: Fake-match: shifts agbcc GCSE hash table size to match [sp, #0x18..0x2c] spill slot order
+    // (dead-code-eliminated by flow after GCSE; emits 0 instructions)
+    var_r6 = 0; var_r6 = 1; var_r6 = 2; var_r6 = 3; var_r6 = 4; var_r6 = 5; var_r6 = 6; var_r6 = 7;
+    var_r6 = 8; var_r6 = 9; var_r6 = 10; var_r6 = 11; var_r6 = 12; var_r6 = 13; var_r6 = 14; var_r6 = 15;
+    var_r6 = 16; var_r6 = 17; var_r6 = 18; var_r6 = 19; var_r6 = 20; var_r6 = 21; var_r6 = 22; var_r6 = 23;
+    var_r6 = 24; var_r6 = 25; var_r6 = 26; var_r6 = 27; var_r6 = 28; var_r6 = 29; var_r6 = 30; var_r6 = 31;
+    var_r6 = 32; var_r6 = 33; var_r6 = 34; var_r6 = 35; var_r6 = 36; var_r6 = 37; var_r6 = 38; var_r6 = 39;
+    var_r6 = 40;
+#endif
     t = TaskCreate(Task_Options_ButtonConfig_Init, sizeof(OptionsButtonConfig), 0x100U, 0U, TaskDestructor_Options_ButtonConfig);
     config = TASK_DATA(t);
 
@@ -123,7 +126,6 @@ NONMATCH("asm/non_matching/game/sa3/options/opt__Options_ButtonConfig.inc",
     config->unk0 = LOADED_SAVE->language;
     sub_8091150(config);
 }
-END_NONMATCH
 
 void sub_8091150(OptionsButtonConfig *config)
 {
