@@ -393,9 +393,8 @@ set_task90:
                             gStageData.unkB9 = recv->pat4.unk10;
                             sub_800341C();
                         } else {
-                            u8 v = recv->pat4.unk10;
-                            if (gStageData.unkB9 > v && v != 0) {
-                                gStageData.unkB9 = v;
+                            if (gStageData.unkB9 > recv->pat4.unk10 && recv->pat4.unk10 != 0) {
+                                gStageData.unkB9 = recv->pat4.unk10;
                             }
                         }
                     }
@@ -591,7 +590,404 @@ void sub_8026AB8(void *arg0)
     } while (++i <= 7);
 }
 
-NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8026B10.inc", void sub_8026B10(s16 arg0))
+// TODO: Fake-match
+#ifndef NON_MATCHING
+typedef struct {
+    u8 pad[0x2C];
+    u8 b0 : 3;
+    u8 b3 : 3;
+    u8 b6 : 2;
+} Player2C;
+
+void sub_8026B10(s16 arg0)
+{
+    union {
+        u8 raw[5];
+        Cmd5_80274F4 cmd5;
+    } sp0;
+    u16 idx = arg0;
+    union MultiSioData *recv = &gMultiSioRecv[(s16)idx];
+    Player *p = &gPlayers[(s16)idx];
+    u32 unk12 = recv->pat4.unk12;
+    u32 bits67;
+    u32 cmd;
+    u32 bits02;
+    u8 subcmd;
+
+    if ((u8)unk12 == 0xFF) {
+        return;
+    }
+
+    bits67 = (u8)unk12 >> 6;
+    asm("" ::: "r3");
+    cmd = unk12 & 0x38;
+    bits02 = unk12 & 7;
+    subcmd = recv->pat4.unk13;
+    if (bits67 == ((Player2C *)p)->b3) {
+        return;
+    }
+
+    switch (cmd) {
+        case 0:
+            return;
+        case 0x8: {
+            u8 *ptr = &recv->pat4.unk12;
+            {
+                u32 b1 = ptr[1];
+                sub_802AE64(p, (s16)((ptr[2] << 8) | b1));
+            }
+            {
+                if (p->charFlags.partnerIndex == gStageData.playerIndex) {
+                    Player *partnerP = &gPlayers[p->charFlags.partnerIndex];
+                    partnerP->framesInvulnerable += 0x3C;
+                    if ((s16)partnerP->framesInvulnerable > 0x78) {
+                        partnerP->framesInvulnerable = 0x78;
+                    }
+                }
+            }
+        } break;
+        case 0x18: {
+            u8 *ptr = &recv->pat4.unk12;
+            EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
+            u32 b1 = ptr[1];
+            u32 b2 = (ptr[2] << 8) | b1;
+            u32 b3 = (ptr[3] << 16) | b2;
+            s32 offset = (ptr[4] << 24) | b3;
+            mgr->unk4[offset] = -3;
+        } break;
+        case 0x20: {
+            u8 *ptr = &recv->pat4.unk12;
+            EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
+            if (gStageData.act == 9) {
+                u32 b1 = ptr[1];
+                u32 b2 = (ptr[2] << 8) | b1;
+                u32 b3 = (ptr[3] << 16) | b2;
+                s32 offset = (ptr[4] << 24) | b3;
+                if (mgr->unk8[offset] != -2) {
+                    gUnknown_03001D00++;
+                    m4aSongNumStart(SE_POOF);
+                }
+            }
+            {
+                u32 b1 = ptr[1];
+                u32 b2 = (ptr[2] << 8) | b1;
+                u32 b3 = (ptr[3] << 16) | b2;
+                s32 offset = (ptr[4] << 24) | b3;
+                mgr->unk8[offset] = idx - 6;
+            }
+        } break;
+        case 0x10: {
+            u8 *ptr = &recv->pat4.unk12;
+            Player *partnerP = &gPlayers[p->charFlags.partnerIndex];
+            if (&gPlayers[gStageData.playerIndex] == partnerP) {
+                gStageData.unk21 = bits02;
+                gStageData.unk24 = gStageData.levelTimer;
+                {
+                    u32 b1 = ptr[1];
+                    gStageData.respawnX = (ptr[2] << 8) | b1;
+                }
+                {
+                    u32 b1 = ptr[3];
+                    gStageData.respawnY = (ptr[4] << 8) | b1;
+                }
+            }
+        } break;
+        case 0x30: {
+            u8 *ptr = &recv->pat4.unk12;
+            Player *partnerP = &gPlayers[p->charFlags.partnerIndex];
+            s32 camX;
+            s32 camY;
+            u32 ms;
+            gCamera.x = (camX = ({
+                             u32 _x1 = ptr[1];
+                             (ptr[2] << 8) | _x1;
+                         }));
+            gCamera.sa2__unk10 = camX;
+            {
+                u32 _y1 = ptr[3];
+                camY = (ptr[4] << 8) | _y1;
+            }
+            gCamera.y = camY;
+            gCamera.sa2__unk14 = camY;
+            partnerP->qWorldX = (({
+                                     u32 _a = ptr[1];
+                                     (ptr[2] << 8) | _a;
+                                 })
+                                 + 0x78)
+                << 8;
+            partnerP->qWorldY = ((({
+                                      u32 _b = ptr[3];
+                                      (ptr[4] << 8) | _b;
+                                  })
+                                  - partnerP->spriteOffsetY)
+                                 + 0x50)
+                << 8;
+            ms = partnerP->moveState & ~0x10000;
+            partnerP->moveState = ms;
+            if ((ms & 0x100) == 0) {
+                partnerP->layer = p->layer;
+                partnerP->qSpeedAirX = 0x400;
+                partnerP->qSpeedGround = 0x400;
+                partnerP->moveState &= ~0x10000020;
+                ms = partnerP->moveState;
+                partnerP->sprColliding = NULL;
+                if (ms & 0x800000) {
+                    sub_8016F28(partnerP);
+                }
+                if (!(partnerP->moveState & 0x01000000)) {
+                    Player_8005380(partnerP);
+                }
+            }
+            gStageData.unkB7 = 2;
+        } break;
+        case 0x28: {
+            u8 *ptr = &recv->pat4.unk12;
+            if (idx == 0 || gStageData.playerIndex == 0) {
+                {
+                    u32 a = ptr[1];
+                    u16 x = (ptr[2] << 8) | a;
+                    u32 b = ptr[3];
+                    sub_802790C(x, (ptr[4] << 8) | b);
+                }
+                if (gStageData.playerIndex == 0) {
+                    u32 _v1 = ptr[1];
+                    u16 v1 = (ptr[2] << 8) | _v1;
+                    u8 b3 = ptr[3];
+                    u8 b4 = ptr[4];
+                    gStageData.unk8F = 1;
+                    sp0.cmd5.unk0 = 0x28;
+                    sp0.cmd5.unk1 = v1;
+                    sp0.raw[3] = b3;
+                    sp0.raw[4] = b4;
+                    sub_8026AB8(&sp0.cmd5);
+                }
+            }
+        } break;
+        case 0x38:
+            switch (subcmd - 1) {
+                case 0: {
+                    u8 *ptr = &recv->pat4.unk12;
+                    Player *partnerP = &gPlayers[p->charFlags.partnerIndex];
+                    PlayerCallback cb;
+                    gStageData.unkC = ptr[2];
+                    gStageData.nextMapIndex = ptr[3];
+                    partnerP->moveState &= ~0x10000000;
+                    if (ptr[3] == 1) {
+                        gStageData.zone = ptr[4];
+                        cb = Player_800AE14;
+                    } else {
+                        cb = Player_800AD24;
+                    }
+                    SetPlayerCallback(partnerP, cb);
+                    SetPlayerCallback(p, cb);
+                } break;
+                case 31: {
+                    u8 *ptr = &recv->pat4.unk12;
+                    if (gStageData.warpId != ptr[2] || gStageData.currentLevel != ptr[3]
+                        || gStageData.zone != ptr[4]) {
+                        gStageData.warpId = ptr[2];
+                        gStageData.currentLevel = ptr[3];
+                        gStageData.zone = ptr[4];
+                        sub_8003D2C();
+                        WarpToMap(gStageData.currentLevel, gStageData.warpId);
+                    }
+                } break;
+                case 4:
+                    gStageData.unkB6 = 1;
+                    break;
+                case 2: {
+                    Player *partnerP = &gPlayers[p->charFlags.partnerIndex];
+                    if (!(partnerP->moveState & 0x100)) {
+                        Player_8009518(partnerP);
+                    }
+                } break;
+                case 6: {
+                    u8 *ptr = &recv->pat4.unk12;
+                    s16 i;
+                    if ((ptr[2] >> gStageData.playerIndex) & 1) {
+                        gStageData.rings += ptr[3];
+                    }
+                    i = 0;
+                    asm("" ::: "r0", "r1", "r2");
+                    do {
+                        if ((ptr[2] >> (i & 1)) & 1) {
+                            sub_8017A58(&gPlayers[i]);
+                        }
+                    } while (++i <= 3);
+                } break;
+                case 7: {
+                    u8 *ptr = &recv->pat4.unk12;
+                    s16 i = 0;
+                    asm("" ::: "r0", "r1", "r2");
+                    do {
+                        if ((ptr[2] >> i) & 1) {
+                            Player *pl = &gPlayers[i];
+                            pl->timerSlowItem = 0x258;
+                            pl->timerSpeedup = 0;
+                            pl->unk62 = 0;
+                            sub_80179BC(pl);
+                        }
+                    } while (++i <= 3);
+                } break;
+                case 8: {
+                    u8 *ptr = &recv->pat4.unk12;
+                    s16 i = 0;
+                    asm("" ::: "r0", "r1");
+                    do {
+                        if ((ptr[2] >> i) & 1) {
+                            Player *pl = &gPlayers[i];
+                            pl->timerSpeedup = 0x4B0;
+                            pl->timerSlowItem = 0;
+                            pl->unk62 = 0;
+                        }
+                    } while (++i <= 3);
+                } break;
+                case 9: {
+                    u8 *ptr = &recv->pat4.unk12;
+                    s16 i = 0;
+                    asm("" ::: "r0", "r1", "r2");
+                    do {
+                        if ((ptr[2] >> i) & 1) {
+                            Player *pl = &gPlayers[i];
+                            pl->unk62 = 0x258;
+                            pl->timerSpeedup = 0;
+                            pl->timerSlowItem = 0;
+                            sub_80179BC(pl);
+                        }
+                    } while (++i <= 3);
+                } break;
+                case 34:
+                    gStageData.lives = recv->raw[0x15] - 1;
+                    AddLives(1);
+                    break;
+                case 33:
+                    gUnknown_03001060.unk8 = 0;
+                    gUnknown_03001060.unk9 = 0;
+                    /* fallthrough */
+                case 10: {
+                    register u8 *ptr asm("r2") = &recv->pat4.unk12;
+                    register StageData *sd10 asm("r8") = &gStageData;
+                    register u32 pIdx asm("r3") = sd10->playerIndex;
+                    register Player *gpl10 asm("r9");
+                    u32 selfOff;
+                    Player *self;
+                    register s32 flag asm("ip");
+                    s32 bitSelf;
+                    s32 bitHigh;
+                    u32 unk9;
+                    PlayerCallback cb;
+                    selfOff = pIdx * sizeof(Player);
+                    gpl10 = gPlayers;
+                    self = (Player *)(selfOff + (uintptr_t)gpl10);
+                    flag = 1;
+                    if ((gUnknown_03001060.unk8 >> pIdx) & 1) {
+                        flag = 0;
+                    }
+                    gUnknown_03001060.unk8 = (gUnknown_03001060.unk8 | (1 << pIdx)) | (bitSelf = 1 << (s16)idx);
+                    bitHigh = 1 << ((s16)idx + 4);
+                    gUnknown_03001060.unk9 &= ~(bitHigh | bitSelf);
+                    unk9 = gUnknown_03001060.unk9;
+                    if (ptr[2] != 0) {
+                        unk9 |= bitHigh;
+                    }
+                    gUnknown_03001060.unk9 = unk9;
+                    unk9 = gUnknown_03001060.unk9;
+                    if (ptr[3] != 0) {
+                        unk9 |= bitSelf;
+                    }
+                    gUnknown_03001060.unk9 = unk9;
+                    cb = self->callback;
+                    if (cb != Player_8008A8C && cb != Player_800ED80 && flag != 0) {
+                        sub_8026850();
+                        if (({
+                                s32 u9 = gUnknown_03001060.unk9;
+                                register StageData *sd2 asm("r2") = sd10;
+                                (u9 >> (sd2->playerIndex + 4)) & 1;
+                            })) {
+                            Player *partnerP;
+                            u32 partOff;
+                            register Player *gpl_tmp asm("r3");
+                            sub_800ED50(self);
+                            partOff = self->charFlags.partnerIndex * sizeof(Player);
+                            gpl_tmp = gpl10;
+                            asm("" : "+r"(gpl_tmp));
+                            partnerP = (Player *)(partOff + (uintptr_t)gpl_tmp);
+                            if ((((u8 *)partnerP)[0x2B] & 0x1C) == 8) {
+                                sub_800ED50(partnerP);
+                            }
+                        }
+                    }
+                } break;
+                case 32: {
+                    Player *self = &gPlayers[gStageData.playerIndex];
+                    if (self->callback == Player_800ED80) {
+                        Player *partnerP;
+                        Player_8008C1C(self);
+                        partnerP = &gPlayers[self->charFlags.partnerIndex];
+                        if ((((u8 *)partnerP)[0x2B] & 0x1C) == 8) {
+                            Player_8008C1C(partnerP);
+                        }
+                        sp0.raw[0] = 0x38;
+                        sp0.raw[1] = 0x21;
+                        sub_8026AB8(sp0.raw);
+                    }
+                } break;
+                case 11:
+                    sub_807A0E8(&recv->pat4.unk12, (s16)idx);
+                    break;
+                case 35:
+                    gStageData.lives = recv->raw[0x14];
+                    break;
+                case 36: {
+                    u8 *ptr = &recv->pat4.unk12;
+                    gStageData.levelTimer = ({
+                        u32 b2 = ptr[2];
+                        (ptr[3] << 8) | b2;
+                    });
+                } break;
+                case 5: {
+                    u8 *ptr = &recv->pat4.unk12;
+                    if (CURRENT_GAME_MODE == GAME_MODE_MP_MULTI_PACK) {
+                        if (gStageData.taskCheese != NULL) {
+                            Player *pl = &gPlayers[ptr[2]];
+                            if ((((u8 *)pl)[0x2A] & 0xF) != 1) {
+                                pl->unk54 = 0x258;
+                            }
+                            sub_801EBC0(0, pl);
+                        }
+                    } else if (CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK && (idx == 0 || gStageData.playerIndex == 0)) {
+                        if (gStageData.playerIndex != 0 || gStageData.levelTimer != 0) {
+                            sub_80293E8(&gPlayers[ptr[2]]);
+                            gStageData.mpOpponentPlayerIndex = ptr[2];
+                        }
+                        if (gStageData.playerIndex == 0) {
+                            u8 ch = ptr[2];
+                            sp0.raw[0] = 0x38;
+                            sp0.raw[1] = 6;
+                            if (gStageData.levelTimer == 0) {
+                                sp0.raw[2] = gStageData.mpOpponentPlayerIndex;
+                            } else {
+                                sp0.raw[2] = ch;
+                                gStageData.mpOpponentPlayerIndex = ch;
+                            }
+                            sub_8026AB8(sp0.raw);
+                        }
+                    }
+                } break;
+            }
+            break;
+    }
+
+    {
+        Player *gpl = gPlayers;
+        Player *pl = &gpl[(s16)idx];
+        ((Player2C *)pl)->b3 = bits67;
+    }
+    asm("" :: "r"(idx));
+    asm("" :: "r"(idx));
+}
+#else
+void sub_8026B10(s16 arg0)
 {
     union {
         u8 raw[5];
@@ -892,7 +1288,7 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8026B10.inc", void sub_8026B1
         ((u8 *)pl)[0x2C] = (((u8 *)pl)[0x2C] & -0x39) | (bits67 * 8);
     }
 }
-END_NONMATCH
+#endif
 
 void sub_80274AC(u16 arg0, u16 arg1)
 {
@@ -1175,9 +1571,9 @@ void sub_802790C(u16 arg0, u16 arg1)
     }
 }
 
-NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8027960.inc", void sub_8027960(void))
+void sub_8027960(void)
 {
-    s16 res;
+    s32 res;
     u8 lang;
     u32 dataOffset;
     Task_F4_Data *data;
@@ -1215,14 +1611,13 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8027960.inc", void sub_802796
     }
 
     lang = LOADED_SAVE->language;
-    dataOffset = TaskCreate(Task_F4_80283CC, sizeof(Task_F4_Data), 0x1000, 0, (TaskDestructor)(s32)res)->data;
+    dataOffset = TaskCreate(Task_F4_80283CC, sizeof(Task_F4_Data), 0x1000, 0, (TaskDestructor)res)->data;
     data = (Task_F4_Data *)TASK_PTR(dataOffset);
     ((Task_F4_Data *)TASK_PTR(dataOffset))->unkF0 = res;
     ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDC = 0;
     ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDD = 0;
-    src = gUnknown_080CEED8[lang * 2];
-    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE0 = (void *)src;
-    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE4 = (uintptr_t)gUnknown_080CEED8[lang * 2 + 1] - (uintptr_t)src;
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE0 = (void *)(src = gUnknown_080CEED8[lang * 2]);
+    ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE4 = (uintptr_t)(gUnknown_080CEED8 + 1)[lang * 2] - (uintptr_t)src;
     ((Task_F4_Data *)TASK_PTR(dataOffset))->unkE8 = res;
     ((Task_F4_Data *)TASK_PTR(dataOffset))->unkEC = res;
 
@@ -1245,7 +1640,6 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8027960.inc", void sub_802796
     gUnknown_03001060.filler0[0] = 0;
     sub_80C6168();
 }
-END_NONMATCH
 
 void Task_F4_8027ADC(void)
 {
@@ -2048,13 +2442,21 @@ void Task_8028AA4(void)
     sub_8029150(1, gUnknown_03001060.unk7, -1);
 }
 
-NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028C94.inc", void sub_8028C94(void))
+void sub_8028C94(void)
 {
     IwramData dataOffset = gCurTask->data;
     Task_80288F0_Data *data = (Task_80288F0_Data *)TASK_PTR(dataOffset);
     u8 mask = 0;
     u8 i;
+#ifndef NON_MATCHING // TODO: Fake-match
+    register union MultiSioData *send asm("r3");
+    register u32 cmd asm("r1");
+
+    asm("" ::: "r5", "r6");
+#else
     union MultiSioData *send;
+    u32 cmd;
+#endif
 
     if (sub_802610C() < 0 || sub_8029368() != 0) {
         sub_802613C();
@@ -2064,7 +2466,8 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028C94.inc", void sub_8028C9
     sub_8029150(1, gUnknown_03001060.unk7, -1);
 
     send = &gMultiSioSend;
-    send->pat0.unk0 = 0x6002;
+    cmd = 0x6002;
+    send->pat0.unk0 = cmd;
     send->pat0.unk2 = gUnknown_03001060.unk7;
     send->pat3_0.unk4 = ((Task_80288F0_Data *)TASK_PTR(dataOffset))->unk48D;
     send->pat3_0.filler5[0] = ((Task_80288F0_Data *)TASK_PTR(dataOffset))->unk48B;
@@ -2076,8 +2479,13 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028C94.inc", void sub_8028C9
 
     for (i = 0; i < MULTI_SIO_PLAYERS_MAX; i++) {
         if (GetBit(gUnknown_03001060.unk7, i)) {
+#ifndef NON_MATCHING // TODO: Fake-match
+            register u32 off asm("r0") = i * sizeof(union MultiSioData);
+            register union MultiSioData *recv asm("r3") = (union MultiSioData *)((u8 *)gMultiSioRecv + off);
+#else
             union MultiSioData *recv = &gMultiSioRecv[i];
-            if (recv->pat0.unk0 == 0x6002) {
+#endif
+            if (recv->pat0.unk0 == cmd) {
                 mask |= (1 << i);
             }
         }
@@ -2099,7 +2507,6 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028C94.inc", void sub_8028C9
         sub_80022E8(0);
     }
 }
-END_NONMATCH
 
 NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028DEC.inc", void sub_8028DEC(Task_80288F0_Data *data))
 {
@@ -2109,7 +2516,7 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028DEC.inc", void sub_8028DE
     u8 *tiles;
     s16 i;
     Sprite *s;
-    s16 y;
+    s32 y;
 
     memcpy(anims, gUnknown_080CEF50, sizeof(anims));
     gDispCnt = DISPCNT_OBJ_1D_MAP | DISPCNT_OBJ_ON;
@@ -2190,8 +2597,9 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028DEC.inc", void sub_8028DE
     s = &data->s140[0][0];
     for (i = 0; i < 4; i++, s++) {
         u8 wins = gUnknown_03000970[i].unk1;
-        s32 tens = Div(wins, 10);
-        u8 ones = wins - tens * 10;
+        s32 divRes = Div(wins, 10);
+        u8 ones = wins - divRes * 10;
+        u8 tens = divRes;
 
         s->anim = ANIM_PALETTE_1432;
         s->variant = i;
@@ -2201,7 +2609,7 @@ NONMATCH("asm/non_matching/engine/sio_stuff_x__sub_8028DEC.inc", void sub_8028DE
         s++;
 
         s->anim = ANIM_PALETTE_1432;
-        s->variant = (u8)tens + 11;
+        s->variant = tens + 11;
         s->x = 170;
         s->y = y;
         s++;
