@@ -483,19 +483,11 @@ void Task_Boss_8073CE4(void)
     sub_8074148(boss);
 }
 
-// (76.00%) https://decomp.me/scratch/ylfFk
+// (98%+) https://decomp.me/scratch/ylfFk
+// Blocker: agbcc swaps boss/temp_r4 (r4/r5), hoists (s16)temp_sl shift before loop when unk5C is CSE'd, and swaps temp_r8/gSineTable (r8/r9).
 NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073D98.inc", void Task_Boss_8073D98(void))
 {
     EggPinball *boss = TASK_DATA(gCurTask);
-    u16 *sp10;
-    Player *temp_r1_2;
-    Player *temp_r1_3;
-    s16 *temp_r3;
-    s16 *temp_r7;
-    s32 temp_r1;
-    s32 var_r1;
-    u16 temp_r0;
-    u16 temp_r2;
     u16 temp_r4;
     s16 temp_sl;
     s16 temp_r8;
@@ -513,21 +505,22 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073D98.inc", void 
     }
     temp_sl = I(boss->qWorldX);
     temp_r8 = I(boss->qWorldY);
-    var_r6 = 1;
 
     if (1 & boss->unk44) {
         var_r6 = 0;
+    } else {
+        var_r6 = 1;
     }
     if (var_r6 < 4) {
+        u16 *unk5C = boss->unk5C;
         for (; var_r6 < 4; var_r6 += 2) {
-            if (1 & var_r6) {
-                boss->unk5C[var_r6] = (boss->unk5C[var_r6] - 0x3E) & 0x3FF;
-            } else {
-                boss->unk5C[var_r6] = (boss->unk5C[var_r6] + 0x3E) & 0x3FF;
-            }
-            temp_r4 = boss->unk5C[var_r6];
-            sub_8079758(7U, (s16)((s16)temp_sl + ((s32)(COS(temp_r4) * 5) >> 0xC)), (s16)((s16)temp_r8 + ((s32)(SIN(temp_r4) * 5) >> 0xC)),
-                        0x200, (u16)(s32)temp_r4, 0x14U, 0, boss->vram4C);
+            s32 y, x;
+            u16 *ptr = &unk5C[var_r6];
+            *ptr = (*ptr + ((var_r6 & 1) ? -0x3E : 0x3E)) & 0x3FF;
+            temp_r4 = unk5C[var_r6];
+            y = (SIN(temp_r4) * 5) >> 0xC;
+            x = (COS(temp_r4) * 5) >> 0xC;
+            sub_8079758(7U, (s16)(temp_sl + x), (s16)(temp_r8 + y), 0x200, temp_r4, 0x14U, 0, boss->vram4C);
         }
     }
     if (!(0x3F & boss->unk44)) {
@@ -937,7 +930,7 @@ void CreateEggPinballOuterPlatform(s32 posX, s32 posY, EggPinball *boss, u8 para
     UpdateSpriteAnimation(s);
 }
 
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Platform_OuterPlat.inc", void Task_Platform_OuterPlat(void))
+void Task_Platform_OuterPlat(void)
 {
     EggPinballPlatform *platform = TASK_DATA(gCurTask);
     EggPinball *boss = platform->boss;
@@ -954,6 +947,10 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Platform_OuterPlat.inc",
     }
 
     for (var_r5 = 0; var_r5 < 2; var_r5++) {
+#ifndef NON_MATCHING
+        // TODO: Fake-match (prevent 1 << var_r5 from outranking &platform->unk20 in r8/r9)
+        asm("");
+#endif
         p = platform->players[var_r5];
         temp_r0 = sub_8020950(sp8, I(platform->unkC), I(platform->unk10), p, 0);
         if (0x10000 & temp_r0) {
@@ -1036,7 +1033,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Platform_OuterPlat.inc",
     }
     PlatformRender(platform);
 }
-END_NONMATCH
 
 void sub_Boss_8074AF0(EggPinball *boss)
 {
