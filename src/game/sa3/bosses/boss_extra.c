@@ -2379,620 +2379,1344 @@ void sub_8085784(void)
     SA2_LABEL(sub_8005FB4)(0, 0, 0, 0xE, 6);
 }
 
-// (87.12%) https://decomp.me/scratch/gQY3e
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_808587C.inc", void sub_808587C(s16 screenX, s16 screenY, u16 unkCE))
+void sub_808587C(s16 screenX, s16 screenY, u16 unkCE)
 {
-    u8 sp4[4];
-    s16 sp8;
-    s16 temp_r0_10;
-    s16 temp_r0_14;
-    s16 temp_r0_27;
-    s16 temp_r1;
-    s16 temp_r1_2;
-    s16 temp_r1_3;
-    s16 temp_r5;
-    s16 temp_r5_2;
-    s16 var_r8;
-    u16 temp_r0_12;
-    u16 temp_r0_13;
-    u16 temp_r0_16;
-    u16 temp_r0_17;
-    u16 temp_r0_19;
-    u16 temp_r0_23;
-    u16 temp_r0_24;
-    u16 temp_r0_29;
-    u16 temp_r0_30;
-    u16 temp_r0_32;
-    u16 temp_r0_33;
-    s16 temp_r0_36;
-    u16 temp_r0_37;
-    s16 temp_r0_6;
-    s16 temp_r0_7;
-    s16 temp_r0_8;
-    s16 temp_r0_9;
-    u16 var_r2_4;
-    u16 var_r4_4;
-    u8 var_r4_2;
-    u8 var_r4_3;
-    s16 temp_r0_20;
-    u32 temp_r0_25;
-    u32 temp_r0_26;
-    u32 temp_r0_31;
-    u16 temp_r0_34;
-    s16 var_r2;
-    int_vcount var_r5;
-    u8 var_r5_2;
-    int_vcount var_r6;
-    u8 temp_r0_11;
-    u8 temp_r0_15;
-    u8 temp_r0_28;
-    u8 temp_r0_3;
-    u8 var_r4_5;
-    u8 var_r4_6;
-    u8 var_r7;
-    u32 uScreenY;
-    int_vcount *pWin0H; /// NOTE: The pointer type is *half* of GBA window register WIN0H buffer.
-    s16 var_r4 = 0;
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    u8 flags[2];
+    u16 x;
+    int_vcount y;
+    u8 i;
+    s16 offset;
+    u16 tu;
+    u8 f;
+    s16 t;
+    u32 uY;
+    u8 a, b;
+    s16 top;
+    int_vcount *pWin0H;
+    u8 index;
+    u8 shape;
+    s16 bottom = 0;
 
     // Probably inline of sub_80870E4!
     if (gBgOffsetsHBlankPrimary == gBgOffsetsBuffer) {
-        DmaFill16(3, 0, gBgOffsetsBuffer[0], 0x280);
+        DmaFill16(3, bottom, gBgOffsetsBuffer[0], 0x280);
     } else {
-        DmaFill16(3, 0, gBgOffsetsBuffer[1], 0x280);
+        DmaFill16(3, bottom, gBgOffsetsBuffer[1], 0x280);
     }
     gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
-    if (screenX >= 0 && screenX < DISPLAY_WIDTH) {
-        if ((screenY < DISPLAY_HEIGHT)) {
-            u8 index;
-            if (screenY < 0) {
-                return;
-            }
-            index = unkCE >> 5;
-            temp_r0_3 = gUnknown_080D5D30[index];
-            if (3 & temp_r0_3) {
-                gHBlankCopySize = sizeof(winreg_t);
-                pWin0H = gBgOffsetsHBlankPrimary;
-                gHBlankCopyTarget = (void *)&REG_WIN0H;
-            }
-            switch (temp_r0_3) {
-                default:
-                    break;
-                case 0: {
-                    uScreenY = (winreg_t)(screenY - 8);
-                    var_r2 = uScreenY;
-                    if (var_r2 < 0) {
-                        var_r2 = 0;
-                    }
-                    var_r4 = screenY + 8;
-                    if (var_r4 > DISPLAY_HEIGHT) {
-                        var_r4 = DISPLAY_HEIGHT;
-                    }
-                    sa2__sub_8007A08(0, screenX, (u8)var_r2, 0xF0U, var_r4);
-                } break;
+    asm("" : "+r"(screenY));
 
-                case 1: {
-                    temp_r1_2 = screenX + 3;
-                    uScreenY = (winreg_t)(screenY - 7);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    var_r8 = 0;
-                    for (; var_r6 < DISPLAY_HEIGHT; var_r6++, var_r7++) {
-                        if (sp4[0] != 0) {
-                            *pWin0H = WIN_RANGE(0, 240);
-                            pWin0H++;
-                        } else {
-                            temp_r0_6 = temp_r1_2 + gUnknown_080D5E84[var_r7 + 14];
-                            if (temp_r0_6 >= 0xF0) {
-                                sp4[0] = 1U;
-                            }
-                            *pWin0H = (s8)temp_r0_6;
-                            pWin0H++;
-                        }
-                        if (sp4[1] != 0) {
-                            *pWin0H = 0xF0;
-                            pWin0H++;
-                        } else {
-                            temp_r0_7 = temp_r1_2 + gUnknown_080D5E84[var_r7];
-                            if (temp_r0_7 >= DISPLAY_WIDTH) {
-                                *pWin0H = DISPLAY_WIDTH;
-                                pWin0H++;
-                                sp4[1] = 1U;
-                            } else {
-                                *pWin0H = (s8)(temp_r0_7 + var_r8);
-                                pWin0H++;
-                            }
-                        }
-                        if (var_r7 == 0xD) {
-                            var_r8 = -6;
-                        }
-                    }
-                } break;
-
-                case 2: {
-                    var_r4_2 = (screenX + 6);
-                    uScreenY = (winreg_t)(screenY - 6);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    var_r5 = var_r4_2;
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    for (; var_r6 < DISPLAY_HEIGHT; var_r6++) {
-                        *pWin0H = (s8)var_r5;
-                        pWin0H++;
-                        *pWin0H = (s8)var_r4_2;
-                        pWin0H++;
-                        if (var_r5 < DISPLAY_WIDTH) {
-                            var_r5 += 1;
-                        }
-                        if (sp4[0] != 0) {
-                            if (var_r4_2 < 240) {
-                                var_r4_2 += 1;
-                            }
-                        } else {
-                            var_r4_2 = (u8)(var_r4_2 - 1);
-                            var_r7 += 1;
-                            if ((u32)var_r7 > 0xAU) {
-                                sp4[0] = 1U;
-                            }
-                        }
-                    }
-                } break;
-
-                case 3: {
-                    temp_r1_2 = screenX + 7;
-                    uScreenY = (winreg_t)(screenY - 3);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    var_r8 = 0;
-                    for (; var_r6 < DISPLAY_HEIGHT; var_r6++, var_r7++) {
-                        {
-                            if (sp4[0] != 0) {
-                                *pWin0H = DISPLAY_WIDTH;
-                            } else {
-                                temp_r0_8 = temp_r1_2 + gUnknown_080D5FC4[var_r7 + 7];
-                                if (temp_r0_8 >= DISPLAY_WIDTH) {
-                                    sp4[0] = 1U;
-                                }
-                                *pWin0H = (s8)temp_r0_8;
-                            }
-                            pWin0H++;
-                            if (sp4[1] != 0) {
-                                *pWin0H = 0xF0;
-                                pWin0H++;
-                            } else {
-                                temp_r0_9 = temp_r1_2 + gUnknown_080D5FC4[var_r7];
-                                if ((s32)(s16)temp_r0_9 >= DISPLAY_WIDTH) {
-                                    *pWin0H = DISPLAY_WIDTH;
-                                    pWin0H++;
-                                    sp4[1] = 1U;
-                                } else {
-                                    *pWin0H = (s8)(temp_r0_9 + var_r8);
-                                    pWin0H++;
-                                }
-                            }
-                            if (var_r7 == 6) {
-                                var_r8 = -14;
-                            }
-                        }
-                    }
-                } break;
-
-                case 4: {
-                    var_r2 = screenY;
-                    if (screenY < 0) {
-                        var_r2 = 0;
-                    }
-                    sa2__sub_8007A08(0, (u8)(screenX - 8), var_r2, (u8)(screenX + 8), 0xA0);
-                } break;
-
-                case 5: {
-                    temp_r0_10 = screenX - 7;
-                    uScreenY = (winreg_t)(screenY - 3);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    var_r8 = 0;
-                    for (; var_r6 < DISPLAY_HEIGHT; var_r6++, var_r7++) {
-                        temp_r0_11 = sp4[1];
-                        if (temp_r0_11 != 0) {
-                            *pWin0H = 0;
-                            pWin0H = pWin0H + 1;
-                        } else {
-                            temp_r0_12 = var_r8 + (temp_r0_10 - gUnknown_080D5FC4[var_r7]);
-                            if ((s32)(temp_r0_12 << 0x10) < 0) {
-                                *pWin0H = temp_r0_11;
-                                pWin0H = pWin0H + 1;
-                                sp4[1] = 1U;
-                            } else {
-                                *pWin0H = (u8)temp_r0_12;
-                                pWin0H = pWin0H + 1;
-                            }
-                        }
-                        if (sp4[0] != 0) {
-                            *pWin0H = 0;
-                            goto block_77;
-                        }
-                        temp_r0_13 = temp_r0_10 - gUnknown_080D5FC4[var_r7 + 7];
-                        if ((s32)(temp_r0_13 << 0x10) < 0) {
-                            *pWin0H = 0;
-                            pWin0H = pWin0H + 1;
-                            sp4[0] = 1U;
-                        } else {
-                            *pWin0H = (u8)temp_r0_13;
-                        block_77:
-                            pWin0H = pWin0H + 1;
-                        }
-                        if (var_r7 == 6) {
-                            var_r8 = 0xE;
-                        }
-                    }
-                } break;
-
-                case 6: {
-                    u32 uScreenX;
-                    uScreenX = (screenX - 6);
-                    uScreenY = (winreg_t)(screenY - 6);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    var_r4_3 = (u8)uScreenX;
-                    var_r5_2 = var_r4_3;
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    for (; var_r6 < DISPLAY_HEIGHT; var_r6++) {
-                        *pWin0H = (s8)var_r5_2;
-                        pWin0H++;
-                        *pWin0H = (s8)var_r4_3;
-                        pWin0H++;
-                        if (var_r4_3 != 0) {
-                            var_r4_3 = (u8)(var_r4_3 - 1);
-                        }
-                        if (sp4[1] != 0) {
-                            if (var_r5_2 != 0) {
-                                var_r5_2 = (u8)(var_r5_2 - 1);
-                            }
-                        } else {
-                            var_r5_2 = (u8)(var_r5_2 + 1);
-                            var_r7 += 1;
-                            if ((u32)var_r7 > 0xAU) {
-                                sp4[1] = 1U;
-                            }
-                        }
-                    }
-                } break;
-
-                case 7: {
-                    temp_r0_14 = screenX - 3;
-                    uScreenY = (winreg_t)(screenY - 7);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    var_r8 = 0;
-                    for (; var_r6 < DISPLAY_HEIGHT; var_r6++, var_r7++) {
-
-                        temp_r0_15 = sp4[1];
-                        if (temp_r0_15 != 0) {
-                            *pWin0H = 0;
-                            pWin0H = pWin0H + 1;
-                        } else {
-                            temp_r0_16 = var_r8 + (temp_r0_14 - gUnknown_080D5E84[var_r7]);
-                            if ((s32)(temp_r0_16 << 0x10) < 0) {
-                                *pWin0H = temp_r0_15;
-                                pWin0H = pWin0H + 1;
-                                sp4[1] = 1U;
-                            } else {
-                                *pWin0H = (u8)temp_r0_16;
-                                pWin0H = pWin0H + 1;
-                            }
-                        }
-                        if (sp4[0] != 0) {
-                            *pWin0H = 0;
-                            pWin0H += 1;
-                        } else {
-                            temp_r0_17 = temp_r0_14 - gUnknown_080D5E84[var_r7 + 0xE];
-                            if ((s32)(temp_r0_17 << 0x10) < 0) {
-                                *pWin0H = 0;
-                                pWin0H = pWin0H + 1;
-                                sp4[0] = 1U;
-                            } else {
-                                *pWin0H = (u8)temp_r0_17;
-                                pWin0H += 1;
-                            }
-                        }
-                        if (var_r7 == 0xD) {
-                            var_r8 = 6;
-                        }
-                    }
-                } break;
-
-                case 8: {
-                    uScreenY = (u16)(screenY - 8);
-                    if (screenY < 0) {
-                        uScreenY = 0;
-                    }
-                    temp_r0_19 = screenY + 8;
-                    var_r4_4 = temp_r0_19;
-                    if ((s32)(s16)temp_r0_19 > 0xA0) {
-                        var_r4_4 = 0xA0;
-                    }
-                    sa2__sub_8007A08(0, 0U, (u8)uScreenY, screenX, (s32)(u8)var_r4_4);
-                } break;
-
-                case 9: {
-                    temp_r0_20 = screenX - 3;
-                    uScreenY = (winreg_t)(screenY + 7);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    *(pWin0H + 1) = (s8)temp_r0_20;
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    var_r8 = 0;
-                    for (; var_r6 != 0; var_r6--, var_r7++) {
-                        if (sp4[1] != 0) {
-                            *pWin0H = 0;
-                            pWin0H -= 1;
-                        } else {
-                            temp_r0_23 = var_r8 + (temp_r0_20 - gUnknown_080D5E84[var_r7]);
-                            if ((s32)(temp_r0_23 << 0x10) < 0) {
-                                *pWin0H = sp4[1];
-                                pWin0H = pWin0H - 1;
-                                sp4[1] = 1U;
-                            } else {
-                                *pWin0H = (u8)temp_r0_23;
-                                pWin0H -= 1;
-                            }
-                        }
-                        if (sp4[0] != 0) {
-                            *pWin0H = 0;
-                            pWin0H -= 1;
-                        } else {
-                            temp_r0_24 = temp_r0_20 - gUnknown_080D5E84[var_r7 + 14];
-                            if ((s32)(temp_r0_24 << 0x10) < 0) {
-                                *pWin0H = 0;
-                                pWin0H -= 1;
-                                sp4[0] = 1U;
-                            } else {
-                                *pWin0H = (u8)temp_r0_24;
-                                pWin0H -= 1;
-                            }
-                        }
-                        if (var_r7 == 0xD) {
-                            var_r8 = 6;
-                        }
-                    }
-                    *(pWin0H + 1) = 0;
-                } break;
-
-                case 10: {
-                    temp_r0_25 = (winreg_t)(screenX - 6);
-                    uScreenY = (winreg_t)(screenY + 6);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    *(pWin0H + 1) = (s8)temp_r0_25;
-                    var_r4_5 = (u8)temp_r0_25;
-                    var_r5 = var_r4_5;
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    for (; var_r6 != 0; var_r6--) {
-                        *pWin0H = var_r5;
-                        pWin0H = pWin0H - 1;
-                        *pWin0H = var_r4_5;
-                        pWin0H = pWin0H - 1;
-                        if (var_r4_5 != 0) {
-                            var_r4_5 -= 1;
-                        }
-                        if (sp4[1] != 0) {
-                            if (var_r5 != 0) {
-                                var_r5 -= 1;
-                            }
-                        } else {
-                            var_r5 += 1;
-                            var_r7 += 1;
-                            if ((u32)var_r7 > 0xAU) {
-                                sp4[1] = 1U;
-                            }
-                        }
-                    }
-                    *(pWin0H + 1) = 0;
-                } break;
-
-                case 11:
-                    temp_r0_26 = (winreg_t)(screenX - 7);
-                    uScreenY = (winreg_t)(screenY + 3);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    *(pWin0H + 1) = (s8)temp_r0_26;
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    var_r8 = 0;
-                    for (; var_r6 != 0; var_r6--, var_r7++) {
-                        temp_r0_27 = (s16)temp_r0_26;
-                        temp_r0_28 = sp4[1];
-                        if (temp_r0_28 != 0) {
-                            *pWin0H = 0;
-                            pWin0H = pWin0H - 1;
-                        } else {
-                            temp_r0_29 = var_r8 + (temp_r0_27 - gUnknown_080D5FC4[var_r7]);
-                            if ((s32)(temp_r0_29 << 0x10) < 0) {
-                                *pWin0H = temp_r0_28;
-                                pWin0H = pWin0H - 1;
-                                sp4[1] = 1U;
-                            } else {
-                                *pWin0H = (u8)temp_r0_29;
-                            block_155:
-                                pWin0H = pWin0H - 1;
-                            }
-                        }
-                        if (sp4[0] != 0) {
-                            *pWin0H = 0;
-                            pWin0H = pWin0H - 1;
-                        } else {
-                            temp_r0_30 = temp_r0_27 - gUnknown_080D5FC4[var_r7 + 7];
-                            if ((s32)(temp_r0_30 << 0x10) < 0) {
-                                *pWin0H = 0;
-                                pWin0H = pWin0H - 1;
-                                sp4[0] = 1U;
-                            } else {
-                                *pWin0H = (u8)temp_r0_30;
-                                pWin0H = pWin0H - 1;
-                            }
-                        }
-                        if (var_r7 == 6) {
-                            var_r8 = 0xE;
-                        }
-                    }
-                    *(pWin0H + 1) = 0;
-                    break;
-                case 12:
-                    sa2__sub_8007A08(0, (u8)(screenX - 8), 0U, (u8)(screenX + 8), screenY);
-                    return;
-                case 13: {
-                    u32 uScreenY;
-                    temp_r0_31 = (winreg_t)(screenX + 7);
-                    uScreenY = (winreg_t)(screenY + 3);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    *(pWin0H + 1) = (s8)temp_r0_31;
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    var_r8 = 0;
-                    for (; var_r6 != 0; var_r6--, var_r7++) {
-                        temp_r5 = (s16)temp_r0_31;
-                        if (sp4[0] != 0) {
-                            *pWin0H = 240;
-                        } else {
-                            temp_r0_32 = temp_r5 + gUnknown_080D5FC4[var_r7 + 7];
-                            if ((s32)(s16)temp_r0_32 > 0xEF) {
-                                sp4[0] = temp_r0_31;
-                            }
-                            *pWin0H = (u8)temp_r0_32;
-                        }
-                        pWin0H = pWin0H - 1;
-                        if (sp4[1] == 0) {
-                            temp_r0_33 = var_r8 + (temp_r5 + gUnknown_080D5FC4[var_r7]);
-                            var_r2_4 = temp_r0_33;
-                            if ((s32)(s16)temp_r0_33 > 0xEF) {
-                                *pWin0H = 240;
-                                pWin0H -= 1;
-                                sp4[1] = temp_r0_31;
-                            } else {
-                                goto block_179;
-                            }
-                        } else {
-                            var_r2_4 = 240;
-                        block_179:
-                            *pWin0H = (s8)var_r2_4;
-                            pWin0H = pWin0H - 1;
-                        }
-                        if (var_r7 == 6) {
-                            var_r8 = -0xE;
-                        }
-                    }
-                    *(pWin0H + 1) = 0;
-                } break;
-
-                case 14: {
-                    u32 uScreenY;
-                    temp_r0_34 = (winreg_t)(screenX + 6);
-                    uScreenY = (winreg_t)(screenY + 6);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    *(pWin0H + 1) = (s8)temp_r0_34;
-                    var_r4_6 = (u8)temp_r0_34;
-                    var_r5 = var_r4_6;
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    for (; var_r6 != 0; var_r6--) {
-                        {
-                            *pWin0H = var_r5;
-                            pWin0H = pWin0H - 1;
-                            *pWin0H = var_r4_6;
-                            pWin0H = pWin0H - 1;
-                            if ((u32)var_r5 < 240) {
-                                var_r5 += 1;
-                            }
-                            if (sp4[0] != 0) {
-                                if (var_r4_6 < 240) {
-                                    var_r4_6 += 1;
-                                }
-                            } else {
-                                var_r4_6 -= 1;
-                                var_r7 += 1;
-                                if ((u32)var_r7 > 0xAU) {
-                                    sp4[0] = 1U;
-                                }
-                            }
-                        }
-                    }
-                    *(pWin0H + 1) = 0;
-                } break;
-
-                case 15: {
-                    temp_r0_34 = (screenX + 3);
-                    uScreenY = (winreg_t)(screenY + 7);
-                    var_r6 = uScreenY;
-                    pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    *(pWin0H + 1) = (s8)temp_r0_34;
-                    sp4[1] = 0U;
-                    sp4[0] = 0U;
-                    var_r7 = 0;
-                    var_r8 = 0;
-                    for (; var_r6 != 0; var_r6--, var_r7++) {
-                        temp_r5_2 = (s16)temp_r0_34;
-                        {
-                            if (sp4[0] != 0) {
-                                *pWin0H = 0xF0;
-                            } else {
-                                temp_r0_36 = temp_r5_2 + gUnknown_080D5E84[var_r7 + 14];
-                                if (temp_r0_36 >= 0xF0) {
-                                    sp4[0] = 1U;
-                                }
-                                *pWin0H = (u8)temp_r0_36;
-                            }
-                            pWin0H = pWin0H - 1;
-                            if (sp4[1] != 0) {
-                                *pWin0H = 0xF0;
-                                pWin0H = pWin0H - 1;
-                            } else {
-                                temp_r0_37 = var_r8 + (temp_r5_2 + gUnknown_080D5E84[var_r7]);
-                                if ((s32)(s16)temp_r0_37 >= 0xF0) {
-                                    *pWin0H = 0xF0;
-                                    pWin0H -= 1;
-                                    sp4[1] = 1U;
-                                } else {
-                                    *pWin0H = (s8)temp_r0_37;
-                                block_207:
-                                    pWin0H -= 1;
-                                }
-                            }
-                            if (var_r7 == 0xD) {
-                                var_r8 = -6;
-                            }
-                        }
-                    }
-                    *(pWin0H + 1) = 0;
-                } break;
-            }
-        }
+    if (screenX < 0 || screenX >= DISPLAY_WIDTH) {
+        return;
     }
+    if (screenY >= DISPLAY_HEIGHT) {
+        return;
+    }
+    if (screenY < 0) {
+        return;
+    }
+
+    { register u32 u asm("r1") = unkCE; register u32 s asm("r0") = (u >> 5) << 24; register u32 idx asm("r2") = s >> 24; register u32 tbl asm("r0") = (u32)gUnknown_080D5D30; register u32 ptr asm("r0") = idx + tbl; shape = *(u8 *)ptr; }
+    if (3 & shape) {
+        gHBlankCopySize = sizeof(winreg_t);
+        pWin0H = gBgOffsetsHBlankPrimary;
+        gHBlankCopyTarget = (void *)&REG_WIN0H;
+    }
+
+    asm("" :"=r"(offset));
+    switch (shape) {
+        case 0:
+            top = screenY - 8;
+            if (top < 0) {
+                top = 0;
+            }
+            bottom = screenY + 8;
+            if (bottom > DISPLAY_HEIGHT) {
+                bottom = DISPLAY_HEIGHT;
+            }
+            sa2__sub_8007A08(0, screenX, top, DISPLAY_WIDTH, bottom);
+            break;
+
+        case 1:
+            x = screenX + 3;
+            uY = (winreg_t)(screenY - 7);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            if (y < DISPLAY_HEIGHT) {
+                register u8 *pFlags asm("r4") = flags;
+                register u8 w240 asm("r5") = DISPLAY_WIDTH;
+                register const winreg_t *tbl asm("sl") = gUnknown_080D5E84;
+                register s32 sx_in asm("r1") = x;
+                register s32 sx_tmp asm("r0") = sx_in << 16;
+                register s32 sx asm("r1") = sx_tmp >> 16;
+                register u8 one asm("sb") = 1;
+                do {
+                    if (pFlags[0] != 0) {
+                        *pWin0H = w240;
+                    } else {
+                        s32 k = i;
+                        k += 14;
+                        asm("" : "+r"(k));
+                        t = sx + tbl[k];
+                        if (t >= DISPLAY_WIDTH) {
+                            pFlags[0] = one;
+                        }
+                        *pWin0H = t;
+                    }
+                    pWin0H++;
+                    if (pFlags[1] != 0) {
+                        *pWin0H = w240;
+                        pWin0H++;
+                    } else {
+                        t = sx + tbl[i];
+                        if (t >= DISPLAY_WIDTH) {
+                            *pWin0H = w240;
+                            pWin0H++;
+                            pFlags[1] = one;
+                        } else {
+                            *pWin0H = t + offset;
+                            pWin0H++;
+                        }
+                    }
+                    if (i == 13) {
+                        offset = -6;
+                    }
+                    y++;
+                    i++;
+                } while (y < DISPLAY_HEIGHT);
+            }
+            break;
+
+        case 2:
+            x = screenX + 6;
+            uY = (winreg_t)(screenY - 6);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            b = x;
+            a = b;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            for (; y < DISPLAY_HEIGHT; y++) {
+                *pWin0H = a;
+                pWin0H++;
+                *pWin0H = b;
+                pWin0H++;
+                if (a < DISPLAY_WIDTH) {
+                    a++;
+                }
+                if (flags[0] != 0) {
+                    if (b < DISPLAY_WIDTH) {
+                        b++;
+                    }
+                } else {
+                    b--;
+                    i++;
+                    if (i > 10) {
+                        flags[0] = 1;
+                    }
+                }
+            }
+            break;
+
+        case 3:
+            x = screenX + 7;
+            uY = (winreg_t)(screenY - 3);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            if (y < DISPLAY_HEIGHT) {
+                register u8 *pFlags asm("r4") = flags;
+                register u8 w240 asm("r5") = DISPLAY_WIDTH;
+                register const s16 *tbl asm("sl") = gUnknown_080D5FC4;
+                register s32 sx_in asm("r1") = x;
+                register s32 sx_tmp asm("r0") = sx_in << 16;
+                register s32 sx asm("r1") = sx_tmp >> 16;
+                register u8 one asm("sb") = 1;
+                do {
+                    if (pFlags[0] != 0) {
+                        *pWin0H = w240;
+                    } else {
+                        s32 k = i;
+                        k += 7;
+                        asm("" : "+r"(k));
+                        t = sx + ((const u16 *)tbl)[k];
+                        if (t >= DISPLAY_WIDTH) {
+                            pFlags[0] = one;
+                        }
+                        *pWin0H = t;
+                    }
+                    pWin0H++;
+                    if (pFlags[1] != 0) {
+                        *pWin0H = w240;
+                        pWin0H++;
+                    } else {
+                        t = sx + ((const u16 *)tbl)[i];
+                        if (t >= DISPLAY_WIDTH) {
+                            *pWin0H = w240;
+                            pWin0H++;
+                            pFlags[1] = one;
+                        } else {
+                            *pWin0H = t + offset;
+                            pWin0H++;
+                        }
+                    }
+                    if (i == 6) {
+                        offset = -14;
+                    }
+                    y++;
+                    i++;
+                } while (y < DISPLAY_HEIGHT);
+            }
+            break;
+
+        case 4: {
+            register s16 t4 asm("r2") = screenY;
+            if (screenY < 0) {
+                t4 = 0;
+            }
+            sa2__sub_8007A08(0, screenX - 8, (u8)t4, screenX + 8, DISPLAY_HEIGHT);
+        } break;
+
+        case 5:
+            x = screenX - 7;
+            uY = (winreg_t)(screenY - 3);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            if (y < DISPLAY_HEIGHT) {
+                register u8 *pFlags asm("r5") = flags;
+                register const s16 *tbl asm("sl") = gUnknown_080D5FC4;
+                register s32 sx_in asm("r1") = x;
+                register s32 sx_tmp asm("r0") = sx_in << 16;
+                register s32 sx asm("ip") = sx_tmp >> 16;
+                register u8 one asm("sb") = 1;
+                do {
+                    register u32 f0 asm("r0") = pFlags[1];
+                    register u32 f asm("r4");
+                    asm("" : "+r"(f0));
+                    f = f0;
+                    if (f != 0) {
+                        f = 0;
+                        *pWin0H = f;
+                        pWin0H ++;
+                    } else {
+                        register u16 v asm("r1") = ((const u16 *)tbl)[i];
+                        register s32 sx0 asm("r0") = sx;
+                        register s32 diff1 asm("r1") = sx0 - v;
+                        register s32 off_in asm("r2") = offset;
+                        register s32 off_tmp asm("r0") = off_in << 16;
+                        register s32 off_s asm("r0") = off_tmp >> 16;
+                        register s32 sum1 asm("r0") = off_s + diff1;
+                        register s32 s16_1 asm("r0") = sum1 << 16;
+                        register u16 tu1 asm("r2") = (u32)s16_1 >> 16;
+                        if (s16_1 < 0) {
+                            *pWin0H = f;
+                            pWin0H ++;
+                            {
+                                register u8 w1 asm("r4") = one;
+                                pFlags[1] = w1;
+                            }
+                        } else {
+                            *pWin0H = tu1;
+                            pWin0H ++;
+                        }
+                    }
+                    {
+                        register u8 f2 asm("r1") = pFlags[0];
+                        if (f2 != 0) {
+                            *pWin0H = 0;
+                            pWin0H ++;
+                        } else {
+                            s32 k = i;
+                            k += 7;
+                            asm("" : "+r"(k));
+                            {
+                                register u16 v2 asm("r0") = ((const u16 *)tbl)[k];
+                                register s32 sx2 asm("r2") = sx;
+                                register s32 diff2 asm("r0") = sx2 - v2;
+                                register s32 s16_2 asm("r0") = diff2 << 16;
+                                register u16 tu2 asm("r2") = (u32)s16_2 >> 16;
+                                if (s16_2 < 0) {
+                                    *pWin0H = f2;
+                                    pWin0H ++;
+                                    {
+                                        register u8 w1 asm("r4") = one;
+                                        pFlags[0] = w1;
+                                    }
+                                } else {
+                                    *pWin0H = tu2;
+                                    pWin0H ++;
+                                }
+                            }
+                        }
+                    }
+                    if (i == 6) {
+                        offset = 14;
+                    }
+                    y++;
+                    i++;
+                } while (y < DISPLAY_HEIGHT);
+            }
+            break;
+
+        case 6:
+            x = screenX - 6;
+            uY = (winreg_t)(screenY - 6);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            b = x;
+            a = b;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            for (; y < DISPLAY_HEIGHT; y++) {
+                *pWin0H = a;
+                pWin0H++;
+                *pWin0H = b;
+                pWin0H++;
+                if (b != 0) {
+                    b--;
+                }
+                if (flags[1] != 0) {
+                    if (a != 0) {
+                        a--;
+                    }
+                } else {
+                    a++;
+                    i++;
+                    if (i > 10) {
+                        flags[1] = 1;
+                    }
+                }
+            }
+            break;
+
+        case 7:
+            x = screenX - 3;
+            uY = (winreg_t)(screenY - 7);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            if (y < DISPLAY_HEIGHT) {
+                register u8 *pFlags asm("r5") = flags;
+                register const winreg_t *tbl asm("sl") = gUnknown_080D5E84;
+                register s32 sx_in asm("r1") = x;
+                register s32 sx_tmp asm("r0") = sx_in << 16;
+                register s32 sx asm("ip") = sx_tmp >> 16;
+                register u8 one asm("sb") = 1;
+                do {
+                    register u32 f0 asm("r0") = pFlags[1];
+                    register u32 f asm("r4");
+                    asm("" : "+r"(f0));
+                    f = f0;
+                    if (f != 0) {
+                        f = 0;
+                        *pWin0H = f;
+                        pWin0H ++;
+                    } else {
+                        register u16 v asm("r1") = ((const u16 *)tbl)[i];
+                        register s32 sx0 asm("r0") = sx;
+                        register s32 diff1 asm("r1") = sx0 - v;
+                        register s32 off_in asm("r2") = offset;
+                        register s32 off_tmp asm("r0") = off_in << 16;
+                        register s32 off_s asm("r0") = off_tmp >> 16;
+                        register s32 sum1 asm("r0") = off_s + diff1;
+                        register s32 s16_1 asm("r0") = sum1 << 16;
+                        register u16 tu1 asm("r2") = (u32)s16_1 >> 16;
+                        if (s16_1 < 0) {
+                            *pWin0H = f;
+                            pWin0H ++;
+                            {
+                                register u8 w1 asm("r4") = one;
+                                pFlags[1] = w1;
+                            }
+                        } else {
+                            *pWin0H = tu1;
+                            pWin0H ++;
+                        }
+                    }
+                    {
+                        register u8 f2 asm("r1") = pFlags[0];
+                        if (f2 != 0) {
+                            *pWin0H = 0;
+                            pWin0H ++;
+                        } else {
+                            s32 k = i;
+                            k += 14;
+                            asm("" : "+r"(k));
+                            {
+                                register u16 v2 asm("r0") = ((const u16 *)tbl)[k];
+                                register s32 sx2 asm("r2") = sx;
+                                register s32 diff2 asm("r0") = sx2 - v2;
+                                register s32 s16_2 asm("r0") = diff2 << 16;
+                                register u16 tu2 asm("r2") = (u32)s16_2 >> 16;
+                                if (s16_2 < 0) {
+                                    *pWin0H = f2;
+                                    pWin0H ++;
+                                    {
+                                        register u8 w1 asm("r4") = one;
+                                        pFlags[0] = w1;
+                                    }
+                                } else {
+                                    *pWin0H = tu2;
+                                    pWin0H ++;
+                                }
+                            }
+                        }
+                    }
+                    if (i == 13) {
+                        offset = 6;
+                    }
+                    y++;
+                    i++;
+                } while (y < DISPLAY_HEIGHT);
+            }
+            break;
+
+        case 8:
+            top = screenY - 8;
+            if (top < 0) {
+                top = 0;
+            }
+            bottom = screenY + 8;
+            if (bottom > DISPLAY_HEIGHT) {
+                bottom = DISPLAY_HEIGHT;
+            }
+            sa2__sub_8007A08(0, 0, top, screenX, bottom);
+            break;
+
+        case 9:
+            x = screenX - 3;
+            uY = (winreg_t)(screenY + 7);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            if (y != 0) {
+                register u8 *pFlags asm("r5") = flags;
+                register const winreg_t *tbl asm("sl") = gUnknown_080D5E84;
+                register s32 sx_in asm("r1") = x;
+                register s32 sx_tmp asm("r0") = sx_in << 16;
+                register s32 sx asm("ip") = sx_tmp >> 16;
+                register u8 one asm("sb") = 1;
+                do {
+                    register u32 f0 asm("r0") = pFlags[1];
+                    register u32 f asm("r4");
+                    asm("" : "+r"(f0));
+                    f = f0;
+                    if (f != 0) {
+                        { register u32 z asm("r0") = 0; *pWin0H = z; }
+                        pWin0H --;
+                    } else {
+                        register s32 diff1 asm("r1");
+                        {
+                            register u16 v asm("r1") = ((const u16 *)tbl)[i];
+                            register s32 sx0 asm("r2") = sx;
+                            asm("" : "+r"(sx0));
+                            diff1 = sx0 - v;
+                        }
+                        {
+                            register s32 off_in asm("r2") = offset;
+                            register s32 off_tmp asm("r0") = off_in << 16;
+                            register s32 off_s asm("r0") = off_tmp >> 16;
+                            register s32 sum1 asm("r0") = off_s + diff1;
+                            register s32 s16_1 asm("r0") = sum1 << 16;
+                            register u16 tu1 asm("r2") = (u32)s16_1 >> 16;
+                            if (s16_1 < 0) {
+                                *pWin0H = f;
+                                pWin0H--;
+                                {
+                                    register u8 w1 asm("r4") = one;
+                                    pFlags[1] = w1;
+                                }
+                            } else {
+                                *pWin0H = tu1;
+                                pWin0H--;
+                            }
+                        }
+                    }
+                    {
+                        register u8 f2 asm("r1") = pFlags[0];
+                        if (f2 != 0) {
+                            *pWin0H = 0;
+                            pWin0H --;
+                        } else {
+                            s32 k = i;
+                            k += 14;
+                            asm("" : "+r"(k));
+                            {
+                                register u16 v2 asm("r0") = ((const u16 *)tbl)[k];
+                                register s32 sx2 asm("r2") = sx;
+                                register s32 diff2 asm("r0") = sx2 - v2;
+                                register s32 s16_2 asm("r0") = diff2 << 16;
+                                register u16 tu2 asm("r2") = (u32)s16_2 >> 16;
+                                if (s16_2 < 0) {
+                                    *pWin0H = f2;
+                                    pWin0H --;
+                                    {
+                                        register u8 w1 asm("r4") = one;
+                                        pFlags[0] = w1;
+                                    }
+                                } else {
+                                    *pWin0H = tu2;
+                                    pWin0H --;
+                                }
+                            }
+                        }
+                    }
+                    if (i == 13) {
+                        offset = 6;
+                    }
+                    y--;
+                    i++;
+                } while (y != 0);
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 10:
+            x = screenX - 6;
+            uY = (winreg_t)(screenY + 6);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            b = x;
+            a = b;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            for (; y != 0; y--) {
+                *pWin0H = a;
+                pWin0H--;
+                *pWin0H = b;
+                pWin0H--;
+                if (b != 0) {
+                    b--;
+                }
+                if (flags[1] != 0) {
+                    if (a != 0) {
+                        a--;
+                    }
+                } else {
+                    a++;
+                    i++;
+                    if (i > 10) {
+                        flags[1] = 1;
+                    }
+                }
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 11:
+            x = screenX - 7;
+            uY = (winreg_t)(screenY + 3);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            if (y != 0) {
+                register u8 *pFlags asm("r5") = flags;
+                register const s16 *tbl asm("sl") = gUnknown_080D5FC4;
+                register s32 sx_in asm("r1") = x;
+                register s32 sx_tmp asm("r0") = sx_in << 16;
+                register s32 sx asm("ip") = sx_tmp >> 16;
+                register u8 one asm("sb") = 1;
+                do {
+                    register u32 f0 asm("r0") = pFlags[1];
+                    register u32 f asm("r4");
+                    asm("" : "+r"(f0));
+                    f = f0;
+                    if (f != 0) {
+                        { register u32 z asm("r1") = 0; *pWin0H = z; }
+                        pWin0H --;
+                    } else {
+                        register u16 v asm("r1") = ((const u16 *)tbl)[i];
+                        register s32 sx0 asm("r0") = sx;
+                        register s32 diff1 asm("r1") = sx0 - v;
+                        {
+                            register s32 off_in asm("r2") = offset;
+                            register s32 off_tmp asm("r0") = off_in << 16;
+                            register s32 off_s asm("r0") = off_tmp >> 16;
+                            register s32 sum1 asm("r0") = off_s + diff1;
+                            register s32 s16_1 asm("r0") = sum1 << 16;
+                            register u16 tu1 asm("r2") = (u32)s16_1 >> 16;
+                            if (s16_1 < 0) {
+                                *pWin0H = f;
+                                pWin0H--;
+                                {
+                                    register u8 w1 asm("r4") = one;
+                                    pFlags[1] = w1;
+                                }
+                            } else {
+                                *pWin0H = tu1;
+                                pWin0H--;
+                            }
+                        }
+                    }
+                    {
+                        register u8 f2 asm("r1") = pFlags[0];
+                        if (f2 != 0) {
+                            *pWin0H = 0;
+                            pWin0H --;
+                        } else {
+                            s32 k = i;
+                            k += 7;
+                            asm("" : "+r"(k));
+                            {
+                                register u16 v2 asm("r0") = ((const u16 *)tbl)[k];
+                                register s32 sx2 asm("r2") = sx;
+                                register s32 diff2 asm("r0") = sx2 - v2;
+                                register s32 s16_2 asm("r0") = diff2 << 16;
+                                register u16 tu2 asm("r2") = (u32)s16_2 >> 16;
+                                if (s16_2 < 0) {
+                                    *pWin0H = f2;
+                                    pWin0H --;
+                                    {
+                                        register u8 w1 asm("r4") = one;
+                                        pFlags[0] = w1;
+                                    }
+                                } else {
+                                    *pWin0H = tu2;
+                                    pWin0H --;
+                                }
+                            }
+                        }
+                    }
+                    if (i == 6) {
+                        offset = 14;
+                    }
+                    y--;
+                    i++;
+                } while (y != 0);
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 12:
+            sa2__sub_8007A08(0, screenX - 8, 0, screenX + 8, screenY);
+            break;
+
+        case 13:
+            x = screenX + 7;
+            uY = (winreg_t)(screenY + 3);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            if (y != 0) {
+                register u8 *pFlags asm("r4") = flags;
+                register u8 w240 asm("sb") = DISPLAY_WIDTH;
+                register const s16 *tbl asm("sl") = gUnknown_080D5FC4;
+                register s32 sx_in asm("r1") = x;
+                register s32 sx_tmp asm("r0") = sx_in << 16;
+                register s32 sx asm("r5") = sx_tmp >> 16;
+                register u8 one asm("ip") = 1;
+                do {
+                    if (pFlags[0] != 0) {
+                        *pWin0H = w240;
+                    } else {
+                        s32 k = i;
+                        k += 7;
+                        asm("" : "+r"(k));
+                        t = sx + ((const u16 *)tbl)[k];
+                        if (t >= DISPLAY_WIDTH) {
+                            pFlags[0] = one;
+                        }
+                        *pWin0H = t;
+                    }
+                    pWin0H--;
+                    if (pFlags[1] == 0) {
+                        { register u16 v asm("r1") = ((const u16 *)tbl)[i]; t = (s16)offset + (sx + v); }
+                        if (t >= DISPLAY_WIDTH) {
+                            *pWin0H = w240;
+                            pWin0H--;
+                            pFlags[1] = one;
+                        } else {
+                            *pWin0H = t;
+                            pWin0H--;
+                        }
+                    } else {
+                        *pWin0H = w240;
+                        pWin0H--;
+                    }
+                    if (i == 6) {
+                        register u32 d0 asm("r0");
+                        register u32 d1 asm("r1");
+                        asm("" : "=r"(d0), "=r"(d1));
+                        offset = -14;
+                        asm("" :: "r"(d0), "r"(d1));
+                    }
+                    y--;
+                    i++;
+                } while (y != 0);
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 14:
+            x = screenX + 6;
+            uY = (winreg_t)(screenY + 6);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            b = x;
+            a = b;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            for (; y != 0; y--) {
+                *pWin0H = a;
+                pWin0H--;
+                *pWin0H = b;
+                pWin0H--;
+                if (a < DISPLAY_WIDTH) {
+                    a++;
+                }
+                if (flags[0] != 0) {
+                    if (b < DISPLAY_WIDTH) {
+                        b++;
+                    }
+                } else {
+                    b--;
+                    i++;
+                    if (i > 10) {
+                        flags[0] = 1;
+                    }
+                }
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 15:
+            x = screenX + 3;
+            uY = (winreg_t)(screenY + 7);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            if (y != 0) {
+                register u8 *pFlags asm("r4") = flags;
+                register u8 w240 asm("sb") = DISPLAY_WIDTH;
+                register s32 sx_in asm("r2") = x;
+                register s32 sx_tmp asm("r0") = sx_in << 16;
+                register s32 sx asm("r5") = sx_tmp >> 16;
+                register u8 one asm("sl") = 1;
+                do {
+                    if (pFlags[0] != 0) {
+                        *pWin0H = w240;
+                    } else {
+                        s32 k = i;
+                        k += 14;
+                        asm("" : "+r"(k));
+                        t = sx + gUnknown_080D5E84[k];
+                        if (t >= DISPLAY_WIDTH) {
+                            pFlags[0] = one;
+                        }
+                        *pWin0H = t;
+                    }
+                    pWin0H--;
+                    if (pFlags[1] != 0) {
+                        *pWin0H = w240;
+                        pWin0H--;
+                    } else {
+                        register u16 v asm("r1") = gUnknown_080D5E84[i];
+                        t = (s16)offset + (sx + v);
+                        if (t >= DISPLAY_WIDTH) {
+                            *pWin0H = w240;
+                            pWin0H--;
+                            pFlags[1] = one;
+                        } else {
+                            *pWin0H = t;
+                            pWin0H--;
+                        }
+                    }
+                    if (i == 13) {
+                        offset = -6;
+                    }
+                    y--;
+                    i++;
+                } while (y != 0);
+                asm("" ::"r"(x));
+            }
+            pWin0H[1] = 0;
+            break;
+      }
+    asm("" ::"r"(offset));
+#else
+    u8 flags[2];
+    u16 x;
+    int_vcount y;
+    u8 i;
+    s16 offset;
+    s16 xs;
+    u16 tu;
+    u8 f;
+    s16 t;
+    u32 uY;
+    u8 a, b;
+    s16 top;
+    int_vcount *pWin0H;
+    u8 index;
+    u8 shape;
+    s16 bottom = 0;
+
+    // Probably inline of sub_80870E4!
+    if (gBgOffsetsHBlankPrimary == gBgOffsetsBuffer) {
+        DmaFill16(3, bottom, gBgOffsetsBuffer[0], 0x280);
+    } else {
+        DmaFill16(3, bottom, gBgOffsetsBuffer[1], 0x280);
+    }
+    gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
+
+    if (screenX < 0 || screenX >= DISPLAY_WIDTH) {
+        return;
+    }
+    if (screenY >= DISPLAY_HEIGHT) {
+        return;
+    }
+    if (screenY < 0) {
+        return;
+    }
+
+    index = unkCE >> 5;
+    shape = gUnknown_080D5D30[index];
+    if (3 & shape) {
+        gHBlankCopySize = sizeof(winreg_t);
+        pWin0H = gBgOffsetsHBlankPrimary;
+        gHBlankCopyTarget = (void *)&REG_WIN0H;
+    }
+
+    switch (shape) {
+        case 0:
+            top = screenY - 8;
+            if (top < 0) {
+                top = 0;
+            }
+            bottom = screenY + 8;
+            if (bottom > DISPLAY_HEIGHT) {
+                bottom = DISPLAY_HEIGHT;
+            }
+            sa2__sub_8007A08(0, screenX, top, DISPLAY_WIDTH, bottom);
+            break;
+
+        case 1:
+            x = screenX + 3;
+            uY = (winreg_t)(screenY - 7);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            for (; y < DISPLAY_HEIGHT; y++, i++) {
+                s32 sx = (s16)x;
+                if (flags[0] != 0) {
+                    *pWin0H = DISPLAY_WIDTH;
+                } else {
+                    t = sx + gUnknown_080D5E84[i + 14];
+                    if (t >= DISPLAY_WIDTH) {
+                        flags[0] = 1;
+                    }
+                    *pWin0H = t;
+                }
+                pWin0H++;
+                if (flags[1] != 0) {
+                    *pWin0H = DISPLAY_WIDTH;
+                    pWin0H++;
+                } else {
+                    t = sx + gUnknown_080D5E84[i];
+                    if (t >= DISPLAY_WIDTH) {
+                        *pWin0H = DISPLAY_WIDTH;
+                        pWin0H++;
+                        flags[1] = 1;
+                    } else {
+                        *pWin0H = t + offset;
+                        pWin0H++;
+                    }
+                }
+                if (i == 13) {
+                    offset = -6;
+                }
+            }
+            break;
+
+        case 2:
+            x = screenX + 6;
+            uY = (winreg_t)(screenY - 6);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            b = x;
+            a = b;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            for (; y < DISPLAY_HEIGHT; y++) {
+                *pWin0H = a;
+                pWin0H++;
+                *pWin0H = b;
+                pWin0H++;
+                if (a < DISPLAY_WIDTH) {
+                    a++;
+                }
+                if (flags[0] != 0) {
+                    if (b < DISPLAY_WIDTH) {
+                        b++;
+                    }
+                } else {
+                    b--;
+                    i++;
+                    if (i > 10) {
+                        flags[0] = 1;
+                    }
+                }
+            }
+            break;
+
+        case 3:
+            x = screenX + 7;
+            uY = (winreg_t)(screenY - 3);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            for (; y < DISPLAY_HEIGHT; y++, i++) {
+                s32 sx = (s16)x;
+                if (flags[0] != 0) {
+                    *pWin0H = DISPLAY_WIDTH;
+                } else {
+                    t = sx + gUnknown_080D5FC4[i + 7];
+                    if (t >= DISPLAY_WIDTH) {
+                        flags[0] = 1;
+                    }
+                    *pWin0H = t;
+                }
+                pWin0H++;
+                if (flags[1] != 0) {
+                    *pWin0H = DISPLAY_WIDTH;
+                    pWin0H++;
+                } else {
+                    t = sx + gUnknown_080D5FC4[i];
+                    if (t >= DISPLAY_WIDTH) {
+                        *pWin0H = DISPLAY_WIDTH;
+                        pWin0H++;
+                        flags[1] = 1;
+                    } else {
+                        *pWin0H = t + offset;
+                        pWin0H++;
+                    }
+                }
+                if (i == 6) {
+                    offset = -14;
+                }
+            }
+            break;
+
+        case 4:
+            top = screenY;
+            if (screenY < 0) {
+                top = 0;
+            }
+            sa2__sub_8007A08(0, screenX - 8, top, screenX + 8, DISPLAY_HEIGHT);
+            break;
+
+        case 5:
+            xs = screenX - 7;
+            uY = (winreg_t)(screenY - 3);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            for (; y < DISPLAY_HEIGHT; y++, i++) {
+                f = flags[1];
+                if (f != 0) {
+                    *pWin0H = 0;
+                    pWin0H++;
+                } else {
+                    tu = offset + (xs - gUnknown_080D5FC4[i]);
+                    if ((s32)(tu << 16) < 0) {
+                        *pWin0H = f;
+                        pWin0H++;
+                        flags[1] = 1;
+                    } else {
+                        *pWin0H = tu;
+                        pWin0H++;
+                    }
+                }
+                f = flags[0];
+                if (f != 0) {
+                    *pWin0H = 0;
+                    pWin0H++;
+                } else {
+                    tu = xs - gUnknown_080D5FC4[i + 7];
+                    if ((s32)(tu << 16) < 0) {
+                        *pWin0H = f;
+                        pWin0H++;
+                        flags[0] = 1;
+                    } else {
+                        *pWin0H = tu;
+                        pWin0H++;
+                    }
+                }
+                if (i == 6) {
+                    offset = 14;
+                }
+            }
+            break;
+
+        case 6:
+            b = screenX - 6;
+            uY = (winreg_t)(screenY - 6);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            a = b;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            for (; y < DISPLAY_HEIGHT; y++) {
+                *pWin0H = a;
+                pWin0H++;
+                *pWin0H = b;
+                pWin0H++;
+                if (b != 0) {
+                    b--;
+                }
+                if (flags[1] != 0) {
+                    if (a != 0) {
+                        a--;
+                    }
+                } else {
+                    a++;
+                    i++;
+                    if (i > 10) {
+                        flags[1] = 1;
+                    }
+                }
+            }
+            break;
+
+        case 7:
+            xs = screenX - 3;
+            uY = (winreg_t)(screenY - 7);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            for (; y < DISPLAY_HEIGHT; y++, i++) {
+                f = flags[1];
+                if (f != 0) {
+                    *pWin0H = 0;
+                    pWin0H++;
+                } else {
+                    tu = offset + (xs - gUnknown_080D5E84[i]);
+                    if ((s32)(tu << 16) < 0) {
+                        *pWin0H = f;
+                        pWin0H++;
+                        flags[1] = 1;
+                    } else {
+                        *pWin0H = tu;
+                        pWin0H++;
+                    }
+                }
+                f = flags[0];
+                if (f != 0) {
+                    *pWin0H = 0;
+                    pWin0H++;
+                } else {
+                    tu = xs - gUnknown_080D5E84[i + 14];
+                    if ((s32)(tu << 16) < 0) {
+                        *pWin0H = f;
+                        pWin0H++;
+                        flags[0] = 1;
+                    } else {
+                        *pWin0H = tu;
+                        pWin0H++;
+                    }
+                }
+                if (i == 13) {
+                    offset = 6;
+                }
+            }
+            break;
+
+        case 8:
+            top = screenY - 8;
+            if (top < 0) {
+                top = 0;
+            }
+            bottom = screenY + 8;
+            if (bottom > DISPLAY_HEIGHT) {
+                bottom = DISPLAY_HEIGHT;
+            }
+            sa2__sub_8007A08(0, 0, top, screenX, bottom);
+            break;
+
+        case 9:
+            xs = screenX - 3;
+            uY = (winreg_t)(screenY + 7);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = xs;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            for (; y != 0; y--, i++) {
+                f = flags[1];
+                if (f != 0) {
+                    *pWin0H = 0;
+                    pWin0H--;
+                } else {
+                    tu = offset + (xs - gUnknown_080D5E84[i]);
+                    if ((s32)(tu << 16) < 0) {
+                        *pWin0H = f;
+                        pWin0H--;
+                        flags[1] = 1;
+                    } else {
+                        *pWin0H = tu;
+                        pWin0H--;
+                    }
+                }
+                f = flags[0];
+                if (f != 0) {
+                    *pWin0H = 0;
+                    pWin0H--;
+                } else {
+                    tu = xs - gUnknown_080D5E84[i + 14];
+                    if ((s32)(tu << 16) < 0) {
+                        *pWin0H = f;
+                        pWin0H--;
+                        flags[0] = 1;
+                    } else {
+                        *pWin0H = tu;
+                        pWin0H--;
+                    }
+                }
+                if (i == 13) {
+                    offset = 6;
+                }
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 10:
+            x = screenX - 6;
+            uY = (winreg_t)(screenY + 6);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            b = x;
+            a = b;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            for (; y != 0; y--) {
+                *pWin0H = a;
+                pWin0H--;
+                *pWin0H = b;
+                pWin0H--;
+                if (b != 0) {
+                    b--;
+                }
+                if (flags[1] != 0) {
+                    if (a != 0) {
+                        a--;
+                    }
+                } else {
+                    a++;
+                    i++;
+                    if (i > 10) {
+                        flags[1] = 1;
+                    }
+                }
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 11:
+            xs = screenX - 7;
+            uY = (winreg_t)(screenY + 3);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = xs;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            for (; y != 0; y--, i++) {
+                f = flags[1];
+                if (f != 0) {
+                    *pWin0H = 0;
+                    pWin0H--;
+                } else {
+                    tu = offset + (xs - gUnknown_080D5FC4[i]);
+                    if ((s32)(tu << 16) < 0) {
+                        *pWin0H = f;
+                        pWin0H--;
+                        flags[1] = 1;
+                    } else {
+                        *pWin0H = tu;
+                        pWin0H--;
+                    }
+                }
+                f = flags[0];
+                if (f != 0) {
+                    *pWin0H = 0;
+                    pWin0H--;
+                } else {
+                    tu = xs - gUnknown_080D5FC4[i + 7];
+                    if ((s32)(tu << 16) < 0) {
+                        *pWin0H = f;
+                        pWin0H--;
+                        flags[0] = 1;
+                    } else {
+                        *pWin0H = tu;
+                        pWin0H--;
+                    }
+                }
+                if (i == 6) {
+                    offset = 14;
+                }
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 12:
+            sa2__sub_8007A08(0, screenX - 8, 0, screenX + 8, screenY);
+            break;
+
+        case 13:
+            x = screenX + 7;
+            uY = (winreg_t)(screenY + 3);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            for (; y != 0; y--, i++) {
+                s32 sx = (s16)x;
+                if (flags[0] != 0) {
+                    *pWin0H = DISPLAY_WIDTH;
+                } else {
+                    t = sx + gUnknown_080D5FC4[i + 7];
+                    if (t >= DISPLAY_WIDTH) {
+                        flags[0] = 1;
+                    }
+                    *pWin0H = t;
+                }
+                pWin0H--;
+                if (flags[1] != 0) {
+                    *pWin0H = DISPLAY_WIDTH;
+                    pWin0H--;
+                } else {
+                    t = (s16)offset + (sx + gUnknown_080D5FC4[i]);
+                    if (t >= DISPLAY_WIDTH) {
+                        *pWin0H = DISPLAY_WIDTH;
+                        pWin0H--;
+                        flags[1] = 1;
+                    } else {
+                        *pWin0H = t;
+                        pWin0H--;
+                    }
+                }
+                if (i == 6) {
+                    offset = -14;
+                }
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 14:
+            x = screenX + 6;
+            uY = (winreg_t)(screenY + 6);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            b = x;
+            a = b;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            for (; y != 0; y--) {
+                *pWin0H = a;
+                pWin0H--;
+                *pWin0H = b;
+                pWin0H--;
+                if (a < DISPLAY_WIDTH) {
+                    a++;
+                }
+                if (flags[0] != 0) {
+                    if (b < DISPLAY_WIDTH) {
+                        b++;
+                    }
+                } else {
+                    b--;
+                    i++;
+                    if (i > 10) {
+                        flags[0] = 1;
+                    }
+                }
+            }
+            pWin0H[1] = 0;
+            break;
+
+        case 15:
+            x = screenX + 3;
+            uY = (winreg_t)(screenY + 7);
+            y = uY;
+            pWin0H = WINDOW_INCREMENT(pWin0H, y);
+            pWin0H[1] = x;
+            flags[0] = flags[1] = 0;
+            i = 0;
+            offset = 0;
+            for (; y != 0; y--, i++) {
+                s32 sx = (s16)x;
+                if (flags[0] != 0) {
+                    *pWin0H = DISPLAY_WIDTH;
+                } else {
+                    t = sx + gUnknown_080D5E84[i + 14];
+                    if (t >= DISPLAY_WIDTH) {
+                        flags[0] = 1;
+                    }
+                    *pWin0H = t;
+                }
+                pWin0H--;
+                if (flags[1] != 0) {
+                    *pWin0H = DISPLAY_WIDTH;
+                    pWin0H--;
+                } else {
+                    t = (s16)offset + (sx + gUnknown_080D5E84[i]);
+                    if (t >= DISPLAY_WIDTH) {
+                        *pWin0H = DISPLAY_WIDTH;
+                        pWin0H--;
+                        flags[1] = 1;
+                    } else {
+                        *pWin0H = t;
+                        pWin0H--;
+                    }
+                }
+                if (i == 13) {
+                    offset = -6;
+                }
+            }
+            pWin0H[1] = 0;
+            break;
+    }
+#endif
 }
-END_NONMATCH
 
 void sub_878_80862D8(UltimateGemerl *boss)
 {
@@ -3127,16 +3851,12 @@ u8 sub_878_8086774(UltimateGemerl *boss, Player *player)
     return var_r8;
 }
 
-// (83.20%) https://decomp.me/scratch/8IIEx
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_878_80867FC.inc", bool8 sub_878_80867FC(UltimateGemerl *boss, u8 arg1))
+bool8 sub_878_80867FC(UltimateGemerl *boss, u8 arg1)
 {
     bool8 result = 0;
-    Rect8 rec;
+    Hitbox rec;
     PlayerSpriteInfo *sprPartner;
     PlayerSpriteInfo *temp_r3_3;
-    Sprite *temp_r6_4;
-    s32 temp_r0;
-    u32 temp_r0_2;
     s32 temp_r1_2;
     s32 temp_r2_2;
     s32 temp_sb;
@@ -3144,10 +3864,10 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_878_80867FC.inc", bool8 s
     Player *player = boss->players[0];
     Player *partner = boss->players[1];
 
-    rec.left = -8;
-    rec.top = -8;
-    rec.right = +8;
-    rec.bottom = +8;
+    rec.b.left = -8;
+    rec.b.top = -8;
+    rec.b.right = +8;
+    rec.b.bottom = +8;
 
     temp_r1_2 = CLAMP_SIN_PERIOD(boss->rotation + 0x200);
     temp_r2_2 = COS(temp_r1_2) / 2;
@@ -3160,7 +3880,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_878_80867FC.inc", bool8 s
                 sprPartner = partner->spriteInfoBody;
                 s = (Sprite *)&sprPartner->s;
 
-                if (HB_COLLISION(I(temp_r2_2), I(temp_sb), rec, I(partner->qWorldX) + gCamera.unk6A, I(partner->qWorldY),
+                if (HB_COLLISION(I(temp_r2_2), I(temp_sb), rec.b, I(partner->qWorldX) + gCamera.unk6A, I(partner->qWorldY),
                                  s->hitboxes[1].b)) {
                     sub_8010C58(partner);
                     result = 1;
@@ -3171,7 +3891,8 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_878_80867FC.inc", bool8 s
             temp_r3_3 = player->spriteInfoBody;
             s = (Sprite *)&temp_r3_3->s;
             if (s->hitboxes[1].index != -1) {
-                if (HB_COLLISION(I(temp_r2_2), I(temp_sb), rec, I(player->qWorldX) + gCamera.unk6A, I(player->qWorldY), s->hitboxes[1].b)) {
+                if (HB_COLLISION(I(temp_r2_2), I(temp_sb), rec.b, I(player->qWorldX) + gCamera.unk6A, I(player->qWorldY),
+                                 s->hitboxes[1].b)) {
                     sub_8010C88(player);
                     result = 1;
                 }
@@ -3181,7 +3902,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_878_80867FC.inc", bool8 s
 
     return result;
 }
-END_NONMATCH
 
 void TaskDestructor_50_80870AC(Task *t);
 void ExtraBoss_CreateMissile(UltimateGemerl *boss, u8 arg1)
