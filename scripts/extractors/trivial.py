@@ -98,10 +98,37 @@ def extract_ia_bonus_capsule(rom: bytes) -> str:
     return f"{FILE_HEADER}\n{a1}\n\n{a2}\n\n{a3}\n\n{a4}\n"
 
 
-def extract_gfx_data_1(rom: bytes) -> str:
+def extract_gfx_data_1(rom: bytes, assets_dir: Path = Path("extracted/assets")) -> str:
     a1 = format_u8_array("gUnknown_08768FB0", rom[0x00768FB0 : 0x00768FB0 + 0x3EE8])
-    a2 = format_u8_array("gObjTiles_4bpp", rom[0x0076CE98 : 0x0076CE98 + 0x691860])
-    a3 = format_u8_array("gObjTiles_8bpp", rom[0x00DFE6F8 : 0x00DFE6F8 + 0x11100])
+
+    gfx_dir = assets_dir / "gfx_data_1"
+    raw_4bpp = rom[0x0076CE98 : 0x0076CE98 + 0x691860]
+    sheet_bytes = 1024 * 32  # 0x8000 bytes (1024 4bpp tiles)
+    paths_4bpp = []
+    ok_4bpp = True
+    for idx, off in enumerate(range(0, len(raw_4bpp), sheet_bytes)):
+        chunk = raw_4bpp[off : off + sheet_bytes]
+        num_tiles = len(chunk) // 32
+        width = 16 if num_tiles == 1024 else 15
+        png_path = gfx_dir / f"obj_tiles_4bpp_{idx:03d}.png"
+        if not extract_tiles_png_verified(chunk, png_path, bpp=4, width=width):
+            ok_4bpp = False
+            break
+        paths_4bpp.append((gfx_dir / f"obj_tiles_4bpp_{idx:03d}.4bpp").as_posix())
+    if ok_4bpp:
+        a2 = format_incbin_array("u8", "gObjTiles_4bpp", paths_4bpp)
+    else:
+        a2 = format_u8_array("gObjTiles_4bpp", raw_4bpp)
+
+    raw_8bpp = rom[0x00DFE6F8 : 0x00DFE6F8 + 0x11100]
+    png_8bpp = gfx_dir / "obj_tiles_8bpp.png"
+    if extract_tiles_png_verified(raw_8bpp, png_8bpp, bpp=8, width=28):
+        a3 = format_incbin_array(
+            "u8", "gObjTiles_8bpp", [(gfx_dir / "obj_tiles_8bpp.8bpp").as_posix()]
+        )
+    else:
+        a3 = format_u8_array("gObjTiles_8bpp", raw_8bpp)
+
     return f"{FILE_HEADER}\n{a1}\n\n{a2}\n\n{a3}\n"
 
 
