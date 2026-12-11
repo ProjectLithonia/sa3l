@@ -1724,8 +1724,7 @@ u8 sub_807D9B4(HyperEggRobo *boss, u8 param1)
     return var_r3;
 }
 
-// (86.58%) https://decomp.me/scratch/UmZSB
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DA34.inc", void sub_807DA34(HyperEggRobo *boss, u8 param1))
+void sub_807DA34(HyperEggRobo *boss, u8 param1)
 {
     SomePosition sp0;
     SomePosition sp4;
@@ -1736,11 +1735,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DA34.inc", void sub_80
     s32 temp_r2_2;
     u16 temp_r0;
     Sprite *s2;
-#ifndef NON_MATCHING
-    register HyberEggRoboStrc144 *temp_r6 asm("r6") = &boss->pos144[param1];
-#else
     HyberEggRoboStrc144 *temp_r6 = &boss->pos144[param1];
-#endif
     Player *p = boss->players[0];
     sp0.a = (I(p->qWorldX) - I(temp_r6->qWorld.x));
     sp0.b = (I(p->qWorldY) - I(temp_r6->qWorld.y));
@@ -1759,12 +1754,14 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DA34.inc", void sub_80
 
     s2 = &boss->spr278[1];
     if (param1 != 0) {
+#ifndef NON_MATCHING // TODO: Fake-match
+        asm("" :: "r"(param1), "r"(temp_r6), "r"(boss));
+#endif
         s2->oamFlags = 0x4C0;
     } else {
         s2->oamFlags = 0x500;
     }
 }
-END_NONMATCH
 
 void sub_807DB00(HyperEggRobo *boss, u8 arg1, u8 arg2)
 {

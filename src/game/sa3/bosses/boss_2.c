@@ -1525,8 +1525,7 @@ void sub_806C12C(void)
     sub_806BC50(boss);
 }
 
-// (99.79%) https://decomp.me/scratch/USFGy
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C1C8.inc", void sub_806C1C8(void))
+void sub_806C1C8(void)
 {
     Vec2_32 sp10;
     Sprite *sprBody;
@@ -1560,9 +1559,16 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C1C8.inc", void sub_80
         boss->unk40 = 0;
         boss->unk38 = 0x200;
         boss->unk3C = 0;
+#ifndef NON_MATCHING // TODO: Fake-match
+        boss->unk24 = 1;
+        asm("mov r3, #0" :: "r"(boss) : "r3");
+        boss->unk2A = 0;
+        asm("strb r3, [%0, #0x17]" :: "r"(boss) : "r3");
+#else
         boss->unk24 = 1;
         boss->unk2A = 0;
         boss->unk17 = 0;
+#endif
         x = (((s32)boss->unk0 >> 8) - gCamera.x);
         y = (((s32)boss->unk4 >> 8) - gCamera.y);
         boss->unk48.x = Q(x);
@@ -1578,7 +1584,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_2__sub_806C1C8.inc", void sub_80
     boss->player->moveState |= MOVESTATE_IGNORE_INPUT;
     boss->partner->moveState |= MOVESTATE_IGNORE_INPUT;
 }
-END_NONMATCH
 
 void sub_806C2F8()
 {

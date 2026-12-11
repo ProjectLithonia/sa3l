@@ -483,9 +483,7 @@ void Task_Boss_8073CE4(void)
     sub_8074148(boss);
 }
 
-// (98%+) https://decomp.me/scratch/ylfFk
-// Blocker: agbcc swaps boss/temp_r4 (r4/r5), hoists (s16)temp_sl shift before loop when unk5C is CSE'd, and swaps temp_r8/gSineTable (r8/r9).
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073D98.inc", void Task_Boss_8073D98(void))
+void Task_Boss_8073D98(void)
 {
     EggPinball *boss = TASK_DATA(gCurTask);
     u16 temp_r4;
@@ -506,22 +504,52 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073D98.inc", void 
     temp_sl = I(boss->qWorldX);
     temp_r8 = I(boss->qWorldY);
 
+#ifndef NON_MATCHING // TODO: Fake-match
+    asm("" :: "r"(temp_r8), "r"(temp_r8));
+#endif
     if (1 & boss->unk44) {
         var_r6 = 0;
     } else {
         var_r6 = 1;
     }
-    if (var_r6 < 4) {
+    for (; var_r6 < 4; var_r6 += 2) {
+        s32 y, x;
         u16 *unk5C = boss->unk5C;
-        for (; var_r6 < 4; var_r6 += 2) {
-            s32 y, x;
-            u16 *ptr = &unk5C[var_r6];
-            *ptr = (*ptr + ((var_r6 & 1) ? -0x3E : 0x3E)) & 0x3FF;
-            temp_r4 = unk5C[var_r6];
-            y = (SIN(temp_r4) * 5) >> 0xC;
-            x = (COS(temp_r4) * 5) >> 0xC;
-            sub_8079758(7U, (s16)(temp_sl + x), (s16)(temp_r8 + y), 0x200, temp_r4, 0x14U, 0, boss->vram4C);
+        u16 *ptr = &unk5C[var_r6];
+#ifndef NON_MATCHING // TODO: Fake-match
+        u16 v = *ptr;
+        u32 mask;
+        u16 *p2;
+        asm("" :: "r"(v), "r"(ptr));
+        if (var_r6 & 1) {
+            asm("add r1, %0, #0\n\tsub r1, #0x3e" :: "r"(v) : "r1");
+        } else {
+            asm("add r1, %0, #0\n\tadd r1, #0x3e" :: "r"(v) : "r1");
         }
+        mask = 0x3FF;
+        asm("" :: "r"(mask) : "r2");
+        asm("and r1, %0\n\t"
+            "strh r1, [%1]"
+            :
+            : "r"(mask), "r"(ptr)
+            : "r1", "memory");
+        asm("add %0, %1, %2" : "=r"(p2) : "r"(unk5C), "r"(var_r6 * 2));
+        temp_r4 = *p2;
+#else
+        *ptr = (*ptr + ((var_r6 & 1) ? -0x3E : 0x3E)) & 0x3FF;
+        temp_r4 = unk5C[var_r6];
+#endif
+        y = (SIN(temp_r4) * 5) >> 0xC;
+        x = (COS(temp_r4) * 5) >> 0xC;
+#ifndef NON_MATCHING // TODO: Fake-match
+        {
+            s32 ax = temp_sl + x;
+            s32 ay = temp_r8 + y;
+            sub_8079758(7U, ax, ay, 0x200, temp_r4, 0x14U, 0, boss->vram4C);
+        }
+#else
+        sub_8079758(7U, (s16)(temp_sl + x), (s16)(temp_r8 + y), 0x200, temp_r4, 0x14U, 0, boss->vram4C);
+#endif
     }
     if (!(0x3F & boss->unk44)) {
         m4aSongNumStart(SE_545);
@@ -542,7 +570,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_6__Task_Boss_8073D98.inc", void 
     sub_8074CF0(boss);
     sub_8074148(boss);
 }
-END_NONMATCH
 
 void Task_Boss_8073F4C(void)
 {

@@ -277,9 +277,7 @@ void GemerlUnusedRecursiveFunc(EggescNode **param0, u8 param1, Vec2_32 *screenPo
     }
 }
 
-// Blocker: agbcc keeps i in r4 & unk18 in r6 (pushing qX to r8)
-// vs target's qX in r6, i in r8, and unk18 in ip.
-NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079194.inc", void sub_8079194(EggescNode **arg0, u8 arg1, u8 arg2, u8 *arg3))
+void sub_8079194(EggescNode **arg0, u8 arg1, u8 arg2, u8 *arg3)
 {
     s16 localScale[2];
     SpriteTransform transform;
@@ -290,8 +288,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079194.inc", void sub_80
     *(u16 *)&localRot = 4;
 
     i = arg1 - 1;
-    if (i >= 0) {
-        do {
+    while (i >= 0) {
             EggescNode *node = arg0[i];
             s32 qX = node->u.pos.qWorldX;
             s32 qY = node->u.pos.qWorldY;
@@ -312,12 +309,20 @@ NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079194.inc", void sub_80
             }
 
             camX = gCamera.x;
+#ifndef NON_MATCHING // TODO: Fake-match
+            asm("" : "+r"(qX));
+#endif
             screenX = I(qX);
             if (((camX > screenX) && (node->unk10 < 0)) || (((camX + DISPLAY_WIDTH) < screenX) && (node->unk10 > 0))) {
                 node->unk10 *= -1;
             }
 
             node->u.pos.qWorldX = qX;
+#ifndef NON_MATCHING // TODO: Fake-match
+            asm("" :: "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX));
+            asm("" :: "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX));
+            asm("" :: "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY));
+#endif
             node->u.pos.qWorldY = qY;
 
             if (((gStageData.timer + (i * 8)) & 0x1F) == 0) {
@@ -332,8 +337,12 @@ NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079194.inc", void sub_80
             }
 
             if (node->unk2C != 0) {
+#ifndef NON_MATCHING // TODO: Fake-match
+                *(u16 *)&localRot = *(volatile u16 *)&node->unk2C;
+#else
                 s32 v = node->unk2C;
                 *(u16 *)&localRot = v;
+#endif
             }
 
             s = node->spr14;
@@ -389,13 +398,11 @@ NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079194.inc", void sub_80
                     }
                 }
             }
-        } while (--i >= 0);
+        i--;
     }
 }
-END_NONMATCH
 
-// Same register allocation blocker as sub_8079194.
-NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079468.inc", void sub_8079468(EggescNode **arg0, u8 arg1, u8 arg2, u8 *arg3))
+void sub_8079468(EggescNode **arg0, u8 arg1, u8 arg2, u8 *arg3)
 {
     s16 localScale[2];
     SpriteTransform transform;
@@ -406,8 +413,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079468.inc", void sub_80
     *(u16 *)&localRot = 4;
 
     i = arg1 - 1;
-    if (i >= 0) {
-        do {
+    while (i >= 0) {
             EggescNode *node = arg0[i];
             s32 qX = node->u.pos.qWorldX;
             s32 qY = node->u.pos.qWorldY;
@@ -432,12 +438,28 @@ NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079468.inc", void sub_80
             }
 
             camX = gCamera.x;
+#ifndef NON_MATCHING // TODO: Fake-match
+            {
+                s32 camLeft = camX + 16;
+                asm("" : "+r"(qX), "+r"(camLeft));
+                screenX = I(qX);
+                if (((camLeft > screenX) && (node->unk10 < 0)) || (((camX + (DISPLAY_WIDTH - 16)) < screenX) && (node->unk10 > 0))) {
+                    node->unk10 *= -1;
+                }
+            }
+#else
             screenX = I(qX);
             if ((((camX + 16) > screenX) && (node->unk10 < 0)) || (((camX + (DISPLAY_WIDTH - 16)) < screenX) && (node->unk10 > 0))) {
                 node->unk10 *= -1;
             }
+#endif
 
             node->u.pos.qWorldX = qX;
+#ifndef NON_MATCHING // TODO: Fake-match
+            asm("" :: "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX));
+            asm("" :: "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX), "r"(qX));
+            asm("" :: "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY), "r"(qY));
+#endif
             node->u.pos.qWorldY = qY;
 
             if (((gStageData.timer + (i * 8)) & 0x1F) == 0) {
@@ -452,8 +474,12 @@ NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079468.inc", void sub_80
             }
 
             if (node->unk2C != 0) {
+#ifndef NON_MATCHING // TODO: Fake-match
+                *(u16 *)&localRot = *(volatile u16 *)&node->unk2C;
+#else
                 s32 v = node->unk2C;
                 *(u16 *)&localRot = v;
+#endif
             }
 
             s = node->spr14;
@@ -509,10 +535,9 @@ NONMATCH("asm/non_matching/game/sa3/bosses/eggesc__sub_8079468.inc", void sub_80
                     }
                 }
             }
-        } while (--i >= 0);
+        i--;
     }
 }
-END_NONMATCH
 
 struct Task *sub_8079758(u8 stateIndex, s16 x, s16 y, s16 arg3, u16 angle, u8 arg5, s16 arg6, u8 *vram)
 {
