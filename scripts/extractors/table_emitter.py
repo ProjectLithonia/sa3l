@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple, Union
 
 from extractors.common import format_incbin_array, format_u8_array, format_u16_array
-from extractors.roundtrip import extract_pal_verified
+from extractors.roundtrip import extract_compressed_bin_verified, extract_pal_verified
 
 PtrTarget = Union[None, int, str]
 
@@ -23,6 +23,7 @@ def emit_table_file(
       ("space", name_or_none, size, align)
       ("incbin", name_or_none, offset, size, align)
       ("pal", name, offset, size, align)
+      ("lz", name, offset, size, align)
       ("u16", name, offset, size, align)
       ("ptrs", name, targets, align)
       ("raw_c", code_str, defined_syms, referenced_syms)
@@ -55,6 +56,10 @@ def emit_table_file(
             _, name, _, size, _ = item
             if name:
                 def_decls[name] = f"extern const u8 {name}[0x{size:X}];"
+        elif kind == "lz":
+            _, name, _, _, _ = item
+            if name:
+                def_decls[name] = f"extern const u8 {name}[];"
         elif kind == "u16":
             _, name, _, size, _ = item
             def_decls[name] = f"extern const u16 {name}[0x{size // 2:X}];"
@@ -116,6 +121,16 @@ def emit_table_file(
                     parts.append(
                         format_incbin_array("u8", name, [gbapal_path], align=align, elem_count=size)
                     )
+                    continue
+            parts.append(format_u8_array(name, raw, align=align))
+        elif kind == "lz":
+            _, name, off, size, align = item
+            raw = rom[off : off + size]
+            if assets_dir is not None and asset_subdir is not None:
+                bin_path = assets_dir / asset_subdir / f"{name}.bin"
+                if extract_compressed_bin_verified(raw, bin_path, kind="lz"):
+                    lz_path = (assets_dir / asset_subdir / f"{name}.bin.lz").as_posix()
+                    parts.append(format_incbin_array("u8", name, [lz_path], align=align))
                     continue
             parts.append(format_u8_array(name, raw, align=align))
         elif kind == "u16":

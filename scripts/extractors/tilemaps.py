@@ -2,9 +2,11 @@
 
 import bisect
 import struct
-from typing import List, Optional, Tuple
+from pathlib import Path
+from typing import Dict, List, Optional, Set, Tuple
 
-from extractors.common import format_u8_array
+from extractors.common import format_incbin_array, format_u8_array
+from extractors.roundtrip import extract_pal_verified, extract_tiles_png_verified
 
 ROM_BASE = 0x08000000
 
@@ -402,29 +404,151 @@ def _classify_entry(
     return "Tilemap"
 
 
+def _verify_tilemap_pal(
+    raw: bytes, pal_dir: Path, label: str, s: int
+) -> Optional[List[str]]:
+    if len(raw) <= 512:
+        pal_path = pal_dir / f"{label}_{s:06X}.pal"
+        if extract_pal_verified(raw, pal_path):
+            return [(pal_dir / f"{label}_{s:06X}.gbapal").as_posix()]
+        return None
+    if len(raw) % 32 != 0:
+        return None
+    gbapal_paths: List[str] = []
+    for k, off in enumerate(range(0, len(raw), 512)):
+        slice_bytes = raw[off : off + 512]
+        pal_path = pal_dir / f"{label}_{s:06X}_{k}.pal"
+        if not extract_pal_verified(slice_bytes, pal_path):
+            return None
+        gbapal_paths.append((pal_dir / f"{label}_{s:06X}_{k}.gbapal").as_posix())
+    return gbapal_paths
+
+
 def _extract_tilemap_file(
-    rom: bytes, entries: List[Tuple[Optional[str], int, int]]
+    rom: bytes,
+    entries: List[Tuple[Optional[str], int, int]],
+    target_name: str,
+    assets_dir: Path,
 ) -> str:
     lo = entries[0][1]
     hi = entries[-1][1] + entries[-1][2]
 
     classified: List[Tuple[str, Optional[str], int, int]] = []
-    chunks: List[Tuple[int, int, str, bool]] = []
+    orig_chunks: List[Tuple[int, int, str, bool]] = []
+    all_ptr_offs: Set[int] = set()
+    candidates: Dict[Tuple[int, int], Tuple[str, str, Optional[bytes]]] = {}
 
     for name, off, sz in entries:
         kind = _classify_entry(rom, name, off, sz, lo, hi)
         classified.append((kind, name, off, sz))
         if kind == "raw":
             if name is None:
-                chunks.append((off, off + sz, f"sAnon_{off:06X}", True))
+                orig_chunks.append((off, off + sz, f"sAnon_{off:06X}", True))
             else:
-                chunks.append((off, off + sz, name, False))
-        elif kind in ("Collision", "MapHeader"):
+                orig_chunks.append((off, off + sz, name, False))
+                if name.startswith("Palette_"):
+                    candidates.setdefault((off, off + sz), ("pal", name, None))
+        elif kind == "Collision":
+            ptrs = struct.unpack_from("<IIIIII", rom, off)
+            for p in ptrs:
+                if p:
+                    all_ptr_offs.add(p - ROM_BASE)
             if sz > 0x24:
-                chunks.append((off + 0x24, off + sz, f"sData_{name}", True))
+                orig_chunks.append((off + 0x24, off + sz, f"sData_{name}", True))
+        elif kind == "MapHeader":
+            _, _, _, _, _, tiles, tsz, pal, _, pl, mp, mm = struct.unpack_from(
+                "<HHHBBIIIHHII", rom, off
+            )
+            for p in (tiles, pal, mp, mm):
+                if p:
+                    all_ptr_offs.add(p - ROM_BASE)
+            if pal and pl:
+                poff = pal - ROM_BASE
+                candidates.setdefault((poff, poff + pl * 2), ("pal", f"{name}_pal", None))
+            if tiles and tsz > 0 and tsz % 32 == 0:
+                toff = tiles - ROM_BASE
+                pal_16 = rom[pal - ROM_BASE : pal - ROM_BASE + 32] if (pal and pl >= 16) else None
+                candidates.setdefault((toff, toff + tsz), ("tiles", f"{name}_tiles", pal_16))
+            if sz > 0x24:
+                orig_chunks.append((off + 0x24, off + sz, f"sData_{name}", True))
         else:
+            _, _, _, _, _, tiles, tsz, pal, _, pl, mp = struct.unpack_from(
+                "<HHHBBIIIHHI", rom, off
+            )
+            for p in (tiles, pal, mp):
+                if p:
+                    all_ptr_offs.add(p - ROM_BASE)
+            if pal and pl:
+                poff = pal - ROM_BASE
+                candidates.setdefault((poff, poff + pl * 2), ("pal", f"{name}_pal", None))
+            if tiles and tsz > 0 and tsz % 32 == 0:
+                toff = tiles - ROM_BASE
+                pal_16 = rom[pal - ROM_BASE : pal - ROM_BASE + 32] if (pal and pl >= 16) else None
+                candidates.setdefault((toff, toff + tsz), ("tiles", f"{name}_tiles", pal_16))
             if sz > 0x1C:
-                chunks.append((off + 0x1C, off + sz, f"sData_{name}", True))
+                orig_chunks.append((off + 0x1C, off + sz, f"sData_{name}", True))
+
+    pal_dir = assets_dir / target_name / "palettes"
+    tiles_dir = assets_dir / target_name / "tiles"
+    sorted_ptrs = sorted(all_ptr_offs)
+    sorted_cands = sorted(candidates.items(), key=lambda kv: (kv[0][0], kv[0][1]))
+
+    chunks: List[Tuple[int, int, str, bool]] = []
+    chunk_subchunks: Dict[Tuple[int, int], List[Tuple[int, int, str, bool, Optional[List[str]]]]] = {}
+
+    for cs, ce, csym, is_static in orig_chunks:
+        verified_spans: List[Tuple[int, int, List[str]]] = []
+        if cs % 4 == 0:
+            prev_e = cs
+            for (s, e), (ckind, label, pal_16) in sorted_cands:
+                if s < cs or e > ce or s < prev_e:
+                    continue
+                if s % 4 != 0 or e % 4 != 0:
+                    continue
+                # Ensure no struct pointer targets strictly inside (s, e)
+                p_idx = bisect.bisect_right(sorted_ptrs, s)
+                if p_idx < len(sorted_ptrs) and sorted_ptrs[p_idx] < e:
+                    continue
+                asset_paths: Optional[List[str]] = None
+                if ckind == "pal":
+                    asset_paths = _verify_tilemap_pal(rom[s:e], pal_dir, label, s)
+                elif ckind == "tiles":
+                    png_path = tiles_dir / f"{label}_{s:06X}.png"
+                    ok = extract_tiles_png_verified(
+                        rom[s:e], png_path, bpp=4, palette_gbapal=pal_16
+                    )
+                    if not ok and pal_16 is not None:
+                        ok = extract_tiles_png_verified(
+                            rom[s:e], png_path, bpp=4, palette_gbapal=None
+                        )
+                    if ok:
+                        asset_paths = [(tiles_dir / f"{label}_{s:06X}.4bpp").as_posix()]
+                if asset_paths is not None:
+                    verified_spans.append((s, e, asset_paths))
+                    prev_e = e
+
+        sub_list: List[Tuple[int, int, str, bool, Optional[List[str]]]] = []
+        cursor = cs
+        for s, e, asset_paths in verified_spans:
+            if cursor < s:
+                sym = csym if cursor == cs else f"sSub_{cursor:06X}"
+                st = is_static if cursor == cs else True
+                sub_list.append((cursor, s, sym, st, None))
+            sym = csym if s == cs else f"sSub_{s:06X}"
+            st = is_static if s == cs else True
+            sub_list.append((s, e, sym, st, asset_paths))
+            cursor = e
+        if cursor < ce:
+            sym = csym if cursor == cs else f"sSub_{cursor:06X}"
+            st = is_static if cursor == cs else True
+            sub_list.append((cursor, ce, sym, st, None))
+
+        for sub_s, sub_e, _, _, _ in sub_list[:-1]:
+            assert (sub_e - sub_s) % 4 == 0
+
+        chunk_subchunks[(cs, ce)] = sub_list
+        for sub_s, sub_e, sub_sym, sub_st, _ in sub_list:
+            chunks.append((sub_s, sub_e, sub_sym, sub_st))
 
     chunks.sort(key=lambda c: c[0])
     chunk_starts = [c[0] for c in chunks]
@@ -462,18 +586,27 @@ def _extract_tilemap_file(
         fwd_lines.append(f"{qual} u8 {csym}[0x{ce - cs:X}];")
     parts.append("\n".join(fwd_lines))
 
-    for kind, name, off, sz in classified:
-        if kind == "raw":
-            if name is None:
+    def emit_subchunks(cs: int, ce: int) -> None:
+        for sub_s, sub_e, sub_sym, sub_st, asset_paths in chunk_subchunks[(cs, ce)]:
+            if asset_paths is not None:
                 parts.append(
-                    format_u8_array(
-                        f"sAnon_{off:06X}", rom[off : off + sz], align=4, static=True
+                    format_incbin_array(
+                        "u8",
+                        sub_sym,
+                        asset_paths,
+                        align=4,
+                        static=sub_st,
+                        elem_count=sub_e - sub_s,
                     )
                 )
             else:
                 parts.append(
-                    format_u8_array(name, rom[off : off + sz], align=4, static=False)
+                    format_u8_array(sub_sym, rom[sub_s:sub_e], align=4, static=sub_st)
                 )
+
+    for kind, name, off, sz in classified:
+        if kind == "raw":
+            emit_subchunks(off, off + sz)
         elif kind == "Collision":
             hm, tr, mt, m0, m1, fl, lx, ly, pw, ph = struct.unpack_from(
                 "<IIIIIIHHII", rom, off
@@ -491,14 +624,7 @@ def _extract_tilemap_file(
                 f"}};"
             )
             if sz > 0x24:
-                parts.append(
-                    format_u8_array(
-                        f"sData_{name}",
-                        rom[off + 0x24 : off + sz],
-                        align=4,
-                        static=True,
-                    )
-                )
+                emit_subchunks(off + 0x24, off + sz)
         elif kind == "MapHeader":
             mm, mw, mh = struct.unpack_from("<IHH", rom, off + 0x1C)
             parts.append(
@@ -508,14 +634,7 @@ def _extract_tilemap_file(
                 f"}};"
             )
             if sz > 0x24:
-                parts.append(
-                    format_u8_array(
-                        f"sData_{name}",
-                        rom[off + 0x24 : off + sz],
-                        align=4,
-                        static=True,
-                    )
-                )
+                emit_subchunks(off + 0x24, off + sz)
         else:
             parts.append(
                 f"const Tilemap {name} __attribute__((aligned(4))) = {{\n"
@@ -523,24 +642,17 @@ def _extract_tilemap_file(
                 f"}};"
             )
             if sz > 0x1C:
-                parts.append(
-                    format_u8_array(
-                        f"sData_{name}",
-                        rom[off + 0x1C : off + sz],
-                        align=4,
-                        static=True,
-                    )
-                )
+                emit_subchunks(off + 0x1C, off + sz)
 
     return "\n\n".join(parts) + "\n"
 
 
-def extract_tilemap_data(rom: bytes) -> str:
-    return _extract_tilemap_file(rom, TILEMAP_DATA_ENTRIES)
+def extract_tilemap_data(rom: bytes, assets_dir: Path = Path("extracted/assets")) -> str:
+    return _extract_tilemap_file(rom, TILEMAP_DATA_ENTRIES, "tilemap_data", assets_dir)
 
 
-def extract_tilemap_data_2(rom: bytes) -> str:
-    return _extract_tilemap_file(rom, TILEMAP_DATA_2_ENTRIES)
+def extract_tilemap_data_2(rom: bytes, assets_dir: Path = Path("extracted/assets")) -> str:
+    return _extract_tilemap_file(rom, TILEMAP_DATA_2_ENTRIES, "tilemap_data_2", assets_dir)
 
 
 TILEMAP_TARGETS = {
