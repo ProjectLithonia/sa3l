@@ -611,8 +611,148 @@ void SA2_LABEL(sub_8084EE0)(struct UNK_8085F1C_1 *m)
     ((s16 *)&m->unk14)[2] = -((s64)copy.unk14 * copy.unk2[2] + (s64)copy.unk18 * copy.unk2[5] + (s64)copy.unk1C * copy.unk2[8]) >> 10;
 }
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_80851E0.inc", void SA2_LABEL(sub_80851E0)(struct UNK_8085F1C_1 *p1))
+#ifndef NON_MATCHING
+// TODO: Fake-match
+extern s64 __muldi3(s32 a_lo, s32 a_hi, s32 b_lo, s32 b_hi);
+#endif
+
+void SA2_LABEL(sub_80851E0)(struct UNK_8085F1C_1 *p1)
 {
+#ifndef NON_MATCHING
+    register s32 z asm("r9");
+    register s32 z_hi asm("r10");
+    register s64 acc asm("r5");
+    s32 x;
+    s64 x64, y64;
+
+    SA2_LABEL(sub_8084EAC)(p1);
+    {
+        register s32 y asm("r4");
+        x = -p1->unk14;
+        p1->unk14 = x;
+        y = -p1->unk18;
+        p1->unk18 = y;
+        z = p1->unk1C;
+        {
+            register s32 r3 asm("r3");
+            asm("mov %0, %1" : "=r"(r3) : "r"(z));
+            r3 = -r3;
+            z = r3;
+            p1->unk1C = r3;
+        }
+
+        x64 = x;
+        acc = x64 * p1->unk2[0];
+        y64 = y;
+    }
+    {
+        register s32 m asm("r0");
+        asm("mov r3, %1\n"
+            "mov r1, #8\n"
+            "ldrsh %0, [r3, r1]"
+            : "=r"(m)
+            : "r"(p1)
+            : "r1", "r3");
+        acc += y64 * m;
+    }
+    {
+        register s32 r2 asm("r2");
+        asm("mov %0, %1" : "=r"(r2) : "r"(z));
+        z_hi = r2 >> 31;
+    }
+    {
+        register s64 prod asm("r0");
+        asm("mov r0, %1\n"
+            "mov r1, %2\n"
+            "mov r3, %3\n"
+            "mov r2, #14\n"
+            "ldrsh r4, [r3, r2]\n"
+            "add r2, r4, #0\n"
+            "asr r3, r4, #31\n"
+            "bl __muldi3\n"
+            : "=r"(prod)
+            : "r"(z), "r"(z_hi), "r"(p1)
+            : "r2", "r3", "r4", "lr");
+        {
+            register s32 val asm("r0") = (prod + acc) >> 10;
+            asm("mov r3, %1\n"
+                "str %0, [r3, #20]\n"
+                "mov r1, #4\n"
+                "ldrsh %0, [r3, r1]"
+                : "=r"(val)
+                : "r"(p1), "0"(val)
+                : "r1", "r3");
+            acc = x64 * val;
+        }
+    }
+    {
+        register s32 m asm("r0");
+        asm("mov r2, %1\n"
+            "mov r3, #10\n"
+            "ldrsh %0, [r2, r3]"
+            : "=r"(m)
+            : "r"(p1)
+            : "r2", "r3");
+        acc += y64 * m;
+    }
+    {
+        register s64 prod asm("r0");
+        asm("mov r0, %1\n"
+            "mov r1, %2\n"
+            "mov r2, %3\n"
+            "mov r3, #16\n"
+            "ldrsh r4, [r2, r3]\n"
+            "add r2, r4, #0\n"
+            "asr r3, r4, #31\n"
+            "bl __muldi3\n"
+            : "=r"(prod)
+            : "r"(z), "r"(z_hi), "r"(p1)
+            : "r2", "r3", "r4", "lr");
+        {
+            register s32 val asm("r0") = (prod + acc) >> 10;
+            asm("mov r2, %1\n"
+                "str %0, [r2, #24]\n"
+                "mov r3, #6\n"
+                "ldrsh %0, [r2, r3]"
+                : "=r"(val)
+                : "r"(p1), "0"(val)
+                : "r2", "r3");
+            acc = x64 * val;
+        }
+    }
+    {
+        register s32 m asm("r0");
+        asm("mov r1, %1\n"
+            "mov r2, #12\n"
+            "ldrsh %0, [r1, r2]"
+            : "=r"(m)
+            : "r"(p1)
+            : "r1", "r2");
+        acc += y64 * m;
+    }
+    {
+        register s64 prod asm("r0");
+        asm("mov r0, %1\n"
+            "mov r1, %2\n"
+            "mov r3, %3\n"
+            "mov r2, #18\n"
+            "ldrsh r4, [r3, r2]\n"
+            "add r2, r4, #0\n"
+            "asr r3, r4, #31\n"
+            "bl __muldi3\n"
+            : "=r"(prod)
+            : "r"(z), "r"(z_hi), "r"(p1)
+            : "r2", "r3", "r4", "lr");
+        {
+            s32 val = (prod + acc) >> 10;
+            asm("mov r3, %1\n"
+                "str %0, [r3, #28]"
+                :
+                : "r"(val), "r"(p1)
+                : "r3");
+        }
+    }
+#else
     s32 x, y, z;
     SA2_LABEL(sub_8084EAC)(p1);
     x = -p1->unk14;
@@ -624,11 +764,64 @@ NONMATCH("asm/non_matching/game/math/sa2__unused_sub_80851E0.inc", void SA2_LABE
     p1->unk14 = ((s64)x * p1->unk2[0] + (s64)y * p1->unk2[3] + (s64)z * p1->unk2[6]) >> 10;
     p1->unk18 = ((s64)x * p1->unk2[1] + (s64)y * p1->unk2[4] + (s64)z * p1->unk2[7]) >> 10;
     p1->unk1C = ((s64)x * p1->unk2[2] + (s64)y * p1->unk2[5] + (s64)z * p1->unk2[8]) >> 10;
+#endif
 }
-END_NONMATCH
 
-NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8085314.inc", void SA2_LABEL(sub_8085314)(struct UNK_8085F1C_1 *p1, UNK_8085D14 *p2))
+void SA2_LABEL(sub_8085314)(struct UNK_8085F1C_1 *p1, UNK_8085D14 *p2)
 {
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    s32 unk0 = p2->unk0 * 2;
+    s32 unk2 = p2->unk2 * 2;
+    s32 unk4 = p2->unk4 * 2;
+    s32 t0, t1, t2, t3, t4, t5, t6, t7, t8;
+    s32 tmp;
+    asm("" ::: "memory");
+    t0 = (unk0 * p2->unk6) << 6;
+    t1 = unk2 * p2->unk6;
+    t1 <<= 6;
+    t2 = unk4 * p2->unk6;
+    t2 <<= 6;
+    t3 = unk0 * p2->unk0;
+    t3 <<= 6;
+    t4 = unk2 * p2->unk0;
+    t4 <<= 6;
+    t5 = unk4 * p2->unk0;
+    t5 <<= 6;
+    t6 = unk2 * p2->unk2;
+    t6 <<= 6;
+    t7 = unk4 * p2->unk2;
+    t7 <<= 6;
+    t8 = unk4 * p2->unk4;
+    t8 <<= 6;
+
+    {
+        s32 zero = 0;
+        s32 c400;
+        tmp = (t6 >> 16) + (t8 >> 16);
+        asm("mov r7, #128\n"
+            "lsl r7, r7, #3\n"
+            "add %0, r7, #0"
+            : "=l"(c400));
+        tmp = c400 - tmp;
+        p1->unk14 = zero;
+        p1->unk2[0] = tmp;
+        p1->unk2[1] = (t4 >> 16) - (t2 >> 16);
+        p1->unk2[2] = (t5 >> 16) + (t1 >> 16);
+        p1->unk2[3] = (t4 >> 16) + (t2 >> 16);
+        p1->unk2[4] = c400 - ((t8 >> 16) + (t3 >> 16));
+        p1->unk2[5] = (t7 >> 16) - (t0 >> 16);
+        p1->unk2[6] = (t5 >> 16) - (t1 >> 16);
+        p1->unk2[7] = (t7 >> 16) + (t0 >> 16);
+        p1->unk2[8] = c400 - ((t3 >> 16) + (t6 >> 16));
+        asm("ldr r4, [%0, #20]\n"
+            "str r4, [%0, #28]\n"
+            "str r4, [%0, #24]"
+            :
+            : "l"(p1), "g"(zero)
+            : "r4");
+    }
+#else
     s32 unk0 = p2->unk0 * 2;
     s32 unk2 = p2->unk2 * 2;
     s32 unk4 = p2->unk4 * 2;
@@ -652,10 +845,11 @@ NONMATCH("asm/non_matching/game/math/sa2__unused_sub_8085314.inc", void SA2_LABE
     p1->unk2[6] = (t5 >> 16) - (t1 >> 16);
     p1->unk2[7] = (t7 >> 16) + (t0 >> 16);
     p1->unk2[8] = 0x400 - ((t3 >> 16) + (t6 >> 16));
+    asm("" ::: "memory");
     p1->unk1C = p1->unk14;
     p1->unk18 = p1->unk14;
+#endif
 }
-END_NONMATCH
 
 // void sub_8085314(struct UNK_8085F1C_1 *p1, struct UNK_8085F1C_1 *p2)
 // {
