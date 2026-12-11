@@ -2024,8 +2024,9 @@ void sub_80B4498(Sprite *s, u16 *vram, s16 yPos, u8 arg3, const SpStagePlayerAni
 }
 
 // (43.90%) https://decomp.me/scratch/y40ZZ
-NONMATCH("asm/non_matching/game/sa3/spstg__sub_80B4508.inc", void sub_80B4508(Arg2Task8 *task8))
+void sub_80B4508(Arg2Task8 *task8)
 {
+    s32 temp_r5;
     s32 sp4;
     s16 temp_r5_2;
     s16 temp_r5_3;
@@ -2033,39 +2034,53 @@ NONMATCH("asm/non_matching/game/sa3/spstg__sub_80B4508.inc", void sub_80B4508(Ar
     s16 temp_r1;
     s32 temp_r2;
     s32 temp_r4;
-    s32 temp_r5;
-    u16 temp_r3;
+    s16 temp_r3;
     u16 temp_r6;
+    u16 x;
+    u16 y;
+    s32 y0;
+    s32 a;
+    s32 s0;
+    s32 b;
+    s32 c;
     Arg2TaskC *temp_r0 = TASK_DATA(task8->unk0->taskC);
     Sprite *s = &task8->sprite8;
     SpriteTransform *tf = &task8->tf38;
+
     unk88 = task8->unk88;
     temp_r5 = 0xFE1B0000;
     temp_r5 = (s32)((unk88 + temp_r5) * 0x47) >> 0x14;
-    temp_r1 = ((s32)((((s32)((temp_r0->unk4C - unk88) * 5) >> 0x11) * SIN(((s32)temp_r0->unk58 >> 8) & 0x3FF)) * 4) >> 0x10)
-        + ((s32)task8->unk90 >> 8);
+    temp_r3 = 0xF0;
+    a = (temp_r0->unk4C - unk88) * 5;
+    s0 = SIN(((s32)temp_r0->unk58 >> 8) & 0x3FF);
+    b = ((a >> 0x11) * s0) * 4;
+    c = (s32)task8->unk90 >> 8;
+    temp_r1 = (b >> 0x10) + c;
     s->frameFlags = 0x1070;
     temp_r6 = ((s32)temp_r0->unk58 >> 8) & 0x3FF;
     sp4 = temp_r0->unk4C - task8->unk88;
     temp_r2 = (s32)(((u32)temp_r0->unk48 >> 8) * 0x1C00) >> 0x10;
     temp_r5_2 = SIN(temp_r6);
+    temp_r3 -= temp_r5;
+    temp_r3 += ((s32)(temp_r2 * temp_r5_2) >> 0xE);
+    y0 = temp_r1 + 0x18;
     temp_r5_3 = COS(temp_r6);
+    temp_r1 = y0 - ((s32)(temp_r2 * temp_r5_3) >> 0xE);
     temp_r4 = sp4 >> 0x10;
-    temp_r3 = (s16)((s16)((0xF0 - temp_r5) + ((s32)(temp_r2 * temp_r5_2) >> 0xE)) + ((s32)(temp_r5_3 * temp_r4) >> 0xC))
-        - ((s32)(temp_r4 * 9) >> 1);
-    temp_r1 = (s16)(((s16)(temp_r1 + 0x18)) - ((s32)(temp_r5_3 * temp_r2) >> 0xE)) + ((s32)(temp_r4 * temp_r5_2) >> 0xE);
-    s->x = (s16)temp_r3;
-    s->y = (s16)temp_r1;
+    temp_r3 = (s16)temp_r3 + ((s32)(temp_r4 * temp_r5_3) >> 0xC);
+    x = (s16)temp_r3 - ((s32)(temp_r4 * 9) >> 1);
+    y = (s16)temp_r1 + ((s32)(temp_r4 * temp_r5_2) >> 0xE);
+    s->x = x;
+    s->y = y;
     tf->qScaleX = (s16)((u32)temp_r0->unk48 >> 8);
     tf->qScaleY = (s16)((u32)temp_r0->unk48 >> 8);
-    tf->x = (s16)temp_r3;
-    tf->y = (s16)temp_r1;
-    tf->rotation = temp_r6;
+    tf->x = x;
+    tf->y = y;
+    task8->tf38.rotation = temp_r6;
     UpdateSpriteAnimation(s);
     TransformSprite(s, tf);
     DisplaySprite(s);
 }
-END_NONMATCH
 
 // TODO: split modules?
 
@@ -3191,12 +3206,149 @@ void sub_80B60E0(s16 arg0, u16 *arg1)
 }
 
 // (89.66%) https://decomp.me/scratch/HH5Dp
-NONMATCH("asm/non_matching/game/sa3/spstg__sub_80B6198.inc", void sub_80B6198(SpStgContext *ctx, s16 arg1))
+void sub_80B6198(SpStgContext *ctx, s16 arg1)
 {
+#ifndef NON_MATCHING // TODO: Fake-match
     s32 sp0[2];
-    s16 temp_r0;
-    s16 temp_r0_4;
-    s16 temp_r4_2;
+    s16 var_r2;
+    register u32 temp_r0_3 asm("r3");
+    s16 var_r0;
+    s16 var_r1;
+    register Arg2Task4_x744 *temp_r2 asm("r2");
+    Arg2Task4 *task4 = TASK_DATA(ctx->task4);
+    register u32 t8d asm("r4") = ctx->task8->data;
+    Arg2TaskC *taskC = TASK_DATA(ctx->taskC);
+    s32 some0;
+    register s32 some1 asm("r5");
+    sp0[0] = *(s32 *)(t8d + (s32)IWRAM_START + 0x8C);
+    {
+        s32 u90 = *(s32 *)(t8d + (s32)IWRAM_START + 0x90);
+        some0 = 0x7900 - ((u90 - Q(20)) * 2);
+        {
+            s32 diff = ((s16)(taskC->unk54 - u90) >> 8);
+            register s32 c8e0 asm("r3") = (s32)IWRAM_START + 0x8E0;
+            asm("" : "+r"(c8e0));
+            *(s16 *)(ctx->task4->data + c8e0) = diff;
+        }
+    }
+    some1 = ctx->unk8B0;
+    {
+        register s32 c0a0 asm("r3") = (s32)IWRAM_START + 0xA0;
+        asm("" : "+r"(c0a0));
+        t8d += c0a0;
+        some1 += ((120 - *(s32 *)t8d) << 0xE);
+    }
+    if (arg1 == -1) {
+        var_r1 = (u16)ctx->unk8C0;
+        if (ctx->unk8C0 > 8) {
+            var_r1 = 8;
+        }
+        var_r0 = var_r1;
+    } else {
+        var_r0 = arg1;
+    }
+
+    var_r2 = 0;
+    if (var_r2 < var_r0) {
+        register u16 *unk8E2 asm("r8");
+        const s16 *sinTbl;
+        register s32 idx asm("r4");
+        register s32 unk18 asm("sl");
+        {
+            register s32 o8e2 asm("r3") = 0x8E2;
+            asm("" :: "r"(o8e2));
+            o8e2 += (s32)task4;
+            unk8E2 = (u16 *)o8e2;
+        }
+        sinTbl = gSineTable;
+        {
+            s32 u18v = (u16)-0xA0;
+            unk18 = u18v;
+            asm("" ::"r"(unk18));
+        }
+        sp0[1] = var_r0;
+        do {
+            register s32 sinVal asm("r1");
+            s32 cosVal;
+            {
+                register s32 sh asm("r0") = (s32)var_r2 << 16;
+                idx = sh >> 16;
+            }
+            {
+                register s32 off asm("r0") = (idx * 7) * 4;
+                register s32 c5f4 asm("r1") = 0x5F4;
+                asm("" :: "r"(c5f4));
+                off += c5f4;
+                asm("" :: "r"(off));
+                {
+                    register s32 t4 asm("r3") = (s32)task4;
+                    asm("" :: "r"(t4));
+                    temp_r2 = (Arg2Task4_x744 *)(t4 + off);
+                    temp_r2->unk0 = some1;
+                    temp_r2->unk4 = sp0[0];
+                    asm("" :: "r"(off), "r"(c5f4), "r"(t4));
+                }
+            }
+            {
+                register s32 x8 asm("r0") = (s32)(some0);
+                asm("" :: "r"(x8));
+                temp_r2->unk8 = x8;
+            }
+            {
+                register s32 sh7 asm("r0") = idx << 7;
+                asm("" :: "r"(sh7));
+                {
+                    register s32 val asm("r1") = *unk8E2;
+                    register s32 raw asm("r0") = sh7 + val;
+                    register s32 m asm("r3") = 0x3FF;
+                    asm("" :: "r"(m));
+                    {
+                        register s32 tmp asm("r1") = m;
+                        asm("" :: "r"(tmp));
+                        asm("and %0, %1" : "+l"(raw) : "l"(tmp));
+                        temp_r0_3 = raw;
+                    }
+                }
+            }
+            sinVal = sinTbl[temp_r0_3];
+            {
+                s32 ci = temp_r0_3 + 0x100;
+                cosVal = sinTbl[ci];
+            }
+            sinVal >>= 7;
+            asm("" ::"r"(cosVal));
+            temp_r2->unkC = sinVal;
+            temp_r2->unk10 = 0xA0;
+            {
+                register s32 u14 asm("r0") = (s32)(temp_r0_3 + 0x500);
+                temp_r2->unk14 = u14;
+            }
+            {
+                register s32 u18 asm("r3") = unk18;
+                temp_r2->unk18 = u18;
+            }
+            temp_r2->unk1A = 1;
+            temp_r2->unk1B = 0;
+            {
+                register s32 nxt asm("r0") = idx + 1;
+                asm("" :: "r"(idx));
+                nxt <<= 16;
+                var_r2 = (u32)nxt >> 16;
+                nxt >>= 16;
+                if (nxt >= sp0[1]) {
+                    break;
+                }
+            }
+        } while (1);
+    }
+
+    while (var_r2 < 8) {
+        Arg2Task4_x744 *ptr = &task4->unk5F4[var_r2];
+        ptr->unk1A = 0;
+        var_r2++;
+    }
+#else
+    s32 sp0[2];
     s16 var_r2;
     u16 temp_r0_3;
     s16 var_r0;
@@ -3224,32 +3376,22 @@ NONMATCH("asm/non_matching/game/sa3/spstg__sub_80B6198.inc", void sub_80B6198(Sp
     var_r2 = 0;
     if (var_r2 < var_r0) {
         s16 *unk8E2 = &task4->unk8E2;
-        const s16 *sinTbl = gSineTable;
-#ifndef NON_MATCHING
-        register s32 unk18 asm("sl") = (u16)-0xA0;
-        asm("" ::"r"(sinTbl));
-        asm("" ::"r"(unk18));
-#else
         s32 unk18 = (u16)-0xA0;
-#endif
         sp0[1] = var_r0;
-        do // (; ; var_r2++)
-        {
+        do {
             s32 sinVal;
             s32 cosVal;
             temp_r2 = &task4->unk5F4[var_r2];
             temp_r2->unk0 = some1;
             temp_r2->unk4 = sp0[0];
-            temp_r2->unk8 = (s32)(some0);
+            temp_r2->unk8 = some0;
             temp_r0_3 = *unk8E2;
             temp_r0_3 += (var_r2 << 7);
             temp_r0_3 &= 0x3FF;
             sinVal = SIN(temp_r0_3);
             cosVal = COS(temp_r0_3);
             sinVal >>= 7;
-#ifndef NON_MATCHING
-            asm("" ::"r"(cosVal));
-#endif
+            (void)cosVal;
             temp_r2->unkC = sinVal;
             temp_r2->unk10 = 0xA0;
             temp_r2->unk14 = (s32)(temp_r0_3 + 0x500);
@@ -3264,8 +3406,8 @@ NONMATCH("asm/non_matching/game/sa3/spstg__sub_80B6198.inc", void sub_80B6198(Sp
         ptr->unk1A = 0;
         var_r2++;
     }
+#endif
 }
-END_NONMATCH
 
 void sub_80B62FC(SpStgContext *ctx)
 {
