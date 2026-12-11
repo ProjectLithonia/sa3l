@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Deterministic Tier B asset extractor from baserom_sa3.gba."""
+
+import argparse
+import sys
+from collections import OrderedDict
+from pathlib import Path
+from typing import Callable, Dict
+
+from extractors.common import load_rom, write_if_changed
+
+TargetFn = Callable[[bytes], str]
+
+TARGETS: Dict[str, TargetFn] = OrderedDict()
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Extract Tier B C asset files from baserom_sa3.gba."
+    )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List registered target names (one per line) and exit.",
+    )
+    parser.add_argument(
+        "--target",
+        help="Extract a single registered target by name.",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Extract all registered targets.",
+    )
+    parser.add_argument(
+        "--out-dir",
+        default="extracted/data",
+        help="Output directory for generated .c files (default: extracted/data).",
+    )
+    parser.add_argument(
+        "--rom",
+        default="baserom_sa3.gba",
+        help="Path to baserom_sa3.gba (default: baserom_sa3.gba).",
+    )
+    args = parser.parse_args(argv)
+
+    if args.list:
+        for name in TARGETS:
+            print(name)
+        return 0
+
+    if not args.all and not args.target:
+        parser.error("Specify --list, --target <name>, or --all.")
+
+    if args.target and args.target not in TARGETS:
+        parser.error(f"Unknown target '{args.target}'.")
+
+    rom = load_rom(args.rom)
+    out_dir = Path(args.out_dir)
+
+    selected = list(TARGETS.keys()) if args.all else [args.target]
+    for name in selected:
+        content = TARGETS[name](rom)
+        out_path = out_dir / f"{name}.c"
+        write_if_changed(out_path, content)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

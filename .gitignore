@@ -89,3 +89,8 @@ libagbsyscall/*.s
 
 # third party deps
 /ext
+
+# Tier B extracted assets & Python cache
+/extracted
+__pycache__/
+*.pyc

@@ -166,11 +166,18 @@ endif
 DATA_ASM_SRCS := $(wildcard $(DATA_ASM_SUBDIR)/*.s)
 DATA_ASM_OBJS := $(patsubst $(DATA_ASM_SUBDIR)/%.s,$(DATA_ASM_BUILDDIR)/%.o,$(DATA_ASM_SRCS))
 
-OBJS := $(C_OBJS) $(ASM_OBJS) $(C_ASM_OBJS) $(DATA_ASM_OBJS)
+EXTRACTED_SUBDIR = extracted/data
+EXTRACTED_BUILDDIR = $(OBJ_DIR)/$(EXTRACTED_SUBDIR)
+EXTRACTED_DATA_NAMES := $(shell python3 scripts/extract_assets.py --list)
+EXTRACTED_C_SRCS := $(addprefix $(EXTRACTED_SUBDIR)/,$(addsuffix .c,$(EXTRACTED_DATA_NAMES)))
+EXTRACTED_C_OBJS := $(patsubst $(EXTRACTED_SUBDIR)/%.c,$(EXTRACTED_BUILDDIR)/%.o,$(EXTRACTED_C_SRCS))
+EXTRACTOR_SCRIPTS := scripts/extract_assets.py $(wildcard scripts/extractors/*.py)
+
+OBJS := $(C_OBJS) $(ASM_OBJS) $(C_ASM_OBJS) $(DATA_ASM_OBJS) $(EXTRACTED_C_OBJS)
 OBJS_REL := $(patsubst $(OBJ_DIR)/%,%,$(OBJS))
 
-FORMAT_SRC_PATHS := $(shell find . -name "*.c" ! -path '*/src/data/*' ! -path '*/build/*' ! -path '*/ext/*')
-FORMAT_H_PATHS   := $(shell find . -name "*.h" ! -path '*/build/*' ! -path '*/ext/*')
+FORMAT_SRC_PATHS := $(shell find . -name "*.c" ! -path '*/src/data/*' ! -path '*/build/*' ! -path '*/ext/*' ! -path '*/extracted/*')
+FORMAT_H_PATHS   := $(shell find . -name "*.h" ! -path '*/build/*' ! -path '*/ext/*' ! -path '*/extracted/*')
 
 ### COMPILER FLAGS ###
 
@@ -293,10 +300,10 @@ endif
 #### MAIN TARGETS ####
 
 # these commands will run regardless of deps being completed
-.PHONY: clean tools tidy clean-tools $(TOOLDIRS) libagbsyscall
+.PHONY: clean tools tidy clean-tools extract $(TOOLDIRS) libagbsyscall
 
 # Ensure required directories exist
-$(shell mkdir -p $(C_BUILDDIR) $(ASM_BUILDDIR) $(DATA_ASM_BUILDDIR))
+$(shell mkdir -p $(C_BUILDDIR) $(ASM_BUILDDIR) $(DATA_ASM_BUILDDIR) $(EXTRACTED_BUILDDIR))
 
 # a special command which ensures that stdout and stderr
 # get printed instead of output into the makefile
@@ -355,6 +362,9 @@ endif
 
 rom: $(ROM)
 
+extract:
+	@python3 scripts/extract_assets.py --all --out-dir $(EXTRACTED_SUBDIR)
+
 tools: $(TOOLDIRS)
 
 tool_libs:
@@ -374,7 +384,7 @@ clean-tools:
 	@$(foreach tooldir,$(TOOLDIRS),$(MAKE) clean -C $(tooldir);)
 
 tidy:
-	$(RM) -r build/*
+	$(RM) -r build/* extracted
 	#$(RM) SDL2.dll
 	$(RM) $(BUILD_NAME)*.exe $(BUILD_NAME)*.elf $(BUILD_NAME)*.map $(BUILD_NAME)*.sdl $(BUILD_NAME)*.gba
 
@@ -449,6 +459,20 @@ else ifeq ($(PLATFORM),sdl)
 else
 	$(OBJCOPY) -O pei-x86-64 $< $@
 endif
+
+$(EXTRACTED_SUBDIR)/%.c: baserom_sa3.gba $(EXTRACTOR_SCRIPTS)
+	@echo "EXTRACT $@"
+	@python3 scripts/extract_assets.py --target $* --out-dir $(EXTRACTED_SUBDIR)
+
+$(EXTRACTED_BUILDDIR)/%.o: $(EXTRACTED_SUBDIR)/%.c
+	@echo "$(CC1) <flags> -o $@ $<"
+	@$(shell mkdir -p $(shell dirname '$(EXTRACTED_BUILDDIR)/$*.i'))
+	@$(CPP) $(CPPFLAGS) $< -o $(EXTRACTED_BUILDDIR)/$*.i
+	@$(PREPROC) $(EXTRACTED_BUILDDIR)/$*.i $(PLATFORM) "" | $(CC1) $(PROLOGUE_FIX) $(CC1FLAGS) -o $(EXTRACTED_BUILDDIR)/$*.s -
+ifeq ($(PLATFORM), gba)
+	@printf ".text\n\t.align\t2, 0\n" >> $(EXTRACTED_BUILDDIR)/$*.s
+endif
+	@$(AS) $(ASFLAGS) $(EXTRACTED_BUILDDIR)/$*.s -o $@
 
 # Build c sources, and ensure alignment
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c
