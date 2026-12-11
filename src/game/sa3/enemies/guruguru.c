@@ -222,7 +222,7 @@ void Task_GuruguruInit()
         }
 
         // TODO: Macro?
-        meX = &enemy->me->x;
+        meX = (s8 *)&enemy->me->x;
         *meX = MAP_ENTITY_STATE_INITIALIZED;
     }
 }

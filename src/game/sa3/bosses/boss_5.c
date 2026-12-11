@@ -492,7 +492,7 @@ void Task_Chaser_80720E4(void)
                 boss->unk8 = +0x100;
             }
 
-            boss->unkA = Q(0xFC);
+            boss->unkA = -Q(4);
             gCamera.maxY = boss->camMaxY;
             boss->unk30 = 0xA;
         } break;
@@ -517,7 +517,7 @@ void Task_Chaser_80720E4(void)
                 }
             }
             if (I(boss->qWorldY) > 0x596) {
-                boss->unkA = Q(0xFA);
+                boss->unkA = -Q(6);
                 boss->unk30 = 0x14;
                 CreateScreenShake(0x800U, 4U, 0U, -1U, 0x91);
             }

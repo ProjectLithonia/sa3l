@@ -138,9 +138,9 @@ void Task_Kamaki(void)
     Sprite2 *s = &enemy->s;
 
     if (enemy->unk4 != 0) {
-        sub_805CE14(&enemy->qPos, &enemy->qUnk, enemy->region, &enemy->unk7);
+        sub_805CE14(&enemy->qPos, &enemy->qUnk, enemy->region, (s8 *)&enemy->unk7);
     } else {
-        sub_805CD70(&enemy->qPos, &enemy->qUnk, enemy->region, &enemy->unk7);
+        sub_805CD70(&enemy->qPos, &enemy->qUnk, enemy->region, (s8 *)&enemy->unk7);
     }
     if (sub_8065104(enemy) == 1) {
         TaskDestroy(gCurTask);

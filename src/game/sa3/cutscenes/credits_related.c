@@ -699,7 +699,7 @@ u8 *sub_80A45B4(u8 *param0, u8 *vram)
 
     strc248 = TASK_DATA(t);
     strc248->initArg0 = param0;
-    strc248->unk10[3] = 0;
+    strc248->unk16 = 0;
     strc248->unk18 = 0;
     strc248->unk1A = 0;
     strc248->qUnk40.x = 0;
@@ -6909,10 +6909,10 @@ void Task_62C_80AC0C4(void)
         const CreditsEntry *credit = &credits[strc62C->unk1];
         if (val >= strCredits_CreatedBy[strc62C->unk1].unk24) {
             if (credit->data26[0] == 2) {
-                sub_80ACA80(strc62C->unk1, strc62C->unk2, strc62C->sprites58C, &strc62C->unk8, &strc62C->unkC);
+                sub_80ACA80(strc62C->unk1, strc62C->unk2, strc62C->sprites58C, &strc62C->unk8, (s32 *)&strc62C->unkC);
                 strc62C->unk2 += 1;
             } else {
-                sub_80AC9E8(strc62C->unk1, strc62C->sprites14, &strc62C->unk8, &strc62C->unkC);
+                sub_80AC9E8(strc62C->unk1, strc62C->sprites14, &strc62C->unk8, (s32 *)&strc62C->unkC);
             }
             if (++strc62C->unk1 > 0x7EU) {
                 gCurTask->main = Task_62C_80AC1E8;

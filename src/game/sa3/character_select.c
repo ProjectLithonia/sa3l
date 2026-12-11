@@ -200,7 +200,11 @@ const TileInfo2 gUnknown_080D8F00[1] = { { ANIM_CHARSELECT_COMBINED_NAMETAG_BACK
 const TileInfo2 gUnknown_080D8F08[1] = { { ANIM_CHARSELECT_ARROW, 0, 16 } };
 const TileInfo2 gUnknown_080D8F10[1] = { { ANIM_CHARSELECT_CROSS, 0, 16 } };
 const ECharacters gCharSelect_DisplayOrder[CSLI_COUNT] = {
-    [CSLI_SONIC] = SONIC, [CSLI_TAILS] = TAILS, [CSLI_KNUCKLES] = KNUCKLES, [CSLI_CREAM] = CREAM, [CSLI_AMY] = AMY,
+    [CSLI_SONIC] = (ECharacters)SONIC,
+    [CSLI_TAILS] = (ECharacters)TAILS,
+    [CSLI_KNUCKLES] = (ECharacters)KNUCKLES,
+    [CSLI_CREAM] = (ECharacters)CREAM,
+    [CSLI_AMY] = (ECharacters)AMY,
 };
 const u8 gUnknown_080D8F1D[NUM_CHARACTERS * 8][3] = {
     //

@@ -514,7 +514,7 @@ void Task_Boss_8073D98(void)
     }
     for (; var_r6 < 4; var_r6 += 2) {
         s32 y, x;
-        u16 *unk5C = boss->unk5C;
+        u16 *unk5C = (u16 *)boss->unk5C;
         u16 *ptr = &unk5C[var_r6];
 #ifndef NON_MATCHING // TODO: Fake-match
         u16 v = *ptr;
@@ -942,7 +942,7 @@ void CreateEggPinballOuterPlatform(s32 posX, s32 posY, EggPinball *boss, u8 para
     platform->unk26 = 0;
     platform->players[0] = boss->players[0];
     platform->players[1] = boss->players[1];
-    boss->unk34[param3] = &platform->unk24;
+    boss->unk34[param3] = (s16 *)&platform->unk24;
     s->tiles = VramMalloc(18);
     s->anim = ANIM_PLATFORM_BOSS_6;
     s->variant = 0;

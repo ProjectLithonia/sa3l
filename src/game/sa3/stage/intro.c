@@ -414,7 +414,7 @@ void CreateStageIntro(void)
         // strc->pattPartner does not *actually* store the pattern index of Eggman's name.
         //
         // Why they chose not to put the '&' at the very end or very beginning, only Dimps knows. (probably crunch)
-        strc->pattPartner = DR_EGGMAN_TEMP;
+        strc->pattPartner = (EAnimPatternSA3)DR_EGGMAN_TEMP;
     }
 #undef DR_EGGMAN_TEMP
 }

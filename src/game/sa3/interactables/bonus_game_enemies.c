@@ -392,7 +392,7 @@ void sub_803C6F4(s16 param0)
     gHBlankCopyTarget = (void *)&REG_BG0VOFS;
     gHBlankCopySize = 2;
 
-    ptr = (u16 *)gBgOffsetsHBlankPrimary;
+    ptr = (s16 *)gBgOffsetsHBlankPrimary;
 #ifdef BUG_FIX
     if (ptr)
 #endif
@@ -403,8 +403,8 @@ void sub_803C6F4(s16 param0)
     }
 
     c72 = 72;
-    ptr = (u16 *)gBgOffsetsHBlankPrimary;
-    ptr = (u16 *)((void *)ptr + (c72 - r3) * 2);
+    ptr = (s16 *)gBgOffsetsHBlankPrimary;
+    ptr = (s16 *)((void *)ptr + (c72 - r3) * 2);
     for (i = 0; i < 6; i++, r6++) {
         *ptr++ = r3 - 64;
     }
@@ -413,8 +413,8 @@ void sub_803C6F4(s16 param0)
         *ptr++ = (i % 4u) - (i - 32);
     }
 
-    ptr = (u16 *)gBgOffsetsHBlankPrimary;
-    ptr = (u16 *)((void *)ptr + (c72 + r3) * 2);
+    ptr = (s16 *)gBgOffsetsHBlankPrimary;
+    ptr = (s16 *)((void *)ptr + (c72 + r3) * 2);
     for (i = 0; i < 6; i++, r6++) {
         *ptr++ = -24 - r3;
     }
@@ -459,8 +459,8 @@ void sub_803C6F4(s16 param0)
             : "r0", "r1", "r2", "r3"
         );
 #else
-        ptr = (u16 *)gBgOffsetsHBlankPrimary;
-        ptr = (u16 *)((void *)ptr + (94 - sl) * 2);
+        ptr = (s16 *)gBgOffsetsHBlankPrimary;
+        ptr = (s16 *)((void *)ptr + (94 - sl) * 2);
         for (i = 0; i < sl; i++) {
             *ptr++ = sl - 80;
         }

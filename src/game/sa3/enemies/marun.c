@@ -129,7 +129,7 @@ void Task_MarunInit(void)
 {
     Marun *enemy = TASK_DATA(gCurTask);
 
-    sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, &enemy->unk9);
+    sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, (s8 *)&enemy->unk9);
 
     if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
         bool32 result = sub_8063C98(enemy);
@@ -164,7 +164,7 @@ void Task_8063858(void)
 {
     Marun *enemy = TASK_DATA(gCurTask);
 
-    sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, &enemy->unk9);
+    sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, (s8 *)&enemy->unk9);
 
     if (gStageData.unk4 != 1 && gStageData.unk4 != 2 && gStageData.unk4 != 4 && sub_8063E5C(enemy) == 0) {
         Sprite *sprite = &enemy->s;
@@ -273,7 +273,7 @@ void Task_8063ADC(void)
     Marun *enemy = TASK_DATA(gCurTask);
 
     if (enemy->unk4 == 0) {
-        sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, &enemy->unk9);
+        sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, (s8 *)&enemy->unk9);
     }
 
     if (sub_8063E5C(enemy) == 0) {
@@ -334,7 +334,7 @@ void sub_8063BB8(Marun *enemy)
         }
     } else {
         enemy->unk18 = 0;
-        sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, &enemy->unk9);
+        sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, (s8 *)&enemy->unk9);
     }
 
     if (enemy->speed > 0) {

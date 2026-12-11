@@ -808,7 +808,7 @@ void Task_EC_808DC38(void)
     for (var_r0_3 = 0; var_r0_3 < 4; var_r0_3++) {
         union MultiSioData *recv = gMultiSioRecv;
         u8 *src = &recv[var_r0_3].raw[4];
-        u8 *dst = strcEC->unkE;
+        u8 *dst = (u8 *)strcEC->unkE;
         dst[var_r0_3] = *src;
     }
 }
@@ -1580,16 +1580,28 @@ void sub_808EBBC(void)
     temp_r4 = gUnknown_03001060.unk50;
     temp_r5 = Div((s32)temp_r4, 10) + 1;
     temp_r4_2 = Mod((s32)temp_r4, 10) - 1;
+#if PLATFORM_GBA
     sprintf(buffer, gStringSelectStage);
+#else
+    sprintf(buffer, "%s", gStringSelectStage);
+#endif
     RenderText(vram, Tileset_DebugAscii, 0xAU, 6U, 2U, buffer, 0U);
     vram += 12 * TILE_SIZE_4BPP;
     sprintf(buffer, gStringZoneNActN, (s16)temp_r5, (s16)temp_r4_2);
     RenderText(vram, Tileset_DebugAscii, 0xAU, 8U, 2U, buffer, 0U);
     vram += 13 * TILE_SIZE_4BPP;
     if (temp_sl == 0) {
+#if PLATFORM_GBA
         sprintf(buffer, gStringPressABtn);
+#else
+        sprintf(buffer, "%s", gStringPressABtn);
+#endif
     } else {
+#if PLATFORM_GBA
         sprintf(buffer, gStringPleaseWait);
+#else
+        sprintf(buffer, "%s", gStringPleaseWait);
+#endif
     }
     RenderText(vram, Tileset_DebugAscii, 0xAU, 0x10U, 2U, buffer, 0U);
 }

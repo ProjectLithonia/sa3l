@@ -312,7 +312,7 @@ void LoadCharacterSelectSprites(Code_2_0__270 *strc)
         var_r7 = gUnknown_080D9432[character];
         temp_r8 = gUnknown_080D93D4[character];
     }
-    var_r6 = strc->vramC;
+    var_r6 = (s8 *)strc->vramC;
     for (var_r4 = 0; var_r4 < var_r7; var_r4++) {
         Sprite *s = &strc->spr18[var_r4];
         s->tiles = (u8 *)var_r6;
@@ -375,7 +375,7 @@ void Task_270_809B8C8(void)
         a = (*strc->unk10 + 0x3C00);
         b = 0x16800U;
         out = strc->unk4;
-        unk10 = strc->unk10;
+        unk10 = (u32 *)strc->unk10;
         if (a > b) {
             if (*out == 29 || *out >= 36) {
                 if (*out == 36) {

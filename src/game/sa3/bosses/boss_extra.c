@@ -3170,7 +3170,7 @@ void sub_808587C(s16 screenX, s16 screenY, u16 unkCE)
     u8 f;
     s16 t;
     u32 uY;
-    u8 a, b;
+    u16 a, b;
     s16 top;
     int_vcount *pWin0H;
     u8 index;
@@ -3213,7 +3213,7 @@ void sub_808587C(s16 screenX, s16 screenY, u16 unkCE)
             if (bottom > DISPLAY_HEIGHT) {
                 bottom = DISPLAY_HEIGHT;
             }
-            sa2__sub_8007A08(0, screenX, top, DISPLAY_WIDTH, bottom);
+            sa2__sub_8007A08(0, screenX, top, (u8)DISPLAY_WIDTH, bottom);
             break;
 
         case 1:

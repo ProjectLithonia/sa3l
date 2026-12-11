@@ -336,7 +336,7 @@ void sub_8044450(IceSpike *spike)
 
     ptr32_a = &spike->unk54[0];
     ptr16_a = &spike->unkC4[0];
-    ptr32_b = &spike->unk8C[0];
+    ptr32_b = (s32 *)&spike->unk8C[0];
     ptr16_b = &spike->unkE0[0];
 
     memcpy(arr, gUnknown_080D014C, sizeof(arr));
@@ -364,7 +364,7 @@ void sub_8044450(IceSpike *spike)
 void sub_8044544(IceSpike *spike)
 {
     s32 *ptr32 = &spike->unk54[0];
-    s16 *ptr16 = &spike->unkC4[0];
+    s16 *ptr16 = (s16 *)&spike->unkC4[0];
     s32 r3;
     s16 r7;
     s32 v;

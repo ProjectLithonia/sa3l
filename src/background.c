@@ -3690,6 +3690,7 @@ void sub_80BF1CC(Background *bg, u16 param1, u16 param2, u8 param3, u16 param4, 
                 remY -= spanY;
 
                 if (spanY-- != 0) {
+#ifndef NON_MATCHING
                     vu32 *dmaRegs = (vu32 *)&REG_DMA3SAD;
                     u32 cnt = (dmaBytes / 2) | 0x80000000;
                     s32 srcStep = param5 * param3;
@@ -3702,6 +3703,14 @@ void sub_80BF1CC(Background *bg, u16 param1, u16 param2, u8 param3, u16 param4, 
                         dst += param4;
                         src += srcStep;
                     } while (spanY-- != 0);
+#else
+                    s32 srcStep = param5 * param3;
+                    do {
+                        DmaCopy16(3, src, dst, dmaBytes);
+                        dst += param4;
+                        src += srcStep;
+                    } while (spanY-- != 0);
+#endif
                 }
             } while (x < bg->targetTilesY);
         }

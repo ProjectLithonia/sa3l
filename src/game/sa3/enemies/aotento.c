@@ -118,7 +118,7 @@ void Task_Aotento(void)
 {
     Aotento *enemy = TASK_DATA(gCurTask);
 
-    sub_805CD70(&enemy->qPos, &enemy->qUnk14, enemy->region, &enemy->unk8);
+    sub_805CD70(&enemy->qPos, &enemy->qUnk14, enemy->region, (s8 *)&enemy->unk8);
 
     if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
         sub_8058B50(enemy);

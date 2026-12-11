@@ -253,7 +253,7 @@ endif
 
 ifeq ($(NON_MATCHING),1)
 # TODO: We use "#if(n)def NON_MATCHING a lot, maybe we should switch to "#if (!)NON_MATCHING"
-#    CPPFLAGS += -D NON_MATCHING=1
+  CPPFLAGS += -D NON_MATCHING=1
 endif
 
 ifeq ($(ENABLE_DECOMP_CREDITS),0)
@@ -305,6 +305,9 @@ infoshell = $(foreach line, $(shell $1 | sed "s/ /__SPACE__/g"), $(info $(subst 
 # Build tools when building the rom
 # Disable dependency scanning for clean/tidy/tools
 ifeq (,$(filter-out all rom compare libagbsyscall,$(MAKECMDGOALS)))
+ifeq (,$(wildcard baserom_sa3.gba))
+  $(error Missing baserom_sa3.gba in $(CURDIR). Please supply a legally obtained Sonic Advance 3 (Europe) ROM matching sa3.sha1 as baserom_sa3.gba)
+endif
 # if we are doing any of these things, build tools first
 $(call infoshell, $(MAKE) tools)
 # ensure that tools did build
@@ -439,7 +442,7 @@ endif
 
 $(ROM): $(ELF)
 ifeq ($(PLATFORM),gba)
-	$(OBJCOPY) -O binary --pad-to 0x8400000 $< $@
+	$(OBJCOPY) -O binary --gap-fill 0xff --pad-to 0x9000000 $< $@
 	$(FIX) $@ -p -t"$(TITLE)" -c$(GAME_CODE) -m$(MAKER_CODE) -r$(GAME_REVISION) --silent
 else ifeq ($(PLATFORM),sdl)
 	cp $< $@

@@ -1326,6 +1326,7 @@ void sub_80933B0(NameEntryScreen *nes)
     gHBlankCopySize = sizeof(winreg_t);
     ptr = gBgOffsetsHBlankPrimary;
     i = 0;
+#ifndef NON_MATCHING
     tbl = (u32)gUnknown_080D74CE;
     zero = i;
     two = 2;
@@ -1351,6 +1352,27 @@ void sub_80933B0(NameEntryScreen *nes)
         *ptr = (s16)(var_r0 + (var_r3 << 8));
         ptr += 1;
     }
+#else
+    (void)tbl;
+    (void)zero;
+    (void)two;
+    for (; i < DISPLAY_HEIGHT; i++) {
+        if ((i >= temp_r5) && ((s32)i < (s32)(temp_r5 + 0xC))) {
+            u32 idx = i - temp_r5;
+            var_r3 = temp_r2_2 + gUnknown_080D74CE[idx][0];
+            var_r0 = temp_r2_2 + gUnknown_080D74CE[idx][1];
+        } else if (((s32)i >= (s32)(temp_r2 - 12)) && (i < temp_r2)) {
+            u32 idx = i - sp0;
+            var_r3 = temp_r2_2 + gUnknown_080D74CE[idx][0];
+            var_r0 = temp_r2_2 + gUnknown_080D74CE[idx][1];
+        } else {
+            var_r3 = (temp_r2_2 + 30);
+            var_r0 = (temp_r2_2 + 0xD3);
+        }
+        *ptr = (s16)(var_r0 + (var_r3 << 8));
+        ptr += 1;
+    }
+#endif
 }
 
 void sub_80934B0(NameEntryScreen *nes)

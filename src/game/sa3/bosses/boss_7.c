@@ -2244,7 +2244,7 @@ void sub_80772F0(EggGravity100 *strc100, u8 pid)
         sp10 = 1;
     }
     if (sp10 != 0) {
-        var_r7 = &strc100->unkB4;
+        var_r7 = (u8 *)&strc100->unkB4;
         temp_r2_5 = strc100->unkB4;
         if (temp_r2_5 == (s8)(temp_r3 >> 24)) {
             if ((temp_r2_5 != 0) && (temp_r2_5 != 0x14)) {
@@ -2291,7 +2291,7 @@ void sub_80772F0(EggGravity100 *strc100, u8 pid)
         }
         var_r0_4 = sp8;
     } else {
-        var_r7 = &strc100->unkB4;
+        var_r7 = (u8 *)&strc100->unkB4;
         if ((strc100->unkB4 != -1) && (temp_r2[strc100->unkB4] != 0)) {
             for (var_r1_2 = 0; var_r1_2 <= 20; var_r1_2++) {
                 if (var_r1_2 != strc100->unkB4) {
@@ -2981,7 +2981,7 @@ void sub_80781C0(Vec2_32 *arg0, s8 *arg1)
     u8 var_r7;
     u32 rnd;
     EggGravityBC *strcBC = TASK_DATA(TaskCreate(Task_BC_8078C3C, sizeof(EggGravityBC), 0x2100U, 0U, TaskDestructor_8078C28));
-    strcBC->unk0 = arg1;
+    strcBC->unk0 = (u8 *)arg1;
     strcBC->unk5 = (s8)(((u32)PseudoRandom32() >> 8) % 2u);
     strcBC->unk6 = (s8)(((u32)PseudoRandom32() >> 8) & 0x5);
     strcBC->unk8 = 0;
@@ -3286,7 +3286,7 @@ void sub_80788A4(Something *sth, s32 *screenX, s32 *screenY, u8 *vram, u8 *arg4)
 void sub_8078920(Sprite *s, Vec2_32 *vec, s8 *param2)
 {
     EggGravity28 *temp_r0 = TASK_DATA(TaskCreate(Task_28_8078C90, sizeof(EggGravity28), 0x2100U, 0U, TaskDestructor_28_8078C8C));
-    temp_r0->unk0 = param2;
+    temp_r0->unk0 = (u8 *)param2;
     temp_r0->unk8 = &vec->x;
     temp_r0->unkC = &vec->y;
     temp_r0->unk10 = 0;

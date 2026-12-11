@@ -674,7 +674,7 @@ s32 sub_80C4EB0(UnknownIwramData **param0, u8 param1, u32 mask)
             if (kf->frame == frame) {
                 DmaCopy32(3, kf, &data->unk4, 0x10);
                 data->unk1 = j;
-                data->unk28 = (s32)((u32 *)((u8 *)kfBase + data->unk0 * 16) + j * data->unk3 + 1);
+                data->unk28 = (intptr_t)((u32 *)((u8 *)kfBase + data->unk0 * 16) + j * data->unk3 + 1);
                 if (data->spr14 != NULL) {
                     sub_80C5294(data);
                 }
@@ -698,10 +698,10 @@ s32 sub_80C4EB0(UnknownIwramData **param0, u8 param1, u32 mask)
             u8 k;
 
             data->unk1 = startIdx;
-            data->unk28 = (s32)((u32 *)((u8 *)kfBase + data->unk0 * 16) + startIdx * data->unk3 + 1);
+            data->unk28 = (intptr_t)((u32 *)((u8 *)kfBase + data->unk0 * 16) + startIdx * data->unk3 + 1);
 
             for (idx[0] = startIdx + 1; (idx[0] < data->unk0) && ((s32)idx[0] < startIdx + 3); idx[0]++) {
-                AnimKeyframe *cur = (AnimKeyframe *)((u32)data->unk1C + idx[0] * sizeof(AnimKeyframe));
+                AnimKeyframe *cur = (AnimKeyframe *)((uintptr_t)data->unk1C + idx[0] * sizeof(AnimKeyframe));
                 AnimKeyframe *prev = cur - 1;
                 if (prev->pos.raw != cur->pos.raw) {
                     flags |= 2;
@@ -824,7 +824,7 @@ void sub_80C5294(UnknownIwramData *data)
         prevTiles = prev->tiles;
         if (prevTiles & 0xF0000000) {
             Sprite *s2 = data->spr14;
-            s2->tiles = (void *)(prevTiles & 0x0FFFFFFF);
+            s2->tiles = (void *)(uintptr_t)(prevTiles & 0x0FFFFFFF);
             s2->frameFlags &= ~0x18000;
             s2->frameFlags |= ((prev->tiles >> 28) - 1) << 15;
         } else {
@@ -834,7 +834,7 @@ void sub_80C5294(UnknownIwramData *data)
             if (entry->tiles == 0) {
                 data->spr14->tiles = VramMalloc(entry->tileCount);
             } else {
-                data->spr14->tiles = (void *)entry->tiles;
+                data->spr14->tiles = (void *)(uintptr_t)entry->tiles;
             }
         }
         data->unk20 = (s32 *)entry;
@@ -1080,7 +1080,7 @@ s32 sub_80C5334(UnknownIwramData **param0, u8 param1, u32 mask, u16 frame)
             if (kf->frame == frame) {
                 DmaCopy32(3, kf, &data->unk4, 0x10);
                 data->unk1 = j;
-                data->unk28 = (s32)((u32 *)((u8 *)kfBase + data->unk0 * 16) + j * data->unk3 + 1);
+                data->unk28 = (intptr_t)((u32 *)((u8 *)kfBase + data->unk0 * 16) + j * data->unk3 + 1);
                 if (data->spr14 != NULL) {
                     sub_80C5294(data);
                 }
@@ -1104,10 +1104,10 @@ s32 sub_80C5334(UnknownIwramData **param0, u8 param1, u32 mask, u16 frame)
             u8 k;
 
             data->unk1 = startIdx;
-            data->unk28 = (s32)((u32 *)((u8 *)kfBase + data->unk0 * 16) + startIdx * data->unk3 + 1);
+            data->unk28 = (intptr_t)((u32 *)((u8 *)kfBase + data->unk0 * 16) + startIdx * data->unk3 + 1);
 
             for (idx[0] = startIdx + 1; (idx[0] < data->unk0) && ((s32)idx[0] < startIdx + 3); idx[0]++) {
-                AnimKeyframe *cur = (AnimKeyframe *)((u32)data->unk1C + idx[0] * sizeof(AnimKeyframe));
+                AnimKeyframe *cur = (AnimKeyframe *)((uintptr_t)data->unk1C + idx[0] * sizeof(AnimKeyframe));
                 AnimKeyframe *prev = cur - 1;
                 if (prev->pos.raw != cur->pos.raw) {
                     flags |= 2;
@@ -1237,7 +1237,7 @@ s32 sub_80C571C(UnknownIwramData **param0, u8 param1, u32 mask)
             if (kf->frame == frame) {
                 DmaCopy32(3, kf, &data->unk4, 0x10);
                 data->unk1 = j;
-                data->unk28 = (s32)((u32 *)((u8 *)data->unk1C + data->unk0 * 16) + j * data->unk3 + 1);
+                data->unk28 = (intptr_t)((u32 *)((u8 *)data->unk1C + data->unk0 * 16) + j * data->unk3 + 1);
                 if (data->spr14 != NULL) {
                     sub_80C5294(data);
                 }
@@ -1262,10 +1262,10 @@ s32 sub_80C571C(UnknownIwramData **param0, u8 param1, u32 mask)
 #endif
 
             data->unk1 = prevIdx;
-            data->unk28 = (s32)((u32 *)((u8 *)data->unk1C + data->unk0 * 16) + prevIdx * data->unk3 + 1);
+            data->unk28 = (intptr_t)((u32 *)((u8 *)data->unk1C + data->unk0 * 16) + prevIdx * data->unk3 + 1);
             base = (AnimKeyframe *)data->unk1C;
 
-            cur = (AnimKeyframe *)((j * sizeof(AnimKeyframe)) + (u32)base);
+            cur = (AnimKeyframe *)((j * sizeof(AnimKeyframe)) + (uintptr_t)base);
 #ifndef NON_MATCHING // TODO: Fake-match
             {
                 u32 prevPos;
@@ -1311,23 +1311,23 @@ s32 sub_80C571C(UnknownIwramData **param0, u8 param1, u32 mask)
 #endif
 
             if (flags != 0) {
-                u16 t = Div((data->unk8 - ((AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (u32)base))->frame) << 16,
-                            (((AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (u32)base))[1].frame - ((AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (u32)base))->frame) << 8);
+                u16 t = Div((data->unk8 - ((AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (uintptr_t)base))->frame) << 16,
+                            (((AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (uintptr_t)base))[1].frame - ((AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (uintptr_t)base))->frame) << 8);
 
                 if (flags & 4) {
-                    AnimKeyframe *p0 = (AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (u32)data->unk1C);
+                    AnimKeyframe *p0 = (AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (uintptr_t)data->unk1C);
                     AnimKeyframe *p1 = p0 + 1;
                     data->unk10 = (((p1->scale.v.x - p0->scale.v.x) * t) >> 8) + (u16)p0->scale.v.x;
                     data->unk12 = (((p1->scale.v.y - p0->scale.v.y) * t) >> 8) + (u16)p0->scale.v.y;
                 }
                 if (flags & 2) {
-                    AnimKeyframe *p0 = (AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (u32)data->unk1C);
+                    AnimKeyframe *p0 = (AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (uintptr_t)data->unk1C);
                     AnimKeyframe *p1 = p0 + 1;
                     data->unkC = (((p1->pos.v.x - p0->pos.v.x) * t) >> 8) + (u16)p0->pos.v.x;
                     data->unkE = (((p1->pos.v.y - p0->pos.v.y) * t) >> 8) + (u16)p0->pos.v.y;
                 }
                 if (flags & 1) {
-                    AnimKeyframe *p0 = (AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (u32)data->unk1C);
+                    AnimKeyframe *p0 = (AnimKeyframe *)((prevIdx * sizeof(AnimKeyframe)) + (uintptr_t)data->unk1C);
 #ifndef NON_MATCHING // TODO: Fake-match
                     u16 a0 = p0->rotation & 0x3FF;
                     register u16 raw1 asm("r0") = p0[1].rotation;

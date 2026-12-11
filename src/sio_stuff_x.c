@@ -293,8 +293,13 @@ void sub_8026254(Player *p)
                 gUnknown_03001CC0[i][2] = gUnknown_03001CC0[i + 1][2];
                 gUnknown_03001CC0[i][3] = gUnknown_03001CC0[i + 1][3];
                 gUnknown_03001CC0[i][4] = gUnknown_03001CC0[i + 1][4];
+#ifndef NON_MATCHING
                 gUnknown_03001CC0[i][5] = gUnknown_03001CC0[i + 1][5];
                 gUnknown_03001CC0[i][6] = gUnknown_03001CC0[i + 1][6];
+#else
+                gUnknown_03001CC0[i + 1][0] = gUnknown_03001CC0[i + 2][0];
+                gUnknown_03001CC0[i + 1][1] = gUnknown_03001CC0[i + 2][1];
+#endif
             }
             gUnknown_03001CC0[7][2] = 0xFF;
             return;
@@ -778,8 +783,13 @@ void sub_8026AB8(void *arg0)
             gUnknown_03001CC0[i][2] = src[0];
             gUnknown_03001CC0[i][3] = src[1];
             gUnknown_03001CC0[i][4] = src[2];
+#ifndef NON_MATCHING
             gUnknown_03001CC0[i][5] = src[3];
             gUnknown_03001CC0[i][6] = src[4];
+#else
+            gUnknown_03001CC0[i + 1][0] = src[3];
+            gUnknown_03001CC0[i + 1][1] = src[4];
+#endif
             return;
         }
     } while (++i <= 7);
@@ -1510,7 +1520,7 @@ void sub_8027538(s32 arg0)
 {
     Cmd5_8027538 sp0;
     EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
-    s32 val = arg0 - (s32)mgr->unk4;
+    s32 val = arg0 - (s32)(intptr_t)mgr->unk4;
 
     sp0.unk0 = 0x18;
     sp0.unk1 = val;
@@ -1521,7 +1531,7 @@ void sub_8027578(s32 arg0)
 {
     Cmd5_8027538 sp0;
     EntitiesManagerData *mgr = TASK_DATA(gStageData.taskEntitiesManager);
-    s32 val = arg0 - (s32)mgr->unk8;
+    s32 val = arg0 - (s32)(intptr_t)mgr->unk8;
 
     sp0.unk0 = 0x20;
     sp0.unk1 = val;
@@ -1770,7 +1780,11 @@ void sub_8027960(void)
 {
     s32 res;
     u8 lang;
+#if PLATFORM_GBA
     u32 dataOffset;
+#else
+    IwramData dataOffset;
+#endif
     Task_F4_Data *data;
     const void *src;
 
@@ -1806,7 +1820,7 @@ void sub_8027960(void)
     }
 
     lang = LOADED_SAVE->language;
-    dataOffset = TaskCreate(Task_F4_80283CC, sizeof(Task_F4_Data), 0x1000, 0, (TaskDestructor)res)->data;
+    dataOffset = TaskCreate(Task_F4_80283CC, sizeof(Task_F4_Data), 0x1000, 0, (TaskDestructor)(intptr_t)res)->data;
     data = (Task_F4_Data *)TASK_PTR(dataOffset);
     ((Task_F4_Data *)TASK_PTR(dataOffset))->unkF0 = res;
     ((Task_F4_Data *)TASK_PTR(dataOffset))->unkDC = 0;
@@ -1859,7 +1873,11 @@ void Task_F4_8027ADC(void)
 
 void sa2__sub_8081604(void)
 {
+#if PLATFORM_GBA
     u32 dataOffset = gCurTask->data;
+#else
+    IwramData dataOffset = gCurTask->data;
+#endif
     Task_F4_Data *data = (Task_F4_Data *)TASK_PTR(dataOffset);
     u16 count = sa2__sub_8081D70();
     s8 clientBit;
@@ -1957,7 +1975,11 @@ void sub_8027D3C(void)
 
 void sa2__sub_8081A5C(void)
 {
+#if PLATFORM_GBA
     u32 dataOffset = gCurTask->data;
+#else
+    IwramData dataOffset = gCurTask->data;
+#endif
     Task_F4_Data *data = (Task_F4_Data *)TASK_PTR(dataOffset);
     u32 sp0 = 0;
     u32 *p;

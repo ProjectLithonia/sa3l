@@ -102,7 +102,7 @@ void CreateCharacterSelectMultiplayer(SDC_EC *strcEC)
         cs->unk1C[i] = &strcEC->unkE[i];
     }
 
-    cs->unk30 = &strcEC->unk12;
+    cs->unk30 = (s8 *)&strcEC->unk12;
     cs->unk2C = &strcEC->unk14;
     cs->unk18 = &strcEC->unk17;
     cs->unk3 = strcEC->unk17;

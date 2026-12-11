@@ -1357,7 +1357,7 @@ void sub_8050A0C(void)
 
     temp_r1 = TASK_DATA(gCurTask);
     if (temp_r1->data == NULL) {
-        data = temp_r1->data = EwramMalloc(STRC_CAM_0C_DATA_COUNT * sizeof(*temp_r1->data));
+        data = (s32 *)(temp_r1->data = EwramMalloc(STRC_CAM_0C_DATA_COUNT * sizeof(*temp_r1->data)));
 
         for (i = 0; i < STRC_CAM_0C_DATA_COUNT; i++) {
             data[i] = 0;

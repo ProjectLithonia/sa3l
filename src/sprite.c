@@ -913,7 +913,7 @@ void DisplaySprite(Sprite *s)
                 s->frameFlags = s->frameFlags & ~SPRITE_FLAG_MASK_26;
                 unkC = dimensions->unkC & 0xFFFFFF;
                 sp28 = dimensions->unkC >> 24;
-                temp_r0_4 = &gRefSpriteTables->unk18[unkC];
+                temp_r0_4 = (const s32 *)&gRefSpriteTables->unk18[unkC];
                 if (*temp_r0_4 >= 0) {
                     tileSize = TILE_SIZE_4BPP;
                     var_r2_2 = (u8 *)gRefSpriteTables->tiles_4bpp;
@@ -1099,7 +1099,7 @@ void sub_80C07E0(Sprite *s)
                 s->frameFlags = s->frameFlags & ~SPRITE_FLAG_MASK_26;
                 unkC = dimensions->unkC & 0xFFFFFF;
                 sp28 = dimensions->unkC >> 24;
-                temp_r0_4 = &gRefSpriteTables->unk18[unkC];
+                temp_r0_4 = (const s32 *)&gRefSpriteTables->unk18[unkC];
                 if (*temp_r0_4 >= 0) {
                     tileSize = TILE_SIZE_4BPP;
                     var_r2_2 = (u8 *)gRefSpriteTables->tiles_4bpp;

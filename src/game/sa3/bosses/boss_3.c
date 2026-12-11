@@ -847,8 +847,13 @@ void sub_806DED8(EggFoot *arg0)
                 temp_r0_4 = PseudoRandom32() % 80U;
                 dirX = (((u32)(temp_r0_4 * COS(angle)) >> 6));
                 sinVal = (temp_r0_4 * SIN(angle));
+#ifndef NON_MATCHING
                 sub_8079758(7, (arg0->unk0 + dirX) >> 8, gCamera.y + (sinVal = ((sinVal >>= 14) + 80)), 0x200, angle, 0x1E, 0,
                             arg0->vram3C);
+#else
+                sinVal = (sinVal >> 14) + 80;
+                sub_8079758(7, (arg0->unk0 + dirX) >> 8, gCamera.y + sinVal, 0x200, angle, 0x1E, 0, arg0->vram3C);
+#endif
             }
 
             if ((0x3F & arg0->unk36) == 0) {

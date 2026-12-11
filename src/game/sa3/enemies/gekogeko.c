@@ -126,7 +126,7 @@ static void Task_GekoGeko0(void)
     GekoGeko *enemy = TASK_DATA(gCurTask);
     AnimCmdResult acmdRes;
 
-    sub_805CD70(&enemy->qPos, 0, enemy->region, &enemy->unk8);
+    sub_805CD70(&enemy->qPos, 0, enemy->region, (s8 *)&enemy->unk8);
 
     if (sub_8059CB0(enemy) == TRUE) {
         TaskDestroy(gCurTask);

@@ -668,14 +668,14 @@ void sub_803A3B4(s16 param0)
     gHBlankCopyTarget = (void *)&REG_BG0VOFS;
     gHBlankCopySize = 2;
 
-    offsets = (u16 *)gBgOffsetsHBlankPrimary;
+    offsets = (s16 *)gBgOffsetsHBlankPrimary;
 
     for (i = 0; i < DISPLAY_HEIGHT; i++) {
         *offsets++ = -i;
     }
 
-    offsets = (u16 *)gBgOffsetsHBlankPrimary;
-    offsets = (u16 *)((void *)offsets + (40 - r5) * 2);
+    offsets = (s16 *)gBgOffsetsHBlankPrimary;
+    offsets = (s16 *)((void *)offsets + (40 - r5) * 2);
 
     for (i = 0; i < 4; i++) {
         *offsets++ = r5 - 24;
@@ -685,16 +685,16 @@ void sub_803A3B4(s16 param0)
         *offsets++ = (i % 4u) - (i - 16);
     }
 
-    offsets = (u16 *)gBgOffsetsHBlankPrimary;
-    offsets = (u16 *)((void *)offsets + (r5 * 2 + 72));
+    offsets = (s16 *)gBgOffsetsHBlankPrimary;
+    offsets = (s16 *)((void *)offsets + (r5 * 2 + 72));
 
     for (i = 0; i < 4; i++) {
         *offsets++ = 23 - r5;
     }
 
     if (ip != 0) {
-        offsets = (u16 *)gBgOffsetsHBlankPrimary;
-        offsets = (u16 *)((void *)offsets + (108 - r8) * 2);
+        offsets = (s16 *)gBgOffsetsHBlankPrimary;
+        offsets = (s16 *)((void *)offsets + (108 - r8) * 2);
 
         for (i = 0; i < 4; i++) {
             *offsets++ = r8 - 35;
@@ -704,23 +704,23 @@ void sub_803A3B4(s16 param0)
             *offsets++ = (i % 4u) - (i - 72);
         }
 
-        offsets = (u16 *)gBgOffsetsHBlankPrimary;
-        offsets = (u16 *)((void *)offsets + (r8 * 2 + 208));
+        offsets = (s16 *)gBgOffsetsHBlankPrimary;
+        offsets = (s16 *)((void *)offsets + (r8 * 2 + 208));
 
         for (i = 0; i < 4; i++) {
             *offsets++ = 35 - r8;
         }
 
         if (ip != 1) {
-            offsets = (u16 *)gBgOffsetsHBlankPrimary;
-            offsets = (u16 *)((void *)offsets + (58 - sb) * 2);
+            offsets = (s16 *)gBgOffsetsHBlankPrimary;
+            offsets = (s16 *)((void *)offsets + (58 - sb) * 2);
 
             for (i = (58 - sb); i < 58; i++) {
                 *offsets++ = sb - 32;
             }
 
-            offsets = (u16 *)gBgOffsetsHBlankPrimary;
-            offsets = (u16 *)((void *)offsets + (138 - sl) * 2);
+            offsets = (s16 *)gBgOffsetsHBlankPrimary;
+            offsets = (s16 *)((void *)offsets + (138 - sl) * 2);
 
             for (i = (138 - sl); i < 138; i++) {
                 *offsets++ = sl - 60;

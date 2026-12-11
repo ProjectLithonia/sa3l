@@ -1774,12 +1774,16 @@ void MultiSio_SendPlayerName(void)
     send->pat0.unk0 = 0;
     send->pat0.unk2 = 0;
     send->pat0.unk4 = LOADED_SAVE->playerId;
+#ifndef NON_MATCHING
     send->pat0.unk8[0] = LOADED_SAVE->playerName[0];
     send->pat0.unk8[1] = LOADED_SAVE->playerName[1];
     send->pat0.unk8[2] = LOADED_SAVE->playerName[2];
     send->pat0.unk8[3] = LOADED_SAVE->playerName[3];
     send->pat0.unk8[4] = LOADED_SAVE->playerName[4];
     send->pat0.unk8[5] = LOADED_SAVE->playerName[5];
+#else
+    memcpy(send->pat0.unk8, LOADED_SAVE->playerName, sizeof(LOADED_SAVE->playerName));
+#endif
 }
 
 void sub_8025714(u8 arg0)

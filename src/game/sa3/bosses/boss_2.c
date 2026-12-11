@@ -356,8 +356,8 @@ void Boss2_TransitionToIntro()
 
         vram = boss->vram34;
         vram += (18 * TILE_SIZE_4BPP);
-        CreateBoss2Entrance(&boss->unk1B, vram);
-        CreateBoss2Exit(&boss->unk1C, vram);
+        CreateBoss2Entrance((u8 *)&boss->unk1B, vram);
+        CreateBoss2Exit((u8 *)&boss->unk1C, vram);
 
         vram += (18 * TILE_SIZE_4BPP);
         boss->vram34 = vram;
@@ -1897,7 +1897,7 @@ void sub_806C9C4(EggWheeler *boss)
     if (++boss->unk2E > gUnknown_080D57C5[boss->unk17]) {
         boss->unk2E = 0;
         if (++boss->unk17 < 4) {
-            sub_80781C0(&boss->unk48, &boss->unk17);
+            sub_80781C0(&boss->unk48, (s8 *)&boss->unk17);
             return;
         }
         boss->unk17 = 3;

@@ -810,7 +810,15 @@ void sub_80B292C(SpStage2A4 *strc2A4)
     memcpy(&sp18, &gUnknown_080DBFA8, sizeof(sp18));
 
     ptr = (void *)sp18;
+#ifndef NON_MATCHING
     sub_80B6BB8(s, 1, *ptr++, *ptr++, r4, DISPLAY_CENTER_X, DISPLAY_CENTER_Y, 0, *(ptr2 = &sp18[0][2]), 0);
+#else
+    {
+        u16 arg2 = *ptr++;
+        u16 arg3 = *ptr++;
+        sub_80B6BB8(s, 1, arg2, arg3, r4, DISPLAY_CENTER_X, DISPLAY_CENTER_Y, 0, *(ptr2 = &sp18[0][2]), 0);
+    }
+#endif
     DmaCopy16(3, &gObjPalette[15 * PALETTE_LEN_4BPP + 9], strc2A4->pal298, sizeof(strc2A4->pal298));
     DmaCopy16(3, &gObjPalette[15 * PALETTE_LEN_4BPP + 12], strc2A4->pal29E, sizeof(strc2A4->pal29E));
 
@@ -3375,7 +3383,7 @@ void sub_80B6198(SpStgContext *ctx, s16 arg1)
 
     var_r2 = 0;
     if (var_r2 < var_r0) {
-        s16 *unk8E2 = &task4->unk8E2;
+        s16 *unk8E2 = (s16 *)&task4->unk8E2;
         s32 unk18 = (u16)-0xA0;
         sp0[1] = var_r0;
         do {

@@ -666,11 +666,19 @@ void Task_EggCube_806F3A0(void)
 
         case 200:
             if (1 & timer) {
+#ifndef NON_MATCHING
                 if (2 & timer) {
                     temp_r1 = (temp_r1 += 32) - ((timer & 0x1F) * 2);
                 } else {
                     temp_r1 = (temp_r1 -= 32) + ((timer & 0x1F) * 2);
                 }
+#else
+                if (2 & timer) {
+                    temp_r1 = (temp_r1 + 32) - ((timer & 0x1F) * 2);
+                } else {
+                    temp_r1 = (temp_r1 - 32) + ((timer & 0x1F) * 2);
+                }
+#endif
                 sub_8079758(6, temp_r1, (gCamera.maxY + 16), 0x500, 0x300U, 0x14U, -0xA, boss->vram34);
             }
             if (!(gStageData.timer & 0x3F)) {

@@ -397,6 +397,10 @@ s32 GBPReponseFromStateIndex(EGBPInterruptState stateIndex)
             }
             result = (0xF & var_r3) | var_r4;
             break;
+#ifdef NON_MATCHING
+        case GBPIS_HANDSHAKE:
+            break;
+#endif
     }
     return result;
 }

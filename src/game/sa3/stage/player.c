@@ -4068,7 +4068,12 @@ void Player_8008CD0(Player *p)
                       | MOVESTATE_1000 | MOVESTATE_400 | MOVESTATE_40 | MOVESTATE_10 | MOVESTATE_8 | MOVESTATE_JUMPING);
     p->charFlags.someFlag0 = 0;
     p->charFlags.SA2_LABEL(unk61) = 0;
+#ifndef NON_MATCHING
     temp_r1_2 = &p->filler6A[0x2F];
+#else
+    temp_r1_2 = (u8 *)&p->unk99;
+    (void)temp_r1_2;
+#endif
     p->unk99 = 0;
     p->unk9A = 0;
     p->qCamOffsetY = 0;
@@ -9972,7 +9977,11 @@ void sub_8010430(Player *p)
                 break;
         }
     } else if (p->charFlags.anim0 != temp_r5->d.someAnim0) {
+#ifndef NON_MATCHING
         switch (p->charFlags.anim0) {
+#else
+        switch ((u32)p->charFlags.anim0) {
+#endif
             case 300:
                 s->anim = ANIM_EGGMAN_SIDE;
                 s->variant = 0;
@@ -11306,9 +11315,9 @@ void sub_8011D08(Player *p)
         var_r2_3 = 0;
     }
     if (var_r2_3 == 0) {
-        var_r0 = sub_8011024(2, p, &sp8, pSpC);
+        var_r0 = sub_8011024(2, p, (u8 *)&sp8, pSpC);
     } else {
-        var_r0 = sub_8011024(3, p, &sp8, pSpC);
+        var_r0 = sub_8011024(3, p, (u8 *)&sp8, pSpC);
     }
     var_r2_4 = var_r0;
     if (var_r2_4 < 0) {
@@ -11920,9 +11929,9 @@ void sub_80126B8(Player *p)
         var_r2_3 = 0;
     }
     if (var_r2_3 == 0) {
-        var_r0 = sub_8011024(2, p, &sp8, pSpC);
+        var_r0 = sub_8011024(2, p, (u8 *)&sp8, pSpC);
     } else {
-        var_r0 = sub_8011024(3, p, &sp8, pSpC);
+        var_r0 = sub_8011024(3, p, (u8 *)&sp8, pSpC);
     }
     var_r2_4 = var_r0;
     if (var_r2_4 <= 0) {
@@ -12269,9 +12278,9 @@ void sub_8012CF8(Player *p)
     u8 state0_other;
 
     if (!(p->moveState & MOVESTATE_GRAVITY_SWITCHED)) {
-        var_r0 = sub_8011024(2, p, &sp0, pSp4);
+        var_r0 = sub_8011024(2, p, (u8 *)&sp0, pSp4);
     } else {
-        var_r0 = sub_8011024(3, p, &sp0, pSp4);
+        var_r0 = sub_8011024(3, p, (u8 *)&sp0, pSp4);
     }
     var_r2 = var_r0;
     if (var_r2 <= 0) {
@@ -12605,7 +12614,11 @@ void sub_801320C(Player *p, PlayerSpriteInfo *spriteInfoBody)
             s->animSpeed = 0x10;
         }
 
+#ifndef NON_MATCHING
         switch (p->charFlags.anim0) {
+#else
+        switch ((u32)p->charFlags.anim0) {
+#endif
             case 8:
                 p->charFlags.anim2 = gPlayerCharacterIdleAnims[p->charFlags.character] + 8;
                 p->charFlags.state1 = p->charFlags.state0_subCount;
@@ -13812,7 +13825,11 @@ bool16 sub_8014D70(Player *p)
     Player *partner;
 
     if ((p->moveState & MOVESTATE_TAG_ACTION_CHARGED) && ((p->unk26 + 0x20) & 0xC0)) {
+#ifndef NON_MATCHING
         switch (p->charFlags.anim0) {
+#else
+        switch ((u32)p->charFlags.anim0) {
+#endif
             case 8:
             case 9:
                 p->charFlags.anim0 = 8;
@@ -14169,7 +14186,7 @@ void sub_80153BC(Player *p)
     u32 temp_r1_2;
 
     var_r5 = 0;
-    if ((IsInWater(I(p->qWorldX), I(p->qWorldY), &param2) << 0x10) != 0) {
+    if ((IsInWater(I(p->qWorldX), I(p->qWorldY), (s16 *)&param2) << 0x10) != 0) {
         if (!(p->moveState & MOVESTATE_80)) {
             var_r5 = 1;
             p->qSpeedAirX >>= 2;
@@ -14713,7 +14730,11 @@ void sub_8015C90(Player *p, u32 param2)
     }
 
     if (p->charFlags.character == KNUCKLES) {
+#ifndef NON_MATCHING
         switch (p->charFlags.anim0) {
+#else
+        switch ((u32)p->charFlags.anim0) {
+#endif
             case 0xF0:
             case 0xF1:
             case 0xF2:
@@ -14721,7 +14742,11 @@ void sub_8015C90(Player *p, u32 param2)
                 goto done;
         }
     } else if (p->charFlags.character == CREAM) {
+#ifndef NON_MATCHING
         switch (p->charFlags.anim0) {
+#else
+        switch ((u32)p->charFlags.anim0) {
+#endif
             case 0xC1:
             case 0xC2:
             case 0xC3:
