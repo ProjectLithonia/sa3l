@@ -1,5 +1,6 @@
 """Round-trip verification harness for Tier C editable assets."""
 
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -7,9 +8,18 @@ from typing import Callable, Optional, Tuple
 
 from extractors.common import write_bytes_if_changed
 
-GBAGFX = Path("tools/gbagfx/gbagfx")
-AIF2PCM = Path("tools/aif2pcm/aif2pcm")
-MID2AGB = Path("tools/mid2agb/mid2agb")
+
+def _tool_path(rel_base: str) -> Path:
+    base = Path(rel_base)
+    exe = Path(f"{rel_base}.exe")
+    if os.name == "nt" or exe.is_file():
+        return exe
+    return base
+
+
+GBAGFX = _tool_path("tools/gbagfx/gbagfx")
+AIF2PCM = _tool_path("tools/aif2pcm/aif2pcm")
+MID2AGB = _tool_path("tools/mid2agb/mid2agb")
 
 
 def verify_roundtrip(

@@ -7,7 +7,7 @@ CSV_CONV_LIB    = $(CSV_CONV_DIR)/libcsv_conv.a
 
 LIB_OBJS = $(ARENA_ALLOC_LIB) $(PARSER_LIB) $(CSV_CONV_LIB)
 
-CC = gcc
+CC ?= gcc
 NO_ERROR = -Wno-error=sign-compare -Wno-error=implicit-function-declaration -Wno-error=unused-parameter -Wno-error=unused-variable
 
 # TODO: Maybe change this:
@@ -15,25 +15,34 @@ NO_ERROR = -Wno-error=sign-compare -Wno-error=implicit-function-declaration -Wno
 CFLAGS = -I $(PARSER_DIR) -I $(CSV_CONV_DIR) -Wall -Wextra -Werror $(NO_ERROR) -std=gnu11 -O2
 LDFLAGS = -L$(ARENA_ALLOC_DIR) -L$(PARSER_DIR) -L $(CSV_CONV_DIR) -lcsv_conv -lc_header_parser -larena_alloc
 
+HOST_OS := $(shell uname -s 2>/dev/null || echo Windows_NT)
+ifeq ($(OS),Windows_NT)
+EXE := .exe
+else ifneq (,$(findstring MINGW,$(HOST_OS))$(findstring MSYS,$(HOST_OS))$(findstring CYGWIN,$(HOST_OS)))
+EXE := .exe
+else
+EXE :=
+endif
+
 .PHONY: all clean
 
 
 SRCS = entity_positions.c
 
-all: entity_positions
+all: entity_positions$(EXE)
 	@:
 
-entity_positions: $(SRCS) $(LIB_OBJS)
+entity_positions$(EXE): $(SRCS) $(LIB_OBJS)
 	$(CC) $(CFLAGS) $(SRCS) -o $@ $(LDFLAGS)
 
 $(ARENA_ALLOC_LIB):
-	make -C ../_shared/arena_alloc
+	$(MAKE) -C ../_shared/arena_alloc
 
 $(PARSER_LIB):
-	make -C ../_shared/c_header_parser
+	$(MAKE) -C ../_shared/c_header_parser
 
 $(CSV_CONV_LIB):
-	make -C ../_shared/csv_conv
+	$(MAKE) -C ../_shared/csv_conv
 
 clean:
 	$(RM) entity_positions entity_positions.exe

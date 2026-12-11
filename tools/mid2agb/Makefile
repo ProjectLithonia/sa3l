@@ -6,7 +6,10 @@ SRCS := agb.cpp error.cpp main.cpp midi.cpp tables.cpp
 
 HEADERS := agb.h error.h main.h midi.h tables.h
 
+HOST_OS := $(shell uname -s 2>/dev/null || echo Windows_NT)
 ifeq ($(OS),Windows_NT)
+EXE := .exe
+else ifneq (,$(findstring MINGW,$(HOST_OS))$(findstring MSYS,$(HOST_OS))$(findstring CYGWIN,$(HOST_OS)))
 EXE := .exe
 else
 EXE :=

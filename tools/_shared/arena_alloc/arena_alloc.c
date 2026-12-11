@@ -15,10 +15,10 @@
 #define MREMAP_FIXED     2
 #define MREMAP_DONTUNMAP 4
 void *mremap(void *old_address, size_t old_size, size_t new_size, int flags, void*);
+#elif defined(_WIN32)
+#include <windows.h>
 #else
-#ifdef _MSC_VER
-#include <Windows.h>
-#endif
+#include <errno.h>
 #endif
 
 #include "types.h"
@@ -49,10 +49,14 @@ static void *memArenaVirtualAlloc(void* baseAddress, size_t size) {
         printf("ERROR: Call to mmap failed! (Errno: %d)\n", errno);
         return NULL;
     }
-#elif (defined _MSC_VER)
+#elif defined(_WIN32)
     // TODO/TEMP: Just reserve 2GB for each arena
     u64 memoryAmount = GetGigabytes(1);
     memory = VirtualAlloc(baseAddress, memoryAmount, (MEM_COMMIT | MEM_RESERVE), PAGE_READWRITE);
+    if(!memory) {
+        printf("ERROR: Call to VirtualAlloc failed! (Error: %lu)\n", GetLastError());
+        return NULL;
+    }
 #else
     // TODO/TEMP: Just reserve 2GB for each arena
     u64 memoryAmount = GetGigabytes(1);
@@ -102,10 +106,8 @@ static void memArenaVirtualFree(MemArena* arena) {
     if(arena->memory) {
 #if defined(__unix__) || defined(__APPLE__)
     munmap(arena->memory, arena->size);
-#else
-#ifdef _MSC_VER
-    VirtualFree(arena->memory, arena->size, MEM_RELEASE);
-#endif
+#elif defined(_WIN32)
+    VirtualFree(arena->memory, 0, MEM_RELEASE);
 #endif
     }
 

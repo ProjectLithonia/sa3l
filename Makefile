@@ -16,7 +16,28 @@ MAKEFLAGS += --no-print-directory
 
 # Quotes must remain to ensure that paths with spaces are respected
 ROOT_DIR := "$(shell dirname "$(realpath $(firstword $(MAKEFILE_LIST)))")"
-OS       := $(shell uname)
+HOST_OS  := $(shell uname -s 2>/dev/null || echo Windows_NT)
+ifeq ($(OS),Windows_NT)
+  EXE := .exe
+else ifneq (,$(findstring MINGW,$(HOST_OS))$(findstring MSYS,$(HOST_OS))$(findstring CYGWIN,$(HOST_OS)))
+  EXE := .exe
+else
+  EXE :=
+endif
+OS := $(HOST_OS)
+
+PYTHON := $(shell command -v python3 2>/dev/null || command -v python 2>/dev/null)
+ifeq (,$(PYTHON))
+  PYTHON := python3
+endif
+
+ifeq ($(HOST_OS),Darwin)
+  HOST_CC  ?= cc
+  HOST_CXX ?= c++
+else
+  HOST_CC  ?= gcc
+  HOST_CXX ?= g++
+endif
 
 ### TOOLCHAIN ###
 
@@ -60,11 +81,7 @@ else
 endif # (PLATFORM == gba)
 
 
-ifeq ($(OS),Windows_NT)
-EXE := .exe
-else
-EXE :=
-endif
+# Note: EXE is detected above alongside HOST_OS.
 
 SHELL     := /bin/bash -o pipefail
 SHA1 	  := $(shell { command -v sha1sum || command -v shasum; } 2>/dev/null) -c
@@ -170,7 +187,7 @@ DATA_ASM_OBJS := $(patsubst $(DATA_ASM_SUBDIR)/%.s,$(DATA_ASM_BUILDDIR)/%.o,$(DA
 EXTRACTED_SUBDIR = extracted/data
 EXTRACTED_ASSETS_DIR = extracted/assets
 EXTRACTED_BUILDDIR = $(OBJ_DIR)/$(EXTRACTED_SUBDIR)
-EXTRACTED_DATA_NAMES := $(shell python3 scripts/extract_assets.py --list)
+EXTRACTED_DATA_NAMES := $(shell $(PYTHON) scripts/extract_assets.py --list)
 EXTRACTED_C_SRCS := $(addprefix $(EXTRACTED_SUBDIR)/,$(addsuffix .c,$(EXTRACTED_DATA_NAMES)))
 EXTRACTED_C_OBJS := $(patsubst $(EXTRACTED_SUBDIR)/%.c,$(EXTRACTED_BUILDDIR)/%.o,$(EXTRACTED_C_SRCS))
 EXTRACTOR_SCRIPTS := scripts/extract_assets.py $(wildcard scripts/extractors/*.py)
@@ -330,6 +347,7 @@ endif
 
 # When not building tools, we should specify this
 ifneq ($(NODEP),1)
+ifeq ($(HOST_OS),Darwin)
 # MacOS refuses to link the songs data because some pointers
 # are not aligned. The music player code reads pointers from raw
 # bytes, so they don't need to be aligned. But this is a simple
@@ -339,6 +357,7 @@ ifneq ($(NODEP),1)
 #
 # TODO: compile songs to C so that we can work around this.
 export MACOSX_DEPLOYMENT_TARGET := 11
+endif
 endif
 
 ifeq ($(PLATFORM),gba)
@@ -365,12 +384,12 @@ endif
 rom: $(ROM)
 
 extract: tools
-	@python3 scripts/extract_assets.py --all --out-dir $(EXTRACTED_SUBDIR) --assets-dir $(EXTRACTED_ASSETS_DIR)
+	@$(PYTHON) scripts/extract_assets.py --all --out-dir $(EXTRACTED_SUBDIR) --assets-dir $(EXTRACTED_ASSETS_DIR)
 
 tools: $(TOOLDIRS)
 
 tool_libs:
-	@$(MAKE) -C tools/_shared
+	@$(MAKE) -C tools/_shared CC="$(HOST_CC)" CXX="$(HOST_CXX)"
 
 clean: tidy clean-tools
 #	@$(MAKE) clean -C tools/BriBaSA_ex
@@ -474,7 +493,7 @@ endif
 
 $(EXTRACTED_SUBDIR)/%.c: baserom_sa3.gba $(EXTRACTOR_SCRIPTS)
 	@echo "EXTRACT $@"
-	@python3 scripts/extract_assets.py --target $* --out-dir $(EXTRACTED_SUBDIR) --assets-dir $(EXTRACTED_ASSETS_DIR)
+	@$(PYTHON) scripts/extract_assets.py --target $* --out-dir $(EXTRACTED_SUBDIR) --assets-dir $(EXTRACTED_ASSETS_DIR)
 	@touch $@
 
 $(EXTRACTED_BUILDDIR)/%.o: $(EXTRACTED_SUBDIR)/%.c
@@ -585,7 +604,7 @@ libagbsyscall:
 #	@$(MAKE) -C tools/BriBaSA_ex
 
 $(TOOLDIRS): tool_libs
-	@$(MAKE) -C $@
+	@$(MAKE) -C $@ CC="$(HOST_CC)" CXX="$(HOST_CXX)"
     
 ### DEPS INSTALL COMMANDS ###
 

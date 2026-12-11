@@ -1,23 +1,32 @@
-CC = gcc
+CC ?= gcc
 
 # TODO: why does error-maybe-uninitialized appear on some peoples systems
 CFLAGS = -Wall -Wextra -Werror -Wno-sign-compare -Wno-maybe-uninitialized -Wno-unknown-warning-option -std=c11 -O2 -DPNG_SKIP_SETJMP_CHECK
-CFLAGS += $(shell pkg-config --cflags libpng)
+CFLAGS += $(shell pkg-config --cflags libpng 2>/dev/null)
 
 LIBS = -lpng -lz
-LDFLAGS += $(shell pkg-config --libs-only-L libpng)
+LDFLAGS += $(shell pkg-config --libs-only-L libpng 2>/dev/null)
 
 SRCS = main.c convert_png.c gfx.c jasc_pal.c lz.c rl.c util.c font.c huff.c
 
+HOST_OS := $(shell uname -s 2>/dev/null || echo Windows_NT)
+ifeq ($(OS),Windows_NT)
+EXE := .exe
+else ifneq (,$(findstring MINGW,$(HOST_OS))$(findstring MSYS,$(HOST_OS))$(findstring CYGWIN,$(HOST_OS)))
+EXE := .exe
+else
+EXE :=
+endif
+
 .PHONY: all clean
 
-all: gbagfx
+all: gbagfx$(EXE)
 	@:
 
-gbagfx-debug: $(SRCS) convert_png.h gfx.h global.h jasc_pal.h lz.h rl.h util.h font.h
+gbagfx-debug$(EXE): $(SRCS) convert_png.h gfx.h global.h jasc_pal.h lz.h rl.h util.h font.h
 	$(CC) $(CFLAGS) -DDEBUG $(SRCS) -o $@ $(LDFLAGS) $(LIBS)
 
-gbagfx: $(SRCS) convert_png.h gfx.h global.h jasc_pal.h lz.h rl.h util.h font.h
+gbagfx$(EXE): $(SRCS) convert_png.h gfx.h global.h jasc_pal.h lz.h rl.h util.h font.h
 	$(CC) $(CFLAGS) $(SRCS) -o $@ $(LDFLAGS) $(LIBS)
 
 clean:

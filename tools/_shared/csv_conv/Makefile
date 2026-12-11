@@ -1,7 +1,7 @@
 CSV_CONV_DIR = ../csv_conv
 
-AR = ar
-CC = gcc
+AR ?= ar
+CC ?= gcc
 NO_ERROR = -Wno-error=unused-parameter -Wno-error=unused-variable
 
 SRCS = csv_conv.c

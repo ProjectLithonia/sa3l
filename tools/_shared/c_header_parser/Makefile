@@ -1,7 +1,7 @@
 ARENA_ALLOC_DIR = ../arena_alloc
 
-AR = ar
-CC = gcc
+AR ?= ar
+CC ?= gcc
 NO_ERROR = -Wno-error=unused-parameter -Wno-error=unused-variable
 
 SRCS = parser.c

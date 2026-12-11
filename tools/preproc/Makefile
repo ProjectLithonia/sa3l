@@ -1,4 +1,4 @@
-CXX := g++
+CXX ?= g++
 
 CXXFLAGS := -I ext/gbagfx -std=c++11 -O3 -Wall -Wno-switch -Werror
 
@@ -8,12 +8,21 @@ SRCS := asm_file.cpp c_file.cpp charmap.cpp preproc.cpp string_parser.cpp \
 HEADERS := asm_file.h c_file.h char_util.h charmap.h preproc.h string_parser.h \
 	utf8.h
 
+HOST_OS := $(shell uname -s 2>/dev/null || echo Windows_NT)
+ifeq ($(OS),Windows_NT)
+EXE := .exe
+else ifneq (,$(findstring MINGW,$(HOST_OS))$(findstring MSYS,$(HOST_OS))$(findstring CYGWIN,$(HOST_OS)))
+EXE := .exe
+else
+EXE :=
+endif
+
 .PHONY: all clean
 
-all: preproc
+all: preproc$(EXE)
 	@:
 
-preproc: $(SRCS) $(HEADERS)
+preproc$(EXE): $(SRCS) $(HEADERS)
 	$(CXX) $(CXXFLAGS) $(SRCS) -o $@ $(LDFLAGS)
 
 clean:

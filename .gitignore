@@ -90,7 +90,13 @@ libagbsyscall/*.s
 # third party deps
 /ext
 
-# Tier B extracted assets & Python cache
-/extracted
+# Tier B/C extracted assets & Python cache
+baserom*.gba
+/extracted/
+*.aif
+*.pcm.bin
 __pycache__/
 *.pyc
+
+# Local planning docs
+docs/*.md
