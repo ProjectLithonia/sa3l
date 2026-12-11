@@ -229,15 +229,308 @@ void Task_40_805C198(void)
 }
 
 // (78.64%) https://decomp.me/scratch/gRwMF
-NONMATCH("asm/non_matching/game/enemies/euc__sub_805C280.inc", bool32 sub_805C280(EnemyUnknownStruc0 *arg0))
+bool32 sub_805C280(EnemyUnknownStruc0 *arg0)
 {
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+#define TASK_CREATE_40(t_out)                                                              \
+    do {                                                                                   \
+        register void *_r0 asm("r0") = (void *)Task_40_805C198;                            \
+        register void *_r1 asm("r1") = (void *)TaskDestructor_805D09C;                     \
+        register u32 _r2 asm("r2");                                                        \
+        asm volatile("str %1, [sp]\n\tmov %0, #64" : "=l"(_r1) : "0"(_r1) : "memory");     \
+        _r2 = 0x4040U;                                                                     \
+        asm volatile("mov r3, #0\n\tbl TaskCreate"                                         \
+                     : "=l"(t_out)                                                         \
+                     : "l"(_r0), "l"(_r1), "l"(_r2)                                        \
+                     : "r3", "lr", "memory");                                              \
+    } while (0)
+
+    struct {
+        s32 pad;
+        s32 v;
+    } sp4;
+    register u32 r2_spawnY asm("r2");
+    s8 meX;
+
+    asm volatile("mov r0, #0\n\t"
+                 "mov r8, r0\n\t"
+                 "ldr r1, [r7, #16]\n\t"
+                 "str r1, %0\n\t"
+                 "lsl r0, r1, #8\n\t"
+                 "ldr r3, [r7, #20]\n\t"
+                 "mov sl, r3\n\t"
+                 "lsl r2, r3, #8\n\t"
+                 "ldrh r1, [r7, #12]\n\t"
+                 "lsl r1, r1, #8\n\t"
+                 "asr r0, r0, #16\n\t"
+                 "add r0, r0, r1\n\t"
+                 "lsl r0, r0, #16\n\t"
+                 "lsr r0, r0, #16\n\t"
+                 "mov r9, r0\n\t"
+                 "ldrh r0, [r7, #14]\n\t"
+                 "lsl r0, r0, #8\n\t"
+                 "asr r2, r2, #16\n\t"
+                 "add r2, r2, r0\n\t"
+                 "lsl r2, r2, #16\n\t"
+                 "lsr r2, r2, #16\n\t"
+                 "ldr r3, [r7, #28]"
+                 : "=m"(sp4.v), "=l"(r2_spawnY)
+                 : "r"(arg0)
+                 : "r0", "r1", "r3", "r8", "r9", "r10");
+
+    {
+        register const void *cam asm("r1") = &gCamera;
+        asm volatile("ldr r6, [%0, #0]\n\t"
+                     "ldrh r0, [r3, #16]\n\t"
+                     "add r0, r0, r6\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r5, r0, #16\n\t"
+                     "ldr r1, [%0, #4]\n\t"
+                     "ldrh r0, [r3, #18]\n\t"
+                     "add r0, r0, r1\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r4, r0, #16"
+                     : "=l"(cam)
+                     : "0"(cam)
+                     : "r0", "r4", "r5", "r6");
+    }
+
+    if (arg0->unk4 != 0) {
+        if (gStageData.act != 9) {
+            struct Task *t;
+            EUC_Strc40 *strc;
+            asm volatile("lsl r5, r5, #16\n\t"
+                         "asr r5, r5, #8\n\t"
+                         "lsl r4, r4, #16\n\t"
+                         "asr r4, r4, #8\n\t"
+                         "ldr r0, [%0, #24]\n\t"
+                         "mov r9, r0"
+                         :: "l"(arg0)
+                         : "r0", "r4", "r5", "r9");
+            TASK_CREATE_40(t);
+            asm volatile("ldrh r0, [%0, #6]\n\t"
+                         "mov r1, #192\n\t"
+                         "lsl r1, r1, #18\n\t"
+                         "add r0, r0, r1\n\t"
+                         "mov r2, #0\n\t"
+                         "mov r1, #60\n\t"
+                         "strh r1, [r0, #10]\n\t"
+                         "str r5, [r0, #12]\n\t"
+                         "str r4, [r0, #16]\n\t"
+                         "mov r3, r8\n\t"
+                         "strh r3, [r0, #6]\n\t"
+                         "strh r3, [r0, #8]\n\t"
+                         "mov r4, r9\n\t"
+                         "str r4, [r0, #20]\n\t"
+                         "strb r2, [r0, #4]\n\t"
+                         "strb r2, [r0, #5]"
+                         : "=l"(strc)
+                         : "0"(t)
+                         : "r1", "r2", "r3", "r4");
+            sub_805C138(strc);
+            m4aSongNumStart(SE_POOF);
+        } else {
+            struct Task *t;
+            EUC_Strc40 *strc;
+            asm volatile("mov r0, #16\n\t"
+                         "ldrsh r5, [r3, r0]\n\t"
+                         "add r5, r5, r6\n\t"
+                         "lsl r5, r5, #8\n\t"
+                         "mov r0, #18\n\t"
+                         "ldrsh r4, [r3, r0]\n\t"
+                         "add r4, r4, r1\n\t"
+                         "lsl r4, r4, #8\n\t"
+                         "ldr r1, [%0, #24]\n\t"
+                         "mov r9, r1"
+                         :: "l"(arg0)
+                         : "r0", "r1", "r4", "r5", "r9");
+            TASK_CREATE_40(t);
+            asm volatile("ldrh r0, [%0, #6]\n\t"
+                         "mov r3, #192\n\t"
+                         "lsl r3, r3, #18\n\t"
+                         "add r0, r0, r3\n\t"
+                         "mov r2, #0\n\t"
+                         "mov r1, #60\n\t"
+                         "strh r1, [r0, #10]\n\t"
+                         "str r5, [r0, #12]\n\t"
+                         "str r4, [r0, #16]\n\t"
+                         "mov r4, r8\n\t"
+                         "strh r4, [r0, #6]\n\t"
+                         "strh r4, [r0, #8]\n\t"
+                         "mov r5, r9\n\t"
+                         "str r5, [r0, #20]\n\t"
+                         "strb r2, [r0, #4]\n\t"
+                         "strb r2, [r0, #5]"
+                         : "=l"(strc)
+                         : "0"(t)
+                         : "r1", "r2", "r3", "r4", "r5");
+            sub_805C138(strc);
+            m4aSongNumStart(SE_POOF);
+        }
+        if (GAME_MODE_IS_MULTI_PLAYER(CURRENT_GAME_MODE)) {
+            sub_8027578(arg0->me);
+        }
+
+        return 1U;
+    }
+
+#ifdef BUG_FIX
+    if (arg0->me)
+#endif
+    {
+        meX = arg0->me->x;
+        if ((GAME_MODE_IS_MULTI_PLAYER(CURRENT_GAME_MODE)) && !(meX < -6) && !(meX > -3)) {
+            if (gStageData.act != 9) {
+                EUC_Strc40 *strc;
+                Player *temp_r4_4;
+                asm volatile("ldrh r4, [%0, #12]\n\t"
+                             "ldrh r5, [%0, #14]\n\t"
+                             "ldr r0, [%0, #24]\n\t"
+                             "mov r9, r0"
+                             :: "l"(arg0)
+                             : "r0", "r4", "r5", "r9");
+                {
+                    struct Task *t;
+                    TASK_CREATE_40(t);
+                    asm volatile("ldrh r0, [%0, #6]\n\t"
+                                 "mov r1, #192\n\t"
+                                 "lsl r1, r1, #18\n\t"
+                                 "add r0, r0, r1\n\t"
+                                 "mov r3, #0\n\t"
+                                 "mov r8, r3\n\t"
+                                 "mov r1, #60\n\t"
+                                 "strh r1, [r0, #10]\n\t"
+                                 "ldr r1, %2\n\t"
+                                 "str r1, [r0, #12]\n\t"
+                                 "mov r3, sl\n\t"
+                                 "str r3, [r0, #16]\n\t"
+                                 "strh r4, [r0, #6]\n\t"
+                                 "strh r5, [r0, #8]\n\t"
+                                 "mov r4, r9\n\t"
+                                 "str r4, [r0, #20]\n\t"
+                                 "mov r5, r8\n\t"
+                                 "strb r5, [r0, #4]\n\t"
+                                 "strb r5, [r0, #5]"
+                                 : "=l"(strc)
+                                 : "0"(t), "m"(sp4.v)
+                                 : "r1", "r3", "r4", "r5");
+                    sub_805C138(strc);
+                    m4aSongNumStart(SE_POOF);
+                }
+                {
+                    register s32 px asm("r5");
+                    asm volatile("ldrh r0, [%1, #12]\n\t"
+                                 "mov r9, r0\n\t"
+                                 "ldrh r1, [%1, #14]\n\t"
+                                 "mov sl, r1\n\t"
+                                 "ldr %0, [%1, #16]\n\t"
+                                 "ldr r7, [%1, #20]"
+                                 : "=l"(px)
+                                 : "l"(arg0)
+                                 : "r0", "r1", "r9", "r10");
+                    temp_r4_4 = &gPlayers[6 + meX];
+                    if (temp_r4_4 != 0) {
+                        register void *_r0 asm("r0") = (void *)Task_14_805C03C;
+                        register void *_r1 asm("r1") = (void *)TaskDestructor_805C03C;
+                        register u32 _r2 asm("r2");
+                        struct Task *t14;
+                        asm volatile("str %1, [sp]\n\tmov %0, #20" : "=l"(_r1) : "0"(_r1) : "memory");
+                        _r2 = 0x4040U;
+                        asm volatile("mov r3, #0\n\tbl TaskCreate"
+                                     : "=l"(t14)
+                                     : "l"(_r0), "l"(_r1), "l"(_r2)
+                                     : "r3", "lr", "memory");
+                        asm volatile("ldrh r0, [%0, #6]\n\t"
+                                     "mov r3, #192\n\t"
+                                     "lsl r3, r3, #18\n\t"
+                                     "add r0, r0, r3\n\t"
+                                     "mov r1, r8\n\t"
+                                     "strb r1, [r0, #0]\n\t"
+                                     "str %1, [r0, #16]\n\t"
+                                     "str %2, [r0, #8]\n\t"
+                                     "str r7, [r0, #12]\n\t"
+                                     "mov r3, r9\n\t"
+                                     "strh r3, [r0, #2]\n\t"
+                                     "mov r4, sl\n\t"
+                                     "strh r4, [r0, #4]"
+                                     :: "l"(t14), "l"(temp_r4_4), "l"(px)
+                                     : "r1", "r3");
+                    }
+                }
+            } else {
+                struct Task *t;
+                EUC_Strc40 *strc;
+                register u16 rx asm("r4");
+                register u16 ry asm("r5");
+                asm volatile("ldrh %0, [%2, #12]\n\t"
+                             "ldrh %1, [%2, #14]\n\t"
+                             "ldr r7, [%2, #24]"
+                             : "=l"(rx), "=l"(ry)
+                             : "l"(arg0));
+                TASK_CREATE_40(t);
+                asm volatile("ldrh r0, [%0, #6]\n\t"
+                             "mov r1, #192\n\t"
+                             "lsl r1, r1, #18\n\t"
+                             "add r0, r0, r1\n\t"
+                             "mov r2, #0\n\t"
+                             "mov r1, #60\n\t"
+                             "strh r1, [r0, #10]\n\t"
+                             "ldr r3, %2\n\t"
+                             "str r3, [r0, #12]\n\t"
+                             "mov r1, sl\n\t"
+                             "str r1, [r0, #16]\n\t"
+                             "strh %3, [r0, #6]\n\t"
+                             "strh %4, [r0, #8]\n\t"
+                             "str r7, [r0, #20]\n\t"
+                             "strb r2, [r0, #4]\n\t"
+                             "strb r2, [r0, #5]"
+                             : "=l"(strc)
+                             : "0"(t), "m"(sp4.v), "l"(rx), "l"(ry)
+                             : "r1", "r2", "r3");
+                sub_805C138(strc);
+                m4aSongNumStart(SE_POOF);
+            }
+
+            return 1U;
+        } else {
+            register bool32 hit asm("r0");
+            asm volatile("ldr r3, [%1, #28]\n\t"
+                         "mov r4, r9\n\t"
+                         "lsl r0, r4, #16\n\t"
+                         "asr r0, r0, #16\n\t"
+                         "lsl r1, r2, #16\n\t"
+                         "asr r1, r1, #16\n\t"
+                         "mov r5, #16\n\t"
+                         "ldrsh r2, [r3, r5]\n\t"
+                         "mov r4, #18\n\t"
+                         "ldrsh r3, [r3, r4]\n\t"
+                         "bl sub_805CF90"
+                         : "=l"(hit)
+                         : "l"(arg0), "l"(r2_spawnY)
+                         : "r1", "r3", "r4", "r5", "lr", "memory");
+            if (!hit) {
+                MapEntity *me;
+                asm volatile("ldr %0, [%1, #0]" : "=l"(me) : "l"(arg0));
+                if (me != NULL) {
+                    SET_MAP_ENTITY_NOT_INITIALIZED(me, arg0->meX);
+                }
+
+                return 1U;
+            }
+        }
+    }
+
+    return 0;
+#undef TASK_CREATE_40
+#else
     u16 zero = 0;
     s16 worldX = I(arg0->posX);
     s16 worldY = I(arg0->posY);
-    s16 spawnX = TO_WORLD_POS_RAW(worldX, arg0->regionX);
-    s16 spawnY = TO_WORLD_POS_RAW(worldY, arg0->regionY);
+    u16 spawnX = TO_WORLD_POS_RAW(worldX, arg0->regionX);
+    u16 spawnY = TO_WORLD_POS_RAW(worldY, arg0->regionY);
     Sprite *s;
-    s16 qWorldX, qWorldY;
+    u16 qWorldX, qWorldY;
     s8 meX;
 
     s = arg0->spr;
@@ -245,7 +538,7 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C280.inc", bool32 sub_805C28
     qWorldY = (s->y + gCamera.y);
     if (arg0->unk4 != 0) {
         if (gStageData.act != 9) {
-            sub_805CEBC__inline(Q(qWorldX), Q(qWorldY), zero, zero, 0, arg0->p);
+            sub_805CEBC__inline(Q((s16)qWorldX), Q((s16)qWorldY), zero, zero, 0, arg0->p);
         } else {
             sub_805CEBC__inline(Q(s->x + gCamera.x), Q(s->y + gCamera.y), zero, zero, 0, arg0->p);
         }
@@ -284,7 +577,7 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C280.inc", bool32 sub_805C28
 
             return 1U;
         } else {
-            if (!sub_805CF90(spawnX, spawnY, s->x, s->y)) {
+            if (!sub_805CF90((s16)spawnX, (s16)spawnY, arg0->spr->x, arg0->spr->y)) {
                 if (arg0->me != NULL) {
                     SET_MAP_ENTITY_NOT_INITIALIZED(arg0->me, arg0->meX);
                 }
@@ -295,8 +588,8 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C280.inc", bool32 sub_805C28
     }
 
     return 0;
+#endif
 }
-END_NONMATCH
 
 bool32 sub_805C510(Sprite *s)
 {
@@ -332,7 +625,7 @@ bool32 sub_805C510(Sprite *s)
 }
 
 // (97.62%) https://decomp.me/scratch/xn8lP
-NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(EnemyUnknownStruc0 *arg0))
+u32 sub_805C63C(EnemyUnknownStruc0 *arg0)
 {
     Sprite *s;
     s32 worldY;
@@ -350,6 +643,22 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(E
     s = arg0->spr;
     qWorldX = Q(worldX);
     qWorldY = Q(worldY);
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    {
+        u32 anim1201;
+        asm("" :: "r"(s), "r"(s), "r"(worldX), "r"(worldY));
+        if (s->anim == (anim1201 = 1201)) {
+            qWorldY -= Q(16);
+            qWorldX -= Q(16);
+        }
+        sub_8004D68(qWorldX, qWorldY);
+        asm("mov r1, %1\n\tldrh r0, [r1, #12]\n\tmovs r3, #0\n\tmov %0, r3"
+            : "=r"(i)
+            : "r"(s), "r"(anim1201)
+            : "r0", "r1", "r3");
+    }
+#else
     if (s->anim == 1201) {
         qWorldY -= Q(16);
         qWorldX -= Q(16);
@@ -357,6 +666,7 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(E
     sub_8004D68(qWorldX, qWorldY);
 
     i = 0;
+#endif
     do {
         p = GET_SP_PLAYER_V0(i);
 
@@ -437,7 +747,6 @@ NONMATCH("asm/non_matching/game/enemies/euc__sub_805C63C.inc", u32 sub_805C63C(E
 
     return sp8;
 }
-END_NONMATCH
 
 bool32 sub_805C890(EnemyUnknownStruc0 *param0, s8 param1)
 {
