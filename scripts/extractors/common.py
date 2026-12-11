@@ -4,7 +4,7 @@ import hashlib
 import os
 import struct
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 ROM_SHA1 = "685af3a2dc0f1b3f8922e73ec42c1dc92e210e39"
 
@@ -34,6 +34,48 @@ def write_if_changed(path: Path, content: str) -> bool:
             return False
     path.write_text(content, encoding="utf-8")
     return True
+
+
+def write_bytes_if_changed(path: Path, data: bytes) -> bool:
+    """Write binary data to path only if missing or changed. Returns True if written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.is_file():
+        existing = path.read_bytes()
+        if existing == data:
+            return False
+    path.write_bytes(data)
+    return True
+
+
+_INCBIN_MACROS = {
+    "u8": "INCBIN_U8",
+    "u16": "INCBIN_U16",
+    "u32": "INCBIN_U32",
+    "s8": "INCBIN_S8",
+    "s16": "INCBIN_S16",
+    "s32": "INCBIN_S32",
+}
+
+
+def format_incbin_array(
+    ctype: str,
+    name: str,
+    paths: List[str],
+    align: Optional[int] = None,
+    static: bool = False,
+    elem_count: Optional[int] = None,
+) -> str:
+    """Format an INCBIN_* array declaration referencing compiled binary assets."""
+    if ctype not in _INCBIN_MACROS:
+        raise ValueError(f"Unsupported INCBIN ctype: {ctype}")
+    macro = _INCBIN_MACROS[ctype]
+    attr = _align_attr(align)
+    qual = "static const" if static else "const"
+    size_expr = f"0x{elem_count:X}" if elem_count is not None else ""
+    if len(paths) == 1:
+        return f'{qual} {ctype} {name}[{size_expr}]{attr} = {macro}("{paths[0]}");'
+    joined = ",\n".join(f'    "{p}"' for p in paths)
+    return f"{qual} {ctype} {name}[{size_expr}]{attr} = {macro}(\n{joined}\n);"
 
 
 def _align_attr(align: Optional[int]) -> str:

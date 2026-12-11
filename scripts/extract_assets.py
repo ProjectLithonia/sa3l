@@ -2,6 +2,7 @@
 """Deterministic Tier B asset extractor from baserom_sa3.gba."""
 
 import argparse
+import inspect
 import sys
 from collections import OrderedDict
 from pathlib import Path
@@ -56,6 +57,11 @@ def main(argv=None) -> int:
         help="Output directory for generated .c files (default: extracted/data).",
     )
     parser.add_argument(
+        "--assets-dir",
+        default="extracted/assets",
+        help="Output directory for extracted editable assets (default: extracted/assets).",
+    )
+    parser.add_argument(
         "--rom",
         default="baserom_sa3.gba",
         help="Path to baserom_sa3.gba (default: baserom_sa3.gba).",
@@ -75,10 +81,15 @@ def main(argv=None) -> int:
 
     rom = load_rom(args.rom)
     out_dir = Path(args.out_dir)
+    assets_dir = Path(args.assets_dir)
 
     selected = list(TARGETS.keys()) if args.all else [args.target]
     for name in selected:
-        content = TARGETS[name](rom)
+        fn = TARGETS[name]
+        if len(inspect.signature(fn).parameters) >= 2:
+            content = fn(rom, assets_dir)
+        else:
+            content = fn(rom)
         out_path = out_dir / f"{name}.c"
         write_if_changed(out_path, content)
 

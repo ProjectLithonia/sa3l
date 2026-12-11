@@ -88,6 +88,7 @@ FORMAT    := clang-format-13
 GFX 	  := tools/gbagfx/gbagfx$(EXE)
 ENT_POS   := tools/entity_positions/entity_positions$(EXE)
 AIF		  := tools/aif2pcm/aif2pcm$(EXE)
+BIN2C     := tools/bin2c/bin2c$(EXE)
 MID2AGB   := tools/mid2agb/mid2agb$(EXE)
 SCANINC   := tools/scaninc/scaninc$(EXE)
 PREPROC	  := tools/preproc/preproc$(EXE)
@@ -167,6 +168,7 @@ DATA_ASM_SRCS := $(wildcard $(DATA_ASM_SUBDIR)/*.s)
 DATA_ASM_OBJS := $(patsubst $(DATA_ASM_SUBDIR)/%.s,$(DATA_ASM_BUILDDIR)/%.o,$(DATA_ASM_SRCS))
 
 EXTRACTED_SUBDIR = extracted/data
+EXTRACTED_ASSETS_DIR = extracted/assets
 EXTRACTED_BUILDDIR = $(OBJ_DIR)/$(EXTRACTED_SUBDIR)
 EXTRACTED_DATA_NAMES := $(shell python3 scripts/extract_assets.py --list)
 EXTRACTED_C_SRCS := $(addprefix $(EXTRACTED_SUBDIR)/,$(addsuffix .c,$(EXTRACTED_DATA_NAMES)))
@@ -362,8 +364,8 @@ endif
 
 rom: $(ROM)
 
-extract:
-	@python3 scripts/extract_assets.py --all --out-dir $(EXTRACTED_SUBDIR)
+extract: tools
+	@python3 scripts/extract_assets.py --all --out-dir $(EXTRACTED_SUBDIR) --assets-dir $(EXTRACTED_ASSETS_DIR)
 
 tools: $(TOOLDIRS)
 
@@ -404,12 +406,21 @@ win32: ; @$(MAKE) PLATFORM=win32 CPU_ARCH=i386
 %.s: ;
 %.png: ;
 %.pal: ;
+%.aif: ;
+%.mid: ;
 
 %.1bpp: %.png  ; $(GFX) $< $@
 %.4bpp: %.png  ; $(GFX) $< $@
 %.8bpp: %.png  ; $(GFX) $< $@
 %.gbapal: %.pal ; $(GFX) $< $@
 %.gbapal: %.png ; $(GFX) $< $@
+%.4bpp.lz: %.4bpp ; $(GFX) $< $@
+%.8bpp.lz: %.8bpp ; $(GFX) $< $@
+%.4bpp.rl: %.4bpp ; $(GFX) $< $@
+%.8bpp.rl: %.8bpp ; $(GFX) $< $@
+%.bin.rl: %.bin ; $(GFX) $< $@
+%.pcm.bin: %.aif ; $(AIF) $< $@
+$(EXTRACTED_ASSETS_DIR)/%.s: $(EXTRACTED_ASSETS_DIR)/%.mid ; $(MID2AGB) $< $@
 
 chao_garden/mb_chao_garden.gba.lz: chao_garden/mb_chao_garden.gba 
 	$(GFX) $< $@ -search 1
@@ -462,7 +473,7 @@ endif
 
 $(EXTRACTED_SUBDIR)/%.c: baserom_sa3.gba $(EXTRACTOR_SCRIPTS)
 	@echo "EXTRACT $@"
-	@python3 scripts/extract_assets.py --target $* --out-dir $(EXTRACTED_SUBDIR)
+	@python3 scripts/extract_assets.py --target $* --out-dir $(EXTRACTED_SUBDIR) --assets-dir $(EXTRACTED_ASSETS_DIR)
 
 $(EXTRACTED_BUILDDIR)/%.o: $(EXTRACTED_SUBDIR)/%.c
 	@echo "$(CC1) <flags> -o $@ $<"
@@ -473,6 +484,10 @@ ifeq ($(PLATFORM), gba)
 	@printf ".text\n\t.align\t2, 0\n" >> $(EXTRACTED_BUILDDIR)/$*.s
 endif
 	@$(AS) $(ASFLAGS) $(EXTRACTED_BUILDDIR)/$*.s -o $@
+
+$(EXTRACTED_BUILDDIR)/%.d: $(EXTRACTED_SUBDIR)/%.c
+	@$(shell mkdir -p $(shell dirname '$(EXTRACTED_BUILDDIR)/$*.d'))
+	$(SCANINC) -M $@ $(INCLUDE_SCANINC_ARGS) $<
 
 # Build c sources, and ensure alignment
 $(C_BUILDDIR)/%.o: $(C_SUBDIR)/%.c
@@ -510,6 +525,7 @@ $(DATA_ASM_BUILDDIR)/%.d: $(DATA_ASM_SUBDIR)/%.s
 ifneq ($(NODEP),1)
 -include $(addprefix $(OBJ_DIR)/,$(C_SRCS:.c=.d))
 -include $(addprefix $(OBJ_DIR)/,$(DATA_ASM_SRCS:.s=.d))
+-include $(addprefix $(OBJ_DIR)/,$(EXTRACTED_C_SRCS:.c=.d))
 endif
 
 ### SUB-PROGRAMS ###
