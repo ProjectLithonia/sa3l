@@ -1777,9 +1777,8 @@ void sub_807DB00(HyperEggRobo *boss, u8 arg1, u8 arg2)
     boss->pos144[arg1].unk13 = 1;
 }
 
-// (86.32%) https://decomp.me/scratch/hRiN0
 void sub_807C518(HyperEggRobo *arg0, u8 arg1);
-NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DB60.inc", void sub_807DB60(HyperEggRobo *boss))
+void sub_807DB60(HyperEggRobo *boss)
 {
     u8 i;
     HyberEggRoboStrc144 *strc144;
@@ -1802,7 +1801,13 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DB60.inc", void sub_80
             if (boss->unk11 != 0) {
                 sub_807C518(boss, (u8)i);
             } else {
+#ifndef NON_MATCHING
+                // TODO: Fake-match
+                s = (Sprite *)((u32)(i * sizeof(Sprite)) + (u32)boss);
+                s = (Sprite *)((u8 *)s + 0x278);
+#else
                 s = &boss->spr278[i];
+#endif
                 temp_sl = strc144->qWorld.x;
                 temp_r6_2 = strc144->qWorld.y;
                 boss2 = TASK_DATA(gCurTask);
@@ -1813,9 +1818,17 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DB60.inc", void sub_80
                         if (p->moveState & MOVESTATE_COLLIDING_ENT) {
                             if ((p->sprColliding == &boss2->sprPlatforms[0]) || (p->sprColliding == &boss2->sprPlatforms[1])
                                 || (p->sprColliding == &boss2->sprPlatforms[2]) || (p->sprColliding == &boss2->sprPlatforms[3])) {
+#ifndef NON_MATCHING
+                                // TODO: Fake-match
+                                asm("" :: "r"(s));
+#endif
                                 sub_8020CE0(s, temp_sl >> 8, temp_r6_2 >> 8, 0, p);
                             }
                         } else {
+#ifndef NON_MATCHING
+                            // TODO: Fake-match
+                            asm("" :: "r"(s));
+#endif
                             sub_8020CE0(s, temp_sl >> 8, temp_r6_2 >> 8, 0, p);
                         }
                     }
@@ -1827,7 +1840,6 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_f__sub_807DB60.inc", void sub_80
         sub_807F334(&boss->spr278[i], &boss->tf340[i], 0U, i);
     }
 }
-END_NONMATCH
 
 void sub_807DCD8(HyperEggRobo *boss, u8 param1)
 {
