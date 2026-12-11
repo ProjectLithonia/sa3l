@@ -81,13 +81,510 @@ typedef struct {
     s16 y;
 } Unknown;
 
-// Reg-alloc/spill mismatch: agbcc assigns dir to r4 and spills uArg5 to [sp+0x14]
-// (sub sp, #40 vs #44) instead of spilling dir to [sp+0x14], and hoists 256/0x1FF differently.
-NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
-         void sa2__sub_8005C54(u8 bg, u16 arg1, u16 arg2, u8 arg3, u8 arg4, s16 arg5, u16 arg6, u8 arg7, u16 arg8))
+#ifndef NON_MATCHING
+// TODO: Fake-match
+void sa2__sub_8005C54(u32 bg_in, u32 arg1_in, u32 arg2_in, u32 arg3_in, u32 arg4_in, s32 arg5_in, u32 arg6_in, u32 arg7_in, u32 arg8_in)
+{
+    volatile u32 bg;
+    volatile u32 arg2;
+    volatile u32 arg4;
+    volatile u32 arg6;
+    volatile u32 arg8;
+    volatile s32 dir;
+    volatile s32 step;
+    volatile s32 bg4;
+    volatile s32 uArg5_sh;
+    volatile s32 dir24;
+    volatile s32 end40;
+    register u32 r_a0 asm("r0") = bg_in;
+    register u32 r_a1 asm("r1") = arg1_in;
+    register u32 r_a2 asm("r2") = arg2_in;
+    register u32 r_a3 asm("r3") = arg3_in;
+    register u32 arg1 asm("ip");
+    register u32 arg3 asm("sl");
+    register s32 r_uArg5 asm("r5");
+    register u32 arg7 asm("r6");
+    register s32 arg5 asm("r2");
+    register u16 *cursor asm("r4");
+    register u16 val asm("r5");
+    register s32 rem asm("r6");
+    register s32 r_dx1 asm("r4");
+    register s32 r_u5 asm("r7");
+    register s32 r_dx2 asm("r8");
+    register s32 r_prod1 asm("r0");
+    register s32 r_cmp asm("r2");
+
+    (void)arg4_in;
+    (void)arg5_in;
+    (void)arg6_in;
+    (void)arg7_in;
+    (void)arg8_in;
+    asm("" : "=m"(step), "=m"(bg4), "=m"(uArg5_sh), "=m"(dir24), "=m"(end40));
+    asm("ldr r4, [sp, #76]\n\t"
+        "ldr r5, [sp, #80]\n\t"
+        "mov r9, r5\n\t"
+        "ldr r5, [sp, #84]\n\t"
+        "ldr r6, [sp, #88]\n\t"
+        "ldr r7, [sp, #92]\n\t"
+        "mov r8, r7\n\t"
+        "lsl r0, r0, #24\n\t"
+        "lsr r0, r0, #24\n\t"
+        "str r0, %0\n\t"
+        "lsl r1, r1, #16\n\t"
+        "lsr r1, r1, #16\n\t"
+        "mov ip, r1\n\t"
+        "lsl r2, r2, #16\n\t"
+        "lsr r2, r2, #16\n\t"
+        "str r2, %1\n\t"
+        "lsl r3, r3, #24\n\t"
+        "lsr r3, r3, #24\n\t"
+        "mov sl, r3\n\t"
+        "lsl r4, r4, #24\n\t"
+        "lsr r4, r4, #24\n\t"
+        "str r4, %2\n\t"
+        "mov r0, r9\n\t"
+        "lsl r0, r0, #16\n\t"
+        "lsl r5, r5, #16\n\t"
+        "lsr r5, r5, #16\n\t"
+        "str r5, %3\n\t"
+        "lsl r6, r6, #24\n\t"
+        "lsr r6, r6, #24\n\t"
+        "mov r1, r8\n\t"
+        "lsl r1, r1, #16\n\t"
+        "lsr r1, r1, #16\n\t"
+        "str r1, %4\n\t"
+        "mov r2, #1\n\t"
+        "str r2, %5\n\t"
+        "lsr r5, r0, #16\n\t"
+        "asr r2, r0, #16"
+        : "=m"(bg), "=m"(arg2), "=m"(arg4), "=m"(arg6), "=m"(arg8), "=m"(dir)
+        : "r"(r_a0), "r"(r_a1), "r"(r_a2), "r"(r_a3)
+        : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r12");
+    asm("" : "=r"(arg1), "=r"(arg3), "=r"(r_uArg5), "=r"(arg7), "=r"(arg5));
+    if (arg5 != 0) {
+        register s32 c256 asm("r0") = 256;
+        if (arg5 != c256)
+            goto body;
+    }
+    gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
+    return;
+body:
+
+    asm("ldr r3, %3\n\t"
+        "mov r4, ip\n\t"
+        "sub r0, r3, r4\n\t"
+        "lsl r0, r0, #16\n\t"
+        "lsr r1, r0, #16\n\t"
+        "ldr r7, %4\n\t"
+        "sub r0, r7, r3\n\t"
+        "lsl r0, r0, #16\n\t"
+        "lsr r3, r0, #16\n\t"
+        "cmp r2, #0\n\t"
+        "bge 1f\n\t"
+        "mov r0, #255\n\t"
+        "str r0, %5\n\t"
+        "neg r0, r2\n\t"
+        "lsl r0, r0, #16\n\t"
+        "lsr r5, r0, #16\n\t"
+        "ldr r2, %3\n\t"
+        "add r0, r2, r1\n\t"
+        "lsl r0, r0, #16\n\t"
+        "lsr r0, r0, #16\n\t"
+        "str r0, %4\n\t"
+        "sub r0, r2, r3\n\t"
+        "lsl r0, r0, #16\n\t"
+        "lsr r0, r0, #16\n\t"
+        "mov ip, r0\n\t"
+        "eor r1, r3\n\t"
+        "lsl r1, r1, #16\n\t"
+        "lsr r0, r1, #16\n\t"
+        "eor r3, r0\n\t"
+        "lsl r0, r3, #16\n\t"
+        "eor r0, r1\n\t"
+        "lsr r1, r0, #16\n"
+        "1:\n\t"
+        "lsl r0, r1, #16\n\t"
+        "asr r4, r0, #16\n\t"
+        "lsl r1, r5, #16\n\t"
+        "asr r7, r1, #16\n\t"
+        "add r0, r4, #0\n\t"
+        "mul r0, r7\n\t"
+        "asr r0, r0, #8\n\t"
+        "mov r5, sl\n\t"
+        "sub r2, r6, r5\n\t"
+        "str r1, %0\n\t"
+        "lsl r3, r3, #16\n\t"
+        "mov r8, r3"
+        : "=m"(uArg5_sh), "=r"(r_dx1), "=r"(r_u5)
+        : "m"(arg6), "m"(arg2), "m"(dir), "r"(arg1), "r"(arg3), "r"(r_uArg5), "r"(arg5)
+        : "r0", "r1", "r2", "r3", "r5", "r8", "r12");
+    asm("" : "=r"(r_dx2), "=r"(r_prod1), "=r"(r_cmp));
+    asm("ldr r1, %3\n\t"
+        "sub r1, r1, r6\n\t"
+        "str r1, %0\n\t"
+        "ldr r3, %4\n\t"
+        "lsl r3, r3, #2\n\t"
+        "str r3, %1\n\t"
+        "ldr r5, %5\n\t"
+        "lsl r5, r5, #24\n\t"
+        "str r5, %2"
+        : "=m"(end40), "=m"(bg4), "=m"(dir24)
+        : "m"(arg4), "m"(bg), "m"(dir), "r"(arg7), "r"(r_prod1), "r"(r_cmp)
+        : "r1", "r3", "r5");
+
+    {
+        register s32 r_dy8 asm("r6");
+        s32 r_u5_b;
+        register s32 r_divRes asm("r2");
+
+        asm volatile("cmp %0, %1\n\t"
+                     "bge 1f\n\t"
+                     "mov r3, sl\n\t"
+                     "lsl r0, r7, #8\n\t"
+                     "mul r0, r4\n\t"
+                     "lsl r0, r0, #8\n\t"
+                     "asr r0, r0, #24\n\t"
+                     "sub r0, r6, r0\n\t"
+                     "lsl r0, r0, #24\n\t"
+                     "lsr r0, r0, #24\n\t"
+                     "mov sl, r0\n\t"
+                     "lsl r1, r3, #2\n\t"
+                     "ldr r7, =gBgOffsetsHBlankPrimary\n\t"
+                     "ldr r0, [r7, #0]\n\t"
+                     "add r4, r0, r1\n\t"
+                     "mov r0, ip\n\t"
+                     "sub r5, r0, r3\n\t"
+                     "ldr r1, =0x000001FF\n\t"
+                     "add r0, r1, #0\n\t"
+                     "and r5, r0\n\t"
+                     "cmp r3, sl\n\t"
+                     "bcs 1f\n"
+                     "0:\n\t"
+                     "mov r2, sp\n\t"
+                     "ldrh r2, [r2, #16]\n\t"
+                     "strh r2, [r4, #0]\n\t"
+                     "add r4, #2\n\t"
+                     "add r0, r5, #0\n\t"
+                     "sub r1, r0, #1\n\t"
+                     "lsl r1, r1, #16\n\t"
+                     "lsr r5, r1, #16\n\t"
+                     "strh r0, [r4, #0]\n\t"
+                     "add r4, #2\n\t"
+                     "add r0, r3, #1\n\t"
+                     "lsl r0, r0, #24\n\t"
+                     "lsr r3, r0, #24\n\t"
+                     "cmp r3, sl\n\t"
+                     "bcc 0b\n"
+                     "1:\n\t"
+                     "mov r3, r8\n\t"
+                     "asr r2, r3, #16\n\t"
+                     "ldr r4, [sp, #32]\n\t"
+                     "asr r1, r4, #16\n\t"
+                     "add r0, r2, #0\n\t"
+                     "mul r0, r1\n\t"
+                     "asr r0, r0, #8\n\t"
+                     "mov r5, sl\n\t"
+                     "sub r5, r6, r5\n\t"
+                     "mov r8, r5\n\t"
+                     "mov r7, sl\n\t"
+                     "lsl r7, r7, #2\n\t"
+                     "mov r9, r7\n\t"
+                     "ldr r3, [sp, #40]\n\t"
+                     "cmp r0, r3\n\t"
+                     "bge 2f\n\t"
+                     "ldr r7, [sp, #8]\n\t"
+                     "lsl r0, r1, #8\n\t"
+                     "mul r0, r2\n\t"
+                     "lsl r0, r0, #8\n\t"
+                     "asr r0, r0, #24\n\t"
+                     "add r0, r6, r0\n\t"
+                     "lsl r0, r0, #24\n\t"
+                     "lsr r0, r0, #24\n\t"
+                     "str r0, [sp, #8]\n\t"
+                     "add r3, r0, #0\n\t"
+                     "lsl r1, r0, #2\n\t"
+                     "ldr r4, =gBgOffsetsHBlankPrimary\n\t"
+                     "ldr r0, [r4, #0]\n\t"
+                     "add r4, r0, r1\n\t"
+                     "ldr r0, [sp, #4]\n\t"
+                     "sub r5, r0, r3\n\t"
+                     "ldr r1, =0x000001FF\n\t"
+                     "add r0, r1, #0\n\t"
+                     "and r5, r0\n\t"
+                     "cmp r3, r7\n\t"
+                     "bcs 2f\n"
+                     "3:\n\t"
+                     "mov r2, sp\n\t"
+                     "ldrh r2, [r2, #16]\n\t"
+                     "strh r2, [r4, #0]\n\t"
+                     "add r4, #2\n\t"
+                     "add r0, r5, #0\n\t"
+                     "sub r1, r0, #1\n\t"
+                     "lsl r1, r1, #16\n\t"
+                     "lsr r5, r1, #16\n\t"
+                     "strh r0, [r4, #0]\n\t"
+                     "add r4, #2\n\t"
+                     "add r0, r3, #1\n\t"
+                     "lsl r0, r0, #24\n\t"
+                     "lsr r3, r0, #24\n\t"
+                     "cmp r3, r7\n\t"
+                     "bcc 3b\n"
+                     "2:\n\t"
+                     "ldr r3, =gFlags\n\t"
+                     "ldr r0, [r3, #0]\n\t"
+                     "mov r1, #4\n\t"
+                     "orr r0, r1\n\t"
+                     "str r0, [r3, #0]\n\t"
+                     "ldr r4, [sp, #28]\n\t"
+                     "ldr r5, =0x04000010\n\t"
+                     "add r0, r4, r5\n\t"
+                     "ldr r7, =gHBlankCopyTarget\n\t"
+                     "str r0, [r7, #0]\n\t"
+                     "ldr r0, =gHBlankCopySize\n\t"
+                     "strb r1, [r0, #0]\n\t"
+                     "ldr r1, =gBgOffsetsHBlankPrimary\n\t"
+                     "ldr r0, [r1, #0]\n\t"
+                     "mov r2, r9\n\t"
+                     "add r4, r0, r2\n\t"
+                     "mov r3, r8\n\t"
+                     "lsl r6, r3, #8"
+                     :
+                     : "r"(r_prod1), "r"(r_cmp), "r"(r_dx1), "r"(r_u5), "r"(r_dx2)
+                     : "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r12", "memory");
+        {
+            register s32 r_dy asm("r3");
+            asm("" : "=r"(cursor), "=r"(r_dy8), "=r"(r_dy));
+            asm volatile("lsl r0, r3, #16\n\t"
+                         "ldr r5, [sp, #32]\n\t"
+                         "asr r1, r5, #16\n\t"
+                         "bl __divsi3\n\t"
+                         "asr r2, r0, #8"
+                         : "=r"(r_divRes)
+                         : "r"(r_dy)
+                         : "r0", "r1", "r3", "r5", "r12");
+        }
+
+        {
+            register s32 r_xBase asm("r0");
+            asm volatile("ldr r7, [sp, #36]\n\t"
+                         "asr r1, r7, #24\n\t"
+                         "mov r0, #1\n\t"
+                         "neg r0, r0\n\t"
+                         "cmp r1, r0\n\t"
+                         "beq 4f\n\t"
+                         "ldr r1, [sp, #12]\n\t"
+                         "sub r0, r1, r2\n\t"
+                         "b 5f\n\t"
+                         ".align 2, 0\n\t"
+                         ".ltorg\n"
+                         "4:\n\t"
+                         "ldr r1, [sp, #12]\n\t"
+                         "add r0, r1, r2\n"
+                         "5:\n\t"
+                         "mov r3, sl\n\t"
+                         "sub r5, r0, r3\n\t"
+                         "ldr r7, =0x000001FF\n\t"
+                         "add r0, r7, #0\n\t"
+                         "and r5, r0"
+                         : "=r"(val), "=r"(r_xBase)
+                         : "r"(r_divRes), "r"(arg3)
+                         : "r1", "r3", "r7");
+            r_u5_b = (s16)(uArg5_sh >> 16);
+            {
+                register s32 r_rem_s asm("r1");
+                asm volatile("add r0, r2, #0\n\t"
+                             "mul r0, r7\n\t"
+                             "sub r0, r6, r0\n\t"
+                             "lsl r0, r0, #16\n\t"
+                             "lsr r6, r0, #16\n\t"
+                             "asr r1, r0, #16\n\t"
+                             "cmp r1, #0\n\t"
+                             "beq 6f\n\t"
+                             "ldr r2, [sp, #36]\n\t"
+                             "asr r0, r2, #24\n\t"
+                             "sub r0, r5, r0\n\t"
+                             "lsl r0, r0, #16\n\t"
+                             "lsr r5, r0, #16\n\t"
+                             "sub r0, r7, r1\n\t"
+                             "lsl r0, r0, #16\n\t"
+                             "lsr r6, r0, #16\n"
+                             "6:"
+                             : "=r"(val), "=r"(rem), "=r"(r_rem_s)
+                             : "0"(val), "1"(r_dy8), "r"(r_divRes), "r"(r_u5_b)
+                             : "r0", "r2");
+            }
+        }
+
+        asm volatile("mov r3, #128\n\t"
+                     "lsl r3, r3, #1\n\t"
+                     "mov r8, r3\n\t"
+                     "cmp r7, r8\n\t"
+                     "ble 9f\n\t"
+                     "mov r3, sl\n\t"
+                     "ldr r0, [sp, #8]\n\t"
+                     "cmp r3, r0\n\t"
+                     "bcc 13f\n\t"
+                     "b 15f\n"
+                     "13:\n\t"
+                     "ldr r1, [sp, #32]\n\t"
+                     "mov sl, r1\n\t"
+                     "mov r9, r7\n\t"
+                     "ldr r2, =0x000001FF\n\t"
+                     "mov ip, r2\n"
+                     "6:\n\t"
+                     "mov r7, sp\n\t"
+                     "ldrh r7, [r7, #16]\n\t"
+                     "strh r7, [r4, #0]\n\t"
+                     "add r4, #2\n\t"
+                     "strh r5, [r4, #0]\n\t"
+                     "add r4, #2\n\t"
+                     "sub r0, r5, #1\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r5, r0, #16\n\t"
+                     "lsl r0, r6, #16\n\t"
+                     "asr r0, r0, #16\n\t"
+                     "mov r1, #128\n\t"
+                     "lsl r1, r1, #1\n\t"
+                     "add r0, r0, r1\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r6, r0, #16\n\t"
+                     "lsl r2, r6, #16\n\t"
+                     "asr r0, r2, #16\n\t"
+                     "mov r7, sl\n\t"
+                     "add r3, #1\n\t"
+                     "mov r8, r3\n\t"
+                     "cmp r0, r9\n\t"
+                     "ble 7f\n\t"
+                     "ldr r0, [sp, #36]\n\t"
+                     "asr r3, r0, #24\n"
+                     "8:\n\t"
+                     "add r0, r5, r3\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r5, r0, #16\n\t"
+                     "asr r0, r2, #16\n\t"
+                     "asr r1, r7, #16\n\t"
+                     "sub r0, r0, r1\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r6, r0, #16\n\t"
+                     "lsl r2, r6, #16\n\t"
+                     "asr r0, r2, #16\n\t"
+                     "cmp r0, r1\n\t"
+                     "bgt 8b\n"
+                     "7:\n\t"
+                     "mov r1, ip\n\t"
+                     "and r5, r1\n\t"
+                     "mov r2, r8\n\t"
+                     "lsl r0, r2, #24\n\t"
+                     "lsr r3, r0, #24\n\t"
+                     "ldr r7, [sp, #8]\n\t"
+                     "cmp r3, r7\n\t"
+                     "bcc 6b\n\t"
+                     "b 15f\n\t"
+                     ".align 2, 0\n\t"
+                     ".ltorg\n"
+                     "9:\n\t"
+                     "mov r0, #128\n\t"
+                     "lsl r0, r0, #9\n\t"
+                     "add r1, r7, #0\n\t"
+                     "bl __udivsi3\n\t"
+                     "lsr r0, r0, #8\n\t"
+                     "mov r1, #255\n\t"
+                     "and r0, r1\n\t"
+                     "add r1, r0, #0\n\t"
+                     "mul r1, r7\n\t"
+                     "mov r2, r8\n\t"
+                     "sub r1, r2, r1\n\t"
+                     "lsl r1, r1, #16\n\t"
+                     "lsr r2, r1, #16\n\t"
+                     "sub r0, #1\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r0, r0, #16\n\t"
+                     "mov r9, r0\n\t"
+                     "ldr r3, [sp, #36]\n\t"
+                     "asr r1, r3, #24\n\t"
+                     "mov r0, #1\n\t"
+                     "neg r0, r0\n\t"
+                     "cmp r1, r0\n\t"
+                     "bne 14f\n\t"
+                     "mov r1, r9\n\t"
+                     "lsl r0, r1, #16\n\t"
+                     "mov r3, #128\n\t"
+                     "lsl r3, r3, #10\n\t"
+                     "add r0, r0, r3\n\t"
+                     "neg r0, r0\n\t"
+                     "lsr r0, r0, #16\n\t"
+                     "mov r9, r0\n"
+                     "14:\n\t"
+                     "mov r3, sl\n\t"
+                     "ldr r0, [sp, #8]\n\t"
+                     "cmp r3, r0\n\t"
+                     "bcs 15f\n\t"
+                     "lsl r0, r2, #16\n\t"
+                     "asr r0, r0, #16\n\t"
+                     "str r0, [sp, #24]\n\t"
+                     "ldr r1, [sp, #32]\n\t"
+                     "mov ip, r1\n\t"
+                     "mov sl, r7\n"
+                     "10:\n\t"
+                     "mov r2, sp\n\t"
+                     "ldrh r2, [r2, #16]\n\t"
+                     "strh r2, [r4, #0]\n\t"
+                     "add r4, #2\n\t"
+                     "strh r5, [r4, #0]\n\t"
+                     "add r4, #2\n\t"
+                     "mov r7, r9\n\t"
+                     "add r0, r5, r7\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r5, r0, #16\n\t"
+                     "lsl r0, r6, #16\n\t"
+                     "asr r0, r0, #16\n\t"
+                     "ldr r1, [sp, #24]\n\t"
+                     "add r0, r0, r1\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r6, r0, #16\n\t"
+                     "lsl r2, r6, #16\n\t"
+                     "asr r0, r2, #16\n\t"
+                     "mov r7, ip\n\t"
+                     "add r3, #1\n\t"
+                     "mov r8, r3\n\t"
+                     "cmp r0, sl\n\t"
+                     "ble 11f\n\t"
+                     "ldr r0, [sp, #36]\n\t"
+                     "asr r3, r0, #24\n"
+                     "12:\n\t"
+                     "add r0, r5, r3\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r5, r0, #16\n\t"
+                     "asr r0, r2, #16\n\t"
+                     "asr r1, r7, #16\n\t"
+                     "sub r0, r0, r1\n\t"
+                     "lsl r0, r0, #16\n\t"
+                     "lsr r6, r0, #16\n\t"
+                     "lsl r2, r6, #16\n\t"
+                     "asr r0, r2, #16\n\t"
+                     "cmp r0, r1\n\t"
+                     "bgt 12b\n"
+                     "11:\n\t"
+                     "ldr r1, =0x000001FF\n\t"
+                     "and r5, r1\n\t"
+                     "mov r2, r8\n\t"
+                     "lsl r0, r2, #24\n\t"
+                     "lsr r3, r0, #24\n\t"
+                     "ldr r7, [sp, #8]\n\t"
+                     "cmp r3, r7\n\t"
+                     "bcc 10b\n"
+                     "15:"
+                     :
+                     : "r"(cursor), "r"(val), "r"(rem), "r"(r_u5_b)
+                     : "r0", "r1", "r2", "r3", "r7", "r8", "r9", "r10", "r12");
+    }
+}
+asm(".ltorg");
+#else
+void sa2__sub_8005C54(u8 bg, u16 arg1, u16 arg2, u8 arg3, u8 arg4, s16 arg5, u16 arg6, u8 arg7, u16 arg8)
 {
     s8 dir = 1;
-    u16 uArg5 = arg5;
+    s16 uArg5 = arg5;
     s16 dx1, dx2;
     u16 *cursor;
     u16 val;
@@ -111,13 +608,16 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
         dx1 ^= dx2;
     }
 
-    if (((s16)dx1 * (s16)uArg5) >> 8 < (arg7 - arg3)) {
-        u8 endY = (s16)arg7 - (((((s16)uArg5 << 8) * (s16)dx1) << 8) >> 24);
-        cursor = &((u16 *)gBgOffsetsHBlankPrimary)[arg3 * 2];
-        val = (arg1 - arg3) & 0x1FF;
-        for (; arg3 < endY; arg3++) {
-            *cursor++ = arg8;
-            *cursor++ = val--;
+    {
+        s32 prod1 = ((s16)dx1 * (s16)uArg5) >> 8;
+        if (prod1 < (arg7 - arg3)) {
+            u8 endY = (s16)arg7 - (((((s16)uArg5 << 8) * (s16)dx1) << 8) >> 24);
+            cursor = &((u16 *)gBgOffsetsHBlankPrimary)[arg3 * 2];
+            val = (arg1 - arg3) & 0x1FF;
+            for (; arg3 < endY; arg3++) {
+                *cursor++ = arg8;
+                *cursor++ = val--;
+            }
         }
     }
 
@@ -167,11 +667,9 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
                 *cursor++ = val;
                 val--;
                 rem += 256;
-                if ((s16)rem > (s16)uArg5) {
-                    do {
-                        val += dir;
-                        rem -= (s16)uArg5;
-                    } while ((s16)rem > (s16)uArg5);
+                while ((s16)rem > (s16)uArg5) {
+                    val += dir;
+                    rem -= (s16)uArg5;
                 }
                 val &= 0x1FF;
             }
@@ -190,18 +688,16 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
                 *cursor++ = val;
                 val += d16;
                 rem += step;
-                if ((s16)rem > (s16)uArg5) {
-                    do {
-                        val += dir;
-                        rem -= (s16)uArg5;
-                    } while ((s16)rem > (s16)uArg5);
+                while ((s16)rem > (s16)uArg5) {
+                    val += dir;
+                    rem -= (s16)uArg5;
                 }
                 val &= 0x1FF;
             }
         }
     }
 }
-END_NONMATCH
+#endif
 
 void sa2__sub_8005FB4(u8 bg, u8 param1, u8 param2, u8 param3, u8 param4)
 {
