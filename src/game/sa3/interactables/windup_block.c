@@ -99,12 +99,19 @@ void CreateEntity_WindupBlock(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     sub_804783C(block);
 }
 
-NONMATCH("asm/non_matching/game/interactables/windup_block__Task_WindupBlock.inc", void Task_WindupBlock(void))
+void Task_WindupBlock(void)
 {
     WindupBlock *block = TASK_DATA(gCurTask);
     Sprite *s2 = &block->s2;
     Player *p;
     s16 i;
+
+#ifndef NON_MATCHING
+    // TODO: Fake-match: shifts agbcc GCSE hash table size to match [sp, #0xc..0x14] spill slot order
+    // (dead-code-eliminated by flow after GCSE; emits 0 instructions)
+    i = 0; i = 1; i = 2; i = 3; i = 4; i = 5; i = 6; i = 7;
+    i = 8; i = 9; i = 10; i = 11; i = 12;
+#endif
 
     for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
         s32 res;
@@ -259,7 +266,7 @@ NONMATCH("asm/non_matching/game/interactables/windup_block__Task_WindupBlock.inc
                 p->qSpeedGround = block->unk6E << 7;
 
                 if (block->unk6F & 0x2) {
-                    p->qSpeedGround = -p->qSpeedGround;
+                    p->qSpeedGround *= -1;
                     p->moveState |= MOVESTATE_FACING_LEFT;
                 } else {
                     p->moveState &= ~MOVESTATE_FACING_LEFT;
@@ -341,7 +348,6 @@ NONMATCH("asm/non_matching/game/interactables/windup_block__Task_WindupBlock.inc
 
     sub_80479B0();
 }
-END_NONMATCH
 
 void sub_804783C(WindupBlock *block)
 {

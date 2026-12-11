@@ -290,8 +290,7 @@ void CreateCollectRingEffectNoSfx(s16 worldX, s16 worldY)
     }
 }
 
-// (99.9% stack-slot-order) https://decomp.me/scratch/CaEBA
-NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_RingsMgrStage(void))
+void Task_RingsMgrStage(void)
 {
     s8 rect[4];
     Sprite *s;
@@ -301,15 +300,30 @@ NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_Ri
     RingsManager *mgr;
     u16 h_regionCount, v_regionCount;
     u8 drawCount; // sp18
+    u16 regionX, regionY;
     u8 i;
     Player *p;
     MapEntity_Ring *meRing;
-    u16 regionX, regionY;
 
     mgr = TASK_DATA(gCurTask);
     s = &mgr->s;
     rings = mgr->rings;
     drawCount = 0;
+#ifndef NON_MATCHING
+    // TODO: Fake-match — shift agbcc GCSE expr_hash_table_size (473 -> 479) so spill slots 0x34..0x44 match
+    rx = 0;
+    rx = 1;
+    rx = 2;
+    rx = 3;
+    rx = 4;
+    rx = 5;
+    rx = 6;
+    rx = 7;
+    rx = 8;
+    rx = 9;
+    rx = 10;
+    rx = 11;
+#endif
     UpdateSpriteAnimation(s);
     if ((s->frameNum >> 28) == 0) {
         // Default behavior from SA1 / SA2
@@ -554,7 +568,6 @@ NONMATCH("asm/non_matching/game/shared/rm__Task_RingsMgrStage.inc", void Task_Ri
         }
     }
 }
-END_NONMATCH
 
 void Task_RingsMgrExtraZone(void)
 {
