@@ -10,6 +10,7 @@ from typing import Callable, Dict
 from extractors.common import load_rom, write_if_changed
 from extractors.gfx_data_0 import GFX_DATA_0_TARGETS
 from extractors.sound import SOUND_TARGETS
+from extractors.tilemaps import TILEMAP_TARGETS
 from extractors.trivial import TRIVIAL_TARGETS
 
 TargetFn = Callable[[bytes], str]
@@ -18,6 +19,7 @@ TARGETS: Dict[str, TargetFn] = OrderedDict()
 TARGETS.update(TRIVIAL_TARGETS)
 TARGETS.update(GFX_DATA_0_TARGETS)
 TARGETS.update(SOUND_TARGETS)
+TARGETS.update(TILEMAP_TARGETS)
 
 
 def main(argv=None) -> int:

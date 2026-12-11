@@ -390,10 +390,10 @@ SECTIONS {
         src/data/sa3/sprite_oam_data.o(.rodata);
         extracted/data/obj_palettes.o(.rodata);
         data/empty_unknown_data.o(.rodata);
-        data/tilemap_data.o(.rodata);
+        extracted/data/tilemap_data.o(.rodata);
         src/data/sa3/stage_notifications_data.o(.rodata);
         src/data/sa3/stage_notifications_strings.o(.rodata);
-        data/tilemap_data_2.o(.rodata);
+        extracted/data/tilemap_data_2.o(.rodata);
         extracted/data/gfx_data_1.o(.rodata);
         src/data/sa3/sprite_dimensions.o(.rodata);
         extracted/data/ia_bonus_capsule.o(.rodata);
