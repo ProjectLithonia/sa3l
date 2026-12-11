@@ -316,7 +316,7 @@ SECTIONS {
         src/game/sa3/game_over.o(.rodata);
         src/game/sa3/stage/player.o(.rodata);
         src/game/sa3/stage/stage_ui.o(.rodata);
-        data/stage_ui_singlepak_palettes.o(.rodata);
+        extracted/data/stage_ui_singlepak_palettes.o(.rodata);
         src/game/sa3/chao_map.o(.rodata);
         data/data__sio_stuff_x.o(.rodata);
         src/game/shared/rings_manager.o(.rodata);
@@ -367,7 +367,7 @@ SECTIONS {
         src/multi_sio.o(.rodata);
         src/sio32_multi_load.o(.rodata);
         src/sio_z.o(.rodata);
-        data/gb_player_gfx.o(.rodata);
+        extracted/data/gb_player_gfx.o(.rodata);
 
         src/lib/agb_flash/agb_flash.o(.rodata)
         src/lib/agb_flash/agb_flash_1m.o(.rodata)
@@ -383,20 +383,20 @@ SECTIONS {
         *libc.a:s_rint.o(.rodata);
 
         data/gfx_data_0.o(.rodata);
-        data/unk_singlepak_rl_data.o(.rodata);
+        extracted/data/unk_singlepak_rl_data.o(.rodata);
         src/data/sa3/animations/animations.o(.rodata);
         src/data/sa3/animations/animation_table.o(.data);
         src/data/sa3/sprite_tables.o(.rodata);
         src/data/sa3/sprite_oam_data.o(.rodata);
-        data/obj_palettes.o(.rodata);
+        extracted/data/obj_palettes.o(.rodata);
         data/empty_unknown_data.o(.rodata);
         data/tilemap_data.o(.rodata);
         src/data/sa3/stage_notifications_data.o(.rodata);
         src/data/sa3/stage_notifications_strings.o(.rodata);
         data/tilemap_data_2.o(.rodata);
-        data/gfx_data_1.o(.rodata);
+        extracted/data/gfx_data_1.o(.rodata);
         src/data/sa3/sprite_dimensions.o(.rodata);
-        data/ia_bonus_capsule.o(.rodata);
+        extracted/data/ia_bonus_capsule.o(.rodata);
         *libgcc.a:_divdi3.o(.rodata);
         *libgcc.a:_divsi3.o(.rodata);
 
