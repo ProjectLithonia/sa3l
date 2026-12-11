@@ -11,6 +11,7 @@ from extractors.batch_5a import BATCH_5A_TARGETS
 from extractors.batch_5b import BATCH_5B_TARGETS
 from extractors.batch_5c import BATCH_5C_TARGETS
 from extractors.batch_5d import BATCH_5D_TARGETS
+from extractors.batch_5e import BATCH_5E_TARGETS
 from extractors.common import load_rom, write_if_changed
 from extractors.gfx_data_0 import GFX_DATA_0_TARGETS
 from extractors.sound import SOUND_TARGETS
@@ -28,6 +29,7 @@ TARGETS.update(BATCH_5A_TARGETS)
 TARGETS.update(BATCH_5B_TARGETS)
 TARGETS.update(BATCH_5C_TARGETS)
 TARGETS.update(BATCH_5D_TARGETS)
+TARGETS.update(BATCH_5E_TARGETS)
 
 
 def main(argv=None) -> int:

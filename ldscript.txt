@@ -351,7 +351,7 @@ SECTIONS {
         src/game/sa3/options/button_config.o(.rodata);
         extracted/data/data_1_3_2.o(.rodata);
         src/game/sa3/character_select.o(.rodata);
-        data/data_1_4.o(.rodata);
+        extracted/data/data_1_4.o(.rodata);
         src/game/math.o(.rodata);
         src/game/sa3/special_stage.o(.rodata);
         extracted/data/data_x.o(.rodata);
