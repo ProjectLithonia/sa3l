@@ -721,7 +721,7 @@ void sub_80243F8(u8 arg0)
     send->patStuffX.unlockedStages[1] = arg0;
 }
 
-NONMATCH("asm/non_matching/game/sio_stuff_x__sub_802440C.inc", s16 sub_802440C(void))
+s16 sub_802440C(void)
 {
     s16 var_r0;
     s16 i;
@@ -738,15 +738,14 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_802440C.inc", s16 sub_802440C(v
         union MultiSioData *send = &gMultiSioSend;
         send->pat0.unk2 = playerIndex;
         for (i = 0; i < 4; i++) {
-            u32 *ptr300106C = gUnknown_0300106C;
             if (gMultiSioStatusFlags & (1 << i)) {
                 union MultiSioData *recv = &gMultiSioRecv[i];
                 if (recv->pat0.unk0 == 0x6601) {
-                    u16 (*names)[6] = gUnknown_0300107C;
+                    u32 *ptr300106C = gUnknown_0300106C;
                     send->pat0.unk2 |= 1 << i;
                     ptr300106C[i] = recv->pat0.unk4;
                     for (j = 0; j < 6; j++) {
-                        names[i][j] = recv->pat0.unk8[j];
+                        *(u16 *)((u8 *)gUnknown_0300107C + (i * 12 + j * 2)) = recv->pat0.unk8[j];
                     }
                 }
             }
@@ -756,7 +755,6 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_802440C.inc", s16 sub_802440C(v
         return send->pat0.unk2;
     }
 }
-END_NONMATCH
 
 s16 sub_80244E4(void)
 {
@@ -788,12 +786,11 @@ s16 sub_80244E4(void)
     }
 }
 
-NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024584.inc", s16 sub_8024584(void))
+s16 sub_8024584(void)
 {
     s16 var_r0;
     s16 i;
     s16 j;
-    u32 *ptr300106C;
 
     gStageData.playerIndex = SIO_MULTI_CNT->id;
     if (gStageData.playerIndex == 0) {
@@ -803,14 +800,15 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024584.inc", s16 sub_8024584(v
     if (var_r0 < 0) {
         return var_r0;
     }
-    ptr300106C = gUnknown_0300106C;
     for (i = 0; i < 4; i++) {
-        if (gMultiSioStatusFlags & (1 << i)) {
+        vu32 *statusPtr = &gMultiSioStatusFlags;
+        u32 *ptr300106C = gUnknown_0300106C;
+        if (*statusPtr & (1 << i)) {
             union MultiSioData *recv = &gMultiSioRecv[i];
             if (recv->pat0.unk0 == 0x6601 || recv->pat0.unk0 == 0x6602) {
                 ptr300106C[i] = recv->pat0.unk4;
                 for (j = 0; j < 6; j++) {
-                    gUnknown_0300107C[i][j] = recv->pat0.unk8[j];
+                    *(u16 *)((u8 *)gUnknown_0300107C + (i * 12 + j * 2)) = recv->pat0.unk8[j];
                 }
             }
         }
@@ -822,44 +820,53 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024584.inc", s16 sub_8024584(v
         union MultiSioData *send = &gMultiSioSend;
         union MultiSioData *recv = &gMultiSioRecv[0];
         s16 result = 0;
-        if (((recv->pat0.unk0 & 0xFF00) != 0x6600) && (recv->pat0.unk0 != 0)) {
+#ifndef NON_MATCHING
+        // TODO: Fake-match
+        register u16 unk0 asm("r3") = recv->pat0.unk0;
+#else
+        u16 unk0 = recv->pat0.unk0;
+#endif
+        if (((unk0 & 0xFF00) != 0x6600) && (unk0 != 0)) {
             return -5;
         }
         if (recv->pat0.unk0 == 0x6601 || recv->pat0.unk0 == 0x6602) {
             send->pat0.unk2 = recv->pat0.unk2;
             result = recv->pat0.unk2;
         }
+#ifndef NON_MATCHING
+        if (((volatile union MultiSioData *)recv)->pat0.unk0 == 0x6602) {
+#else
         if (recv->pat0.unk0 == 0x6602) {
+#endif
             result |= 0x10;
         }
         sub_8025BA0();
         return result;
     }
 }
-END_NONMATCH
 
-NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80246B4.inc", s16 sub_80246B4(void))
+s16 sub_80246B4(void)
 {
     s16 var_r0;
     s16 i;
     s16 j;
     s16 result;
     u32 flags;
-    u32 *ptr300106C;
 
     gStageData.playerIndex = SIO_MULTI_CNT->id;
     var_r0 = sub_802610C();
     if (var_r0 < 0) {
         return var_r0;
     }
-    ptr300106C = gUnknown_0300106C;
     for (i = 0; i < 4; i++) {
-        if (gMultiSioStatusFlags & (1 << i)) {
+        vu32 *statusPtr = &gMultiSioStatusFlags;
+        u32 *ptr300106C = gUnknown_0300106C;
+        if (*statusPtr & (1 << i)) {
             union MultiSioData *recv = &gMultiSioRecv[i];
             if (recv->pat0.unk0 == 0x6601 || recv->pat0.unk0 == 0x6602) {
                 ptr300106C[i] = recv->pat0.unk4;
                 for (j = 0; j < 6; j++) {
-                    gUnknown_0300107C[i][j] = recv->pat0.unk8[j];
+                    *(u16 *)((u8 *)gUnknown_0300107C + (i * 12 + j * 2)) = recv->pat0.unk8[j];
                 }
             }
         }
@@ -873,11 +880,7 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80246B4.inc", s16 sub_80246B4(v
         union MultiSioData *recv = &gMultiSioRecv[0];
         result = 0;
         if (recv->pat0.unk0 == 0x6602 || recv->pat0.unk0 == 0x6603) {
-            u8 val = flags & 0xF;
-            recv->pat0.unk2 = val;
-            send->pat0.unk2 = val;
-            gUnknown_03001060.unk7 = val;
-            result = val;
+            result = gUnknown_03001060.unk7 = send->pat0.unk2 = recv->pat0.unk2 = flags & 0xF;
         }
         if (recv->pat0.unk0 == 0x6603) {
             result |= 0x10;
@@ -886,7 +889,6 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80246B4.inc", s16 sub_80246B4(v
         return result;
     }
 }
-END_NONMATCH
 
 NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80247D4.inc", u16 sub_80247D4(void))
 {
@@ -894,10 +896,10 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80247D4.inc", u16 sub_80247D4(v
     u8 var_r7 = 0;
     u16 var_r5 = 0;
     union MultiSioData *send = &gMultiSioSend;
-    u8 *sendUnkF = send->pat3_0.unkF;
     s16 i;
 
     for (i = 0; i < 4; i++) {
+        u8 *sendUnkF = send->pat3_0.unkF;
         u8 *ptr = &sendUnkF[i];
         if (*ptr != 0xFF) {
             var_r7 |= 1 << *ptr;
@@ -905,6 +907,7 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80247D4.inc", u16 sub_80247D4(v
     }
 
     for (i = 0; i < 4; i++) {
+        u8 *sendUnkF = send->pat3_0.unkF;
         u8 *unkAC = gUnknown_030010AC;
         u32 mask = 0xFF;
         if ((sp0 >> i) & 1) {
@@ -1101,7 +1104,7 @@ s16 sub_8024B84(u16 arg0)
     }
 }
 
-NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024C68.inc", s16 sub_8024C68(u16 arg0))
+s16 sub_8024C68(u16 arg0)
 {
     s16 var_r5 = 0;
     u32 playerIndex = gStageData.playerIndex = SIO_MULTI_CNT->id;
@@ -1113,10 +1116,11 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024C68.inc", s16 sub_8024C68(u
     }
     {
         union MultiSioData *send = &gMultiSioSend;
-        u32 tmp = playerIndex - 2;
-        u32 idx = playerIndex;
-        if ((u8)tmp <= 1U) {
-            idx = (u8)tmp;
+        u32 idx;
+        if ((u8)(playerIndex - 2) <= 1U) {
+            idx = (u8)(playerIndex - 2);
+        } else {
+            idx = playerIndex;
         }
         gUnknown_03001060.unk4C[idx] = (u8)arg0;
         for (i = 0; i < 4; i++) {
@@ -1133,9 +1137,9 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024C68.inc", s16 sub_8024C68(u
                         var_r5 = 2;
                     }
                 }
-            } else if ((u8)tmp <= 1U) {
-                u16 unk0 = gMultiSioRecv[playerIndex & 1].pat0.unk0;
-                if (unk0 == 0x6607 || unk0 == 0x6608 || unk0 == 0x660A) {
+            } else if ((u8)(playerIndex - 2) <= 1U) {
+                recv = &gMultiSioRecv[playerIndex & 1];
+                if (recv->pat0.unk0 == 0x6607 || recv->pat0.unk0 == 0x6608 || recv->pat0.unk0 == 0x660A) {
                     var_r5 = 2;
                 } else {
                     var_r5 = 1;
@@ -1148,10 +1152,7 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024C68.inc", s16 sub_8024C68(u
             sub_8025714(0xFF);
         }
         if (playerIndex == 1) {
-            if (var_r5 == 2) {
-                return 2;
-            }
-            return 0;
+            return (var_r5 == 2) ? 2 : 0;
         } else if (playerIndex == 2) {
             return var_r5;
         } else if (playerIndex == 3) {
@@ -1159,7 +1160,12 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024C68.inc", s16 sub_8024C68(u
                 return 2;
             }
             {
+#ifndef NON_MATCHING
+                // TODO: Fake-match
+                register union MultiSioData *recv1 asm("r2") = &gMultiSioRecv[1];
+#else
                 union MultiSioData *recv1 = &gMultiSioRecv[1];
+#endif
                 if (recv1->pat0.unk0 == 0x6604 || recv1->pat0.unk0 == 0x6606) {
                     return 1;
                 }
@@ -1169,7 +1175,6 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_8024C68.inc", s16 sub_8024C68(u
         return var_r5;
     }
 }
-END_NONMATCH
 
 s16 sub_8024DC8(void)
 {
