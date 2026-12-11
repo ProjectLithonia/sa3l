@@ -57,7 +57,9 @@ def emit_table_file(
             _, name, targets, _ = item
             def_decls[name] = f"extern const void *const {name}[{len(targets)}];"
             for t in targets:
-                if isinstance(t, str) and t != "NULL":
+                if isinstance(t, tuple) and t[0] == "offset":
+                    add_ref(t[1])
+                elif isinstance(t, str) and t != "NULL":
                     add_ref(t)
         elif kind == "raw_c":
             _, _, defined_map, refs = item
@@ -111,6 +113,8 @@ def emit_table_file(
                     lines.append("    NULL,")
                 elif isinstance(t, int):
                     lines.append(f"    (const void *)({t}),")
+                elif isinstance(t, tuple) and t[0] == "offset":
+                    lines.append(f"    (const void *)&{t[1]}[0x{t[2]:X}],")
                 else:
                     lines.append(f"    (const void *){t},")
             lines.append("};")

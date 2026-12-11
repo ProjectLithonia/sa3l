@@ -333,14 +333,14 @@ SECTIONS {
         src/game/sa3/interactables/chao.o(.rodata);
         src/game/sa3/stage/camera.o(.rodata);
         src/data/sa3/tilemap_table.o(.rodata);
-        data/data_1_1.o(.rodata);
+        extracted/data/data_1_1.o(.rodata);
         src/game/shared/demo_manager.o(.rodata);
         src/game/code_1_3.o(.rodata);
         src/game/sa3/stage/intro.o(.rodata);
 #if DEBUG || defined(NON_MATCHING)
         src/game/sa3/enemies/ape.o(.rodata);
 #endif
-        data/data_1_2_2.o(.rodata);
+        extracted/data/data_1_2_2.o(.rodata);
         src/game/sa3/bosses/gemerl_states_data.o(.rodata);
         extracted/data/data_bosses_0.o(.rodata);
         src/game/sa3/bosses/boss_3.o(.rodata);
