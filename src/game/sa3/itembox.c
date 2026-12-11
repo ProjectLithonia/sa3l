@@ -64,7 +64,7 @@ void sub_802C35C(ItemBox *itembox, s32 param1);
 void sub_802C618(ItemBox *itembox);
 void Task_802D61C(void);
 bool32 sub_802CE4C(ItemBox *itembox);
-bool32 Itembox_CollisionPlayer(Sprite *s, Vec2_32 world, u8 hbIndexSpr, Player *p, u8 hbIndexPlayer);
+bool32 Itembox_CollisionPlayer(Sprite *s, s32 worldX, s32 worldY, u8 hbIndexSpr, Player *p, u8 hbIndexPlayer);
 bool32 Itembox_CollisionCheese(Sprite *s, s32 worldX, s32 worldY, u8 hbIndex);
 void sub_802D6CC(ItemBox *itembox, s32 arg1);
 
@@ -547,7 +547,7 @@ bool32 sub_802CE4C(ItemBox *itembox)
                     || (gPlayers[p->charFlags.partnerIndex].charFlags.anim0 == 0xC9)
                     || (gPlayers[p->charFlags.partnerIndex].charFlags.anim0 == 0x10A)
                     || (gPlayers[p->charFlags.partnerIndex].charFlags.anim0 == 0x10B))) {
-                if (Itembox_CollisionPlayer(&itembox->s, itembox->world, 0, p, 1) != 0) {
+                if (Itembox_CollisionPlayer(&itembox->s, itembox->world.x, itembox->world.y, 0, p, 1) != 0) {
                     itembox->p = &gPlayers[p->charFlags.partnerIndex];
                     itembox->unk8 = 1;
                     return 1;
@@ -563,7 +563,7 @@ bool32 sub_802CE4C(ItemBox *itembox)
                 }
             }
 
-            if (Itembox_CollisionPlayer(&itembox->s, itembox->world, 0, p, 1) != 0) {
+            if (Itembox_CollisionPlayer(&itembox->s, itembox->world.x, itembox->world.y, 0, p, 1) != 0) {
                 coll = sub_8020950(sprItembox, itembox->world.x, itembox->world.y, p, 0);
                 if ((0x10000 & coll)
                     && (p->charFlags.anim0 == 0xE2 || p->charFlags.anim0 == 0xE3 || p->charFlags.anim0 == 0xF7 || p->charFlags.anim0 == 10
@@ -681,45 +681,43 @@ bool32 sub_802CE4C(ItemBox *itembox)
     return colliding;
 }
 
-// (84.34%) https://decomp.me/scratch/GzKFl
-NONMATCH("asm/non_matching/game/Itembox_CollisionPlayer.inc",
-         bool32 Itembox_CollisionPlayer(Sprite *s, Vec2_32 world, u8 hbIndexSpr, Player *p, u8 hbIndexPlayer))
+bool32 Itembox_CollisionPlayer(Sprite *s, s32 worldX, s32 worldY, u8 hbIndexSpr, Player *p, u8 hbIndexPlayer)
 {
     PlayerSpriteInfo *psiBody = p->spriteInfoBody;
     Sprite2 *sprBody = &psiBody->s;
+    Hitbox hbPlayer;
 
-    if (!(p->moveState & MOVESTATE_DEAD)) {
-        if (HITBOX_IS_ACTIVE(s->hitboxes[hbIndexSpr]) && HITBOX_IS_ACTIVE(psiBody->s.hitboxes[hbIndexPlayer])) {
-            Rect8 hbPlayer;
-            hbPlayer.left = sprBody->hitboxes[hbIndexPlayer].b.left;
-            hbPlayer.top = sprBody->hitboxes[hbIndexPlayer].b.top - 4;
-            hbPlayer.right = sprBody->hitboxes[hbIndexPlayer].b.right;
-            hbPlayer.bottom = sprBody->hitboxes[hbIndexPlayer].b.bottom + 4;
+    if (p->moveState & MOVESTATE_DEAD) {
+        return FALSE;
+    }
+    if (!HITBOX_IS_ACTIVE(s->hitboxes[hbIndexSpr]) || !HITBOX_IS_ACTIVE(psiBody->s.hitboxes[hbIndexPlayer])) {
+        return FALSE;
+    }
+    hbPlayer.b.left = sprBody->hitboxes[hbIndexPlayer].b.left;
+    hbPlayer.b.top = sprBody->hitboxes[hbIndexPlayer].b.top - 4;
+    hbPlayer.b.right = sprBody->hitboxes[hbIndexPlayer].b.right;
+    hbPlayer.b.bottom = sprBody->hitboxes[hbIndexPlayer].b.bottom + 4;
 
-            if (HB_COLLISION(world.x, world.y, s->hitboxes[hbIndexSpr].b, I(p->qWorldX), I(p->qWorldY), hbPlayer)) {
-                return TRUE;
-            }
-        }
+    if (HB_COLLISION(worldX, worldY, s->hitboxes[hbIndexSpr].b, I(p->qWorldX), I(p->qWorldY), hbPlayer.b)) {
+        return TRUE;
     }
 
     return FALSE;
 }
-END_NONMATCH
 
-// (73.87%) https://decomp.me/scratch/PChXs
-NONMATCH("asm/non_matching/game/Itembox_CollisionCheese.inc", bool32 Itembox_CollisionCheese(Sprite *s, s32 worldX, s32 worldY, u8 hbIndex))
+bool32 Itembox_CollisionCheese(Sprite *s, s32 worldX, s32 worldY, u8 hbIndex)
 {
     Cheese *cheese = TASK_DATA(gStageData.taskCheese);
+    Hitbox hbCheese;
 
     if (HITBOX_IS_ACTIVE(s->hitboxes[hbIndex]) && HITBOX_IS_ACTIVE(cheese->s.hitboxes[1])) {
         if (CMS_2 & cheese->moveState) {
-            Rect8 hbCheese;
-            hbCheese.left = cheese->s.hitboxes[1].b.left;
-            hbCheese.top = cheese->s.hitboxes[1].b.top - 4;
-            hbCheese.right = cheese->s.hitboxes[1].b.right;
-            hbCheese.bottom = cheese->s.hitboxes[1].b.bottom + 4;
+            hbCheese.b.left = cheese->s.hitboxes[1].b.left;
+            hbCheese.b.top = cheese->s.hitboxes[1].b.top - 4;
+            hbCheese.b.right = cheese->s.hitboxes[1].b.right;
+            hbCheese.b.bottom = cheese->s.hitboxes[1].b.bottom + 4;
 
-            if (HB_COLLISION(worldX, worldY, s->hitboxes[hbIndex].b, I(cheese->qWorldX), I(cheese->qWorldY), hbCheese)) {
+            if (HB_COLLISION(worldX, worldY, s->hitboxes[hbIndex].b, I(cheese->qWorldX), I(cheese->qWorldY), hbCheese.b)) {
                 return TRUE;
             }
         }
@@ -727,7 +725,6 @@ NONMATCH("asm/non_matching/game/Itembox_CollisionCheese.inc", bool32 Itembox_Col
 
     return FALSE;
 }
-END_NONMATCH
 
 void TaskDestructor_ItemBox(Task *t)
 {
