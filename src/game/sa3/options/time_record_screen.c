@@ -161,8 +161,7 @@ void Task_TimeRecordScreenInit(void)
     gCurTask->main = gUnknown_080D8B4C[trs->unk3];
 }
 
-// (89.54%) https://decomp.me/scratch/AVVy9
-NONMATCH("asm/non_matching/game/sa3/options/trs__sub_80947EC.inc", void sub_80947EC(TimeRecordScreen *trs))
+void sub_80947EC(TimeRecordScreen *trs)
 {
     u8 i;
 
@@ -181,8 +180,8 @@ NONMATCH("asm/non_matching/game/sa3/options/trs__sub_80947EC.inc", void sub_8094
     trs->unk4 = 0;
 
     for (i = 0; i < ARRAY_COUNT(trs->unk78); i++) {
-        trs->unk78[i].x = (i * 0x4000) + 0xF000;
-        trs->unk78[i].y = (i * 0x1000) + (0x80 << 5);
+        trs->unk78[i].x = Q(i * 64 + 240);
+        trs->unk78[i].y = Q(i * 16 + 16);
         trs->unkF[i] = 0;
     }
 
@@ -224,7 +223,6 @@ NONMATCH("asm/non_matching/game/sa3/options/trs__sub_80947EC.inc", void sub_8094
 
     trs->vramA0 = OBJ_VRAM0;
 }
-END_NONMATCH
 
 // (99.82%) https://decomp.me/scratch/sBH4x
 NONMATCH("asm/non_matching/game/sa3/options/trs__sub_8094924.inc", void sub_8094924(TimeRecordScreen *trs))

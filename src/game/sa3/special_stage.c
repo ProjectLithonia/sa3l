@@ -3532,32 +3532,23 @@ void sub_80B6778(SpStgContext *arg0, s32 *arg1)
     }
 }
 
-// (58.02%) https://decomp.me/scratch/JZSdj
-NONMATCH("asm/non_matching/game/sa3/spstg__sub_80B67C4.inc",
-         s16 sub_80B67C4(Strc_8E2EF8C_2 *arg0, Strc_8E2EF8C_3 *arg1, SpStgContext *arg2, s32 arg3))
+s16 sub_80B67C4(Strc_8E2EF8C_2 *arg0, Strc_8E2EF8C_3 *arg1, SpStgContext *arg2, s32 arg3)
 {
     s32 sp0;
     Arg2Task0 *sp4;
     s32 sp8;
     s32 temp_r1_4;
-    s16 temp_r2_2;
-    s16 temp_r5_2;
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 temp_r0_3;
     s32 temp_r1;
-    s32 temp_r1_2;
-    s32 temp_r1_3;
     s32 temp_r2;
     s32 temp_r3;
     s32 temp_r3_2;
     s32 temp_r4;
     s32 temp_r5;
-    s32 temp_r5_3;
-    s32 temp_r7;
-    s32 var_r1;
-    s32 var_r1_2;
-    u16 var_r0;
+    s32 temp_r1_2;
+    s32 temp_r1_3;
+    s32 minX, temp_r7;
+    s32 temp_r0_3;
+    s32 yMin, yMax;
     s16 var_r5;
     s16 var_r6;
     Arg2TaskC *taskC;
@@ -3565,21 +3556,32 @@ NONMATCH("asm/non_matching/game/sa3/spstg__sub_80B67C4.inc",
     sp0 = arg3;
     sp4 = TASK_DATA(arg2->task0);
     taskC = TASK_DATA(arg2->taskC);
-    temp_r1 = (-arg2->unk8BC) & 0x3FF;
+    temp_r1 = CLAMP_SIN_PERIOD(-arg2->unk8BC);
     temp_r2 = SIN(temp_r1) * 4;
-    temp_r5 = COS_24_8(temp_r1);
-    temp_r4 = (taskC->unk4C - arg1->unk0) >> 8;
-    temp_r3 = (arg2->unk8B4 - arg1->unk4) >> 8;
-    temp_r1_2 = ((temp_r3 * (temp_r2 >> 8)) + (temp_r4 * temp_r5)) >> 2;
-    temp_r3_2 = ((temp_r4 * I(-temp_r2)) + (temp_r3 * temp_r5)) >> 1;
+    temp_r5 = COS(temp_r1);
+    {
+        s32 a1x = arg1->unk0;
+        s32 a1y;
+        temp_r4 = (taskC->unk4C - a1x);
+        a1y = arg1->unk4;
+        temp_r3 = (arg2->unk8B4 - a1y);
+    }
+    temp_r1_2 = (((temp_r2 >> 8) * (temp_r3 >> 8)) + ((temp_r5 >>= 6) * (temp_r4 >> 8))) >> 2;
+    temp_r3_2 = ((((-temp_r2) >> 8) * (temp_r4 >> 8)) + (temp_r5 * (temp_r3 >> 8))) >> 1;
 
-    if ((temp_r3_2 > arg2->unk5AC) && (temp_r3_2 < arg2->unkB0[arg2->unk8DF].y)) {
+    yMin = arg2->unk5AC;
+    {
+        u8 *p8DF = &arg2->unk8DF;
+        yMax = arg2->unkB0[*p8DF].y;
+        if ((temp_r3_2 <= yMin) || (temp_r3_2 >= yMax)) {
+            return 0;
+        }
         var_r5 = arg2->unk8E0;
         var_r6 = arg2->unk8E1;
         while (var_r5 != 0) {
             if (var_r6 > 0x9F) {
-                var_r6 = (u8)(u16)(var_r6 - (var_r5 >> 1));
-            } else if (var_r6 < arg2->unk8DF) {
+                var_r6 = var_r6 - (var_r5 >> 1);
+            } else if (var_r6 < *p8DF) {
                 var_r6 = var_r6 + (var_r5 >> 1);
             } else if (arg2->unkB0[var_r6].y > temp_r3_2) {
                 var_r6 = var_r6 + (var_r5 >> 1);
@@ -3591,33 +3593,31 @@ NONMATCH("asm/non_matching/game/sa3/spstg__sub_80B67C4.inc",
             var_r5 >>= 1;
         }
         temp_r1_3 = arg2->unkB0[var_r6].x >> 1;
+        minX = ((-temp_r1_3) * 9) >> 3;
         temp_r7 = (temp_r1_3 * 9) >> 3;
         sp8 = var_r6 << 0x10;
-        if ((temp_r1_2 > (((0 - temp_r1_3) * 9) >> 3)) && (temp_r1_2 < temp_r7)) {
-            arg0->unkA = (s16)var_r6;
-            temp_r5_3 = var_r6 * 4;
-            arg0->unk4 = (s16)(((var_r6 - arg1->unkE) - ((arg1->unk12 << 0x10) / ((s32 *)sp4->unkC)[var_r6])) + sp0);
-            temp_r1_4 = 0x78 - ((temp_r1_2 * 0x87) / temp_r7);
-            arg0->unk8 = temp_r1_4;
-            arg0->unk2 = (s16)(temp_r1_4 - arg1->unkC);
-
-            if (arg1->unk8 != 0) {
-                arg0->unk6 = ((((arg1->unk8 * 8) / ((s32 *)sp4->unkC)[var_r6]) * 9) >> 2);
-            } else {
-                arg0->unk6 = arg1->unk8;
-            }
-            temp_r0_3 = (((s32 *)sp4->unkC)[var_r6]) >> 8;
-            arg0->unkC = (s16)temp_r0_3;
-            arg0->unk12 = (s16)temp_r0_3;
-            arg0->unk10 = 0;
-            arg0->unkE = 0;
-            return 1;
+        if ((temp_r1_2 <= minX) || (temp_r1_2 >= temp_r7)) {
+            return 0;
         }
+        arg0->unkA = (s16)var_r6;
+        arg0->unk4 = (s16)((((u16)var_r6 - arg1->unkE) - ((arg1->unk12 << 0x10) / ((s32 *)sp4->unkC)[var_r6])) + sp0);
+        temp_r1_4 = 0x78 - ((temp_r1_2 * 0x87) / temp_r7);
+        arg0->unk8 = temp_r1_4;
+        arg0->unk2 = (s16)(temp_r1_4 - arg1->unkC);
+
+        if (arg1->unk8 != 0) {
+            arg0->unk6 = ((((arg1->unk8 * 8) / ((s32 *)sp4->unkC)[var_r6]) * 9) >> 2);
+        } else {
+            arg0->unk6 = arg1->unk8;
+        }
+        temp_r0_3 = (((s32 *)sp4->unkC)[var_r6]) >> 8;
+        arg0->unkC = (s16)temp_r0_3;
+        arg0->unk12 = (s16)temp_r0_3;
+        arg0->unk10 = 0;
+        arg0->unkE = 0;
+        return 1;
     }
-block_15:
-    return 0;
 }
-END_NONMATCH
 
 void sub_8E8_80B69B4(Sprite *s)
 {

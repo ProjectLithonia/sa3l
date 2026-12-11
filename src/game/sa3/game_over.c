@@ -782,12 +782,44 @@ void sub_80031C8(void)
     }
 }
 
-NONMATCH("asm/non_matching/game/shared/go__Task_8003288.inc", void Task_8003288(void))
+void Task_8003288(void)
 {
     s16 var_r2;
 
     gPlayers[gStageData.playerIndex].moveState |= 0x08000000;
     gStageData.unk4 = 5;
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    if (gStageData.playerIndex == 0) {
+        register union MultiSioData *send asm("r2") = &gMultiSioSend;
+        send->pat0.unk0 = 0x600E;
+        send->pat0.unk2 = gUnknown_03001060.unk7;
+        send->pat0.unk3 = gStageData.mpOpponentPlayerIndex;
+    } else {
+        register union MultiSioData *recv0 asm("r2") = gMultiSioRecv;
+        register u16 unk0 asm("r3") = recv0->pat0.unk0;
+        if (unk0 == 0x600E) {
+            register union MultiSioData *send asm("r2");
+            gUnknown_03001060.unk7 = recv0->pat0.unk2;
+            gStageData.mpOpponentPlayerIndex = recv0->pat0.unk3;
+            send = &gMultiSioSend;
+            send->pat0.unk0 = unk0;
+            send->pat0.unk2 = *(vu8 *)&gUnknown_03001060.unk7;
+            send->pat0.unk3 = *(vu8 *)&gStageData.mpOpponentPlayerIndex;
+        }
+    }
+
+    for (var_r2 = 0; var_r2 < 4; var_r2++) {
+        if (GetBit(gUnknown_03001060.unk7, var_r2)) {
+            register s32 off asm("r0") = var_r2 * sizeof(union MultiSioData);
+            register union MultiSioData *base asm("r1") = gMultiSioRecv;
+            register union MultiSioData *recv asm("r2") = (union MultiSioData *)((u32)off + (u32)base);
+            if ((recv->pat0.unk0 != 0x600E) && (recv->pat0.unk0 != 0x6001)) {
+                return;
+            }
+        }
+    }
+#else
     if (gStageData.playerIndex == 0) {
         gMultiSioSend.pat0.unk0 = 0x600E;
         gMultiSioSend.pat0.unk2 = gUnknown_03001060.unk7;
@@ -808,6 +840,7 @@ NONMATCH("asm/non_matching/game/shared/go__Task_8003288.inc", void Task_8003288(
             }
         }
     }
+#endif
 
     if (gStageData.mpOpponentPlayerIndex != 0xFF) {
         if (gUnknown_03000970[gStageData.mpOpponentPlayerIndex].unk1 < 99) {
@@ -825,7 +858,6 @@ NONMATCH("asm/non_matching/game/shared/go__Task_8003288.inc", void Task_8003288(
     gStageData.platformTimers[0] = TIME(0, 4);
     gCurTask->main = Task_80033B8;
 }
-END_NONMATCH
 
 void Task_80033B8(void)
 {
