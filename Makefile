@@ -474,6 +474,7 @@ endif
 $(EXTRACTED_SUBDIR)/%.c: baserom_sa3.gba $(EXTRACTOR_SCRIPTS)
 	@echo "EXTRACT $@"
 	@python3 scripts/extract_assets.py --target $* --out-dir $(EXTRACTED_SUBDIR) --assets-dir $(EXTRACTED_ASSETS_DIR)
+	@touch $@
 
 $(EXTRACTED_BUILDDIR)/%.o: $(EXTRACTED_SUBDIR)/%.c
 	@echo "$(CC1) <flags> -o $@ $<"

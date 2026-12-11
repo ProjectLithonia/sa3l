@@ -1,8 +1,10 @@
 """Declarative C data-table emitter for Phase 5 extracted files."""
 
+from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple, Union
 
-from extractors.common import format_u8_array, format_u16_array
+from extractors.common import format_incbin_array, format_u8_array, format_u16_array
+from extractors.roundtrip import extract_pal_verified
 
 PtrTarget = Union[None, int, str]
 
@@ -12,12 +14,15 @@ def emit_table_file(
     items: List[tuple],
     func_syms: Optional[Set[str]] = None,
     extra_includes: Optional[List[str]] = None,
+    assets_dir: Optional[Path] = None,
+    asset_subdir: Optional[str] = None,
 ) -> str:
     """Emit a C file from declarative items.
 
     Supported item tuples:
       ("space", name_or_none, size, align)
       ("incbin", name_or_none, offset, size, align)
+      ("pal", name, offset, size, align)
       ("u16", name, offset, size, align)
       ("ptrs", name, targets, align)
       ("raw_c", code_str, defined_syms, referenced_syms)
@@ -46,7 +51,7 @@ def emit_table_file(
             _, name, size, _ = item
             if name:
                 def_decls[name] = f"extern const u8 {name}[0x{size:X}];"
-        elif kind == "incbin":
+        elif kind in ("incbin", "pal"):
             _, name, _, size, _ = item
             if name:
                 def_decls[name] = f"extern const u8 {name}[0x{size:X}];"
@@ -101,6 +106,18 @@ def emit_table_file(
                     sym, rom[off : off + size], align=align, static=(name is None)
                 )
             )
+        elif kind == "pal":
+            _, name, off, size, align = item
+            raw = rom[off : off + size]
+            if assets_dir is not None and asset_subdir is not None:
+                pal_path = assets_dir / asset_subdir / f"{name}.pal"
+                if extract_pal_verified(raw, pal_path):
+                    gbapal_path = (assets_dir / asset_subdir / f"{name}.gbapal").as_posix()
+                    parts.append(
+                        format_incbin_array("u8", name, [gbapal_path], align=align, elem_count=size)
+                    )
+                    continue
+            parts.append(format_u8_array(name, raw, align=align))
         elif kind == "u16":
             _, name, off, size, align = item
             parts.append(format_u16_array(name, rom[off : off + size], align=align))
