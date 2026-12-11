@@ -53,11 +53,10 @@ void CreateGrindRail(u8 railType, MapEntity *me, u16 regionX, u16 regionY, u8 id
     SET_MAP_ENTITY_INITIALIZED(me);
 }
 
-// (99.62%) https://decomp.me/scratch/OIq3u
-NONMATCH("asm/non_matching/game/interactables/grind_rail__Task_8039230.inc", void Task_8039230(void))
+void Task_8039230(void)
 {
     GrindRail *rail = TASK_DATA(gCurTask);
-    register MapEntity *me = rail->base.me;
+    MapEntity *me = rail->base.me;
     s32 i;
     u8 sp08[4];
     s32 qWorldX, qWorldY;
@@ -83,11 +82,20 @@ NONMATCH("asm/non_matching/game/interactables/grind_rail__Task_8039230.inc", voi
     }
 
     // _080392D8
+#ifndef NON_MATCHING
+    // TODO: Fake-match (keep me in r9, &p->layer in sl, and loop counter reload in r2)
+    for (i = 0;;) {
+#else
     for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+#endif
         Player *p;
 
         if ((CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) && (i != 0)) {
+#ifndef NON_MATCHING
+            goto next_iter;
+#else
             continue;
+#endif
         }
 
         p = GET_SP_PLAYER_V1(i);
@@ -129,11 +137,25 @@ NONMATCH("asm/non_matching/game/interactables/grind_rail__Task_8039230.inc", voi
 
                 if (p->charFlags.unk2D_0 != rail->unkD) {
                     // _08039420
+#ifndef NON_MATCHING
+                    register u8 *layer asm("sl");
+                    u16 anim0;
+                    u32 diff;
+#endif
                     s32 res;
                     s16 r1;
 
                     p->layer = PLAYER_LAYER_FRONT;
-
+#ifndef NON_MATCHING
+                    anim0 = p->charFlags.anim0;
+                    diff = (u16)(anim0 - 231);
+                    layer = &p->layer;
+                    if ((diff <= 1) || (anim0 == 234)) {
+                        r1 = I(p->qSpeedAirY) + 4;
+                    } else {
+                        r1 = I(p->qSpeedAirY);
+                    }
+#else
                     if ((p->charFlags.anim0 == 231) //
                         || (p->charFlags.anim0 == 232) //
                         || (p->charFlags.anim0 == 234)) {
@@ -141,13 +163,22 @@ NONMATCH("asm/non_matching/game/interactables/grind_rail__Task_8039230.inc", voi
                     } else {
                         r1 = I(p->qSpeedAirY);
                     }
+#endif
 
                     if (!(p->moveState & MOVESTATE_GRAVITY_SWITCHED)) {
                         res = sa2__sub_801E6D4(I(p->qWorldY) + p->spriteOffsetY, I(p->qWorldX), 0, +8, &sp08[0], sa2__sub_801EE64);
                         if (res >= r1) {
                             if (!(p->moveState & MOVESTATE_GRAVITY_SWITCHED)) {
+#ifndef NON_MATCHING
+                                {
+                                    register u8 b asm("r0") = PLAYER_LAYER_BACK;
+                                    *layer = b;
+                                }
+                                goto next_iter;
+#else
                                 p->layer = PLAYER_LAYER_BACK;
                                 continue;
+#endif
                             }
                         } else {
                             goto skip_other_check;
@@ -177,14 +208,30 @@ NONMATCH("asm/non_matching/game/interactables/grind_rail__Task_8039230.inc", voi
                         SetPlayerCallback(p, Player_80098D8);
                         return;
                     } else {
+#ifndef NON_MATCHING
+                        {
+                            register u8 b asm("r0") = PLAYER_LAYER_BACK;
+                            *layer = b;
+                        }
+#else
                         p->layer = PLAYER_LAYER_BACK;
+#endif
                     }
                 }
             }
         }
+#ifndef NON_MATCHING
+    next_iter:
+        {
+            register s32 next asm("r2") = i + 1;
+            i = next;
+            if (next > 1) {
+                break;
+            }
+        }
+#endif
     }
 }
-END_NONMATCH
 
 bool16 sub_8039538(s32 qLeft, s32 qTop, s32 width, s32 height, u8 kind, Player *p)
 {

@@ -417,14 +417,18 @@ void InitDebrisSprites(Boulder *boulder)
     }
 }
 
-// (99.90%) https://decomp.me/scratch/8XNhi
-NONMATCH("asm/non_matching/game/interactables/boulder__sub_804A1E0.inc", void sub_804A1E0(void))
+void sub_804A1E0(void)
 {
     bool32 isOnScreen = FALSE;
     Boulder *boulder = TASK_DATA(gCurTask);
     Sprite *s = &boulder->s;
     Sprite *s2;
     MapEntity *me = boulder->base.me;
+#ifndef NON_MATCHING
+    // TODO: Fake-match (shift GCSE hash bucket for stack slot order)
+    s32 _d0, _d1, _d2, _d3, _d4, _d5, _d6, _d7, _d8, _d9, _d10, _d11, _d12;
+    s32 _d13, _d14, _d15, _d16, _d17, _d18, _d19, _d20, _d21, _d22, _d23, _d24;
+#endif
     s16 worldX, worldY;
     u32 sl;
     s16 i;
@@ -489,7 +493,6 @@ NONMATCH("asm/non_matching/game/interactables/boulder__sub_804A1E0.inc", void su
         DisplaySprite(s);
     }
 }
-END_NONMATCH
 
 void TaskDestructor_Boulder(struct Task *t)
 {

@@ -176,8 +176,7 @@ void CreateBigAirBubble(s16 worldX, s16 worldY, u8 variant)
     UpdateSpriteAnimation(s);
 }
 
-// (95.27%) https://decomp.me/scratch/h2YEn
-NONMATCH("asm/non_matching/game/interactables/air_bubbles__Task_BigAirBubble.inc", void Task_BigAirBubble(void))
+void Task_BigAirBubble(void)
 {
     BigAirBubble *bubble = TASK_DATA(gCurTask);
     Sprite *s = &bubble->s;
@@ -225,7 +224,17 @@ NONMATCH("asm/non_matching/game/interactables/air_bubbles__Task_BigAirBubble.inc
                 bubble->qWorldY = qWorldY - timeVal;
 
                 // goto _08043D14_sine
+#ifndef NON_MATCHING
+                // TODO: Fake-match (prevent agbcc from hoisting gSineTable before gStageData.timer)
+                {
+                    s32 idx = gStageData.timer * 27;
+                    asm("" : "+r"(idx));
+                    idx %= SIN_PERIOD;
+                    bubble->qWorldX += SIN_24_8(idx);
+                }
+#else
                 bubble->qWorldX += SIN_24_8((gStageData.timer * 27) % SIN_PERIOD);
+#endif
             }
         } else {
             TaskDestroy(gCurTask);
@@ -247,12 +256,25 @@ NONMATCH("asm/non_matching/game/interactables/air_bubbles__Task_BigAirBubble.inc
             bubble->qWorldY = qWorldY - timeVal;
 
             // goto _08043D14_sine
+#ifndef NON_MATCHING
+            // TODO: Fake-match (prevent agbcc from hoisting gSineTable before gStageData.timer)
+            {
+                s32 idx = gStageData.timer * 57;
+                asm("" : "+r"(idx));
+                idx %= SIN_PERIOD;
+                bubble->qWorldX += SIN_24_8(idx);
+            }
+#else
             bubble->qWorldX += SIN_24_8((gStageData.timer * 57) % SIN_PERIOD);
+#endif
         }
     }
     // _08043D2A
     worldX = I(bubble->qWorldX);
     worldY = I(bubble->qWorldY);
+#ifndef NON_MATCHING
+    asm("" : "+r"(worldX), "+r"(worldY));
+#endif
     if (!sub_802C140(worldX, worldY, worldX - gCamera.x, worldY - gCamera.y)) {
         TaskDestroy(gCurTask);
         return;
@@ -260,7 +282,6 @@ NONMATCH("asm/non_matching/game/interactables/air_bubbles__Task_BigAirBubble.inc
 
     sub_8043D98();
 }
-END_NONMATCH
 
 void TaskDestructor_AirBubbles(struct Task *t)
 {

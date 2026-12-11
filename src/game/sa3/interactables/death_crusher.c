@@ -90,8 +90,7 @@ void CreateEntity_DeathCrusher(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     InitSprite(s, crusher->hasLED);
 }
 
-// (99.68%) https://decomp.me/scratch/YDegv
-NONMATCH("asm/non_matching/game/interactables/death_crusher__Task_DeathCrusher.inc", void Task_DeathCrusher(void))
+void Task_DeathCrusher(void)
 {
     DeathCrusher *crusher = TASK_DATA(gCurTask);
     Sprite *s = &crusher->s;
@@ -99,12 +98,14 @@ NONMATCH("asm/non_matching/game/interactables/death_crusher__Task_DeathCrusher.i
     s16 i;
     s32 qWorldX, qWorldY, qPathTop;
 #ifndef NON_MATCHING
+    // TODO: Fake-match (pin qPathHeight/qBottom to match agbcc reload register choices)
     register s32 qPathHeight asm("r6");
+    register s32 qBottom asm("r0");
 #else
     s32 qPathHeight;
+    s32 qBottom;
 #endif
     s32 r4;
-    s32 qBottom;
     s32 timer;
     s32 qCrusherX, qCrusherY;
     u32 modVal;
@@ -115,7 +116,15 @@ NONMATCH("asm/non_matching/game/interactables/death_crusher__Task_DeathCrusher.i
 
     modVal = 127;
     qPathTop = qWorldY + Q(me->d.sData[1] * (TILE_SIZE_4BPP / 4));
+#ifndef NON_MATCHING
+    {
+        register u32 h asm("r0") = me->d.uData[3];
+        asm("" : "+r"(h));
+        qPathHeight = Q(h * (TILE_SIZE_4BPP / 4));
+    }
+#else
     qPathHeight = Q(me->d.uData[3] * (TILE_SIZE_4BPP / 4));
+#endif
 
     qCrusherX = crusher->qWorldX;
     qCrusherY = crusher->qWorldY;
@@ -123,16 +132,26 @@ NONMATCH("asm/non_matching/game/interactables/death_crusher__Task_DeathCrusher.i
     r4 &= modVal;
 
     if (r4 < 64) {
+#ifndef NON_MATCHING
+        s32 bottom = (qPathTop + qPathHeight);
+        register s32 h asm("r0") = qPathHeight;
+        asm("" : "+r"(h));
+
+        crusher->qWorldY = bottom - ((h * r4) >> 6);
+#else
         qBottom = (qPathTop + qPathHeight);
 
         crusher->qWorldY = qBottom - ((qPathHeight * r4) >> 6);
+#endif
     } else if (r4 < 80) {
         // _08041C1C+0x4
         crusher->qWorldY = qPathTop;
         crusher->unused44 = 0;
     } else if (r4 < 96) {
         // _08041C34+0x4
-
+#ifndef NON_MATCHING
+        asm("" : "+r"(qPathTop));
+#endif
         qBottom = qPathTop + ((s16)(r4 & 0x4) << 6);
         crusher->qWorldY = qBottom;
     } else if (r4 < 104) {
@@ -146,7 +165,17 @@ NONMATCH("asm/non_matching/game/interactables/death_crusher__Task_DeathCrusher.i
         }
 
         qBottom = qPathTop + qPathHeight;
+#ifndef NON_MATCHING
+        asm("" : "+r"(qBottom));
+        {
+            register s32 mask asm("r1") = 3;
+            r4 &= mask;
+            asm("" : "+r"(r4));
+            qBottom += QS(r4);
+        }
+#else
         qBottom += QS(r4 & 3);
+#endif
 
         crusher->qWorldY = qBottom;
     } else {
@@ -226,7 +255,6 @@ NONMATCH("asm/non_matching/game/interactables/death_crusher__Task_DeathCrusher.i
 
     UpdateAnimations();
 }
-END_NONMATCH
 
 static void InitSprite(Sprite *s, u8 hasLED)
 {

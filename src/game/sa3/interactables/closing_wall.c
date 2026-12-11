@@ -63,14 +63,19 @@ void CreateEntity_ClosingWall(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     sub_804AC58(wall);
 }
 
-// (99.84%) https://decomp.me/scratch/ximFR (by idefix)
-NONMATCH("asm/non_matching/game/interactables/closing_wall__Task_ClosingWall.inc", void Task_ClosingWall(void))
+void Task_ClosingWall(void)
 {
     ClosingWall *const wall = TASK_DATA(gCurTask);
     s16 i = 0;
     s16 j = 0;
     s16 sp4, sp8, spC, sp10;
     s16 worldX;
+#ifndef NON_MATCHING
+    // TODO: Fake-match (keep wy in r5 without shifting p/wy allocation)
+    register s16 wy asm("r5");
+#else
+    s16 wy;
+#endif
     s16 worldY;
 
     if (wall->state != WALLSTATE_2) {
@@ -97,14 +102,15 @@ NONMATCH("asm/non_matching/game/interactables/closing_wall__Task_ClosingWall.inc
             const s32 wallWorldXCopy = wall->worldX;
 
             if (j != 0) {
-                r4 = wallWorldXCopy + wall->unk5E;
+                s32 t = wallWorldXCopy + wall->unk5E;
+                r4 = t;
             } else {
                 r4 = wallWorldXCopy - wall->unk5E;
             }
-            worldY = wall->worldY;
+            wy = wall->worldY;
 
             if (!sub_802C0D4(p)) {
-                const s32 res = sub_8020950(s, r4, worldY, p, 0);
+                const s32 res = sub_8020950(s, r4, wy, p, 0);
 
                 if (res & 0x10000) {
                     p->qWorldY += Q_8_8(res);
@@ -162,7 +168,6 @@ NONMATCH("asm/non_matching/game/interactables/closing_wall__Task_ClosingWall.inc
 
     sub_804ACF0();
 }
-END_NONMATCH
 
 void sub_804AC58(ClosingWall *wall)
 {
