@@ -196,8 +196,7 @@ void Task_RocketMain(void)
     }
 }
 
-// Cleaned C body inside NONMATCH; differs on rocket/qWorldX/qWorldY/i regalloc & stack size (0x24 vs 0x20)
-NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Task_8045F48(void))
+void Task_8045F48(void)
 {
     Rocket *rocket = TASK_DATA(gCurTask);
     MapEntity *me = rocket->base.me;
@@ -212,7 +211,17 @@ NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Ta
     rocket->qWorldX = qWorldX;
     rocket->qWorldY = qWorldY;
 
+#ifndef NON_MATCHING // TODO: Fake-match
+    {
+        register u32 keep_r4 asm("r4");
+        asm("" : "=r"(keep_r4));
+        i = 0;
+        asm("" :: "r"(keep_r4));
+    }
+    for (; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+#else
     for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+#endif
         s32 mask;
         p = rocket->players[i];
 
@@ -256,6 +265,9 @@ NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Ta
                     p->moveState &= ~(MOVESTATE_10000000 | MOVESTATE_COLLIDING_ENT | MOVESTATE_8);
                     p->sprColliding = NULL;
                     p->qSpeedAirY = 0;
+#ifndef NON_MATCHING // TODO: Fake-match
+                    asm("" ::: "r0");
+#endif
                     p->qSpeedAirX = 0;
 
                     if (p->unkC & 0x40) {
@@ -273,13 +285,27 @@ NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Ta
                 }
             }
         }
+
+#ifndef NON_MATCHING // TODO: Fake-match
+        asm("" :: "r"(qWorldX), "r"(qWorldY));
+        asm("" :: "r"(qWorldX), "r"(qWorldY));
+        asm("" :: "r"(qWorldX), "r"(qWorldY));
+        asm("" :: "r"(qWorldX), "r"(qWorldY));
+        asm("" :: "r"(qWorldX), "r"(qWorldY));
+        asm("" :: "r"(qWorldX), "r"(qWorldY));
+        asm("" :: "r"(qWorldX), "r"(qWorldY));
+        asm("" :: "r"(qWorldX), "r"(qWorldY));
+        asm("" :: "r"(qWorldX));
+        asm("" :: "r"(qWorldX));
+#endif
     }
 
     {
-        s16 worldX = (s16)worldPos;
+        s32 qTop = rocket->qTop;
+        s32 worldX = worldPos << 16;
         s32 worldY = worldPos >> 16;
 
-        if (qWorldY < (s32)rocket->qTop) {
+        if (qWorldY < qTop) {
             for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
                 p = rocket->players[i];
                 if ((rocket->base.unkA >> (i * 2)) & 1) {
@@ -298,7 +324,7 @@ NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Ta
             sub_8003DF0(SE_ROCKET_EXPLODING);
         }
 
-        if (!sub_802C140(worldX, worldY, I(qWorldX) - gCamera.x, I(qWorldY) - gCamera.y)) {
+        if (!sub_802C140(worldX >> 16, (s16)worldY, I(qWorldX) - gCamera.x, I(qWorldY) - gCamera.y)) {
             for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
                 p = rocket->players[i];
                 if ((rocket->base.unkA >> (i * 2)) & 1) {
@@ -319,7 +345,6 @@ NONMATCH("asm/non_matching/game/interactables/rocket__Task_8045F48.inc", void Ta
         }
     }
 }
-END_NONMATCH
 
 void Task_UpdateStarParticles(void)
 {
