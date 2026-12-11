@@ -21,6 +21,7 @@
 #include "lib/agb_flash/flash_internal.h"
 #include "platform/shared/dma.h"
 #include "platform/shared/input.h"
+#include "platform/shared/rom_loader.h"
 
 #if ENABLE_AUDIO
 #include "platform/shared/audio/cgb_audio.h"
@@ -148,6 +149,10 @@ int main(int argc, char **argv)
     freopen("CON", "w", stdout);
 #endif
 
+    if (!RomLoader_Init(argc, argv)) {
+        return 1;
+    }
+
     ReadSaveFile("sa1.sav");
 
     // Prevent the multiplayer screen from being drawn ( see core.c:EngineInit() )
@@ -158,6 +163,7 @@ int main(int argc, char **argv)
         // Required or it makes an infinite loop
         cgb_audio_init(48000);
         AgbMain();
+        RomLoader_Shutdown();
         return 1;
     }
 
@@ -258,6 +264,7 @@ int main(int argc, char **argv)
 #endif
     AgbMain();
 
+    RomLoader_Shutdown();
     return 0;
 }
 
