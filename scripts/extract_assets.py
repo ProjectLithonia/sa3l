@@ -8,12 +8,14 @@ from pathlib import Path
 from typing import Callable, Dict
 
 from extractors.common import load_rom, write_if_changed
+from extractors.gfx_data_0 import GFX_DATA_0_TARGETS
 from extractors.trivial import TRIVIAL_TARGETS
 
 TargetFn = Callable[[bytes], str]
 
 TARGETS: Dict[str, TargetFn] = OrderedDict()
 TARGETS.update(TRIVIAL_TARGETS)
+TARGETS.update(GFX_DATA_0_TARGETS)
 
 
 def main(argv=None) -> int:

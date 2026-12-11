@@ -382,7 +382,7 @@ SECTIONS {
         *libc.a:ef_pow.o(.rodata);
         *libc.a:s_rint.o(.rodata);
 
-        data/gfx_data_0.o(.rodata);
+        extracted/data/gfx_data_0.o(.rodata);
         extracted/data/unk_singlepak_rl_data.o(.rodata);
         src/data/sa3/animations/animations.o(.rodata);
         src/data/sa3/animations/animation_table.o(.data);
