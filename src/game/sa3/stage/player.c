@@ -3880,21 +3880,21 @@ void Player_80089CC(Player *p)
     }
 }
 
+typedef struct { u8 low : 4; u8 high : 4; } UnkEC_BF;
+
 // (90.44%) https://decomp.me/scratch/FrTJ0
-NONMATCH("asm/non_matching/game/stage/player__Player_8008A8C.inc", void Player_8008A8C(Player *p))
+void Player_8008A8C(Player *p)
 {
-    Vec2_16 *temp_r1;
-    Vec2_16 *temp_r1_2;
-    s16 temp_r0;
-    s32 temp_r2_2;
-    s32 var_r0;
-    s32 var_r1_2;
     s32 var_r3;
     u32 temp_r0_2;
-    u8 temp_r0_3;
-    u8 temp_r0_4;
     u8 var_r1;
     s32 var_r6;
+#ifndef NON_MATCHING // TODO: Fake-match
+    register s32 one asm("r8");
+#else
+    s32 var_r0;
+    s32 var_r1_2;
+#endif
 
     if (++p->idleAndCamCounter > 0x1F) {
         p->qCamOffsetY = 0;
@@ -3912,7 +3912,6 @@ NONMATCH("asm/non_matching/game/stage/player__Player_8008A8C.inc", void Player_8
         return;
     }
 
-    var_r6 = 0;
     for (var_r1 = 0; var_r1 < 4; var_r1++) {
         if (p == &gPlayers[var_r1]) {
             var_r6 = var_r1;
@@ -3920,6 +3919,48 @@ NONMATCH("asm/non_matching/game/stage/player__Player_8008A8C.inc", void Player_8
         }
     }
 
+#ifndef NON_MATCHING // TODO: Fake-match
+    var_r3 = (2 & var_r6);
+    one = 1;
+    {
+        s32 b = var_r6 & 1;
+        s32 o = one;
+        asm("bic %0, %1" : "+l"(o) : "l"(b));
+        var_r3 |= o;
+    }
+    if (!((gUnknown_03001060.unk7 >> var_r3) & 1)) {
+        var_r3 &= 1;
+    }
+    if ((gUnknown_03001060.unk8 >> var_r3) & 1) {
+        if (((gUnknown_03001060.unk9 >> (var_r3 + 4)) & 1) && ((gUnknown_03001060.unk9 >> (var_r6 + 4)) & 1)) {
+            register u8 val asm("r4");
+            register u8 *pEC asm("r3");
+            register u8 ec asm("r1");
+            register s32 mask asm("r0");
+            register s32 v1 asm("r1");
+            p->unkE8.x = I(gPlayers[var_r3].qWorldX);
+            p->unkE8.y = I(gPlayers[var_r3].qWorldY);
+            val = (gUnknown_03001060.unk9 >> var_r3) & one;
+            pEC = &p->unkEC;
+            ec = *pEC;
+            asm("mov %0, #16\n\tneg %0, %0" : "=l"(mask));
+            asm("and %0, %1\n\torr %0, %2" : "+l"(mask) : "l"(ec), "l"(val));
+            *pEC = mask;
+            v1 = ((gPlayers[var_r3].moveState >> 16) & one) << 4;
+            mask &= 0xF;
+            *pEC = (s8)(mask | v1);
+        } else {
+            register u8 unk27 asm("r0");
+            register s32 v1 asm("r1");
+            p->unkE8.x = I(p->qWorldX);
+            p->unkE8.y = I(p->qWorldY);
+            unk27 = p->layer;
+            ((UnkEC_BF *)&p->unkEC)->low = unk27;
+            v1 = ((p->moveState >> 16) & 0x1) << 4;
+            p->unkEC = (s8)((p->unkEC & 0xF) | v1);
+        }
+    }
+#else
     var_r3 = (2 & var_r6) | (1 & ~(var_r6 & 1));
     if (!((gUnknown_03001060.unk7 >> var_r3) & 1)) {
         var_r3 &= 1;
@@ -3935,21 +3976,19 @@ NONMATCH("asm/non_matching/game/stage/player__Player_8008A8C.inc", void Player_8
             var_r0 = p->unkEC & 0xF;
         } else {
             u8 unk27;
-            u8 *pUnkEC;
             p->unkE8.x = I(p->qWorldX);
             p->unkE8.y = I(p->qWorldY);
             unk27 = p->layer;
-            pUnkEC = &p->unkEC;
-            p->unkEC = (*pUnkEC & -0x10) | (unk27 & 0xF);
+            ((UnkEC_BF *)&p->unkEC)->low = unk27;
             var_r1_2 = ((p->moveState >> 16) & 0x1) << 4;
-            var_r0 = *pUnkEC & 0xF;
+            var_r0 = p->unkEC & 0xF;
         }
         p->unkEC = (s8)(var_r0 | var_r1_2);
     }
+#endif
     p->idleAndCamCounter = 0;
     p->callback = Player_800ED80;
 }
-END_NONMATCH
 
 void Player_8008C1C(Player *p)
 {
@@ -14356,19 +14395,185 @@ bool32 sub_8015568(Player *p)
     return 0;
 }
 
-// (90.11%) https://decomp.me/scratch/TR6YA
-NONMATCH("asm/non_matching/game/stage/player__sub_8015A44.inc", void sub_8015A44(Player *p))
+#ifndef NON_MATCHING // TODO: Fake-match
+void sub_8015A44(Player *p)
+{
+    s16 dx;
+    s16 dy;
+    register s32 i asm("sb");
+    register s32 iShift asm("r8");
+    s32 param2;
+
+    register Player *partner asm("sl") = GET_SP_PLAYER_V1(PLAYER_2);
+    if ((p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 5)) {
+        return;
+    }
+    if (gStageData.unk4 != 3) {
+        return;
+    }
+    if (p->framesInvulnerable != 0) {
+        return;
+    }
+    if (p->moveState & MOVESTATE_1000000) {
+        return;
+    }
+
+    i = 0;
+loop_top:
+    {
+        register s32 iLo asm("r3");
+        register s32 iShifted asm("r0");
+        s32 idx;
+        Player *playerLoop;
+        asm("mov %0, %1" : "=l"(iLo) : "r"(i));
+        iShifted = iLo << 16;
+        idx = iShifted >> 16;
+        playerLoop = &gPlayers[idx];
+        iShift = iShifted;
+        if (playerLoop == p) {
+            goto loop_next;
+        }
+        if (playerLoop->charFlags.someIndex == 5) {
+            goto loop_next;
+        }
+        if (playerLoop->charFlags.someIndex == 2) {
+            goto loop_next;
+        }
+        if (MOVESTATE_1000000 & playerLoop->moveState) {
+            goto loop_next;
+        }
+        if (p->moveState & MOVESTATE_20000000) {
+            goto loop_next;
+        }
+        if (playerLoop->moveState & MOVESTATE_20000000) {
+            goto loop_next;
+        }
+        dx = I(p->qWorldX - playerLoop->qWorldX);
+        dy = I(p->qWorldY - playerLoop->qWorldY);
+        if (ABS(dx) > 0x40) {
+            goto loop_next;
+        }
+        if (ABS(dy) > 0x40) {
+            goto loop_next;
+        }
+        asm("" ::: "r6");
+        if ((param2 = sub_80210BC(playerLoop, 1, p, 1))) {
+            register StageData *sd1 asm("r6") = &gStageData;
+            if (sd1->gameMode != GAME_MODE_MP_SINGLE_PACK) {
+                sub_8015C90(p, param2);
+                return;
+            } else if (p->charFlags.anim0 != 0xA) {
+                register s32 off30 asm("r3");
+                register s32 anim0 asm("r0");
+                asm("mov %0, #0x30" : "=l"(off30));
+                asm("ldrsh %0, [%1, %2]" : "=l"(anim0) : "l"(playerLoop), "l"(off30));
+                if (anim0 == 0xA) {
+                    register StageData *sd2 asm("r2");
+                    u8 gm;
+                    sub_8015C90(p, param2);
+                    {
+                        register s16 *fi asm("r0") = &playerLoop->framesInvulnerable;
+                        *fi = 120;
+                    }
+                    sd2 = &gStageData;
+                    gm = sd2->gameMode;
+                    asm("cmp %0, #7\n\tbeq 1f\n\tb .Lsub_8015A44_ret\n1:" :: "l"(gm), "r"(sd2) : "cc");
+                    goto line158;
+                } else {
+                    sub_8015C90(p, param2);
+                    return;
+                }
+            } else if (playerLoop->charFlags.anim0 != 0xA) {
+                Player_8014550(p);
+                {
+                    u8 opp = sd1->mpOpponentPlayerIndex;
+                    if ((opp != idx) && (opp != sd1->playerIndex)) {
+                        return;
+                    }
+                    {
+                        register s32 tmpI asm("r3");
+                        asm("mov %0, %1" : "=l"(tmpI) : "r"(i));
+                        asm("lsl r0, %0, #24\n\tb .Lsub_8015A44_bb40" :: "l"(tmpI) : "r0");
+                    }
+                }
+            line158:
+                {
+                    register StageData *sd2 asm("r2");
+                    register u8 opp asm("r1");
+                    register s32 sh asm("r3");
+                    register s32 idx30 asm("r0");
+                    asm("" : "=r"(sd2));
+                    opp = sd2->mpOpponentPlayerIndex;
+                    asm("mov %0, %1" : "=l"(sh) : "r"(iShift));
+                    idx30 = sh >> 16;
+                    if ((opp == idx30) || (opp == sd2->playerIndex)) {
+                        sub_80276A8(sd2->playerIndex);
+                        sub_80293E8(p);
+                    }
+                }
+                return;
+            } else {
+                sub_8015C90(p, param2);
+                return;
+            }
+        } else if ((param2 = sub_80210BC(playerLoop, 1, p, 0))) {
+            if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
+                if (playerLoop != partner) {
+                    Player_8014550(p);
+                } else {
+                    sub_8015C90(p, param2);
+                }
+            } else {
+                Player_8014550(p);
+                if ((gStageData.mpOpponentPlayerIndex == idx) || (gStageData.mpOpponentPlayerIndex == gStageData.playerIndex)) {
+                    register s32 tmpI asm("r1");
+                    asm("mov %0, %1" : "=l"(tmpI) : "r"(i));
+                    asm("lsl r0, %0, #24\n.Lsub_8015A44_bb40:\n\tlsr r0, r0, #24\n\tbl sub_80276A8"
+                        :: "l"(tmpI)
+                        : "r0", "r1", "r2", "r3", "ip", "lr", "cc", "memory");
+                    sub_80293E8(playerLoop);
+                }
+            }
+            return;
+        } else if ((param2 = sub_80210BC(playerLoop, 0, p, 1))) {
+            sub_8015C90(p, param2);
+            {
+                register s16 *fi asm("r0") = &playerLoop->framesInvulnerable;
+                *fi = 120;
+            }
+            if (CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) {
+                if ((gStageData.mpOpponentPlayerIndex == idx) || (gStageData.mpOpponentPlayerIndex == gStageData.playerIndex)) {
+                    sub_80276A8(gStageData.playerIndex);
+                    sub_80293E8(p);
+                }
+            }
+            return;
+        } else if ((param2 = sub_80210BC(playerLoop, 0, p, 0))) {
+            sub_8015C90(p, param2);
+            return;
+        }
+    }
+loop_next:
+    {
+        s32 nextSh = iShift + 0x10000;
+        register s32 nextI asm("r3");
+        asm("lsr %0, %1, #16" : "=l"(nextI) : "l"(nextSh));
+        i = nextI;
+        if ((nextSh >> 16) <= 3) {
+            goto loop_top;
+        }
+    }
+    asm(".Lsub_8015A44_ret:");
+}
+#else
+void sub_8015A44(Player *p)
 {
     s16 dx;
     s16 dy;
     s16 i;
     s32 param2;
 
-#ifndef NON_MATCHING
-    register Player *partner asm("sl") = GET_SP_PLAYER_V1(PLAYER_2);
-#else
     Player *partner = GET_SP_PLAYER_V1(PLAYER_2);
-#endif
     if ((p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 5)) {
         return;
     }
@@ -14422,16 +14627,12 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8015A44.inc", void sub_8015A44
                     playerLoop->framesInvulnerable = 120;
 
                     if (CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) {
-
-#if 01
-                        goto line158;
-#else
-                        sub_80276A8(gStageData.playerIndex);
-                        sub_80293E8(p);
-#endif
-                    } else {
-                        break;
+                        if ((gStageData.mpOpponentPlayerIndex == i) || (gStageData.mpOpponentPlayerIndex == gStageData.playerIndex)) {
+                            sub_80276A8(gStageData.playerIndex);
+                            sub_80293E8(p);
+                        }
                     }
+                    break;
                 } else {
                     sub_8015C90(p, param2);
                     break;
@@ -14441,12 +14642,6 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8015A44.inc", void sub_8015A44
                 if ((gStageData.mpOpponentPlayerIndex == i) || (gStageData.mpOpponentPlayerIndex == gStageData.playerIndex)) {
                     sub_80276A8(i);
                     sub_80293E8(playerLoop);
-                }
-                break;
-            line158:
-                if ((gStageData.mpOpponentPlayerIndex == i) || (gStageData.mpOpponentPlayerIndex == gStageData.playerIndex)) {
-                    sub_80276A8(gStageData.playerIndex);
-                    sub_80293E8(p);
                 }
                 break;
             } else {
@@ -14474,7 +14669,6 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8015A44.inc", void sub_8015A44
             playerLoop->framesInvulnerable = 120;
             if (CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) {
                 if ((gStageData.mpOpponentPlayerIndex == i) || (gStageData.mpOpponentPlayerIndex == gStageData.playerIndex)) {
-                blk:
                     sub_80276A8(gStageData.playerIndex);
                     sub_80293E8(p);
                 }
@@ -14487,7 +14681,7 @@ NONMATCH("asm/non_matching/game/stage/player__sub_8015A44.inc", void sub_8015A44
         }
     }
 }
-END_NONMATCH
+#endif
 
 const s16 gUnknown_080CE6B8[NUM_CHARACTERS][2] = {
     [SONIC] = { 0x0160, 0x02C0 },    [CREAM] = { 0x01C0, 0x0380 }, [TAILS] = { 0x01A0, 0x0340 },

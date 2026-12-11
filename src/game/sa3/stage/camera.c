@@ -1577,7 +1577,7 @@ void sub_8050E78(void)
 }
 
 //
-NONMATCH("asm/non_matching/game/stage/cam__sub_8050EE4.inc", void sub_8050EE4(void))
+void sub_8050EE4(void)
 {
     s8 sp[0x20];
     s16 var_r1;
@@ -1591,6 +1591,9 @@ NONMATCH("asm/non_matching/game/stage/cam__sub_8050EE4.inc", void sub_8050EE4(vo
     gBgScrollRegs[3][0] = (gCamera.x >> 4) & 0xFF;
     gBgScrollRegs[3][1] = ((gCamera.y >> 0xA) < 0x60) ? (u32)gCamera.y >> 9 : 0x60;
     oldScrollY = gBgScrollRegs[3][1];
+#ifndef NON_MATCHING // TODO: Fake-match
+    asm("" :: "r"(oldScrollY));
+#endif
     gBgScrollRegs[3][1] += 256;
 
     gBgScrollRegs[0][0] = (gCamera.x >> 3) & 0xFF;
@@ -1607,8 +1610,21 @@ NONMATCH("asm/non_matching/game/stage/cam__sub_8050EE4.inc", void sub_8050EE4(vo
     for (var_r1 = 0; var_r1 < DISPLAY_HEIGHT; var_r1++) {
         s16 index = (oldScrollY + var_r1);
         s8 val;
+#ifndef NON_MATCHING // TODO: Fake-match
+        s32 v;
+#endif
         index >>= 3;
         val = sp[index];
+#ifndef NON_MATCHING
+        v = val;
+        if ((s8)v == 0) {
+            *var_r3 = 0;
+        } else if ((s8)v == -1) {
+            *var_r3 = (gCamera.x >> 6) & 0xFF;
+        } else {
+            *var_r3 = (temp_r6 >> (4 - val)) & 0xFF;
+        }
+#else
         if (val == 0) {
             *var_r3 = 0;
         } else if (val == -1) {
@@ -1616,11 +1632,11 @@ NONMATCH("asm/non_matching/game/stage/cam__sub_8050EE4.inc", void sub_8050EE4(vo
         } else {
             *var_r3 = (temp_r6 >> (4 - val)) & 0xFF;
         }
+#endif
 
         var_r3++;
     }
 }
-END_NONMATCH
 
 void sub_8050FF0(void)
 {

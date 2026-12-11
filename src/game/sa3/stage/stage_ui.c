@@ -392,7 +392,7 @@ void sub_80219E8(void)
 }
 
 // (99.5% reg-swap) https://decomp.me/scratch/kY8aP
-NONMATCH("asm/non_matching/game/stgui__sub_8021A64.inc", void sub_8021A64(void))
+void sub_8021A64(void)
 {
     StageData *sd = &gStageData;
     s32 sp0;
@@ -512,6 +512,12 @@ NONMATCH("asm/non_matching/game/stgui__sub_8021A64.inc", void sub_8021A64(void))
             if (rings == 0) {
                 var_r5 = (u32)(0 - (gStageData.timer & 0x10)) >> 0x1F;
             }
+#ifndef NON_MATCHING // TODO: Fake-match
+            asm("");
+            asm("");
+            asm("");
+            asm("");
+#endif
             s = &strc->base.sprites4[temp_r0_3];
             s->x = UI_RINGS_X - 8;
             s->y = 18 - baseY;
@@ -612,7 +618,6 @@ NONMATCH("asm/non_matching/game/stgui__sub_8021A64.inc", void sub_8021A64(void))
         DisplaySprite(s);
     }
 }
-END_NONMATCH
 
 Task *sub_8021EE8(void)
 {
@@ -823,16 +828,16 @@ void sub_8022198(void)
     s->prevVariant = -1;
 }
 
-// (92.54%) https://decomp.me/scratch/W5nr5
-NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(void))
+void sub_8022234(void)
 {
-    s32 sp0[2];
+    s32 sp0_0;
+    s32 sp0_1;
     s8 sp8;
     u32 spC;
-    s32 sp10[2];
+    s32 sp10_0;
+    s32 sp10_1;
     s16 baseY;
     Player *temp_r6_3;
-    Sprite *temp_r7;
     Sprite *s;
     s16 temp_r4_2;
     s32 temp_r4_3;
@@ -854,11 +859,11 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
 
     baseY = strc->base.unk0;
     timer = gStageData.levelTimer;
-    sp0[1] = Div(timer, 60);
-    sp0[0] = Div(sp0[1], 60);
-    sp0[1] -= sFrameCountPerSecond[sp0[0]];
-    timer -= sFrameCountPerSecond[sp0[1]];
-    temp_r5 = timer - gUnknown_080CFA28[sp0[0]];
+    sp0_1 = Div(timer, 60);
+    sp0_0 = Div(sp0_1, 60);
+    sp0_1 -= sFrameCountPerSecond[sp0_0];
+    timer -= sFrameCountPerSecond[sp0_1];
+    temp_r5 = timer - gUnknown_080CFA28[sp0_0];
     levelTimer = gStageData.levelTimer;
     max = TIME(9, 0);
     spC = 0;
@@ -868,13 +873,17 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
     if (((u32)gStageData.levelTimer > 0x87EFU) && (temp_r5 == 0)) {
         m4aSongNumStart(SE_139);
     }
-    temp_r7 = &strc->base.sprites4[gUnknown_080CF936[temp_r5][0] - 10];
-    temp_r7->x = 0x90;
-    var_sb = temp_r7->y = 18 - baseY;
-    UpdateSpriteAnimation(temp_r7);
-    temp_r7->palId = spC;
-    DisplaySprite(temp_r7);
-    temp_r7->palId = 0;
+    s = &strc->base.sprites4[gUnknown_080CF936[temp_r5][0] - 10];
+    s->x = 0x90;
+    {
+        s32 y = 18;
+        var_sb = y - baseY;
+    }
+    s->y = var_sb;
+    UpdateSpriteAnimation(s);
+    s->palId = spC;
+    DisplaySprite(s);
+    s->palId = 0;
     s = &strc->base.sprites4[gUnknown_080CF936[temp_r5][1] - 10];
     s->x = 0x98;
     s->y = var_sb;
@@ -887,14 +896,14 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
     s->y = 17 - baseY;
     UpdateSpriteAnimation(s);
     DisplaySprite(s);
-    s = &strc->base.sprites4[gUnknown_080CF8BC[sp0[1]][0]];
+    s = &strc->base.sprites4[gUnknown_080CF8BC[sp0_1][0]];
     s->x = 0x7A;
     s->y = var_sb;
     UpdateSpriteAnimation(s);
     s->palId = spC;
     DisplaySprite(s);
     s->palId = 0;
-    s = &strc->base.sprites4[gUnknown_080CF8BC[sp0[1]][1]];
+    s = &strc->base.sprites4[gUnknown_080CF8BC[sp0_1][1]];
     s->x = 0x82;
     s->y = var_sb;
     UpdateSpriteAnimation(s);
@@ -906,7 +915,7 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
     s->y = 17 - baseY;
     UpdateSpriteAnimation(s);
     DisplaySprite(s);
-    s = &strc->base.sprites4[sp0[0]];
+    s = &strc->base.sprites4[sp0_0];
     s->x = 0x6E;
     s->y = var_sb;
     UpdateSpriteAnimation(s);
@@ -918,9 +927,12 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
     temp_r4_3 = (s16)(temp_r4_2 - (temp_r6_2 * 100));
     temp_r0_3 = (s8)Div(temp_r4_3, 10);
     sp8 = (temp_r4_3 - (temp_r0_3 * 10));
-    palId = 0;
-    if (gStageData.rings == 0) {
-        palId = (u32)(0 - (gStageData.timer & 0x10)) >> 0x1F;
+    {
+        s32 rings = gStageData.rings;
+        palId = 0;
+        if (rings == 0) {
+            palId = (u32)(0 - (gStageData.timer & 0x10)) >> 0x1F;
+        }
     }
     s = &strc->base.sprites4[temp_r6_2];
     s->x = 40;
@@ -944,8 +956,8 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
     DisplaySprite(s);
     s->palId = 0;
     temp_r0_4 = gRespawnPositions[gStageData.currentLevel];
-    sp10[0] = temp_r0_4->x;
-    sp10[1] = temp_r0_4->y;
+    sp10_0 = temp_r0_4->x;
+    sp10_1 = temp_r0_4->y;
 
     {
         s32 someX;
@@ -957,7 +969,7 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
         if (temp_r0_5->unk4 == 0) {
             var_r8 = someX - temp_r0_4->x;
         } else {
-            var_r8 = r2 - sp10[1];
+            var_r8 = r2 - sp10_1;
         }
     }
 
@@ -967,9 +979,9 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
 
         if ((temp_r6_3->charFlags.someIndex > 0) && (temp_r6_3->charFlags.someIndex < 4)) {
             if (var_sb == 0) {
-                var_r1 = (temp_r6_3->qWorldX >> 8) - sp10[0];
+                var_r1 = (temp_r6_3->qWorldX >> 8) - sp10_0;
             } else {
-                var_r1 = (temp_r6_3->qWorldY >> 8) - sp10[1];
+                var_r1 = (temp_r6_3->qWorldY >> 8) - sp10_1;
             }
             var_r0 = Div(var_r1 * 224, var_r8);
 
@@ -1017,7 +1029,6 @@ NONMATCH("asm/non_matching/game/stage/stgui__sub_8022234.inc", void sub_8022234(
     UpdateSpriteAnimation(s);
     DisplaySprite(s);
 }
-END_NONMATCH
 
 void sub_8022664(s16 pid, Sprite *s)
 {
