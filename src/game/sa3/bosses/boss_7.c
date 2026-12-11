@@ -1855,6 +1855,8 @@ void sub_8077238(Task *task_EggGravity100, u8 arg1, s32 arg2, s32 arg3)
 }
 
 // (72.91%) https://decomp.me/scratch/bXmet
+// Blocker: agbcc global-alloc/reload swaps r5/r6 (strc100 vs temp_r7), spills temp_r3<<24 or sp14 differently,
+// and folds &strc100->unkB4 / &strc100->unk58 differently across branches.
 NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80772F0(EggGravity100 *strc100, u8 pid))
 {
     s32 sp4;
@@ -1864,33 +1866,20 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
     s32 sp14;
     Player *temp_r4;
     Sprite *temp_r0;
-    s16 temp_r3_2;
-    s16 var_r1;
-    s32 *temp_r0_11;
+    u32 temp_r3_2;
+    s32 var_r1;
     s32 *temp_r2;
-    s32 *temp_r2_4;
-    s32 *temp_r2_6;
-    s32 *temp_r3_3;
-    s32 *temp_r3_4;
-    s32 *var_r3_2;
-    s32 temp_r0_10;
     s32 temp_r0_2;
     s32 temp_r1_2;
-    s32 temp_r1_7;
     s32 temp_r3;
     s32 temp_r7;
     s32 var_r0;
     s32 var_r0_2;
-    s32 var_r0_3;
     s32 var_r0_5;
     s32 var_r0_6;
     s32 var_r1_3;
-    s32 var_r1_4;
-    s32 var_r2;
     s8 temp_r0_3;
-    s8 temp_r0_8;
     s8 temp_r1_4;
-    s8 temp_r1_5;
     s8 temp_r2_3;
     s8 temp_r2_5;
     s8 temp_r5;
@@ -1901,26 +1890,22 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
     u32 temp_r1_3;
     u32 temp_r2_2;
     u32 var_r3;
-    u8 *temp_r0_7;
     u8 *var_r7;
-    u8 temp_r0_6;
-    u8 temp_r0_9;
-    u8 temp_r1;
     u8 var_r0_4;
 
-    temp_r1 = pid;
-    sp4 = (s32)temp_r1;
+    sp4 = pid;
     temp_r0 = &strc100->sprCC;
-    temp_r4 = strc100->players[temp_r1];
+    temp_r4 = strc100->players[sp4];
     spC = 0;
     sp10 = 0;
-    temp_r1_2 = (s32)temp_r4->qWorldX >> 8;
+    temp_r7 = I(strc100->qUnkC4.x) - 0xA0;
+    temp_r1_2 = I(temp_r4->qWorldX);
     var_r0 = temp_r1_2 + 0xFFFFFCA0;
     if (var_r0 < 0) {
         var_r0 = temp_r1_2 + 0xFFFFFCAF;
     }
     temp_r0_2 = var_r0 >> 4;
-    sp8 = (s32)(u8)temp_r0_2;
+    sp8 = (u8)temp_r0_2;
     temp_r0_3 = (s8)temp_r0_2;
     if ((s32)temp_r0_3 < 0) {
         sp8 = 0;
@@ -1928,10 +1913,10 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
         sp8 = 0x14;
     }
     temp_r3 = sp8 << 0x18;
-    temp_r5 = (s8)sp8;
-    temp_r7 = (((s32)strc100->qUnkC4.x >> 8) - 0xA0) + (temp_r5 * 0x10);
+    temp_r5 = (s8)(temp_r3 >> 0x18);
+    temp_r7 += temp_r5 * 0x10;
+    sp14 = (s32)(strc100->qUnkC4.y + strc100->unk4[temp_r5]) >> 8;
     temp_r2 = strc100->unk4;
-    sp14 = (s32)(strc100->qUnkC4.y + temp_r2[temp_r5]) >> 8;
     temp_r1_3 = temp_r4->moveState;
     if ((0x20 & temp_r1_3) && (temp_r4->sprColliding == temp_r0) && (strc100->unkB4 == temp_r5)) {
         if (temp_r1_3 & 0x10000) {
@@ -1942,10 +1927,10 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
         temp_r4->qWorldY = var_r0_2 - strc100->unkBC;
     }
     var_r1 = temp_r4->qSpeedAirY;
-    if ((s32)var_r1 < 0) {
+    if (var_r1 < 0) {
         var_r1 = 0 - var_r1;
     }
-    if ((s32)var_r1 > 0x300) {
+    if (var_r1 > 0x300) {
         spC = 1;
     }
     temp_r0_4 = sub_802C0D4(temp_r4);
@@ -1953,9 +1938,13 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
         temp_r0_5 = sub_8020950(temp_r0, temp_r7, sp14, temp_r4, (u8)temp_r0_4);
         temp_r3_2 = temp_r0_5 & 0x10000;
         if (temp_r3_2 != 0) {
-            temp_r4->qWorldY += (s16)(temp_r0_5 << 8);
+            if (temp_r4->moveState & 0x10000) {
+                temp_r4->qWorldY += Q((s8)temp_r0_5);
+            } else {
+                temp_r4->qWorldY += Q((s8)temp_r0_5);
+            }
         } else if (0x20000 & temp_r0_5) {
-            temp_r4->qWorldY = (temp_r4->qWorldY + 0xFFFFFF00) - (s16)(temp_r0_5 << 8);
+            temp_r4->qWorldY = (temp_r4->qWorldY + (s32)0xFFFFFF00) - Q((s8)temp_r0_5);
             temp_r4->qSpeedAirY = temp_r3_2;
         }
     }
@@ -1984,19 +1973,16 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
     } else if ((temp_r4->moveState & 0x20) && (temp_r4->sprColliding == temp_r0)) {
         sp10 = 1;
     }
-    if (sp10 == 0) {
-        temp_r0_7 = &strc100->unkB4;
+    if (sp10 != 0) {
+        var_r7 = &strc100->unkB4;
         temp_r2_5 = strc100->unkB4;
-        var_r7 = temp_r0_7;
-        if (temp_r2_5 == (s8)sp8) {
+        if (temp_r2_5 == (s8)(temp_r3 >> 24)) {
             if ((temp_r2_5 != 0) && (temp_r2_5 != 0x14)) {
                 var_r0_5 = strc100->unk58[temp_r2_5];
                 if (var_r0_5 < 0) {
                     var_r0_5 = 0 - var_r0_5;
                 }
-                if (var_r0_5 > 0x80) {
-
-                } else {
+                if (var_r0_5 <= 0x80) {
                     var_r1_3 = ABS(temp_r2[temp_r2_5]);
                     if (var_r1_3 <= 0xE00) {
                         if (temp_r2[temp_r2_5] != 0) {
@@ -2012,52 +1998,32 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
                     }
                 }
             }
-        } else {
-            if (temp_r2_5 != -1) {
-                var_r1_4 = temp_r2[strc100->unkB4];
-                if (var_r1_4 < 0) {
-                    var_r1_4 = 0 - var_r1_4;
+        } else if (((temp_r2_5 != -1) && (ABS(temp_r2[strc100->unkB4]) <= 0xE00)) || (spC != 0)) {
+            if (((s8)(temp_r3 >> 24) != 0) && ((s8)(temp_r3 >> 24) != 0x14)) {
+                for (var_r1_5 = 0; var_r1_5 <= 20; var_r1_5++) {
+                    if (var_r1_5 != (s8)(temp_r3 >> 24)) {
+                        strc100->unk58[var_r1_5] = 0;
+                    }
                 }
-                if (var_r1_4 > 0xE00) {
-                    spC = 0;
+                if ((spC == 0) && (ABS(temp_r2[temp_r3 >> 24]) <= 0xDFF)) {
+                    strc100->unk58[temp_r3 >> 24] = 0x400;
                 } else {
-                    spC = 1;
+                    strc100->unk58[temp_r3 >> 24] = gUnknown_080D5998[temp_r3 >> 24] + 1;
                 }
-            }
-
-            if (spC != 0) {
-                if ((sp8 != 0) && (sp8 != 0x14)) {
-                    for (var_r1_5 = 0; var_r1_5 < 21; var_r1_5++) {
-                        if (var_r1_5 != sp8) {
-                            strc100->unk58[var_r1_5] = 0;
-                        }
-                    }
-                    if (spC == 0) {
-                        var_r2 = ABS(strc100->unk4[sp8]);
-                        if (var_r2 >= 0xE00) {
-                            strc100->unk58[sp8] = gUnknown_080D5998[sp8] + 1;
-                        } else {
-                            strc100->unk58[sp8] = 0x400;
-                        }
-                    } else {
-                        strc100->unk58[sp8] = gUnknown_080D5998[sp8] + 1;
-                    }
-                    strc100->unkB5 = sp8;
-                    if (temp_r4->moveState & 0x10000) {
-                        temp_r0_11 = strc100->unk58 + ((sp8 << 0x18) >> 0x16);
-                        *temp_r0_11 = 0 - *temp_r0_11;
-                        strc100->unkC0 = 0x80;
-                    } else {
-                        strc100->unkC0 = -0x80;
-                    }
+                strc100->unkB5 = sp8;
+                if (temp_r4->moveState & 0x10000) {
+                    strc100->unk58[temp_r3 >> 24] = -strc100->unk58[temp_r3 >> 24];
+                    strc100->unkC0 = 0x80;
+                } else {
+                    strc100->unkC0 = -0x80;
                 }
             }
         }
         var_r0_4 = sp8;
-
     } else {
+        var_r7 = &strc100->unkB4;
         if ((strc100->unkB4 != -1) && (temp_r2[strc100->unkB4] != 0)) {
-            for (var_r1_2 = 0; var_r1_2 < 21; var_r1_2++) {
+            for (var_r1_2 = 0; var_r1_2 <= 20; var_r1_2++) {
                 if (var_r1_2 != strc100->unkB4) {
                     strc100->unk58[var_r1_2] = 0;
                 }
@@ -2072,7 +2038,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_7__sub_80772F0.inc", void sub_80
         }
         var_r0_4 = 0xFF;
     }
-    strc100->unkB4 = var_r0_4;
+    *var_r7 = var_r0_4;
 }
 END_NONMATCH
 

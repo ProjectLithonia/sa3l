@@ -2412,16 +2412,16 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_808587C.inc", void sub_80
     s16 temp_r0_9;
     u16 var_r2_4;
     u16 var_r4_4;
+    u8 var_r4_2;
+    u8 var_r4_3;
     s16 temp_r0_20;
     u32 temp_r0_25;
     u32 temp_r0_26;
     u32 temp_r0_31;
     u16 temp_r0_34;
     s16 var_r2;
-    u16 var_r4_2;
-    u32 var_r4_3;
     int_vcount var_r5;
-    u32 var_r5_2;
+    u8 var_r5_2;
     int_vcount var_r6;
     u8 temp_r0_11;
     u8 temp_r0_15;
@@ -2533,7 +2533,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_808587C.inc", void sub_80
                                 var_r4_2 += 1;
                             }
                         } else {
-                            var_r4_2 = (u32)(u8)(var_r4_2 - 1);
+                            var_r4_2 = (u8)(var_r4_2 - 1);
                             var_r7 += 1;
                             if ((u32)var_r7 > 0xAU) {
                                 sp4[0] = 1U;
@@ -2643,7 +2643,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_808587C.inc", void sub_80
                     uScreenY = (winreg_t)(screenY - 6);
                     var_r6 = uScreenY;
                     pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    var_r4_3 = (winreg_t)uScreenX;
+                    var_r4_3 = (u8)uScreenX;
                     var_r5_2 = var_r4_3;
                     sp4[1] = 0U;
                     sp4[0] = 0U;
@@ -2654,14 +2654,14 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_808587C.inc", void sub_80
                         *pWin0H = (s8)var_r4_3;
                         pWin0H++;
                         if (var_r4_3 != 0) {
-                            var_r4_3 = (u32)(u8)(var_r4_3 - 1);
+                            var_r4_3 = (u8)(var_r4_3 - 1);
                         }
                         if (sp4[1] != 0) {
                             if (var_r5_2 != 0) {
-                                var_r5_2 = (u32)(u8)(var_r5_2 - 1);
+                                var_r5_2 = (u8)(var_r5_2 - 1);
                             }
                         } else {
-                            var_r5_2 = (u32)(u8)(var_r5_2 + 1);
+                            var_r5_2 = (u8)(var_r5_2 + 1);
                             var_r7 += 1;
                             if ((u32)var_r7 > 0xAU) {
                                 sp4[1] = 1U;
@@ -2866,8 +2866,7 @@ NONMATCH("asm/non_matching/game/sa3/bosses/boss_e__sub_808587C.inc", void sub_80
                     uScreenY = (winreg_t)(screenY + 3);
                     var_r6 = uScreenY;
                     pWin0H = WINDOW_INCREMENT(pWin0H, var_r6);
-                    pWin0H++;
-                    *pWin0H = (s8)temp_r0_31;
+                    *(pWin0H + 1) = (s8)temp_r0_31;
                     sp4[1] = 0U;
                     sp4[0] = 0U;
                     var_r7 = 0;

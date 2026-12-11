@@ -372,20 +372,20 @@ bool32 sub_807AD88(GemerlAttacks *strc10C)
     return var_r5;
 }
 
-// (92.36%) https://decomp.me/scratch/zZvFM
-NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AE3C.inc", bool32 sub_807AE3C(GemerlAttacks *strc10C))
+static inline s32 sub_807AE3C_CalcMinY(GemerlAttacks *strc10C)
+{
+    s32 y = gCamera.maxY - DISPLAY_HEIGHT;
+    return Q(y + strc10C->unk26 * 20);
+}
+
+bool32 sub_807AE3C(GemerlAttacks *strc10C)
 {
     const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
     bool32 flag = 0;
     bool32 flag2 = 0;
-    s32 minY = (gCamera.maxY - DISPLAY_HEIGHT);
-    u8 *unk26 = &strc10C->unk26;
-    minY += (*unk26 * 20);
-    if (strc10C->unk8 <= Q(minY)) {
-        if (++strc10C->unk1A >= 16) {
-            flag = 0;
-            flag2 = 0;
-        } else {
+
+    if (strc10C->unk8 <= sub_807AE3C_CalcMinY(strc10C)) {
+        if (++strc10C->unk1A < 16) {
             flag2 = 1;
         }
         flag = 1;
@@ -402,13 +402,10 @@ NONMATCH("asm/non_matching/game/sa3/bosses/gatk__sub_807AE3C.inc", bool32 sub_80
         strc10C->unk18 += 0x20;
         strc10C->unk4 += strc10C->unk16;
         strc10C->unk8 += strc10C->unk18;
-        minY = (gCamera.maxY - DISPLAY_HEIGHT);
-        minY += (*unk26 * 20);
-        if (strc10C->unk8 < Q(minY)) {
+        if (strc10C->unk8 < sub_807AE3C_CalcMinY(strc10C)) {
             strc10C->unk1A = 0;
         }
     }
-blk:
 
     if (flag != 0) {
         if (flag2 == 0) {
@@ -418,7 +415,6 @@ blk:
             p = strc10C->players[0];
             strc10C->tf60.rotation = (u16)SA2_LABEL(sub_8004418)(I(strc10C->unk8 - p->qWorldY), I(strc10C->unk4 - p->qWorldX));
         } else {
-        temp_lbl:
             if (strc10C->unk27 != 0) {
                 strc10C->tf60.rotation = (strc10C->tf60.rotation + 0x40) & 0x3FF;
             } else {
@@ -428,10 +424,7 @@ blk:
 
         strc10C->unk16 = 0;
         strc10C->unk18 = 0;
-        {
-            s32 minY = (gCamera.maxY - DISPLAY_HEIGHT);
-            strc10C->unk8 = (minY + (*unk26 * 0x14)) << 8;
-        }
+        strc10C->unk8 = sub_807AE3C_CalcMinY(strc10C);
     } else {
         strc10C->tf60.rotation = SA2_LABEL(sub_8004418)(I(strc10C->unk10 - strc10C->unk8), I(strc10C->unkC - strc10C->unk4));
     }
@@ -440,7 +433,6 @@ blk:
 
     return 0;
 }
-END_NONMATCH
 
 bool32 sub_807AFBC(GemerlAttacks *strc10C)
 {
