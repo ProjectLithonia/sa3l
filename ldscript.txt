@@ -357,7 +357,7 @@ SECTIONS {
         data/data_x.o(.rodata);
         src/game/sa3/partner_ai.o(.rodata);
         src/lib/m4a/m4a_tables.o(.rodata);
-        data/sound.o(.rodata);
+        extracted/data/sound.o(.rodata);
         
         src/core.o(.rodata);
         src/background.o(.rodata);

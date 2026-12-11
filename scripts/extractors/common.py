@@ -42,7 +42,9 @@ def _align_attr(align: Optional[int]) -> str:
     return f" __attribute__((aligned({align})))"
 
 
-def format_u8_array(name: str, data: bytes, align: Optional[int] = None) -> str:
+def format_u8_array(
+    name: str, data: bytes, align: Optional[int] = None, static: bool = False
+) -> str:
     """Format raw bytes as a const u8 C array (16 elements per line)."""
     hex_bytes = [f"0x{b:02X}" for b in data]
     lines = [
@@ -50,7 +52,8 @@ def format_u8_array(name: str, data: bytes, align: Optional[int] = None) -> str:
         for i in range(0, len(hex_bytes), 16)
     ]
     attr = _align_attr(align)
-    header = f"const u8 {name}[0x{len(data):X}]{attr} = {{"
+    qual = "static const" if static else "const"
+    header = f"{qual} u8 {name}[0x{len(data):X}]{attr} = {{"
     return "\n".join([header, *lines, "};"])
 
 
