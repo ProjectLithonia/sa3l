@@ -200,8 +200,7 @@ void sub_8091DD0(NameEntryScreen *nes)
     nes->vram28 = (u8 *)OBJ_VRAM0;
 }
 
-// (90.57%) https://decomp.me/scratch/559LU
-NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8091E84.inc", void sub_8091E84(NameEntryScreen *nes))
+void sub_8091E84(NameEntryScreen *nes)
 {
     s32 var_r1 = 0;
     u8 lang = nes->language;
@@ -370,12 +369,22 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8091E84.inc", void sub_8091
     }
 
     for (i = 0; i < 6; i++) {
+#ifndef NON_MATCHING
+        // TODO: Fake-match
+        register u16 c asm("r2");
+#endif
         s = &nes->spr1DC[i];
         s->tiles = nes->vram28;
         nes->vram28 += gUnknown_080D7458.numTiles * TILE_SIZE_4BPP;
 
+#ifndef NON_MATCHING
+        c = LOADED_SAVE->playerName[i];
+        if (c != 0xFFFF) {
+            s->variant = c;
+#else
         if (LOADED_SAVE->playerName[i] != 0xFFFF) {
             s->variant = LOADED_SAVE->playerName[i];
+#endif
             if (LOADED_SAVE->playerName[i] > 0xFFU) {
                 s->anim = gUnknown_080D7460.anim;
             } else {
@@ -418,7 +427,6 @@ NONMATCH("asm/non_matching/game/sa3/options/nes__sub_8091E84.inc", void sub_8091
         UpdateSpriteAnimation(s);
     }
 }
-END_NONMATCH
 
 // TODO: Very fake-matchy
 void sub_8092274(NameEntryScreen *nes)

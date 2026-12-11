@@ -224,21 +224,27 @@ void sub_80947EC(TimeRecordScreen *trs)
     trs->vramA0 = OBJ_VRAM0;
 }
 
-// (99.82%) https://decomp.me/scratch/sBH4x
-NONMATCH("asm/non_matching/game/sa3/options/trs__sub_8094924.inc", void sub_8094924(TimeRecordScreen *trs))
+void sub_8094924(TimeRecordScreen *trs)
 {
-    u8 rank;
-    u8 act;
     u8 zone;
+    u16 allFrames;
+    u8 digitFrames;
+    u16 secs;
+    u8 mins;
+    u16 digitSecs;
+    u8 rank;
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    // These unused locals only bump the pseudo-register number of 'act', which
+    // changes the order in which loop.c creates the hoisted (act << 2) / (act + 1)
+    // invariants and therefore which stack slots they get spilled to.
+    u8 unused0, unused1, unused2;
+#endif
+    u8 act;
 
     for (zone = 0; zone < ARRAY_COUNT(LOADED_SAVE->timeRecords.table); zone++) {
         for (act = 0; act < ARRAY_COUNT(LOADED_SAVE->timeRecords.table[0]); act++) {
             for (rank = 0; rank < ARRAY_COUNT(LOADED_SAVE->timeRecords.table[0][0]); rank++) {
-                u16 allFrames;
-                u8 digitFrames;
-                u16 digitSecs;
-                u16 secs;
-                u8 mins;
                 trs->recordData[zone][act].chars[rank][0] = LOADED_SAVE->timeRecords.table[zone][act][rank].character1;
                 trs->recordData[zone][act].chars[rank][1] = LOADED_SAVE->timeRecords.table[zone][act][rank].character2;
                 allFrames = LOADED_SAVE->timeRecords.table[zone][act][rank].time;
@@ -256,7 +262,6 @@ NONMATCH("asm/non_matching/game/sa3/options/trs__sub_8094924.inc", void sub_8094
         }
     }
 }
-END_NONMATCH
 
 void sub_8094A98(TimeRecordScreen *trs)
 {
