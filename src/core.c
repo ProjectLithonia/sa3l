@@ -242,8 +242,8 @@ extern void sub_80C4B48(void);
 extern void sub_80C6908(void);
 void sub_80BCB84(void); // inside core.c in SA3
 
-// (99.97%) https://decomp.me/scratch/hVNLQ
-NONMATCH("asm/non_matching/engine/EngineInit_sa3.inc", void EngineInit(void))
+// TODO: All DMAs are followed by a DmaWait(3) call in SA3... is this global and should be part of the macros?
+void EngineInit(void)
 #else
 // TODO: All DMAs are followed by a DmaWait(3) call in SA3... is this global and should be part of the macros?
 void EngineInit(void)
@@ -253,6 +253,21 @@ void EngineInit(void)
     u16 errorIdentifying;
 
 #if (ENGINE == ENGINE_3)
+#ifndef NON_MATCHING
+    // TODO: Fake-match: shift GCSE expr_hash_table_size / pseudo order so
+    // gBackgroundsCopyQueueIndex gets r8 and gVramGraphicsCopyQueueIndex gets ip (0 insns emitted).
+    i = 0;
+    i = 1;
+    i = 2;
+    i = 3;
+    i = 4;
+    i = 5;
+    i = 6;
+    i = 7;
+    i = 8;
+    i = 9;
+    i = 10;
+#endif
     REG_IME = 0;
 #endif
     REG_WAITCNT = WAITCNT_PREFETCH_ENABLE | WAITCNT_WS0_S_1 | WAITCNT_WS0_N_3;
@@ -313,11 +328,11 @@ void EngineInit(void)
     gVramGraphicsCopyQueueIndex = 0;
 #else
     sLastCalledVblankFuncId = VBLANK_FUNC_ID_NONE;
-
-    gBackgroundsCopyQueueIndex = gBackgroundsCopyQueueCursor = 0;
+    gBackgroundsCopyQueueCursor = 0;
+    gBackgroundsCopyQueueIndex = 0;
     gBgSpritesCount = 0;
     gVramGraphicsCopyCursor = 0;
-    gVramGraphicsCopyQueueIndex = gVramGraphicsCopyCursor = 0;
+    gVramGraphicsCopyQueueIndex = 0;
 #endif
     DmaFill32(3, 0, gBgSprites_Unknown2, sizeof(gBgSprites_Unknown2));
 #if (ENGINE == ENGINE_3)
@@ -541,9 +556,6 @@ void EngineInit(void)
     gUnknown_03002C60 = 0;
 #endif
 }
-#if (ENGINE == ENGINE_3)
-END_NONMATCH
-#endif
 
 void EngineMainLoop(void)
 {
