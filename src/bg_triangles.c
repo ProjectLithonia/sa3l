@@ -81,12 +81,14 @@ typedef struct {
     s16 y;
 } Unknown;
 
+// Reg-alloc/spill mismatch: agbcc assigns dir to r4 and spills uArg5 to [sp+0x14]
+// (sub sp, #40 vs #44) instead of spilling dir to [sp+0x14], and hoists 256/0x1FF differently.
 NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
          void sa2__sub_8005C54(u8 bg, u16 arg1, u16 arg2, u8 arg3, u8 arg4, s16 arg5, u16 arg6, u8 arg7, u16 arg8))
 {
     s8 dir = 1;
     u16 uArg5 = arg5;
-    u16 dx1, dx2;
+    s16 dx1, dx2;
     u16 *cursor;
     u16 val;
     s16 rem;
@@ -110,7 +112,7 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
     }
 
     if (((s16)dx1 * (s16)uArg5) >> 8 < (arg7 - arg3)) {
-        u8 endY = (s16)arg7 - (s8)((((s16)uArg5 << 8) * (s16)dx1) >> 16);
+        u8 endY = (s16)arg7 - (((((s16)uArg5 << 8) * (s16)dx1) << 8) >> 24);
         cursor = &((u16 *)gBgOffsetsHBlankPrimary)[arg3 * 2];
         val = (arg1 - arg3) & 0x1FF;
         for (; arg3 < endY; arg3++) {
@@ -120,7 +122,7 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
     }
 
     if (((s16)dx2 * (s16)uArg5) >> 8 < (arg4 - arg7)) {
-        u8 y = (s16)arg7 + (s8)((((s16)uArg5 << 8) * (s16)dx2) >> 16);
+        u8 y = (s16)arg7 + (((((s16)uArg5 << 8) * (s16)dx2) << 8) >> 24);
         u8 end = arg4;
         arg4 = y;
         cursor = &((u16 *)gBgOffsetsHBlankPrimary)[y * 2];
@@ -137,11 +139,14 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
 
     {
         s32 dy = arg7 - arg3;
-        s32 divRes = ((dy << 16) / (s16)uArg5) >> 8;
+        s32 dy8;
+        s32 divRes;
         s32 xBase;
         u8 y;
 
         cursor = &((u16 *)gBgOffsetsHBlankPrimary)[arg3 * 2];
+        dy8 = dy << 8;
+        divRes = ((dy << 16) / (s16)uArg5) >> 8;
 
         if (dir != -1) {
             xBase = arg6 - divRes;
@@ -150,7 +155,7 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
         }
 
         val = (xBase - arg3) & 0x1FF;
-        rem = (dy << 8) - (s16)uArg5 * divRes;
+        rem = dy8 - (s16)uArg5 * divRes;
         if ((s16)rem != 0) {
             val -= dir;
             rem = (s16)uArg5 - (s16)rem;
@@ -159,7 +164,8 @@ NONMATCH("asm/non_matching/engine/sa2__unused_sub_8005C54.inc",
         if ((s16)uArg5 > 256) {
             for (y = arg3; y < arg4; y++) {
                 *cursor++ = arg8;
-                *cursor++ = val--;
+                *cursor++ = val;
+                val--;
                 rem += 256;
                 if ((s16)rem > (s16)uArg5) {
                     do {
