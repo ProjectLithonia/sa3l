@@ -890,7 +890,7 @@ s16 sub_80246B4(void)
     }
 }
 
-NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80247D4.inc", u16 sub_80247D4(void))
+u16 sub_80247D4(void)
 {
     s32 sp0 = gUnknown_03001060.unk7;
     u8 var_r7 = 0;
@@ -908,12 +908,21 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80247D4.inc", u16 sub_80247D4(v
 
     for (i = 0; i < 4; i++) {
         u8 *sendUnkF = send->pat3_0.unkF;
+#ifndef NON_MATCHING
+        // TODO: Fake-match
+        u32 unkAC = (u32)gUnknown_030010AC;
+#else
         u8 *unkAC = gUnknown_030010AC;
+#endif
         u32 mask = 0xFF;
         if ((sp0 >> i) & 1) {
             union MultiSioData *recv;
             u8 unk3;
+#ifndef NON_MATCHING
+            register u16 unk0 asm("r3");
+#else
             u16 unk0;
+#endif
             if (i == 0) {
                 recv = send;
             } else {
@@ -922,12 +931,44 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80247D4.inc", u16 sub_80247D4(v
             unk3 = recv->pat0.unk3;
             unk0 = recv->pat0.unk0;
             if (unk0 == 0x6604 || unk0 == 0x6608) {
+#ifndef NON_MATCHING
+                u8 *dst = (u8 *)(unk3 + unkAC);
+                u8 *dst2 = &sendUnkF[unk3];
+                u8 *src = recv->pat3_0.unkF;
+                src += unk3;
+#else
                 u8 *dst = &unkAC[unk3];
                 u8 *dst2 = &sendUnkF[unk3];
                 u8 *src = &recv->pat3_0.unkF[unk3];
+#endif
                 *dst2 = *src;
                 *dst = mask & *src;
             } else {
+#ifndef NON_MATCHING
+                s32 idx = unk3;
+                u8 *unkF;
+                u8 *ptr;
+                asm("" : "+r"(idx));
+                unkF = recv->pat3_0.unkF;
+                ptr = &unkF[idx];
+                if (*ptr == 0xFF) {
+                    u8 *dst2 = &sendUnkF[idx];
+                    *dst2 |= mask;
+                } else {
+                    u8 val = *ptr;
+                    if (((s32)var_r7 >> val) & 1) {
+                        var_r5 |= 0x10 << idx;
+                    } else {
+                        u8 *dst;
+                        u8 *dst2;
+                        var_r5 |= 1 << idx;
+                        dst = (u8 *)(idx + unkAC);
+                        dst2 = &sendUnkF[idx];
+                        *dst2 = val;
+                        *dst = mask & *ptr;
+                    }
+                }
+#else
                 u8 *ptr = &recv->pat3_0.unkF[unk3];
                 if (*ptr == 0xFF) {
                     u8 *dst2 = &sendUnkF[unk3];
@@ -946,12 +987,12 @@ NONMATCH("asm/non_matching/game/sio_stuff_x__sub_80247D4.inc", u16 sub_80247D4(v
                         *dst = mask & *ptr;
                     }
                 }
+#endif
             }
         }
     }
     return var_r5;
 }
-END_NONMATCH
 
 u16 sub_80248F4(void)
 {

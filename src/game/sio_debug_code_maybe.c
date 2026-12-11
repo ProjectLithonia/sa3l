@@ -677,7 +677,7 @@ void Task_EC_808D988(void)
 }
 
 // (77.57%) https://decomp.me/scratch/jdWlT
-NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA44(void))
+void Task_EC_808DA44(void)
 {
     SDC_EC *strcEC = TASK_DATA(gCurTask);
     ScreenFade *fade = &strcEC->fade;
@@ -685,7 +685,6 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA
     s16 var_r0;
     const u16 *voice;
     s16 playerIndex = gStageData.playerIndex;
-    u8 var_r1;
 
     if (playerIndex == 0) {
         var_r0 = sub_8024984(gCharSelect_DisplayOrder[strcEC->unk13]);
@@ -694,9 +693,17 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA
     }
     for (i = 0; i < 4; i++) {
         union MultiSioData *recv = gMultiSioRecv;
+#ifndef NON_MATCHING
+        // TODO: Fake-match
+        register s32 off asm("r0") = (s32)(&((union MultiSioData *)0)[i]);
+        register u8 *src asm("r3") = (u8 *)recv + off;
+        u8 *dst = (u8 *)strcEC->unkE;
+        dst[i] = src[4];
+#else
         u8 *src = &recv[i].raw[4];
         u8 *dst = (u8 *)strcEC->unkE;
         dst[i] = *src;
+#endif
     }
 
     if (var_r0 < 0) {
@@ -712,6 +719,26 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA
             return;
         }
         if (playerIndex == 1) {
+#ifndef NON_MATCHING
+            Struct_03001060 *s = &gUnknown_03001060;
+            register u8 *unk4C0 asm("r5") = s->unk4C;
+            u8 *unk4C1;
+            u8 index;
+            const u16 *voices;
+            asm("" : "+r"(unk4C0));
+            unk4C1 = &s->unk4C[1];
+            if (*unk4C1 == gMultiSioRecv[0].pat3_0.unk4) {
+                strcEC->unk17 = 2;
+                *unk4C1 = 0xFF;
+                gCurTask->main = Task_EC_808D7F0;
+                return;
+            }
+            *unk4C1 = gCharSelect_DisplayOrder[strcEC->unk13];
+            *unk4C0 = strcEC->unkE[0];
+            index = *unk4C1;
+            voices = gCharacterSelectedVoices;
+            voice = &voices[gUnknown_080D6EE0[index]];
+#else
             if (gUnknown_03001060.unk4C[1] == gMultiSioRecv[0].pat3_0.unk4) {
                 strcEC->unk17 = 2;
                 gUnknown_03001060.unk4C[1] = 0xFF;
@@ -721,6 +748,7 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA
             gUnknown_03001060.unk4C[1] = gCharSelect_DisplayOrder[strcEC->unk13];
             gUnknown_03001060.unk4C[0] = strcEC->unkE[0];
             voice = &gCharacterSelectedVoices[gUnknown_080D6EE0[gUnknown_03001060.unk4C[1]]];
+#endif
         } else {
             for (i = 0; i < 4; i++) {
                 gUnknown_03001060.unk4C[i] = strcEC->unkE[i];
@@ -732,18 +760,22 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DA44.inc", void Task_EC_808DA
         gCurTask->main = Task_EC_808DD6C;
     } else {
         if (playerIndex == 2) {
-            var_r1 = gMultiSioRecv[0].pat3_0.unk4;
-            strcEC->unk12 = gUnknown_080D6EE0[var_r1];
+            strcEC->unk12 = gUnknown_080D6EE0[gMultiSioRecv[0].pat3_0.unk4];
         } else if (playerIndex == 3) {
-            var_r1 = gMultiSioRecv[1].pat3_0.unk4;
-            strcEC->unk12 = gUnknown_080D6EE0[var_r1];
+#ifndef NON_MATCHING
+            register union MultiSioData *recv asm("r3") = &gMultiSioRecv[1];
+            const u8 *tbl = gUnknown_080D6EE0;
+            u8 v = recv->pat3_0.unk4;
+            strcEC->unk12 = tbl[v];
+#else
+            strcEC->unk12 = gUnknown_080D6EE0[gMultiSioRecv[1].pat3_0.unk4];
+#endif
         }
         if (playerIndex > 1) {
             UpdateScreenFade(fade);
         }
     }
 }
-END_NONMATCH
 
 void Task_EC_808DC38(void)
 {
@@ -849,7 +881,7 @@ void Task_EC_808DD6C(void)
 }
 
 // (78.77%) https://decomp.me/scratch/OqzVF
-NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DEB8(void))
+void Task_EC_808DEB8(void)
 {
     SDC_EC *strcEC = TASK_DATA(gCurTask);
     s16 i;
@@ -862,6 +894,7 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DE
     s8 targetChar;
     s16 playerIndex = gStageData.playerIndex;
     u8 count = 0;
+    Struct_03001060 *s;
 
     if (playerIndex == 0) {
         var_r0 = sub_80259F8(gCharSelect_DisplayOrder[strcEC->unk13]);
@@ -872,12 +905,103 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DE
         sub_802613C();
         return;
     }
+
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    {
+        register u8 tc asm("r6");
+        if ((playerIndex << 0x10) == 0) {
+            tc = gCharSelect_DisplayOrder[strcEC->unk13];
+        } else {
+            tc = gMultiSioRecv->raw[4];
+        }
+        {
+            register Struct_03001060 *s_init asm("r2") = &gUnknown_03001060;
+            register u8 unk7 asm("r1") = s_init->unk7;
+            s = s_init;
+            asm("" : "+r"(s));
+            switch (unk7) { /* irregular */
+                case 3:
+                    tableIdx = 0;
+                    break;
+                case 7:
+                    tableIdx = 1;
+                    break;
+                case 15:
+                    tableIdx = 2;
+                    break;
+                default:
+                    sub_802613C();
+                    return;
+            }
+        }
+        targetChar = tc;
+    }
+
+    {
+        u32 recvBase = (u32)gMultiSioRecv;
+        register u32 r_sl asm("sl");
+        register u32 r_r8 asm("r8");
+        register s32 r_ip asm("ip");
+        u8 *r_r9;
+        s32 tc_slot;
+        i = 0;
+        {
+            register u32 tbl_r0 asm("r0") = (u32)gUnknown_080D6F00;
+            asm("" : "+r"(tbl_r0));
+            r_sl = tbl_r0;
+        }
+        r_r8 = (u32)(tableIdx << 2);
+        {
+            register s32 p_r2 asm("r2");
+            asm("asr %0, %1, #16" : "=r"(p_r2) : "r"(playerIndex << 16));
+            r_ip = p_r2;
+        }
+        {
+            register s32 tc_r0 asm("r0") = targetChar;
+            tc_slot = tc_r0;
+            asm("" : "+m"(tc_slot));
+        }
+        {
+            register u8 *unkAC_r6 asm("r6") = gUnknown_030010AC;
+            asm("" : "+r"(unkAC_r6));
+            r_r9 = unkAC_r6;
+            asm("" : "+r"(r_r9));
+        }
+        for (; i < 4;) {
+            slot = *(u8 *)(((s32)i + r_r8) + r_sl);
+            if (slot == r_ip) {
+                count += 1;
+            } else {
+                union MultiSioData *recv = (union MultiSioData *)((slot * 24) + recvBase);
+                register s32 _tc asm("r6");
+                recvChar = recv->raw[4];
+                _tc = tc_slot;
+                if (recvChar == _tc) {
+                    register u8 *p9 asm("r2") = r_r9;
+                    register u8 u0 asm("r2");
+                    asm("" : "+r"(p9));
+                    u0 = *p9;
+                    if ((recvChar != u0) && (recvChar != s->unk4C[1])) {
+                        count += 1;
+                    }
+                }
+            }
+            {
+                s32 next_i;
+                asm("mov r6, #128\n\tlsl r6, r6, #9\n\tadd %0, %1, r6" : "=l"(next_i) : "l"((s32)i << 16) : "r6");
+                i = (s16)((u32)next_i >> 16);
+            }
+        }
+    }
+#else
     if ((playerIndex << 0x10) == 0) {
         targetChar = gCharSelect_DisplayOrder[strcEC->unk13];
     } else {
         targetChar = gMultiSioRecv->raw[4];
     }
-    switch (gUnknown_03001060.unk7) { /* irregular */
+    s = &gUnknown_03001060;
+    switch (s->unk7) { /* irregular */
         case 3:
             tableIdx = 0;
             break;
@@ -899,11 +1023,12 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DE
         } else {
             union MultiSioData *recv = &gMultiSioRecv[slot];
             recvChar = recv->raw[4];
-            if ((recvChar == targetChar) && (recvChar != gUnknown_030010AC[0]) && (recvChar != gUnknown_03001060.unk4C[1])) {
+            if ((recvChar == targetChar) && (recvChar != gUnknown_030010AC[0]) && (recvChar != s->unk4C[1])) {
                 count += 1;
             }
         }
     }
+#endif
 
     if (count == 4) {
         if (strcEC->unk17 < 0xD) {
@@ -911,14 +1036,25 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DE
         }
         if ((u32)strcEC->unk17 > 0xDU) {
             if ((playerIndex == 0) || (playerIndex == 2)) {
-                if ((count & gUnknown_03001060.unk7) && (playerIndex == 0)) {
+#ifndef NON_MATCHING
+                if ((count &= s->unk7) && (playerIndex == 0)) {
+                    var_r2_2 = 0;
+                    var_r0_2 = -1;
+                    asm("");
+                } else {
+                    var_r2_2 = 1;
+                    var_r0_2 = 2;
+                }
+#else
+                if ((count & s->unk7) && (playerIndex == 0)) {
                     var_r2_2 = 0;
                     var_r0_2 = -1;
                 } else {
                     var_r2_2 = 1;
                     var_r0_2 = 2;
                 }
-            } else if ((8 & gUnknown_03001060.unk7) && (playerIndex == 1)) {
+#endif
+            } else if ((8 & s->unk7) && (playerIndex == 1)) {
                 var_r2_2 = 0;
                 var_r0_2 = -1;
             } else {
@@ -926,8 +1062,8 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DE
                 var_r0_2 = 3;
             }
             strcEC->unk14 = var_r0_2;
-            gUnknown_03001060.unk4C[2] = strcEC->unkE[2];
-            gUnknown_03001060.unk4C[3] = strcEC->unkE[3];
+            s->unk4C[2] = strcEC->unkE[2];
+            s->unk4C[3] = strcEC->unkE[3];
             if (var_r2_2 != 0) {
                 strcEC->unk12 = 0xFF;
                 gCurTask->main = Task_EC_808E068;
@@ -937,7 +1073,6 @@ NONMATCH("asm/non_matching/game/siodbg__Task_EC_808DEB8.inc", void Task_EC_808DE
         }
     }
 }
-END_NONMATCH
 
 void Task_EC_808E068(void)
 {
