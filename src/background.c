@@ -1027,9 +1027,9 @@ void sub_80BE46C(Sprite *s)
     }
 }
 
-// (~97%) Stack frame 0x44 and all 11 stack slots [sp+0x08..0x28] match;
-// remaining blocker: agbcc global-alloc swaps sl <-> r9 (dims vs &oam) and
-// differs on bgStride/yStep spilling/hoisting (632 vs 646 insns).
+// (~98%) Stack frame 0x44 and all stack slots [sp+0x00..0x40] match (416 diff lines, ~8 real insn diffs);
+// remaining blocker: agbcc global-alloc assigns dims->r9 / &oam->sl / xPos->r7 / rowPtr->ip / yt->r6
+// instead of dims->sl / &oam->r9 / rowPtr->r7 / xPos->r8 / yt->ip, and keeps yStep in r3 vs [sp+0x30].
 NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4(void))
 {
     OamData oam;
@@ -1048,6 +1048,8 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
     u16 oamX, oamY;
     u16 halfwordBuf;
     s32 tileShift = 5;
+    s8 xStep;
+    s8 yStep;
 
 #if !PORTABLE
     if (!(REG_DISPSTAT & DISPSTAT_VBLANK)) {
@@ -1082,6 +1084,7 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
 
             if ((bgId >= 2) && ((gDispCnt & 0x3) != DISPCNT_MODE_0)) {
                 u16 affine = (bgCnt & BGCNT_AFF1024x1024) >> 14;
+                u8 rowStride;
                 bgStride = ((u32)((1024 * 1024) << affine)) >> 16;
                 oamSub = (const OamDataShort *)gRefSpriteTables->oamData[s->anim];
                 oamSub = &oamSub[dims->oamIndex & 0x3FFF];
@@ -1093,6 +1096,7 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
                     u8 yt;
 
                     DmaCopy16(3, oamSub, &oam, sizeof(OamDataShort));
+                    rowStride = bgStride;
                     oamSub++;
 
                     shapeAndSize = ((oam.all.attr0 & 0xC000) >> 12) | ((oam.all.attr1 & 0xC000) >> 14);
@@ -1124,7 +1128,7 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
                             *(u16 *)dst = (*(u16 *)dst & 0xFF00) | halfwordBuf;
                         }
 
-                        rowPtr += (s8)bgStride;
+                        rowPtr += (s8)rowStride;
                     }
                 }
             } else {
@@ -1137,8 +1141,6 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
                 oamSub = &oamSub[dims->oamIndex & 0x3FFF];
 
                 for (subframe = 0; subframe < dims->numSubframes; subframe++) {
-                    s8 xStep;
-                    s8 yStep;
                     u8 *rowPtr;
                     u16 tileEntry;
                     u8 yt;
@@ -1155,11 +1157,7 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
 
                     if (((s->frameFlags >> SPRITE_FLAG_SHIFT_Y_FLIP) & 1) != (dims->oamIndex >> 15)) {
                         oam.all.attr1 ^= 0x2000;
-                        if (dims->oamIndex & 0x4000) {
-                            yPos = s->y + dims->offsetY;
-                        } else {
-                            yPos = s->y + (dims->height - dims->offsetY);
-                        }
+                        yPos = ((dims->oamIndex & 0x4000) ? (s->y + dims->offsetY) : (s->y + (dims->height - dims->offsetY)));
                         yPos -= 8;
                         oamY = (u16)(-((s32)oamY << 16) >> 16);
                     } else {
@@ -1168,11 +1166,7 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
 
                     if (((s->frameFlags >> SPRITE_FLAG_SHIFT_X_FLIP) ^ (dims->oamIndex >> 14)) & 1) {
                         oam.all.attr1 ^= 0x1000;
-                        if (dims->oamIndex & 0x4000) {
-                            xPos = s->x + dims->offsetX;
-                        } else {
-                            xPos = s->x + (dims->width - dims->offsetX);
-                        }
+                        xPos = ((dims->oamIndex & 0x4000) ? (s->x + dims->offsetX) : (s->x + (dims->width - dims->offsetX)));
                         xPos -= 8;
                         oamX = (u16)(-((s32)oamX << 16) >> 16);
                     } else {
@@ -1182,9 +1176,10 @@ NONMATCH("asm/non_matching/engine/sa2__sub_80039E4.inc", bool32 sa2__sub_80039E4
                     xPos &= ~0xF;
                     yPos &= ~0x7;
 
-                    xStep = 2;
                     if (oam.all.attr1 & 0x1000) {
                         xStep = -2;
+                    } else {
+                        xStep = 2;
                     }
 
                     if (oam.all.attr1 & 0x2000) {
@@ -1269,10 +1264,7 @@ void sub_80BECF8(Sprite *s, SpriteTransform *transform, BgAffineReg *affine)
     affine->y = ((s16)affine->pc * -transform->x + (s16)affine->pd * -transform->y) + (s->y << 8);
 }
 
-// (~97%) Reg-alloc mismatch: agbcc assigns bgIndex to r9 and spills tileSize to [sp+0x14]
-// instead of r8/r3. Pinning tileSize to r3 brings diff down to 16 lines (284 vs 286 insns),
-// leaving only r1/r2 shift reg choice on >> 14 and loop-hoisting of tileSize << 1 in else.
-NONMATCH("asm/non_matching/engine/sa2__sub_8004010.inc", u32 sa2__sub_8004010(void))
+u32 sa2__sub_8004010(void)
 {
     u8 bgIndex = 0;
 
@@ -1296,7 +1288,14 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8004010.inc", u32 sa2__sub_8004010(vo
         if ((bgIndex > 1) && (gDispCnt & (DISPCNT_MODE_2 | DISPCNT_MODE_1 | DISPCNT_MODE_0))) {
             u16 bgSize;
             vramBase += sp08;
+#ifndef NON_MATCHING // TODO: Fake-match
+            {
+                register u32 s asm("r2") = bgCnt >> 14;
+                bgSize = (0x10 << s);
+            }
+#else
             bgSize = (0x10 << (bgCnt >> 14));
+#endif
 
             if (gBgSprites_Unknown2[bgIndex][3] == 0xFF) {
                 u16 v = gBgSprites_Unknown1[bgIndex];
@@ -1318,8 +1317,22 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8004010.inc", u32 sa2__sub_8004010(vo
             vramBase += sp08 * 2;
             tileSize = 32;
 
+#ifndef NON_MATCHING // TODO: Fake-match
+            {
+                register u32 r asm("r0") = gBgCntRegs[bgIndex];
+                register u32 s asm("r2") = r >> 14;
+                register u32 d asm("r0") = (u8)(s - 2);
+                if (d <= 1)
+                    tileSize = 64;
+            }
+
+            asm(""
+                ::"r"(tileSize),
+                "r"(tileSize), "r"(tileSize), "r"(tileSize), "r"(tileSize), "r"(tileSize), "r"(tileSize), "r"(tileSize));
+#else
             if ((u8)((gBgCntRegs[bgIndex] >> 14) - 2) <= 1)
                 tileSize = 64;
+#endif
 
             if (gBgSprites_Unknown2[bgIndex][2] == 0xFF) {
                 u16 v = gBgSprites_Unknown1[bgIndex];
@@ -1329,7 +1342,11 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8004010.inc", u32 sa2__sub_8004010(vo
             } else {
                 for (; r4 <= gBgSprites_Unknown2[bgIndex][3]; r4++) {
                     u16 v = gBgSprites_Unknown1[bgIndex];
+#ifndef NON_MATCHING // TODO: Fake-match
+                    u8 *dest = vramBase + r4 * (tileSize << 1);
+#else
                     u8 *dest = vramBase + r4 * (tileSize * 2);
+#endif
                     DmaFill16(3, v, dest, (gBgSprites_Unknown2[bgIndex][2] - sp08 + 1) * 2);
                 }
             }
@@ -1340,7 +1357,6 @@ NONMATCH("asm/non_matching/engine/sa2__sub_8004010.inc", u32 sa2__sub_8004010(vo
 
     return 1;
 }
-END_NONMATCH
 
 // Copies the font to VRAM and displays the input text by using it as tileset.
 s32 RenderText(void *dest, const void *font, u16 x, u16 y, u8 bg, const char *text, u8 palette)
