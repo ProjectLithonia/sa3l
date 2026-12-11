@@ -53,9 +53,7 @@ bool32 sub_8063574(Muukaden *enemy, Sprite2 *sprCurr, Vec2_32 *qParam2, EnemyUnk
 
 extern TileInfo2 gUnknown_080D20C4[9];
 
-// (99.52%) https://decomp.me/scratch/sVUYZ
-NONMATCH("asm/non_matching/game/enemies/muukaden__CreateMuukaden.inc",
-         void CreateMuukaden(Muukaden *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id))
+void CreateMuukaden(Muukaden *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id)
 {
     u8 i;
 
@@ -92,6 +90,10 @@ NONMATCH("asm/non_matching/game/enemies/muukaden__CreateMuukaden.inc",
     }
     enemy->unkA[i] = 0;
 
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    asm("");
+#endif
     CpuFill16(0, &enemy->sprites[0].hitboxes[1].b, sizeof(enemy->sprites[0].hitboxes[1].b));
     CpuFill16(0, &enemy->sprites[1].hitboxes[1].b, sizeof(enemy->sprites[1].hitboxes[1].b));
     CpuFill16(0, &enemy->sprites[2].hitboxes[1].b, sizeof(enemy->sprites[2].hitboxes[1].b));
@@ -104,7 +106,6 @@ NONMATCH("asm/non_matching/game/enemies/muukaden__CreateMuukaden.inc",
     CpuFill16(0, &enemy->sprites[3].hitboxes[0].b, sizeof(enemy->sprites[3].hitboxes[0].b));
     CpuFill16(0, &enemy->sprites[4].hitboxes[0].b, sizeof(enemy->sprites[4].hitboxes[0].b));
 }
-END_NONMATCH
 
 void sub_8062800(Muukaden *enemy, u8 type)
 {

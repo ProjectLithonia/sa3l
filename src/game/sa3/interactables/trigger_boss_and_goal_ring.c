@@ -144,13 +144,16 @@ void TaskDestructor_BossTriggerZone(struct Task *t)
 }
 #endif // DEBUG
 
-// (99.76%) https://decomp.me/scratch/ObeDF
-NONMATCH("asm/non_matching/game/interactables/boss_trigger__CreateEntity_TriggerBossOrGoal.inc",
-         void CreateEntity_TriggerBossOrGoal(MapEntity *me, u16 regionX, u16 regionY, u8 id))
+void CreateEntity_TriggerBossOrGoal(MapEntity *me, u16 regionX, u16 regionY, u8 id)
 {
     u32 bossId = me->d.uData[4] & 0x1F;
 
-    if ((CURRENT_GAME_MODE != GAME_MODE_MP_MULTI_PACK) || (bossId > 3)) {
+    if ((CURRENT_GAME_MODE == GAME_MODE_MP_MULTI_PACK) && (bossId <= 3)) {
+        SET_MAP_ENTITY_INITIALIZED(me);
+        return;
+    }
+
+    {
         struct Task *t
             = TaskCreate(Task_TriggerBossAndGoalRingInit, sizeof(TriggerBossOrGoal), 0x0FFF, 0, TaskDestructor_TriggerBossAndGoalRing);
         TriggerBossOrGoal *trig = TASK_DATA(t);
@@ -212,7 +215,6 @@ NONMATCH("asm/non_matching/game/interactables/boss_trigger__CreateEntity_Trigger
 
     SET_MAP_ENTITY_INITIALIZED(me);
 }
-END_NONMATCH
 
 void Task_TriggerBossAndGoalRingInit()
 {

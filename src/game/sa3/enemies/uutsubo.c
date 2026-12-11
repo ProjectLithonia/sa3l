@@ -57,12 +57,6 @@ bool32 sub_805DE9C(Uutsubo *enemy, Sprite2 *s, Vec2_32 *arg2, EnemyUnknownStruc0
 
 extern const TileInfo2 gUnknown_080D1F4C[2];
 
-typedef struct Stack_805D47C {
-    Vec2_32 sp0;
-    Vec2_32 sp8;
-    s32 result;
-} Stack_805D47C;
-
 void CreateEntity_Uutsubo_Shared(Uutsubo *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id)
 {
     u8 i;
@@ -228,35 +222,28 @@ void Task_805D3EC(void)
     }
 }
 
-// (58.55%) https://decomp.me/scratch/YB6m6
-NONMATCH("asm/non_matching/game/enemies/uutsubo__sub_805D47C.inc", bool32 sub_805D47C(Uutsubo *enemy))
+bool32 sub_805D47C(Uutsubo *enemy)
 {
-    Stack_805D47C stack;
+    Vec2_32 sp[2];
     s32 var_r3_2;
     s32 var_r4;
     u8 i;
+    bool32 result;
 
-    stack.sp8.x = enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]));
-    stack.sp8.y = enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]));
-    stack.sp0.x = enemy->qHeadPos.x;
-    stack.sp0.y = enemy->qHeadPos.y;
-    enemy->qPos.y = stack.sp0.y + (((stack.sp8.y - stack.sp0.y) >> 6) * (enemy->unk8[0] >> 6));
-    enemy->qPos.x = stack.sp0.x + (((stack.sp8.x - stack.sp0.x) >> 6) * (enemy->unk8[0] >> 6));
+    sp[1].x = enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]));
+    sp[1].y = enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]));
+    sp[0].x = enemy->qHeadPos.x;
+    sp[0].y = enemy->qHeadPos.y;
+    enemy->qPos.y = sp[0].y + (((sp[1].y - sp[0].y) >> 6) * (enemy->unk8[0] >> 6));
+    enemy->qPos.x = sp[0].x + (((sp[1].x - sp[0].x) >> 6) * (enemy->unk8[0] >> 6));
     enemy->unk8[0] += 0x80;
 
-    if ((enemy->unk8[0] >> 6) < 0x40) {
-        if ((enemy->tf.rotation == 0 && (ABS(enemy->qPos.x - enemy->qHeadPos.x) > 0x39FF))
-            || (enemy->tf.rotation != 0 && (ABS(enemy->qPos.y - stack.sp0.y) > 0x39FF))) {
-            goto set_1;
-        }
-        goto set_0;
+    if ((enemy->unk8[0] >> 6) >= 0x40 || (enemy->tf.rotation == 0 && (ABS(enemy->qPos.x - enemy->qHeadPos.x) > 0x39FF))
+        || (enemy->tf.rotation != 0 && (ABS(enemy->qPos.y - sp[0].y) > 0x39FF))) {
+        result = 1;
+    } else {
+        result = 0;
     }
-set_1:
-    stack.result = 1;
-    goto after_set;
-set_0:
-    stack.result = 0;
-after_set:
 
     enemy->qBodyPositions[0].x = enemy->qPos.x;
     enemy->qBodyPositions[0].y = enemy->qPos.y;
@@ -277,19 +264,27 @@ after_set:
                 : (enemy->qBodyPositions[i + 1].y - enemy->qBodyPositions[i].y);
         }
         if (var_r4 >= Q(var_r3_2)) {
-            stack.sp0.x = enemy->qHeadPos.x;
-            stack.sp0.y = enemy->qHeadPos.y;
-            enemy->qBodyPositions[i + 1].y = stack.sp0.y;
-            enemy->qBodyPositions[i + 1].x = stack.sp0.x;
-            enemy->qBodyPositions[i + 1].y += (((stack.sp8.y - stack.sp0.y) >> 6) * (enemy->unk8[i + 1] >> 6));
-            enemy->qBodyPositions[i + 1].x += (((stack.sp8.x - stack.sp0.x) >> 6) * (enemy->unk8[i + 1] >> 6));
+#ifndef NON_MATCHING
+            // TODO: Fake-match
+            s32 shift = 7;
+            asm("" : "+r"(shift));
+#endif
+            sp[0].x = enemy->qHeadPos.x;
+            sp[0].y = enemy->qHeadPos.y;
+            enemy->qBodyPositions[i + 1].y = sp[0].y;
+            enemy->qBodyPositions[i + 1].x = sp[0].x;
+            enemy->qBodyPositions[i + 1].y += (((sp[1].y - sp[0].y) >> 6) * (enemy->unk8[i + 1] >> 6));
+            enemy->qBodyPositions[i + 1].x += (((sp[1].x - sp[0].x) >> 6) * (enemy->unk8[i + 1] >> 6));
+#ifndef NON_MATCHING
+            enemy->unk8[i + 1] += 1 << shift;
+#else
             enemy->unk8[i + 1] += 0x80;
+#endif
         }
     }
 
-    return stack.result;
+    return result;
 }
-END_NONMATCH
 
 bool32 sub_805D5F0(Uutsubo *enemy)
 {

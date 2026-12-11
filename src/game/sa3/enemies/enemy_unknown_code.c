@@ -99,8 +99,7 @@ static inline Player *GetPlayer__inline(u8 pid)
     return p;
 }
 
-// (99.88%) https://decomp.me/scratch/FeRDc
-NONMATCH("asm/non_matching/game/enemies/euc__Task_14_805C03C.inc", void Task_14_805C03C(void))
+void Task_14_805C03C(void)
 {
     s32 temp_r0_4;
     s32 var_r2_2;
@@ -156,10 +155,22 @@ NONMATCH("asm/non_matching/game/enemies/euc__Task_14_805C03C.inc", void Task_14_
         strcSub->unkA = -strcSub->unkA;
     }
 
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    {
+        register u32 modMask asm("r0") = 3;
+        register u32 val asm("r1") = var_ip;
+        register struct Task **pCur asm("r2");
+        val &= modMask;
+        strcSub->unk10 = val;
+        asm("" : "=r"(pCur) : "0"(&gCurTask));
+        TaskDestroy(*pCur);
+    }
+#else
     strcSub->unk10 = var_ip % 4u;
     TaskDestroy(gCurTask);
+#endif
 }
-END_NONMATCH
 
 void sub_805C138(EUC_Strc40 *arg0)
 {
@@ -181,8 +192,7 @@ void sub_805C138(EUC_Strc40 *arg0)
     UpdateSpriteAnimation(s);
 }
 
-// (95.47%) https://decomp.me/scratch/TFAFN
-NONMATCH("asm/non_matching/game/enemies/euc__Task_40_805C198.inc", void Task_40_805C198(void))
+void Task_40_805C198(void)
 {
     EUC_Strc40 *strc40 = TASK_DATA(gCurTask);
     s16 worldX = I(strc40->qWorldX);
@@ -191,8 +201,17 @@ NONMATCH("asm/non_matching/game/enemies/euc__Task_40_805C198.inc", void Task_40_
     s16 qWorldY = TO_WORLD_POS_RAW(worldY, strc40->regionY);
 
     if ((gStageData.act != 7) && (gStageData.act != 9) && (strc40->unk4 == 0 && strc40->unk5 == 0)) {
+#ifndef NON_MATCHING
+        // TODO: Fake-match
+        u16 regionX;
+        u16 regionY;
+        asm("" : "+m"(strc40->regionX), "+m"(strc40->regionY));
+        regionX = strc40->regionX;
+        regionY = strc40->regionY;
+#else
         u16 regionX = *((vu16 *)&strc40->regionX);
         u16 regionY = *((vu16 *)&strc40->regionY);
+#endif
 
         if (strc40->p != NULL) {
             sub_805CF38__inline(strc40->qWorldX, strc40->qWorldY, regionX, regionY, strc40->p);
@@ -208,7 +227,6 @@ NONMATCH("asm/non_matching/game/enemies/euc__Task_40_805C198.inc", void Task_40_
         TaskDestroy(gCurTask);
     }
 }
-END_NONMATCH
 
 // (78.64%) https://decomp.me/scratch/gRwMF
 NONMATCH("asm/non_matching/game/enemies/euc__sub_805C280.inc", bool32 sub_805C280(EnemyUnknownStruc0 *arg0))
