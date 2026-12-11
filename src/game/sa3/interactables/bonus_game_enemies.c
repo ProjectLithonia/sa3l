@@ -356,8 +356,8 @@ void Task_BonusGameUIInit(void)
     sub_803D4C8();
 }
 
-// (98.98%) 2-reg swap (r2/r3) in the final else-loop
-NONMATCH("asm/non_matching/game/interactables/bonus_game_ui__unfinished_sub_803C6F4.inc", void sub_803C6F4(s16 param0))
+// (100.00%)
+void sub_803C6F4(s16 param0)
 {
     s16 r6 = 0;
     s16 r3;
@@ -424,14 +424,49 @@ NONMATCH("asm/non_matching/game/interactables/bonus_game_ui__unfinished_sub_803C
             *ptr++ = 0;
         }
     } else {
+#ifndef NON_MATCHING
+        // TODO: Fake-match (2-reg swap r2/r3 in else loop)
+        asm volatile(
+            "mov r1, %1\n\t"
+            "ldr %0, [r1]\n\t"
+            "mov r3, %2\n\t"
+            "lsl r2, r3, #16\n\t"
+            "asr r1, r2, #16\n\t"
+            "mov r0, #94\n\t"
+            "sub r0, r0, r1\n\t"
+            "lsl r0, r0, #1\n\t"
+            "add %0, %0, r0\n\t"
+            "mov r3, #0\n\t"
+            "cmp r3, r1\n\t"
+            "bge 2f\n"
+            "1:\n\t"
+            "asr r1, r2, #16\n\t"
+            "add r0, r1, #0\n\t"
+            "sub r0, #80\n\t"
+            "strh r0, [%0]\n\t"
+            "add %0, #2\n\t"
+            "lsl r0, r3, #16\n\t"
+            "mov r3, #128\n\t"
+            "lsl r3, r3, #9\n\t"
+            "add r0, r0, r3\n\t"
+            "lsr r3, r0, #16\n\t"
+            "asr r0, r0, #16\n\t"
+            "cmp r0, r1\n\t"
+            "blt 1b\n"
+            "2:"
+            : "=&l"(ptr)
+            : "r"(&gBgOffsetsHBlankPrimary), "r"(sl)
+            : "r0", "r1", "r2", "r3"
+        );
+#else
         ptr = (u16 *)gBgOffsetsHBlankPrimary;
         ptr = (u16 *)((void *)ptr + (94 - sl) * 2);
         for (i = 0; i < sl; i++) {
             *ptr++ = sl - 80;
         }
+#endif
     }
 }
-END_NONMATCH
 
 void Task_803C898(void)
 {

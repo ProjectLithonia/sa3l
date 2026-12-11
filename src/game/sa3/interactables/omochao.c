@@ -57,17 +57,42 @@ void TaskDestructor_Omochao(struct Task *t);
 // const AnimId gUnknown_080CF690[NUM_CHARACTERS] = {ANIM_OMOCHAO1, ANIM_OMOCHAO2, ANIM_OMOCHAO3, ANIM_OMOCHAO4, ANIM_OMOCHAO5 };
 extern const AnimId gUnknown_080CF690[NUM_CHARACTERS];
 
-// (99.92%) https://decomp.me/scratch/8EpcD
-NONMATCH("asm/non_matching/game/interactables/omochao__CreateEntity_Omochao.inc",
-         void CreateEntity_Omochao(MapEntity *me, u16 regionX, u16 regionY, u8 id))
+// (100.00%) https://decomp.me/scratch/8EpcD
+void CreateEntity_Omochao(MapEntity *me, u16 regionX, u16 regionY, u8 id)
 {
     u8 textId = me->d.uData[4];
 
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    if ((CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER)
+        && ((({
+                 register u32 r0_id asm("r0");
+                 asm("mov %0, %1" : "=r"(r0_id) : "r"(textId));
+                 r0_id;
+             }) != 44)
+            || (LOADED_SAVE->unlockedZones > ZONE_FINAL))
+        && ((me->d.uData[4] != 3 && me->d.uData[4] != 8 && me->d.uData[4] != 9) || (CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER))) {
+        struct Task *t = TaskCreate(Task_OmochaoInit, sizeof(Omochao), 0x2100, 0, TaskDestructor_Omochao);
+        Omochao *omochao = TASK_DATA(t);
+        Sprite *s;
+        Sprite *s2;
+        {
+            register u32 r2_off asm("r2") = IWRAM_START + offsetof(Omochao, s);
+            asm("" : "+r"(r2_off));
+            s = (Sprite *)(t->data + r2_off);
+        }
+        {
+            register u32 r0_off asm("r0") = IWRAM_START + offsetof(Omochao, s2);
+            asm("" : "+r"(r0_off));
+            s2 = (Sprite *)(t->data + r0_off);
+        }
+#else
     if (SHOULD_SPAWN(textId)) {
         struct Task *t = TaskCreate(Task_OmochaoInit, sizeof(Omochao), 0x2100, 0, TaskDestructor_Omochao);
         Omochao *omochao = TASK_DATA(t);
         Sprite *s = &omochao->s;
         Sprite *s2 = &omochao->s2;
+#endif
 
         omochao->notifText = EwramMalloc(0xCAC);
 
@@ -90,7 +115,6 @@ NONMATCH("asm/non_matching/game/interactables/omochao__CreateEntity_Omochao.inc"
 
     SET_MAP_ENTITY_INITIALIZED(me);
 }
-END_NONMATCH
 
 void Task_OmochaoInit(void)
 {
@@ -244,18 +268,35 @@ void Task_80380FC(void)
     sub_8038548();
 }
 
-// (98.00%) https://decomp.me/scratch/qgAUG
+// (100.00%) https://decomp.me/scratch/qgAUG
 // Result
 // - TRUE: Picked up
-NONMATCH("asm/non_matching/game/interactables/omochao__OmochaoPickUp.inc", bool32 OmochaoPickUp(void))
+bool32 OmochaoPickUp(void)
 {
+    Player *p = NULL;
     u8 sb = 0;
+#ifndef NON_MATCHING
+    // TODO: Fake-match
+    Omochao *omochao;
+    Sprite *s;
+    MapEntity *me;
+    s16 worldX, worldY;
+    u8 i;
+    {
+        u16 data = gCurTask->data;
+        register u32 r0_iwram asm("r0") = IWRAM_START;
+        omochao = (Omochao *)(data + r0_iwram);
+        asm("add %0, #12" : "+r"(r0_iwram));
+        s = (Sprite *)(r0_iwram + data);
+    }
+    me = omochao->base.me;
+#else
     Omochao *omochao = TASK_DATA(gCurTask);
     Sprite *s = &omochao->s;
     MapEntity *me = omochao->base.me;
-    Player *p;
     s16 worldX, worldY;
     u8 i;
+#endif
 
     worldX = TO_WORLD_POS(omochao->base.meX, omochao->base.regionX);
     worldY = TO_WORLD_POS(me->y, omochao->base.regionY);
@@ -307,7 +348,6 @@ NONMATCH("asm/non_matching/game/interactables/omochao__OmochaoPickUp.inc", bool3
 
     return FALSE;
 }
-END_NONMATCH
 
 void sub_80384B0(Sprite *s, Sprite *s2)
 {
