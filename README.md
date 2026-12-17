@@ -12,6 +12,10 @@ Thank you to all the contributors of [SAT-R/sa3](https://github.com/SAT-R/sa3) f
 
 The remainder of the matching decompilation work, as well as the BYOR and editable asset extraction pipeline, was finished with the help of Gemini Swarm agents.
 
+### RE: Modding Policy Update in SAT-R's sa3.
+
+At approximately 1:00 PM UTC, Thursday, December 17, 2026. Upstream added a policy against forks using AI-assistance. Well after this fork was created and established. It does not formally bar forks from using AI assistance, however, it states that it is explicitly disrespectful to use it in forks and/or modifications while encouraging a nebulous conception of a 'community' to shame and shun those who do it. For important context, I want to make this clear. This policy **did not exist at time of fork**. That said, however, **because of these changes**, we will **not be including further contributions from upstream** and **constant names and naming schemes for future variables that are currently left as placeholders will not match upstream's**. Constant names, code formatting, and so on may also be changed in the future to make this project as distinct from upstream as possible while maintaining a byte identical rom. I want people to keep this in mind before they critique this fork as it was made before the current policy existed. At the time, their read.me only said to not use ai-assistance for pull requests.
+
 ## What You Need
 
 You must provide your own legally obtained copy of **Sonic Advance 3 (Europe) (En,Ja,Fr,De,Es,It)** named `baserom_sa3.gba` in the root of this repository.
