@@ -16,6 +16,8 @@ The remainder of the matching decompilation work, as well as the BYOR and editab
 
 At approximately 1:00 PM UTC, Thursday, December 17, 2026. Upstream added a policy against forks using AI-assistance. Well after this fork was created and established. It does not formally bar forks from using AI assistance, however, it states that it is explicitly disrespectful to use it in forks and/or modifications. For important context, I want to make this clear. This policy **did not exist at time of fork**. That said, however, **because of these changes**, we will **not be including further contributions from upstream** and **constant names have all been made distinct from upstream. Now all constants are named with a distinct naming convention which does not follow Upstream's.**
 
+This policy does not apply to forks of this fork or mods made of this fork as this fork was made at a time before upstream's policy change. You are free to ignore this policy when working with this fork.
+
 ## What You Need
 
 You must provide your own legally obtained copy of **Sonic Advance 3 (Europe) (En,Ja,Fr,De,Es,It)** named `baserom_sa3.gba` in the root of this repository.
