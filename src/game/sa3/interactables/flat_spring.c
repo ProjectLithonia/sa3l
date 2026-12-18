@@ -11,63 +11,63 @@
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ u8 kind;
-    /* 0x35 */ u8 unk35;
-} FlatSpring;
+    /* 0x35 */ u8 noPlayerContact;
+} FlatSpringEntity;
 
-void Task_FlatSpring(void);
-void TaskDestructor_FlatSpring(struct Task *);
-void sub_8037CA4(u8, Sprite *s);
+void FlatSpring_TaskMain(void);
+void FlatSpring_OnDestroy(struct TaskNode *);
+void FlatSpring_InitSprite(u8, SpriteInstance *s);
 
-extern const u32 sOamFlags[4];
+extern const u32 kFlatSpringSpriteFlags[4];
 
-void CreateEntity_FlatSpring(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void FlatSpring_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_FlatSpring, sizeof(FlatSpring), 0x2100, 0, TaskDestructor_FlatSpring);
-    FlatSpring *spring = TASK_DATA(t);
-    Sprite *s = &spring->s;
+    struct TaskNode *t = Tasks_Spawn(FlatSpring_TaskMain, sizeof(FlatSpringEntity), 0x2100, 0, FlatSpring_OnDestroy);
+    FlatSpringEntity *spring = TASK_PAYLOAD(t);
+    SpriteInstance *s = &spring->s;
 
     spring->base.regionX = regionX;
     spring->base.regionY = regionY;
-    spring->base.me = me;
-    spring->base.meX = me->x;
+    spring->base.placement = me;
+    spring->base.savedPlacementX = me->x;
     spring->base.id = id;
-    spring->kind = me->d.uData[4] & 0x3;
-    spring->unk35 = 0;
+    spring->kind = me->params.rawParams[4] & 0x3;
+    spring->noPlayerContact = 0;
 
-    s->x = TO_WORLD_POS(me->x, regionX);
-    s->y = TO_WORLD_POS(me->y, regionY);
+    s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+    s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_8037CA4(spring->kind, s);
+    FlatSpring_InitSprite(spring->kind, s);
 }
 
-void FlatSpringTaskA(void)
+void FlatSpring_LaunchPlayers(void)
 {
-    FlatSpring *spring = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s;
-    MapEntity *me = spring->base.me;
+    FlatSpringEntity *spring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->s;
+    EntityPlacement *me = spring->base.placement;
     s16 worldX, worldY;
     u8 i;
 
-    worldX = TO_WORLD_POS(spring->base.meX, spring->base.regionX);
-    worldY = TO_WORLD_POS(me->y, spring->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(spring->base.savedPlacementX, spring->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, spring->base.regionY);
 
-    spring->unk35 = 1;
+    spring->noPlayerContact = 1;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-        if (sub_802C0D4(p))
+        if (EntitiesManager_IsPlayerIntangible(p))
             continue;
 
-        if (!sub_8020700(s, worldX, worldY, 0, p, 0))
+        if (!Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0))
             continue;
 
-        spring->unk35 = 0;
+        spring->noPlayerContact = 0;
 
         switch (spring->kind) {
             case 0: {
@@ -111,45 +111,45 @@ void FlatSpringTaskA(void)
     }
 }
 
-void sub_8037CA4(u8 param0, Sprite *s)
+void FlatSpring_InitSprite(u8 kind, SpriteInstance *s)
 {
-    s->tiles = ALLOC_TILES(ANIM_FLAT_SPRING);
-    s->anim = ANIM_FLAT_SPRING;
-    s->variant = ((param0 & 0x1) == 0) ? 0 : 4;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = sOamFlags[param0];
-    UpdateSpriteAnimation(s);
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_FLAT_SPRING);
+    s->animId = ANIMATION_FLAT_SPRING;
+    s->variant = ((kind & 0x1) == 0) ? 0 : 4;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = kFlatSpringSpriteFlags[kind];
+    SpriteAnim_Step(s);
 }
 
-void FlatSpringTaskB(void)
+void FlatSpring_UpdateSprite(void)
 {
-    FlatSpring *spring = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s;
-    MapEntity *me = spring->base.me;
+    FlatSpringEntity *spring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->s;
+    EntityPlacement *me = spring->base.placement;
     s16 worldX, worldY;
     u16 acmdRes;
 
-    worldX = TO_WORLD_POS(spring->base.meX, spring->base.regionX);
-    worldY = TO_WORLD_POS(me->y, spring->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(spring->base.savedPlacementX, spring->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, spring->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        me->x = spring->base.meX;
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        me->x = spring->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
-        acmdRes = UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
+        acmdRes = SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
 
-        if (acmdRes == ACMD_RESULT__ENDED) {
-            if (spring->unk35 != 0) {
+        if (acmdRes == ANIM_STEP_FINISHED) {
+            if (spring->noPlayerContact != 0) {
                 if (s->variant == 1) {
                     s->variant = 2;
                     return;
@@ -170,14 +170,14 @@ void FlatSpringTaskB(void)
     }
 }
 
-void TaskDestructor_FlatSpring(struct Task *t)
+void FlatSpring_OnDestroy(struct TaskNode *t)
 {
-    FlatSpring *spring = TASK_DATA(t);
-    VramFree(spring->s.tiles);
+    FlatSpringEntity *spring = TASK_PAYLOAD(t);
+    VramHeap_Release(spring->s.tiles);
 }
 
-void Task_FlatSpring(void)
+void FlatSpring_TaskMain(void)
 {
-    FlatSpringTaskA();
-    FlatSpringTaskB();
+    FlatSpring_LaunchPlayers();
+    FlatSpring_UpdateSprite();
 }

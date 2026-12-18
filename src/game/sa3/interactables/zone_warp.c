@@ -3,11 +3,11 @@
 #include "sprite.h"
 #include "trig.h"
 #include "malloc_vram.h"
-#include "multi_sio_stuff.h" // sub_80275B8
-#include "game/game_over.h" // sub_8003DF0
+#include "mp_link_sync.h" // MpSync_QueueWarpRingEvent
+#include "game/game_over.h" // StageAudio_PlaySong
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/shared/stage/intro.h" // StageIntro_ShowZoneName
+#include "game/shared/stage/intro.h" // StageIntro_PresentZoneBanner
 #include "game/shared/stage/player.h"
 #include "game/shared/stage/player_callbacks.h"
 #include "game/save.h"
@@ -20,29 +20,29 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase2 base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ u8 targetZone;
-} ZoneWarp; /* size: 0x38 */
+    /* 0x00 */ EntitySpawnRefCounter base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ u8 destZone;
+} ZoneGate; /* size: 0x38 */
 
-void Task_ZoneWarpInit(void);
-void sub_802DB9C(void);
-void Task_802D8C8(void);
-void Task_802D9A8(void);
-void Task_802DA3C(void);
-void Task_802DADC(void);
-void TaskDestructor_ZoneWarp(struct Task *);
+void ZoneWarp_TaskAwaitPlayer(void);
+void ZoneWarp_RenderOrDespawn(void);
+void ZoneWarp_TaskCenterPlayer(void);
+void ZoneWarp_TaskWaitConfirm(void);
+void ZoneWarp_TaskWarpToZone(void);
+void ZoneWarp_TaskReleasePlayer(void);
+void ZoneWarp_OnDestroy(struct TaskNode *);
 
 // TODO: For some reason the callsite only matches with s16 zoneId.
 //       But the code itself needs zoneId to be u16, which makes sense.
-static void InitSprite(s16 zoneId, Sprite *s);
+static void ZoneWarp_InitSprite(s16 zoneId, SpriteInstance *s);
 
-void CreateEntity_ZoneWarp(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void ZoneWarp_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     s16 zoneId;
 
     for (zoneId = 0; zoneId < 6; zoneId++) {
-        if (GetBit(me->d.uData[4], zoneId)) {
+        if (BIT_EXTRACT(me->params.rawParams[4], zoneId)) {
             break;
         }
     }
@@ -51,68 +51,68 @@ void CreateEntity_ZoneWarp(MapEntity *me, u16 regionX, u16 regionY, u8 id)
         zoneId++;
     }
 
-    if (LOADED_SAVE->unlockedZones - 1 >= zoneId) {
-        struct Task *t = TaskCreate(Task_ZoneWarpInit, sizeof(ZoneWarp), 0x2100, 0, TaskDestructor_ZoneWarp);
-        ZoneWarp *warp = TASK_DATA(t);
-        Sprite *s = &warp->s;
+    if (ACTIVE_SAVE_PTR->zoneUnlockCount - 1 >= zoneId) {
+        struct TaskNode *t = Tasks_Spawn(ZoneWarp_TaskAwaitPlayer, sizeof(ZoneGate), 0x2100, 0, ZoneWarp_OnDestroy);
+        ZoneGate *warp = TASK_PAYLOAD(t);
+        SpriteInstance *s = &warp->s;
 
         warp->base.regionX = regionX;
         warp->base.regionY = regionY;
-        warp->base.me = me;
-        warp->base.meX = me->x;
+        warp->base.placement = me;
+        warp->base.savedPlacementX = me->x;
         warp->base.id = id;
-        warp->targetZone = zoneId;
+        warp->destZone = zoneId;
 
-        s->x = TO_WORLD_POS(me->x, regionX);
-        s->y = TO_WORLD_POS(me->y, regionY);
+        s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+        s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-        SET_MAP_ENTITY_INITIALIZED(me);
-        InitSprite(zoneId, s);
+        MARK_PLACEMENT_SPAWNED(me);
+        ZoneWarp_InitSprite(zoneId, s);
     }
 }
 
-void Task_ZoneWarpInit(void)
+void ZoneWarp_TaskAwaitPlayer(void)
 {
-    ZoneWarp *warp = TASK_DATA(gCurTask);
-    Sprite *s = &warp->s;
-    MapEntity *me = warp->base.me;
-    Player *p = GET_SP_PLAYER_V0(PLAYER_1);
+    ZoneGate *warp = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &warp->s;
+    EntityPlacement *me = warp->base.placement;
+    PlayerActor *p = PLAYER_FROM_SLOT_A(PLAYER_SLOT_A);
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(warp->base.meX, warp->base.regionX);
-    worldY = TO_WORLD_POS(me->y, warp->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(warp->base.savedPlacementX, warp->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, warp->base.regionY);
 
-    if (!sub_802C080(p) && (gStageData.playerIndex == 0)) {
-        if (sub_8020700(s, worldX, worldY, 0, p, 0)) {
-            sub_8016F28(p);
+    if (!EntitiesManager_IsPlayerOutOfLocalPlay(p) && (gStageData.playerIndex == 0)) {
+        if (Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0)) {
+            PlayerTag_AbortCharge(p);
 
-            p->moveState |= (MOVESTATE_20000000 | MOVESTATE_10000000 | MOVESTATE_2);
+            p->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_SPINNING);
 
-            p->charFlags.anim0 = 11;
+            p->identityBits.animState = PAS_ROLL;
             p->qSpeedGround = 0;
             p->qSpeedAirX = 0;
             p->qSpeedAirY = 0;
 
-            Player_Flyer_SoundStop(p);
-            sub_8003DF0(SE_SPIN_ATTACK);
-            gCurTask->main = Task_802D8C8;
+            PlayerFlight_StopLoopSfx(p);
+            StageAudio_PlaySong(SFX_SPIN_ATTACK);
+            gRunningTask->entryFn = ZoneWarp_TaskCenterPlayer;
         }
     }
 
-    sub_802DB9C();
+    ZoneWarp_RenderOrDespawn();
 }
 
-void Task_802D8C8(void)
+void ZoneWarp_TaskCenterPlayer(void)
 {
-    Player *p = GET_SP_PLAYER_V0(PLAYER_1);
-    ZoneWarp *warp = TASK_DATA(gCurTask);
-    MapEntity *me = warp->base.me;
+    PlayerActor *p = PLAYER_FROM_SLOT_A(PLAYER_SLOT_A);
+    ZoneGate *warp = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = warp->base.placement;
     s16 qWorldX16, qWorldY16;
     s32 qWorldX, qWorldY;
 
     // TODO: Match directly using Q() ?
-    qWorldX16 = TO_WORLD_POS(warp->base.meX, warp->base.regionX);
-    qWorldY16 = TO_WORLD_POS(me->y, warp->base.regionY);
+    qWorldX16 = WORLD_FROM_REGION_TILE(warp->base.savedPlacementX, warp->base.regionX);
+    qWorldY16 = WORLD_FROM_REGION_TILE(me->y, warp->base.regionY);
 
     qWorldX = Q(qWorldX16);
     qWorldY = Q(qWorldY16);
@@ -150,129 +150,129 @@ void Task_802D8C8(void)
     }
 
     if ((qWorldX == p->qWorldX) && (qWorldY == p->qWorldY)) {
-        gCurTask->main = Task_802D9A8;
-        warp->base.unk8 = 120;
+        gRunningTask->entryFn = ZoneWarp_TaskWaitConfirm;
+        warp->base.counter = 120;
     }
 
-    sub_802DB9C();
+    ZoneWarp_RenderOrDespawn();
 
-    if (p->moveState & MOVESTATE_1000000) {
-        gCurTask->main = Task_802DADC;
-        warp->base.unk8 = 30;
-    }
-}
-
-void Task_802D9A8(void)
-{
-    Player *p = GET_SP_PLAYER_V0(PLAYER_1);
-    ZoneWarp *warp = TASK_DATA(gCurTask);
-
-    sub_802DB9C();
-
-    p->charFlags.unk2C_40 = 1;
-
-    warp->base.unk8--;
-
-    if ((p->keyInput & DPAD_DOWN) || (p->moveState & MOVESTATE_1000000)) {
-        SetPlayerCallback(p, Player_800DB30);
-        gCurTask->main = Task_802DADC;
-        warp->base.unk8 = 30;
-    } else if ((warp->base.unk8 == 0) || (p->keyInput & DPAD_UP)) {
-        gCurTask->main = Task_802DA3C;
-        warp->base.unk8 = 30;
+    if (p->moveState & MOVE_FLAG_TAG_SUMMONED) {
+        gRunningTask->entryFn = ZoneWarp_TaskReleasePlayer;
+        warp->base.counter = 30;
     }
 }
 
-void Task_802DA3C(void)
+void ZoneWarp_TaskWaitConfirm(void)
 {
-    ZoneWarp *warp = TASK_DATA(gCurTask);
+    PlayerActor *p = PLAYER_FROM_SLOT_A(PLAYER_SLOT_A);
+    ZoneGate *warp = TASK_PAYLOAD(gRunningTask);
 
-    gStageData.zone = warp->targetZone;
-    gStageData.act = ACT_HUB;
-    gStageData.currentLevel = LEVEL_INDEX(warp->targetZone, ACT_HUB);
-    gStageData.nextMapIndex = LEVEL_INDEX(warp->targetZone, ACT_HUB);
-    gStageData.unkC = 0;
+    ZoneWarp_RenderOrDespawn();
 
-    if (GAME_MODE_IS_MULTI_PLAYER(CURRENT_GAME_MODE)) {
-        sub_80275B8(LEVEL_INDEX(gStageData.zone, gStageData.act), 0, 0);
+    p->identityBits.hideLimbsOnce = 1;
+
+    warp->base.counter--;
+
+    if ((p->heldKeys & DPAD_DOWN) || (p->moveState & MOVE_FLAG_TAG_SUMMONED)) {
+        PlayerState_AssignHandler(p, Player_EnterSpinFall);
+        gRunningTask->entryFn = ZoneWarp_TaskReleasePlayer;
+        warp->base.counter = 30;
+    } else if ((warp->base.counter == 0) || (p->heldKeys & DPAD_UP)) {
+        gRunningTask->entryFn = ZoneWarp_TaskWarpToZone;
+        warp->base.counter = 30;
     }
-
-    sub_8003D2C();
-
-    TasksDestroyAll();
-
-    PAUSE_BACKGROUNDS_QUEUE();
-    gBgSpritesCount = 0;
-    PAUSE_GRAPHICS_QUEUE();
-
-    StageIntro_ShowZoneName(gStageData.zone, 0, 0);
 }
 
-void Task_802DADC(void)
+void ZoneWarp_TaskWarpToZone(void)
 {
-    Player *p = GET_SP_PLAYER_V0(PLAYER_1);
-    ZoneWarp *warp = TASK_DATA(gCurTask);
-    Sprite *s = &warp->s;
-    MapEntity *me = warp->base.me;
+    ZoneGate *warp = TASK_PAYLOAD(gRunningTask);
+
+    gStageData.zone = warp->destZone;
+    gStageData.act = ACT_SLOT_HUB_AREA;
+    gStageData.mapId = LEVEL_ID_OF(warp->destZone, ACT_SLOT_HUB_AREA);
+    gStageData.nextMapIndex = LEVEL_ID_OF(warp->destZone, ACT_SLOT_HUB_AREA);
+    gStageData.nextWarpId = 0;
+
+    if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
+        MpSync_QueueWarpRingEvent(LEVEL_ID_OF(gStageData.zone, gStageData.act), 0, 0);
+    }
+
+    StageController_DestroyPlayersAndCamera();
+
+    TASKS_DESTROY_EVERY();
+
+    BG_UPDATE_QUEUE_STALL();
+    gBgSpriteListCount = 0;
+    VRAM_COPY_QUEUE_STALL();
+
+    StageIntro_PresentZoneBanner(gStageData.zone, 0, 0);
+}
+
+void ZoneWarp_TaskReleasePlayer(void)
+{
+    PlayerActor *p = PLAYER_FROM_SLOT_A(PLAYER_SLOT_A);
+    ZoneGate *warp = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &warp->s;
+    EntityPlacement *me = warp->base.placement;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(warp->base.meX, warp->base.regionX);
-    worldY = TO_WORLD_POS(me->y, warp->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(warp->base.savedPlacementX, warp->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, warp->base.regionY);
 
     p->qWorldY += p->qSpeedAirY;
     p->qSpeedAirY += Q(42. / 256.);
-    sub_802DB9C();
+    ZoneWarp_RenderOrDespawn();
 
-    if (--warp->base.unk8 == 0) {
-        if (!sub_8020700(s, worldX, worldY, 0, p, 0)) {
-            p->moveState &= ~MOVESTATE_10000000;
-            gCurTask->main = Task_ZoneWarpInit;
+    if (--warp->base.counter == 0) {
+        if (!Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0)) {
+            p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
+            gRunningTask->entryFn = ZoneWarp_TaskAwaitPlayer;
         }
     }
 }
 
-void sub_802DB9C(void)
+void ZoneWarp_RenderOrDespawn(void)
 {
-    ZoneWarp *warp = TASK_DATA(gCurTask);
-    Sprite *s = &warp->s;
-    MapEntity *me = warp->base.me;
+    ZoneGate *warp = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &warp->s;
+    EntityPlacement *me = warp->base.placement;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(warp->base.meX, warp->base.regionX);
-    worldY = TO_WORLD_POS(me->y, warp->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(warp->base.savedPlacementX, warp->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, warp->base.regionY);
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, warp->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, warp->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_ZoneWarp(struct Task *t)
+void ZoneWarp_OnDestroy(struct TaskNode *t)
 {
-    ZoneWarp *zone = TASK_DATA(t);
-    VramFree(zone->s.tiles);
+    ZoneGate *zone = TASK_PAYLOAD(t);
+    VramHeap_Release(zone->s.tiles);
 }
 
-static void InitSprite(s16 in_zoneId, Sprite *s)
+static void ZoneWarp_InitSprite(s16 in_zoneId, SpriteInstance *s)
 {
     u16 zoneId = in_zoneId;
 
-    s->tiles = ALLOC_TILES(ANIM_ZONE_WARP);
-    s->anim = ANIM_ZONE_WARP;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ZONE_WARP);
+    s->animId = ANIMATION_ZONE_WARP;
     s->variant = (zoneId * 2 + 1);
-    s->oamFlags = SPRITE_OAM_ORDER(8);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(8);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
 }

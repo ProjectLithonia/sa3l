@@ -11,7 +11,7 @@
 .equ AnimCmd_11,                  -11
 .equ AnimCmd_12,                  -12
 
-.equ NUM_ANIMATION_TABLE_ENTRIES, 1133
+.equ ANIM_TABLE_LENGTH, 1133
 
 
 .macro mGetTiles tile_index:req, num_tiles_to_copy:req

@@ -2,9 +2,9 @@
 #include "core.h"
 #include "game/sa3/bosses/gemerl.h"
 
-const GemerlState gGemerlStates[] = {
+const GemerlStateDef kGemerlStateTable[] = {
     {
-        Gemerl_State_0,
+        Gemerl_StateIdleStart,
         { 60, 80, 100, 120 },
         0,
         0,
@@ -12,7 +12,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_1,
+        Gemerl_StateIdleHoverA,
         { 60, 80, 100, 120 },
         1,
         0,
@@ -20,7 +20,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_2,
+        Gemerl_StateIdleHoverB,
         { 60, 80, 100, 120 },
         1,
         0,
@@ -28,7 +28,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_3,
+        Gemerl_StateDashWindup,
         { 15, 20, 25, 30 },
         0,
         0,
@@ -36,7 +36,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_4,
+        Gemerl_StateHitPause,
         { 27, 36, 45, 57 },
         0,
         0,
@@ -44,7 +44,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_5,
+        Gemerl_StateDash,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -52,7 +52,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_6,
+        Gemerl_StateDashBrake,
         { 40, 40, 40, 40 },
         0,
         0,
@@ -60,7 +60,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_7,
+        Gemerl_StateTurnAround,
         { 60, 75, 88, 110 },
         0,
         0,
@@ -68,7 +68,7 @@ const GemerlState gGemerlStates[] = {
         2,
     },
     {
-        Gemerl_State_8,
+        Gemerl_StateFlyOffDefeated,
         { 120, 120, 120, 120 },
         0,
         0,
@@ -76,7 +76,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_9,
+        Gemerl_StateHitRecover,
         { 30, 30, 30, 30 },
         0,
         0,
@@ -84,7 +84,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_10_12_14,
+        Gemerl_StateIntroFall,
         { 120, 120, 120, 120 },
         0,
         0,
@@ -92,7 +92,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_11_13_15,
+        Gemerl_StateIntroLanded,
         { 69, 69, 69, 69 },
         0,
         0,
@@ -100,7 +100,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_10_12_14,
+        Gemerl_StateIntroFall,
         { 120, 120, 120, 120 },
         0,
         0,
@@ -108,7 +108,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_11_13_15,
+        Gemerl_StateIntroLanded,
         { 31, 31, 31, 31 },
         0,
         0,
@@ -116,7 +116,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_10_12_14,
+        Gemerl_StateIntroFall,
         { 120, 120, 120, 120 },
         0,
         0,
@@ -124,7 +124,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_11_13_15,
+        Gemerl_StateIntroLanded,
         { 25, 25, 25, 25 },
         0,
         0,
@@ -132,7 +132,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_16,
+        Gemerl_StateIntroPose,
         { 30, 30, 30, 30 },
         0,
         0,
@@ -140,7 +140,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_17,
+        Gemerl_StateIntroStartDash,
         { 30, 30, 30, 30 },
         0,
         0,
@@ -148,7 +148,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_18,
+        Gemerl_StateJumpCrouch,
         { 6, 6, 6, 6 },
         1,
         0,
@@ -156,7 +156,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_19,
+        Gemerl_StateJumpRise,
         { 60, 60, 60, 60 },
         0,
         0,
@@ -164,7 +164,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_20,
+        Gemerl_StateJumpAimAtPlayer,
         { 10, 10, 10, 10 },
         0,
         0,
@@ -172,7 +172,7 @@ const GemerlState gGemerlStates[] = {
         2,
     },
     {
-        Gemerl_State_21,
+        Gemerl_StateJumpSpinFall,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -180,7 +180,7 @@ const GemerlState gGemerlStates[] = {
         3,
     },
     {
-        Gemerl_State_22,
+        Gemerl_StateJumpLand,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -188,7 +188,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_23,
+        Gemerl_StateJumpSlide,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -196,7 +196,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_24,
+        Gemerl_StateVolleyStart,
         { 37, 37, 37, 37 },
         1,
         0,
@@ -204,7 +204,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_25,
+        Gemerl_StateVolleyFire,
         { 13, 18, 20, 23 },
         0,
         0,
@@ -212,7 +212,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_26,
+        Gemerl_StateVolleyAwaitMissiles,
         { 1, 1, 1, 1 },
         0,
         0,
@@ -220,7 +220,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_27,
+        Gemerl_StateGrabApproach,
         { 26, 32, 36, 40 },
         1,
         0,
@@ -228,7 +228,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_28,
+        Gemerl_StateGrabLunge,
         { 18, 20, 23, 28 },
         0,
         0,
@@ -236,7 +236,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_29,
+        Gemerl_StateGrabCarry,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -244,7 +244,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_30,
+        Gemerl_StateGrabRelease,
         { 20, 27, 34, 40 },
         0,
         0,
@@ -252,7 +252,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_31,
+        Gemerl_StatePickAttackAfterVolley,
         { 21, 23, 27, 30 },
         0,
         0,
@@ -260,7 +260,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_32,
+        Gemerl_StateSweepCrouch,
         { 6, 6, 6, 6 },
         1,
         0,
@@ -268,7 +268,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_33,
+        Gemerl_StateSweepRise,
         { 60, 60, 60, 60 },
         0,
         0,
@@ -276,7 +276,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_34,
+        Gemerl_StateSweepAim,
         { 10, 10, 10, 10 },
         1,
         0,
@@ -284,7 +284,7 @@ const GemerlState gGemerlStates[] = {
         2,
     },
     {
-        Gemerl_State_35,
+        Gemerl_StateSweepFire,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -292,7 +292,7 @@ const GemerlState gGemerlStates[] = {
         3,
     },
     {
-        Gemerl_State_36,
+        Gemerl_StateSweepAwaitMissiles,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -300,7 +300,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_37,
+        Gemerl_StateSweepDescend,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -308,7 +308,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_38,
+        Gemerl_StateSweepRecover,
         { 16, 19, 22, 25 },
         0,
         0,
@@ -316,7 +316,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_39,
+        Gemerl_StateBarrageCrouch,
         { 6, 6, 6, 6 },
         1,
         0,
@@ -324,7 +324,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_40,
+        Gemerl_StateBarrageRise,
         { 60, 60, 60, 60 },
         0,
         0,
@@ -332,7 +332,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_41,
+        Gemerl_StateBarrageBrake,
         { 10, 10, 10, 10 },
         0,
         0,
@@ -340,7 +340,7 @@ const GemerlState gGemerlStates[] = {
         2,
     },
     {
-        Gemerl_State_42,
+        Gemerl_StateBarrageHoldHigh,
         { 6, 8, 10, 12 },
         0,
         0,
@@ -348,7 +348,7 @@ const GemerlState gGemerlStates[] = {
         2,
     },
     {
-        Gemerl_State_43,
+        Gemerl_StateBarrageSettleCenter,
         { 7, 10, 13, 18 },
         0,
         0,
@@ -356,7 +356,7 @@ const GemerlState gGemerlStates[] = {
         3,
     },
     {
-        Gemerl_State_44,
+        Gemerl_StateBarrageSpinFire,
         { 120, 120, 120, 120 },
         0,
         0,
@@ -364,7 +364,7 @@ const GemerlState gGemerlStates[] = {
         3,
     },
     {
-        Gemerl_State_45,
+        Gemerl_StateBarrageSnapToEdge,
         { 6, 8, 10, 12 },
         0,
         0,
@@ -372,7 +372,7 @@ const GemerlState gGemerlStates[] = {
         2,
     },
     {
-        Gemerl_State_46,
+        Gemerl_StateBarrageDropIn,
         { 7, 10, 13, 18 },
         0,
         0,
@@ -380,7 +380,7 @@ const GemerlState gGemerlStates[] = {
         3,
     },
     {
-        Gemerl_State_47,
+        Gemerl_StateBarrageDescend,
         { 0, 0, 0, 0 },
         0,
         0,
@@ -388,7 +388,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_48,
+        Gemerl_StateBarrageRecover,
         { 16, 19, 22, 25 },
         0,
         0,
@@ -396,7 +396,7 @@ const GemerlState gGemerlStates[] = {
         1,
     },
     {
-        Gemerl_State_49,
+        Gemerl_StateIdleHoverC,
         { 60, 70, 80, 90 },
         1,
         0,
@@ -404,7 +404,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_50,
+        Gemerl_StatePickAttack,
         { 10, 10, 10, 10 },
         1,
         0,
@@ -412,7 +412,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_51,
+        Gemerl_StateDefeatedHover,
         { 1, 1, 1, 1 },
         0,
         0,
@@ -420,7 +420,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_52,
+        Gemerl_StateDefeatedStagger,
         { 210, 210, 210, 210 },
         1,
         0,
@@ -428,7 +428,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_53,
+        Gemerl_StateCoopDefeatedFall,
         { 1, 1, 1, 1 },
         0,
         0,
@@ -436,7 +436,7 @@ const GemerlState gGemerlStates[] = {
         0,
     },
     {
-        Gemerl_State_54,
+        Gemerl_StateCoopIdle,
         { 1, 1, 1, 1 },
         0,
         0,

@@ -9,134 +9,134 @@
 #include "game/sa3/stage/stage.h"
 #include "game/shared/stage/player_callbacks.h"
 #include "game/shared/stage/terrain_collision.h"
-#include "multi_sio_stuff.h"
+#include "mp_link_sync.h"
 #include "constants/animations.h"
 #include "constants/move_states.h"
 #include "constants/songs.h"
 
-void sub_80678C0(Sprite *s0, Sprite *s1, Sprite *s2);
-AnimCmdResult sub_806799C(Gemerl *gemerl);
-void Task_Gemerl_8068860(void);
-void sub_8068908(void);
-void sub_8068954(Gemerl *gemerl);
-void Gemerl_SwitchState(Gemerl *gemerl, s32 state);
-bool32 Gemerl_SwitchStateAfterDelay(Gemerl *gemerl, s32 state); // Result: TRUE = State Was Changed
-void sub_8067590(Gemerl *gemerl);
-void sub_8067A64(Gemerl *gemerl);
-void sub_8067B20(Gemerl *gemerl);
-void sub_8068A00(Gemerl *gemerl);
-void sub_8068AAC(Gemerl *gemerl);
-void sub_8068ACC(Gemerl *gemerl);
-void sub_8068B10(Gemerl *gemerl);
-bool32 sub_8067B94(Gemerl *gemerl, s32 stateIndex);
-bool32 sub_8067D20(Gemerl *gemerl, s32 stateIndex);
-void sub_806773C(Gemerl *gemerl);
-void sub_8067ACC(Gemerl *gemerl);
-void sub_8068A6C(Gemerl *gemerl, s16, s16);
-void sub_8068A38(Gemerl *gemerl, s16, s8);
-bool32 sub_8068984(Gemerl *gemerl, s16);
-void sub_8068AE4(Gemerl *gemerl);
-void sub_8067840(Gemerl *gemerl);
-void TaskDestructor_Gemerl(Task *t);
-void Task_Gemerl_80663F0(void);
-void Task_Gemerl_80688B4(void);
-extern void sub_807A4A8(void);
+void Gemerl_InitSprites(SpriteInstance *s0, SpriteInstance *s1, SpriteInstance *s2);
+AnimStepResult Gemerl_DisplayBody(GemerlActor *gemerl);
+void Gemerl_TaskStart(void);
+void Gemerl_TaskDefeated(void);
+void Gemerl_ClampToCameraX(GemerlActor *gemerl);
+void Gemerl_EnterState(GemerlActor *gemerl, s32 state);
+bool32 Gemerl_EnterStateOnTimeout(GemerlActor *gemerl, s32 state); // Result: TRUE = State Was Changed
+void Gemerl_TakeHit(GemerlActor *gemerl);
+void Gemerl_DisplayDashDust(GemerlActor *gemerl);
+void Gemerl_DisplayMuzzleFlash(GemerlActor *gemerl);
+void Gemerl_FaceScreenCenter(GemerlActor *gemerl);
+void Gemerl_NoopHitReaction(GemerlActor *gemerl);
+void Gemerl_SetDustStop(GemerlActor *gemerl);
+void Gemerl_StartMuzzleFlash(GemerlActor *gemerl);
+bool32 Gemerl_CheckPlayerCollision(GemerlActor *gemerl, s32 stateIndex);
+bool32 Gemerl_CheckPlayerCollisionAlt(GemerlActor *gemerl, s32 stateIndex);
+void Gemerl_PickNextAttack(GemerlActor *gemerl);
+void Gemerl_DisplayHitSpark(GemerlActor *gemerl);
+void Gemerl_Accelerate(GemerlActor *gemerl, s16, s16);
+void Gemerl_SetVelocity(GemerlActor *gemerl, s16, s8);
+bool32 Gemerl_FallAndLand(GemerlActor *gemerl, s16);
+void Gemerl_StartHitSpark(GemerlActor *gemerl);
+void Gemerl_ApplyVelocity(GemerlActor *gemerl);
+void Gemerl_OnDestroy(TaskNode *t);
+void Gemerl_TaskBattle(void);
+void Gemerl_TaskAwaitStart(void);
+extern void BossCommon_ResetCoopSync(void);
 
-extern void sub_80044CC(Player *);
-extern void sub_8004D68(s32 x, s32 y);
-extern s32 IsCollidingWithCheese(Sprite *);
+extern void Player_ReboundFromEnemyHit(PlayerActor *);
+extern void Player_OfferEnemyTarget(s32 x, s32 y);
+extern s32 BossCommon_IsCheeseColliding(SpriteInstance *);
 
-extern void sub_807A574(Gemerl *, u8, u8, u8);
+extern void GemerlAttack_Create(GemerlActor *, u8, u8, u8);
 
-// if CURRENT_GAME_MODE is Single Player TimeAttack,
-// then set gPseudoRandom = (gStageData.zone * 1001)
-extern void SetFixedRandomIfTimeAttackMode(void);
+// if ACTIVE_PLAY_MODE is Single PlayerActor TimeAttack,
+// then set gRngState = (gStageData.zone * 1001)
+extern void BossCommon_SeedCoopRandom(void);
 
-// TODO: Better name than IS_BETWEEN and IS_BETWEEN_2!
+// TODO: Better name than IN_SPAN_EXCLUSIVE and IN_BOX_EXCLUSIVE!
 //       The problem with the name is that the max-value, is a delta between min/max, not the max itself.
-#define IS_BETWEEN(_value, _min, _deltaMax) ((_value) > (_min) && (_value) < (_min) + (_deltaMax))
+#define IN_SPAN_EXCLUSIVE(_value, _min, _deltaMax) ((_value) > (_min) && (_value) < (_min) + (_deltaMax))
 
-#define IS_BETWEEN_2(_valueX, _valueY, _minX, _minY, _deltaMaxX, _deltaMaxY)                                                               \
-    (IS_BETWEEN(_valueX, _minX, _deltaMaxX) && ((_valueY) > (_minY)) && ((_valueY) < (_minY) + (_deltaMaxY)))
+#define IN_BOX_EXCLUSIVE(_valueX, _valueY, _minX, _minY, _deltaMaxX, _deltaMaxY)                                                               \
+    (IN_SPAN_EXCLUSIVE(_valueX, _minX, _deltaMaxX) && ((_valueY) > (_minY)) && ((_valueY) < (_minY) + (_deltaMaxY)))
 
-extern const s16 gUnknown_080D56DC[][2];
-extern const s16 gUnknown_080D56F0[][5];
-extern const u32 gUnknown_080D5724[2];
-extern const u32 gUnknown_080D572C[4];
-extern const u32 gUnknown_080D573C[4];
-extern const u32 gUnknown_080D574C[4];
+extern const s16 kGemerlDashSpeeds[][2];
+extern const s16 kGemerlJumpParams[][5];
+extern const u32 kGemerlZone2AttackStates[2];
+extern const u32 kGemerlZone4AttackStates[4];
+extern const u32 kGemerlZone6AttackStates[4];
+extern const u32 kGemerlFinalAttackStates[4];
 
 // Called on init of Gmerl (in Boss 1 and Extra Boss)
-// struct Task CreateGemerl(u8 *param0, s32 worldX, s32 worldY);
-Task *CreateGemerl(u8 *param0, s32 worldX, s32 worldY)
+// struct TaskNode Gemerl_Create(u8 *param0, s32 worldX, s32 worldY);
+TaskNode *Gemerl_Create(u8 *controlFlag, s32 worldX, s32 worldY)
 {
-    Task *t;
-    Sprite *s;
-    Sprite *spr78;
-    Sprite *sprA0;
-    Sprite *sprC8;
-    Player *p;
-    SpriteTransform *tf;
-    s32 var_r0;
+    TaskNode *t;
+    SpriteInstance *s;
+    SpriteInstance *spr78;
+    SpriteInstance *sprA0;
+    SpriteInstance *sprC8;
+    PlayerActor *p;
+    SpriteAffineParams *tf;
+    s32 unusedValue;
     s32 initialState;
-    u8 *var_r1;
-    u8 var_r4;
-    Gemerl *gemerl;
+    u8 *unusedPtr;
+    u8 i;
+    GemerlActor *gemerl;
 
-    t = TaskCreate(Task_Gemerl_8068860, sizeof(Gemerl), 0x2100U, 0U, TaskDestructor_Gemerl);
-    gStageData.taskBoss = t;
-    gemerl = TASK_DATA(t);
-    s = (Sprite *)&gemerl->spr3C;
-    spr78 = &gemerl->spr78;
-    sprA0 = &gemerl->sprA0;
-    tf = &gemerl->tf6C;
+    t = Tasks_Spawn(Gemerl_TaskStart, sizeof(GemerlActor), 0x2100U, 0U, Gemerl_OnDestroy);
+    gStageData.bossTask = t;
+    gemerl = TASK_PAYLOAD(t);
+    s = (SpriteInstance *)&gemerl->sprBody;
+    spr78 = &gemerl->sprDashDust;
+    sprA0 = &gemerl->sprImpactFx;
+    tf = &gemerl->tfBody;
 
     s->x = worldX;
-    if ((gStageData.zone == 7) || ((gStageData.zone == ZONE_1 && gStageData.act == ACT_BOSS))) {
-        s->y = gCamera.minY;
+    if ((gStageData.zone == 7) || ((gStageData.zone == ZONE_INDEX_0 && gStageData.act == ACT_SLOT_BOSS))) {
+        s->y = gCameraState.limitTop;
     } else {
         s->y = worldY - 116;
     }
-    gemerl->vram4 = VramMalloc(120);
-    gemerl->unk18 = 0;
-    gemerl->qSomeX = Q(s->x);
-    gemerl->qSomeY = Q(s->y);
-    gemerl->unk14 = 0xFC00;
-    gemerl->unk16 = 0;
-    gemerl->unk21 = 0;
-    gemerl->unk22 = 0;
+    gemerl->tilePool = VramHeap_Acquire(120);
+    gemerl->stateTimer = 0;
+    gemerl->qPosX = Q(s->x);
+    gemerl->qPosY = Q(s->y);
+    gemerl->qVelX = 0xFC00;
+    gemerl->qVelY = 0;
+    gemerl->invincibilityTimer = 0;
+    gemerl->hitStunFrames = 0;
 
     if (gStageData.difficulty == 0) {
-        gemerl->unk20 = 4;
+        gemerl->hitPoints = 4;
     } else {
-        gemerl->unk20 = 2;
+        gemerl->hitPoints = 2;
     }
 
-    gemerl->inputArg0 = param0;
+    gemerl->controlFlagPtr = controlFlag;
 
-    for (var_r4 = 0; var_r4 < 10; var_r4++) {
-        gemerl->unk24[var_r4] = 0;
+    for (i = 0; i < 10; i++) {
+        gemerl->missileActive[i] = 0;
     }
 
     gemerl->zone = gStageData.zone;
-    gemerl->unk2E = 0;
-    gemerl->unk2F = 0;
-    gemerl->unk30 = 2;
-    gemerl->unk31 = 0;
-    gemerl->unk32 = 0;
-    gemerl->unk33 = 1;
+    gemerl->attackIndex = 0;
+    gemerl->missilesFired = 0;
+    gemerl->missileSerial = 2;
+    gemerl->releaseMissiles = 0;
+    gemerl->effectTimer = 0;
+    gemerl->spritesLoaded = 1;
     tf->rotation = 0;
     tf->x = 0;
     tf->y = 0;
     tf->qScaleX = Q(1);
     tf->qScaleY = Q(1);
-    sub_80678C0(s, spr78, sprA0);
+    Gemerl_InitSprites(s, spr78, sprA0);
 
     switch (gemerl->zone) {
-        case ZONE_4:
+        case ZONE_INDEX_3:
             initialState = 12;
             break;
-        case ZONE_6:
+        case ZONE_INDEX_5:
             initialState = 14;
             break;
         case 7:
@@ -144,285 +144,285 @@ Task *CreateGemerl(u8 *param0, s32 worldX, s32 worldY)
             gStageData.act = 3;
             break;
         default:
-        case ZONE_1:
-        case ZONE_2:
-        case ZONE_3:
-        case ZONE_5:
-        case ZONE_7:
+        case ZONE_INDEX_0:
+        case ZONE_INDEX_1:
+        case ZONE_INDEX_2:
+        case ZONE_INDEX_4:
+        case ZONE_INDEX_6:
             initialState = 10;
             break;
     }
 
-    for (var_r4 = 0; var_r4 < 4; var_r4++) {
-        p = &gPlayers[var_r4];
-        p->framesInvincible = 0;
-        p->unk13C &= 0xBF;
-        p->framesInvulnerable = 0;
-        p->timerSpeedup = 0;
+    for (i = 0; i < 4; i++) {
+        p = &gPlayers[i];
+        p->starPowerFrames = 0;
+        p->shieldFlags &= 0xBF;
+        p->hurtGraceFrames = 0;
+        p->speedShoesFrames = 0;
     }
 
-    Gemerl_SwitchState(gemerl, initialState);
-    SetFixedRandomIfTimeAttackMode();
+    Gemerl_EnterState(gemerl, initialState);
+    BossCommon_SeedCoopRandom();
 
-    s = &gemerl->sprC8;
-    s->tiles = gemerl->vram4 + 4 * TILE_SIZE_4BPP;
-    s->anim = 1273;
+    s = &gemerl->sprExplosion;
+    s->tiles = gemerl->tilePool + 4 * TILE_SIZE_4BPP;
+    s->animId = 1273;
     s->variant = 1;
-    s->oamFlags = 0x280;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->oamOrderBits = 0x280;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
     s->x = 0;
     s->y = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     return t;
 }
 
-void Task_Gemerl_80663F0()
+void Gemerl_TaskBattle()
 {
-    Gemerl *gemerl = TASK_DATA(gCurTask);
+    GemerlActor *gemerl = TASK_PAYLOAD(gRunningTask);
     s32 x;
     s32 y;
     s16 i;
 
-    if (gemerl->inputArg0[0] == 3) {
-        TaskDestroy(gCurTask);
+    if (gemerl->controlFlagPtr[0] == 3) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_8068954(gemerl);
-    sub_806799C(gemerl);
+    Gemerl_ClampToCameraX(gemerl);
+    Gemerl_DisplayBody(gemerl);
 
     for (i = 0; i < 2; i++) {
-        Player *p = &gPlayers[i];
-        p->framesInvincible = 0;
-        p->unk13C &= 0xBF;
+        PlayerActor *p = &gPlayers[i];
+        p->starPowerFrames = 0;
+        p->shieldFlags &= 0xBF;
     }
 
-    if (gemerl->inputArg0[0] == 2) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = &gPlayers[i];
+    if (gemerl->controlFlagPtr[0] == 2) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = &gPlayers[i];
             switch (gStageData.zone) {
-                case ZONE_1: {
-                    if (!IS_BETWEEN(I(p->qWorldX), 1184, DISPLAY_WIDTH)) {
+                case ZONE_INDEX_0: {
+                    if (!IN_SPAN_EXCLUSIVE(I(p->qWorldX), 1184, DISPLAY_WIDTH)) {
                         return;
                     }
                 } break;
 
-                case ZONE_2: {
-                    if (!(IS_BETWEEN_2(I(p->qWorldX), I(p->qWorldY), 6856, 1602, DISPLAY_WIDTH, 139))) {
+                case ZONE_INDEX_1: {
+                    if (!(IN_BOX_EXCLUSIVE(I(p->qWorldX), I(p->qWorldY), 6856, 1602, DISPLAY_WIDTH, 139))) {
                         return;
                     }
                 } break;
 
-                case ZONE_4: {
-                    if (!(IS_BETWEEN_2(I(p->qWorldX), I(p->qWorldY), 7528, 640, DISPLAY_WIDTH, 131))) {
+                case ZONE_INDEX_3: {
+                    if (!(IN_BOX_EXCLUSIVE(I(p->qWorldX), I(p->qWorldY), 7528, 640, DISPLAY_WIDTH, 131))) {
                         return;
                     }
                 } break;
 
-                case ZONE_6: {
-                    if (!IS_BETWEEN_2(I(p->qWorldX), I(p->qWorldY), 11944, 349, DISPLAY_WIDTH, 152)) {
+                case ZONE_INDEX_5: {
+                    if (!IN_BOX_EXCLUSIVE(I(p->qWorldX), I(p->qWorldY), 11944, 349, DISPLAY_WIDTH, 152)) {
                         return;
                     }
                 } break;
 
-                case ZONE_FINAL: {
-                    if (!IS_BETWEEN(I(p->qWorldX), 1104, DISPLAY_WIDTH)) {
+                case ZONE_INDEX_FINALE: {
+                    if (!IN_SPAN_EXCLUSIVE(I(p->qWorldX), 1104, DISPLAY_WIDTH)) {
                         return;
                     }
                 } break;
             }
         }
 
-        sub_807A4A8();
-        if (!gemerl->callback(gemerl)) {
-            gCurTask->main = sub_8068908;
+        BossCommon_ResetCoopSync();
+        if (!gemerl->stepFn(gemerl)) {
+            gRunningTask->entryFn = Gemerl_TaskDefeated;
         }
     }
 }
 
-bool32 Gemerl_State_17(Gemerl *gemerl)
+bool32 Gemerl_StateIntroStartDash(GemerlActor *gemerl)
 {
-    Sprite2 *s = &gemerl->spr3C;
-    bool32 result = (gemerl->unk18 ^ 1) ? TRUE : FALSE;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
+    bool32 result = (gemerl->stateTimer ^ 1) ? TRUE : FALSE;
 
-    if (--gemerl->unk18 == 0) {
-        const GemerlState *state = &gGemerlStates[5];
-        gemerl->callback = state->callback;
-        gemerl->unk18 = state->unk4[0];
-        gemerl->unk16 = 0;
+    if (--gemerl->stateTimer == 0) {
+        const GemerlStateDef *state = &kGemerlStateTable[5];
+        gemerl->stepFn = state->stepFn;
+        gemerl->stateTimer = state->timerByHp[0];
+        gemerl->qVelY = 0;
 
-        s->anim = state->anim;
-        s->variant = state->pattern;
-        s->prevAnim = -1;
-        s->prevVariant = -1;
+        s->animId = state->animId;
+        s->variant = state->animVariant;
+        s->lastAnimId = -1;
+        s->lastVariantId = -1;
 
-        sub_8068AD8(gemerl);
-        gemerl->unk10 = gemerl->qSomeY;
-        m4aSongNumStart(SE_547);
+        Gemerl_SetDustDash(gemerl);
+        gemerl->qRestY = gemerl->qPosY;
+        m4aSongNumStart(SFX_GEMERL_DASH);
     }
 
     return result;
 }
 
-bool32 Gemerl_State_5(Gemerl *gemerl)
+bool32 Gemerl_StateDash(GemerlActor *gemerl)
 {
-    Sprite2 *s = &gemerl->spr3C;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
 
     if (s->frameFlags & 0x400) {
-        if (Q(gCamera.maxX - 46) < gemerl->qSomeX) {
-            Gemerl_SwitchState(gemerl, 6);
-            m4aSongNumStop(SE_547);
-            gemerl->unk14 >>= 1;
-            sub_8068ACC(gemerl);
+        if (Q(gCameraState.maxX - 46) < gemerl->qPosX) {
+            Gemerl_EnterState(gemerl, 6);
+            m4aSongNumStop(SFX_GEMERL_DASH);
+            gemerl->qVelX >>= 1;
+            Gemerl_SetDustStop(gemerl);
         }
     } else {
-        if (Q(gCamera.minX + 46) > gemerl->qSomeX) {
-            Gemerl_SwitchState(gemerl, 6);
-            m4aSongNumStop(SE_547);
-            gemerl->unk14 >>= 1;
-            sub_8068ACC(gemerl);
+        if (Q(gCameraState.limitLeft + 46) > gemerl->qPosX) {
+            Gemerl_EnterState(gemerl, 6);
+            m4aSongNumStop(SFX_GEMERL_DASH);
+            gemerl->qVelX >>= 1;
+            Gemerl_SetDustStop(gemerl);
         }
     }
 
-    if (sub_8067B94(gemerl, 1)) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1)) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
 
-    sub_8067A64(gemerl);
+    Gemerl_DisplayDashDust(gemerl);
     return 0U;
 }
 
-bool32 Gemerl_State_6(Gemerl *gemerl)
+bool32 Gemerl_StateDashBrake(GemerlActor *gemerl)
 {
-    Sprite2 *s = &gemerl->spr3C;
-    s32 v = gUnknown_080D56DC[(4 - (s8)gemerl->unk20)][1];
-    bool32 var_r6 = FALSE;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
+    s32 v = kGemerlDashSpeeds[(4 - (s8)gemerl->hitPoints)][1];
+    bool32 overshot = FALSE;
 
-    sub_8068A6C(gemerl, v, 0);
-    if (SPRITE_FLAG_GET(s, X_FLIP)) {
-        var_r6 = (gemerl->unk14 < 0) ? TRUE : FALSE;
+    Gemerl_Accelerate(gemerl, v, 0);
+    if (FRAME_BIT_GET(s, X_FLIP)) {
+        overshot = (gemerl->qVelX < 0) ? TRUE : FALSE;
     } else {
-        var_r6 = (gemerl->unk14 > 0) ? TRUE : FALSE;
+        overshot = (gemerl->qVelX > 0) ? TRUE : FALSE;
     }
 
-    if (var_r6 != 0) {
-        sub_8068A38(gemerl, 0, 0);
-        gemerl->unk18 = 1;
+    if (overshot != 0) {
+        Gemerl_SetVelocity(gemerl, 0, 0);
+        gemerl->stateTimer = 1;
     }
 
-    if (--gemerl->unk18 == 0) {
+    if (--gemerl->stateTimer == 0) {
         switch (gemerl->zone) {
-            case ZONE_4:
-            case ZONE_6:
-            case ZONE_FINAL: {
-                Gemerl_SwitchState(gemerl, 50);
+            case ZONE_INDEX_3:
+            case ZONE_INDEX_5:
+            case ZONE_INDEX_FINALE: {
+                Gemerl_EnterState(gemerl, 50);
             } break;
 
             default: {
-                Gemerl_SwitchState(gemerl, 7);
+                Gemerl_EnterState(gemerl, 7);
             } break;
         }
     }
 
-    if (sub_8067B94(gemerl, 1)) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1)) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
 
-    sub_8067A64(gemerl);
+    Gemerl_DisplayDashDust(gemerl);
     return 0U;
 }
 
 // TODO: Fake-match
 // (100.00%) https://decomp.me/scratch/GFe3n
-bool32 Gemerl_State_51(Gemerl *gemerl)
+bool32 Gemerl_StateDefeatedHover(GemerlActor *gemerl)
 {
-    s16 temp_r0;
-    s32 temp_r0_5;
-    s32 temp_r0_6;
-    s32 temp_r2;
-    u32 temp_r4;
-    s32 temp_r6_2;
-    s32 temp_r7;
-    u32 var_r0_2;
-    u16 temp_r0_2;
-    u16 temp_r0_3;
-    u16 temp_r0_4;
-    u32 temp_r6;
-    u32 var_r0;
-    Sprite2 *s = &gemerl->spr3C;
+    s16 unusedA;
+    s32 unusedB;
+    s32 unusedC;
+    s32 offsetX;
+    u32 angle;
+    s32 unusedD;
+    s32 unusedE;
+    u32 unusedF;
+    u16 unusedG;
+    u16 unusedH;
+    u16 unusedI;
+    u32 scratch;
+    u32 unusedJ;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
 
-    switch (gemerl->unk18) {
+    switch (gemerl->stateTimer) {
         case 1:
-            temp_r2 = Q(gCamera.x + DISPLAY_CENTER_X) - gemerl->qSomeX;
+            offsetX = Q(gCameraState.x + DISPLAY_CENTER_X) - gemerl->qPosX;
             {
-                s32 tmp = temp_r2;
+                s32 tmp = offsetX;
                 if (tmp < 0) {
                     tmp += 0x3F;
                 }
-                temp_r2 = tmp;
+                offsetX = tmp;
             }
-            gemerl->unk14 = (s16)(temp_r2 >> 6);
-            gemerl->unk3A = I(gemerl->qSomeY);
-            gemerl->unk16 = 0;
-            gemerl->unk18 = 10;
-            gemerl->unk1A = 0;
+            gemerl->qVelX = (s16)(offsetX >> 6);
+            gemerl->baseY = I(gemerl->qPosY);
+            gemerl->qVelY = 0;
+            gemerl->stateTimer = 10;
+            gemerl->wavePhase = 0;
             /* fallthrough */
         case 10: {
 #ifndef NON_MATCHING
-            register s32 sinVal asm("r6") = SIN(gemerl->unk1A);
+            register s32 sinVal asm("r6") = SIN(gemerl->wavePhase);
 #else
-            s32 sinVal = SIN(gemerl->unk1A);
+            s32 sinVal = SIN(gemerl->wavePhase);
 #endif
-            gemerl->qSomeY = (gemerl->unk3A << 8) - sinVal;
-            gemerl->unk1A += 8;
+            gemerl->qPosY = (gemerl->baseY << 8) - sinVal;
+            gemerl->wavePhase += 8;
 
-            if (gemerl->unk1A > 0x0200) {
-                gemerl->unk14 = 0;
-                gemerl->unk18 = 100;
-                gemerl->unk1A = 120;
+            if (gemerl->wavePhase > 0x0200) {
+                gemerl->qVelX = 0;
+                gemerl->stateTimer = 100;
+                gemerl->wavePhase = 120;
             }
 
             if ((gStageData.timer & 3) == 0) {
                 u32 x0, y0;
                 s32 x, y;
-                temp_r4 = PseudoRandom32() & 0x3FF;
-                temp_r6 = PseudoRandom32() & 0xF;
+                angle = LCG_NEXT_U32() & 0x3FF;
+                scratch = LCG_NEXT_U32() & 0xF;
 
                 // x0 = COS(temp_r4);
                 // x0 *= temp_r6;
-                temp_r2 = (COS(temp_r4) * temp_r6) >> 6;
+                offsetX = (COS(angle) * scratch) >> 6;
                 // y0 = SIN(temp_r4);
                 // y0 *= temp_r6;
-                temp_r6 = (SIN(temp_r4) * temp_r6) >> 6;
+                scratch = (SIN(angle) * scratch) >> 6;
 
-                sub_8079758(9, I(gemerl->qSomeX + temp_r2), I(gemerl->qSomeY + temp_r6), 0x100, temp_r4, 30, 0,
-                            gemerl->vram4 + 4 * TILE_SIZE_4BPP);
+                BossParticle_Create(9, I(gemerl->qPosX + offsetX), I(gemerl->qPosY + scratch), 0x100, angle, 30, 0,
+                            gemerl->tilePool + 4 * TILE_SIZE_4BPP);
             }
 
             if ((gStageData.timer & 0x3F) == 0) {
-                m4aSongNumStart(SE_545);
+                m4aSongNumStart(SFX_BOSS_EXPLOSION);
             }
         } break;
 
         case 100: {
-            if (--gemerl->unk1A == 0) {
-                gemerl->unk18 = 0;
-                temp_r6 = s->frameFlags;
-                Gemerl_SwitchState(gemerl, 9);
+            if (--gemerl->wavePhase == 0) {
+                gemerl->stateTimer = 0;
+                scratch = s->frameFlags;
+                Gemerl_EnterState(gemerl, 9);
 
-                if (temp_r6 & 0x400) {
-                    SPRITE_FLAG_SET(s, X_FLIP);
+                if (scratch & 0x400) {
+                    FRAME_BIT_RAISE(s, X_FLIP);
                 } else {
-                    SPRITE_FLAG_CLEAR(s, X_FLIP);
+                    FRAME_BIT_LOWER(s, X_FLIP);
                 }
             }
         } break;
@@ -431,316 +431,316 @@ bool32 Gemerl_State_51(Gemerl *gemerl)
     return 0U;
 }
 
-bool32 Gemerl_State_8(Gemerl *gemerl)
+bool32 Gemerl_StateFlyOffDefeated(GemerlActor *gemerl)
 {
-    s32 temp_r1;
-    s32 temp_r3;
-    s32 temp_r6;
-    Sprite2 *s = &gemerl->spr3C;
+    s32 radius;
+    s32 angle;
+    s32 unusedValue;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
 
-    if (gemerl->qSomeX > Q(gCamera.maxX + 16)) {
-        if (gemerl->unk33 != 0) {
-            VramFree(gemerl->spr3C.tiles);
-            VramFree(gemerl->spr78.tiles);
-            VramFree(gemerl->sprA0.tiles);
-            VramFree(gemerl->vram4);
-            gemerl->vram4 = NULL;
-            gemerl->unk33 = 0;
+    if (gemerl->qPosX > Q(gCameraState.maxX + 16)) {
+        if (gemerl->spritesLoaded != 0) {
+            VramHeap_Release(gemerl->sprBody.tiles);
+            VramHeap_Release(gemerl->sprDashDust.tiles);
+            VramHeap_Release(gemerl->sprImpactFx.tiles);
+            VramHeap_Release(gemerl->tilePool);
+            gemerl->tilePool = NULL;
+            gemerl->spritesLoaded = 0;
         }
 
-        if (--gemerl->unk18 == 0) {
+        if (--gemerl->stateTimer == 0) {
             return TRUE;
         }
     } else {
         s->frameFlags |= 0x400;
-        sub_8068A38(gemerl, 0x200, 0);
+        Gemerl_SetVelocity(gemerl, 0x200, 0);
 
         if ((gStageData.timer % 8u) == 0) {
             s32 x, y;
-            temp_r3 = PseudoRandom32() & 0x3FF;
-            temp_r1 = PseudoRandom32() & 0xF;
-            x = ((u32)(COS(temp_r3) * temp_r1) >> 6);
-            y = ((u32)(SIN(temp_r3) * temp_r1) >> 6);
-            sub_8079758(8, I(gemerl->qSomeX + x), I(gemerl->qSomeY + y), 0x10, temp_r3, 0x10, 0, NULL);
+            angle = LCG_NEXT_U32() & 0x3FF;
+            radius = LCG_NEXT_U32() & 0xF;
+            x = ((u32)(COS(angle) * radius) >> 6);
+            y = ((u32)(SIN(angle) * radius) >> 6);
+            BossParticle_Create(8, I(gemerl->qPosX + x), I(gemerl->qPosY + y), 0x10, angle, 0x10, 0, NULL);
         }
     }
 
     return FALSE;
 }
 
-u32 Gemerl_State_20(Gemerl *gemerl)
+u32 Gemerl_StateJumpAimAtPlayer(GemerlActor *gemerl)
 {
-    s32 var_r1;
-    s16 temp_r2;
-    s32 temp_r4;
-    u32 var_r0;
-    u32 var_r4;
-    s16 var_r4_high;
-    Player *p = &gPlayers[PLAYER_1];
-    Sprite2 *s = &gemerl->spr3C;
-    s32 a = -gUnknown_080D56F0[gemerl->unk20][1];
+    s32 launchVelX;
+    s16 launchSpeed;
+    s32 unusedValue;
+    u32 sinValue;
+    u32 angle;
+    s16 launchVelY;
+    PlayerActor *p = &gPlayers[PLAYER_SLOT_A];
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
+    s32 a = -kGemerlJumpParams[gemerl->hitPoints][1];
 
-    sub_8068A6C(gemerl, 0U, a);
-    if (gemerl->unk16 < -Q(3)) {
-        var_r4 = (u16)sa2__sub_8004418(I(p->qWorldY - gemerl->qSomeY), I(p->qWorldX - gemerl->qSomeX));
+    Gemerl_Accelerate(gemerl, 0U, a);
+    if (gemerl->qVelY < -Q(3)) {
+        angle = (u16)Sprite_CalcVectorAngle(I(p->qWorldY - gemerl->qPosY), I(p->qWorldX - gemerl->qPosX));
         if (s->frameFlags & 0x400) {
-            if (var_r4 >= 0 && var_r4 > 0x1FFU) {
-                var_r4 = 0;
-            } else if (var_r4 >= 0 && var_r4 > 0xFFU) {
-                var_r4 = 0x100;
+            if (angle >= 0 && angle > 0x1FFU) {
+                angle = 0;
+            } else if (angle >= 0 && angle > 0xFFU) {
+                angle = 0x100;
             }
         } else {
-            if (var_r4 >= 0 && var_r4 > 0x200) {
-                var_r4 = 0x200;
-            } else if (var_r4 >= 0 && var_r4 < 0x100) {
-                var_r4 = 0x100;
+            if (angle >= 0 && angle > 0x200) {
+                angle = 0x200;
+            } else if (angle >= 0 && angle < 0x100) {
+                angle = 0x100;
             }
         }
-        var_r1 = COS(var_r4);
-        temp_r2 = gUnknown_080D56F0[gemerl->unk20][2];
-        var_r1 = ABS((var_r1 * temp_r2) >> 14);
+        launchVelX = COS(angle);
+        launchSpeed = kGemerlJumpParams[gemerl->hitPoints][2];
+        launchVelX = ABS((launchVelX * launchSpeed) >> 14);
 
-        var_r0 = SIN(var_r4);
-        var_r4 = var_r0 * temp_r2;
-        var_r4_high = (var_r4 * 4) >> 16;
-        sub_8068A38(gemerl, var_r1, 0);
-        sub_8068A38(gemerl, var_r4_high, 1);
-        Gemerl_SwitchState(gemerl, 21);
+        sinValue = SIN(angle);
+        angle = sinValue * launchSpeed;
+        launchVelY = (angle * 4) >> 16;
+        Gemerl_SetVelocity(gemerl, launchVelX, 0);
+        Gemerl_SetVelocity(gemerl, launchVelY, 1);
+        Gemerl_EnterState(gemerl, 21);
 
         if (s->frameFlags & 0x400) {
             s->variant += 1;
         }
 
-        m4aSongNumStart(SE_231);
+        m4aSongNumStart(SFX_GEMERL_JUMP_CHARGE);
     }
-    sub_8067B94(gemerl, 0);
+    Gemerl_CheckPlayerCollision(gemerl, 0);
     return 0U;
 }
 
-bool32 Gemerl_State_21(Gemerl *gemerl)
+bool32 Gemerl_StateJumpSpinFall(GemerlActor *gemerl)
 {
-    s32 temp_ip;
-    u16 temp_r3;
-    u16 temp_r8;
-    u16 temp_sb;
-    Sprite2 *s = &gemerl->spr3C;
-    SpriteTransform *tf = &gemerl->tf6C;
+    s32 landed;
+    u16 unusedSpeed;
+    u16 dashSpeed;
+    u16 dashSpeedCopy;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
+    SpriteAffineParams *tf = &gemerl->tfBody;
 
-    temp_r8 = gUnknown_080D56DC[4 - gemerl->unk20][0];
-    temp_sb = temp_r8;
-    temp_ip = sub_8068984(gemerl, 0);
+    dashSpeed = kGemerlDashSpeeds[4 - gemerl->hitPoints][0];
+    dashSpeedCopy = dashSpeed;
+    landed = Gemerl_FallAndLand(gemerl, 0);
 
     if (s->frameFlags & 0x400) {
-        tf->rotation = (tf->rotation + gUnknown_080D56F0[gemerl->unk20][4]) & 0x3FF;
-        if (Q(gCamera.maxX - 46) < gemerl->qSomeX) {
+        tf->rotation = (tf->rotation + kGemerlJumpParams[gemerl->hitPoints][4]) & 0x3FF;
+        if (Q(gCameraState.maxX - 46) < gemerl->qPosX) {
             tf->rotation = 0;
-            gemerl->unk14 >>= 1;
-            Gemerl_SwitchState(gemerl, 22);
-        } else if (temp_ip != 0) {
+            gemerl->qVelX >>= 1;
+            Gemerl_EnterState(gemerl, 22);
+        } else if (landed != 0) {
             tf->rotation = 0;
-            sub_8068AD8(gemerl);
-            Gemerl_SwitchState(gemerl, 23);
-            sub_8068A38(gemerl, (s16)temp_r8, 0);
+            Gemerl_SetDustDash(gemerl);
+            Gemerl_EnterState(gemerl, 23);
+            Gemerl_SetVelocity(gemerl, (s16)dashSpeed, 0);
         }
     } else {
-        tf->rotation = (tf->rotation - gUnknown_080D56F0[gemerl->unk20][4]) & 0x3FF;
+        tf->rotation = (tf->rotation - kGemerlJumpParams[gemerl->hitPoints][4]) & 0x3FF;
 
-        if (Q(gCamera.minX + 46) > gemerl->qSomeX) {
+        if (Q(gCameraState.limitLeft + 46) > gemerl->qPosX) {
             tf->rotation = 0;
-            gemerl->unk14 >>= 1;
-            Gemerl_SwitchState(gemerl, 22);
-        } else if (temp_ip != 0) {
+            gemerl->qVelX >>= 1;
+            Gemerl_EnterState(gemerl, 22);
+        } else if (landed != 0) {
             tf->rotation = 0;
-            sub_8068AD8(gemerl);
-            Gemerl_SwitchState(gemerl, 23);
-            sub_8068A38(gemerl, (s16)temp_sb, 0);
+            Gemerl_SetDustDash(gemerl);
+            Gemerl_EnterState(gemerl, 23);
+            Gemerl_SetVelocity(gemerl, (s16)dashSpeedCopy, 0);
         }
     }
-    sub_8067B94(gemerl, 0);
+    Gemerl_CheckPlayerCollision(gemerl, 0);
     return 0U;
 }
 
-bool32 Gemerl_State_25(Gemerl *gemerl)
+bool32 Gemerl_StateVolleyFire(GemerlActor *gemerl)
 {
-    const GemerlFuncs *strc = &gUnknown_080D5B00[gemerl->unk2E];
+    const GemerlAttackSpec *strc = &kGemerlAttackBehaviors[gemerl->attackIndex];
 
-    if (--gemerl->unk18 == 0) {
-        if (++gemerl->unk2F == strc->unk8) {
-            Gemerl_SwitchState(gemerl, 26);
+    if (--gemerl->stateTimer == 0) {
+        if (++gemerl->missilesFired == strc->missileCount) {
+            Gemerl_EnterState(gemerl, 26);
         } else {
-            Gemerl_SwitchState(gemerl, 25);
+            Gemerl_EnterState(gemerl, 25);
         }
-    } else if (gemerl->unk18 == 9) {
-        gemerl->unk24[gemerl->unk2F] = 1;
+    } else if (gemerl->stateTimer == 9) {
+        gemerl->missileActive[gemerl->missilesFired] = 1;
 
-        sub_807A574(gemerl, gemerl->unk2E, gemerl->unk2F, gemerl->unk30);
+        GemerlAttack_Create(gemerl, gemerl->attackIndex, gemerl->missilesFired, gemerl->missileSerial);
 
-        if (++gemerl->unk30 == 10) {
-            gemerl->unk30 = 0;
+        if (++gemerl->missileSerial == 10) {
+            gemerl->missileSerial = 0;
         }
-        sub_8068B10(gemerl);
+        Gemerl_StartMuzzleFlash(gemerl);
     }
 
-    if (sub_8067B94(gemerl, 1)) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1)) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
 
-    sub_8067B20(gemerl);
+    Gemerl_DisplayMuzzleFlash(gemerl);
 
     return FALSE;
 }
 
-bool32 Gemerl_State_28(Gemerl *gemerl)
+bool32 Gemerl_StateGrabLunge(GemerlActor *gemerl)
 {
-    const GemerlState *state = &gGemerlStates[29];
-    s16 var = gUnknown_080D56DC[4 - gemerl->unk20][0];
+    const GemerlStateDef *state = &kGemerlStateTable[29];
+    s16 dashSpeed = kGemerlDashSpeeds[4 - gemerl->hitPoints][0];
 
-    if (--gemerl->unk18 == 0) {
-        sub_8068A38(gemerl, var, 0);
-        sub_8068A38(gemerl, 0, 1);
-        gemerl->callback = state->callback;
+    if (--gemerl->stateTimer == 0) {
+        Gemerl_SetVelocity(gemerl, dashSpeed, 0);
+        Gemerl_SetVelocity(gemerl, 0, 1);
+        gemerl->stepFn = state->stepFn;
 
-        if (gemerl->unk20) {
-            gemerl->unk18 = state->unk4[gemerl->unk20 - 1];
+        if (gemerl->hitPoints) {
+            gemerl->stateTimer = state->timerByHp[gemerl->hitPoints - 1];
         } else {
-            gemerl->unk18 = state->unk4[0];
+            gemerl->stateTimer = state->timerByHp[0];
         }
 
-        sub_8068AD8(gemerl);
+        Gemerl_SetDustDash(gemerl);
     }
 
     return FALSE;
 }
 
-bool32 Gemerl_State_29(Gemerl *gemerl)
+bool32 Gemerl_StateGrabCarry(GemerlActor *gemerl)
 {
-    Player *temp_r4;
-    Sprite2 *temp_r1;
-    s32 var_r1;
-    s32 var_sb;
-    u32 temp_r0;
-    u32 temp_r0_2;
+    PlayerActor *player;
+    SpriteInstanceHb2 *bodySprite;
+    s32 unusedValue;
+    s32 shouldRelease;
+    u32 outOfPlay;
+    u32 overlapResult;
     u8 pid;
 
-    var_sb = 0;
-    temp_r1 = &gemerl->spr3C;
-    if (temp_r1->frameFlags & 0x400) {
-        if (Q(gCamera.maxX - 12) < gemerl->qSomeX) {
-            var_sb = 1;
+    shouldRelease = 0;
+    bodySprite = &gemerl->sprBody;
+    if (bodySprite->frameFlags & 0x400) {
+        if (Q(gCameraState.maxX - 12) < gemerl->qPosX) {
+            shouldRelease = 1;
         }
     } else {
-        if (Q(gCamera.minX + 12) > gemerl->qSomeX) {
-            var_sb = 1;
+        if (Q(gCameraState.limitLeft + 12) > gemerl->qPosX) {
+            shouldRelease = 1;
         }
     }
 
-    sub_8067A64(gemerl);
+    Gemerl_DisplayDashDust(gemerl);
 
-    for (pid = 0; pid < NUM_SINGLE_PLAYER_CHARS; pid++) {
-        temp_r4 = &gPlayers[pid];
-        temp_r0 = sub_802C080(temp_r4);
-        if (temp_r0) {
-            if ((0x20 & temp_r4->moveState) && (temp_r4->sprColliding == (Sprite *)temp_r1)) {
-                temp_r4->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                temp_r4->sprColliding = NULL;
+    for (pid = 0; pid < SOLO_TEAM_SIZE; pid++) {
+        player = &gPlayers[pid];
+        outOfPlay = EntitiesManager_IsPlayerOutOfLocalPlay(player);
+        if (outOfPlay) {
+            if ((MOVE_FLAG_ON_ENTITY & player->moveState) && (player->touchedSprite == (SpriteInstance *)bodySprite)) {
+                player->moveState &= ~MOVE_FLAG_ON_ENTITY;
+                player->touchedSprite = NULL;
             }
         } else {
-            temp_r0_2 = sub_8020700((Sprite *)temp_r1, I(gemerl->qSomeX), I(gemerl->qSomeY), 1, temp_r4, 0);
+            overlapResult = Player_HitboxOverlapsSprite((SpriteInstance *)bodySprite, I(gemerl->qPosX), I(gemerl->qPosY), 1, player, 0);
 
-            if (temp_r0_2 == 1) {
-                Player_8009850(temp_r4);
-                if (temp_r1->frameFlags & 0x400) {
-                    temp_r4->moveState &= ~MOVESTATE_FACING_LEFT;
+            if (overlapResult == 1) {
+                Player_FreezeInHitPose(player);
+                if (bodySprite->frameFlags & 0x400) {
+                    player->moveState &= ~MOVE_FLAG_FACING_LEFT;
                 } else {
-                    temp_r4->moveState |= MOVESTATE_FACING_LEFT;
+                    player->moveState |= MOVE_FLAG_FACING_LEFT;
                 }
-                temp_r4->moveState |= MOVESTATE_COLLIDING_ENT;
-                temp_r4->sprColliding = (Sprite *)temp_r1;
+                player->moveState |= MOVE_FLAG_ON_ENTITY;
+                player->touchedSprite = (SpriteInstance *)bodySprite;
             }
         }
     }
 
-    for (pid = 0; pid < NUM_SINGLE_PLAYER_CHARS; pid++) {
-        temp_r4 = &gPlayers[pid];
-        if ((temp_r4->moveState & MOVESTATE_COLLIDING_ENT) && (temp_r4->sprColliding == (Sprite *)temp_r1)) {
-            if (temp_r1->frameFlags & 0x400) {
-                temp_r4->qWorldX = gemerl->qSomeX + Q(30);
-                temp_r4->qWorldY = gemerl->qSomeY;
+    for (pid = 0; pid < SOLO_TEAM_SIZE; pid++) {
+        player = &gPlayers[pid];
+        if ((player->moveState & MOVE_FLAG_ON_ENTITY) && (player->touchedSprite == (SpriteInstance *)bodySprite)) {
+            if (bodySprite->frameFlags & 0x400) {
+                player->qWorldX = gemerl->qPosX + Q(30);
+                player->qWorldY = gemerl->qPosY;
             } else {
-                temp_r4->qWorldX = gemerl->qSomeX - Q(30);
-                temp_r4->qWorldY = gemerl->qSomeY;
+                player->qWorldX = gemerl->qPosX - Q(30);
+                player->qWorldY = gemerl->qPosY;
             }
 
-            if (I(temp_r4->qWorldX) >= gCamera.maxX - 1) {
-                temp_r4->qWorldX = Q(gCamera.maxX - 1);
-                var_sb = 1;
-            } else if (I(temp_r4->qWorldX) <= gCamera.minX + 1) {
-                temp_r4->qWorldX = Q(gCamera.minX + 1);
-                var_sb = 1;
+            if (I(player->qWorldX) >= gCameraState.maxX - 1) {
+                player->qWorldX = Q(gCameraState.maxX - 1);
+                shouldRelease = 1;
+            } else if (I(player->qWorldX) <= gCameraState.limitLeft + 1) {
+                player->qWorldX = Q(gCameraState.limitLeft + 1);
+                shouldRelease = 1;
             }
         }
     }
 
-    if (var_sb == 1) {
-        Gemerl_SwitchState(gemerl, 30);
-        sub_8068A38(gemerl, 0, 0);
-        sub_8068ACC(gemerl);
+    if (shouldRelease == 1) {
+        Gemerl_EnterState(gemerl, 30);
+        Gemerl_SetVelocity(gemerl, 0, 0);
+        Gemerl_SetDustStop(gemerl);
 
-        for (pid = 0; pid < NUM_SINGLE_PLAYER_CHARS; pid++) {
-            temp_r4 = &gPlayers[pid];
-            if ((temp_r4->moveState & MOVESTATE_COLLIDING_ENT) && (temp_r4->sprColliding == (Sprite *)temp_r1)) {
-                temp_r4->framesInvulnerable = 0;
-                temp_r4->framesInvincible = 0;
-                Call__Player_8014550(temp_r4);
+        for (pid = 0; pid < SOLO_TEAM_SIZE; pid++) {
+            player = &gPlayers[pid];
+            if ((player->moveState & MOVE_FLAG_ON_ENTITY) && (player->touchedSprite == (SpriteInstance *)bodySprite)) {
+                player->hurtGraceFrames = 0;
+                player->starPowerFrames = 0;
+                Player_InflictDamage(player);
             }
         }
     }
     return 0U;
 }
 
-bool32 Gemerl_State_33(Gemerl *gemerl)
+bool32 Gemerl_StateSweepRise(GemerlActor *gemerl)
 {
 
-    sub_8068A6C(gemerl, 0U, gUnknown_080D56F0[gemerl->unk20][1]);
+    Gemerl_Accelerate(gemerl, 0U, kGemerlJumpParams[gemerl->hitPoints][1]);
 
-    if (gemerl->unk16 > 0x200) {
-        Gemerl_SwitchState(gemerl, 34);
+    if (gemerl->qVelY > 0x200) {
+        Gemerl_EnterState(gemerl, 34);
 
-        gemerl->unk2F = 0;
-        gemerl->unk31 = 0;
-        gemerl->unk30 = 0;
+        gemerl->missilesFired = 0;
+        gemerl->releaseMissiles = 0;
+        gemerl->missileSerial = 0;
 
         {
-            u8 var_r1;
-            for (var_r1 = 0; var_r1 < ARRAY_COUNT(gemerl->unk24); var_r1++) {
-                gemerl->unk24[var_r1] = 0;
+            u8 i;
+            for (i = 0; i < ARRAY_COUNT(gemerl->missileActive); i++) {
+                gemerl->missileActive[i] = 0;
             }
         }
     }
 
-    if (sub_8067B94(gemerl, 1)) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1)) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
 
     return FALSE;
 }
 
-bool32 Gemerl_State_34(Gemerl *gemerl)
+bool32 Gemerl_StateSweepAim(GemerlActor *gemerl)
 {
-    s16 temp_r3;
-    s32 var_r1;
-    s32 var_r4;
-    s16 var_r4_hi;
+    s16 launchSpeed;
+    s32 launchVelX;
+    s32 scaledSin;
+    s16 launchVelY;
     s32 angle;
-    Sprite2 *s = &gemerl->spr3C;
-    s32 v = -gUnknown_080D56F0[gemerl->unk20][1];
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
+    s32 v = -kGemerlJumpParams[gemerl->hitPoints][1];
     s32 cosVal, sinVal;
 
-    sub_8068A6C(gemerl, 0U, v);
+    Gemerl_Accelerate(gemerl, 0U, v);
 
-    if (gemerl->unk16 < -Q(3)) {
+    if (gemerl->qVelY < -Q(3)) {
         if (s->frameFlags & 0x400) {
             angle = 0;
         } else {
@@ -748,331 +748,331 @@ bool32 Gemerl_State_34(Gemerl *gemerl)
         }
 
         cosVal = COS(angle);
-        temp_r3 = gUnknown_080D56F0[gemerl->unk20][2];
-        var_r1 = ABS((cosVal * temp_r3) >> 0xE);
+        launchSpeed = kGemerlJumpParams[gemerl->hitPoints][2];
+        launchVelX = ABS((cosVal * launchSpeed) >> 0xE);
 
         sinVal = SIN(angle);
-        var_r4 = (sinVal * temp_r3);
-        var_r4_hi = (var_r4 * 4) >> 16;
+        scaledSin = (sinVal * launchSpeed);
+        launchVelY = (scaledSin * 4) >> 16;
 
-        sub_8068A38(gemerl, var_r1, 0);
-        sub_8068A38(gemerl, var_r4_hi, 1);
-        Gemerl_SwitchState(gemerl, 35);
+        Gemerl_SetVelocity(gemerl, launchVelX, 0);
+        Gemerl_SetVelocity(gemerl, launchVelY, 1);
+        Gemerl_EnterState(gemerl, 35);
 
         if (s->frameFlags & 0x400) {
             s->variant += 1;
         }
     }
-    sub_8067B94(gemerl, 0);
+    Gemerl_CheckPlayerCollision(gemerl, 0);
 
     return FALSE;
 }
 
-bool32 Gemerl_State_35(Gemerl *gemerl)
+bool32 Gemerl_StateSweepFire(GemerlActor *gemerl)
 {
-    s32 temp_r0;
-    s32 temp_r1;
-    s32 temp_r3;
-    s32 var_r0;
-    s32 var_sb;
-    s32 var_sl;
-    s16 temp_r2;
+    s32 unusedA;
+    s32 unusedB;
+    s32 unusedC;
+    s32 targetX;
+    s32 slotReached;
+    s32 reachedEdge;
+    s16 relX;
     s32 qPrevSomeX;
     s32 val;
     s32 tmp = 0x1C;
-    Sprite2 *s = &gemerl->spr3C;
-    SpriteTransform *tf = &gemerl->tf6C;
-    const GemerlFuncs *sp0 = &gUnknown_080D5B00[6 + (1 & gemerl->unk30)];
-    var_sl = 0;
-    var_sb = 0;
-    sub_8068984(gemerl, 0);
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
+    SpriteAffineParams *tf = &gemerl->tfBody;
+    const GemerlAttackSpec *behavior = &kGemerlAttackBehaviors[6 + (1 & gemerl->missileSerial)];
+    reachedEdge = 0;
+    slotReached = 0;
+    Gemerl_FallAndLand(gemerl, 0);
 
     if (s->frameFlags & 0x400) {
-        tf->rotation = (tf->rotation + gUnknown_080D56F0[gemerl->unk20][4]) & 0x3FF;
-        if (Q(gCamera.maxX - 46) < gemerl->qSomeX) {
-            var_sl = 1;
+        tf->rotation = (tf->rotation + kGemerlJumpParams[gemerl->hitPoints][4]) & 0x3FF;
+        if (Q(gCameraState.maxX - 46) < gemerl->qPosX) {
+            reachedEdge = 1;
         }
     } else {
-        tf->rotation = (tf->rotation - gUnknown_080D56F0[gemerl->unk20][4]) & 0x3FF;
-        if (Q(gCamera.minX + 46) > gemerl->qSomeX) {
-            var_sl = 1;
+        tf->rotation = (tf->rotation - kGemerlJumpParams[gemerl->hitPoints][4]) & 0x3FF;
+        if (Q(gCameraState.limitLeft + 46) > gemerl->qPosX) {
+            reachedEdge = 1;
         }
     }
 
-    qPrevSomeX = gemerl->qSomeX;
-    temp_r2 = I(gemerl->qSomeX) - gCamera.minX;
+    qPrevSomeX = gemerl->qPosX;
+    relX = I(gemerl->qPosX) - gCameraState.limitLeft;
     if (s->frameFlags & 0x400) {
-        temp_r2 -= 40;
-        if (temp_r2 > (tmp * gemerl->unk2F)) {
-            var_sb = 1;
-            var_r0 = gCamera.minX + 40;
-            gemerl->qSomeX = Q((tmp * gemerl->unk2F) + var_r0);
+        relX -= 40;
+        if (relX > (tmp * gemerl->missilesFired)) {
+            slotReached = 1;
+            targetX = gCameraState.limitLeft + 40;
+            gemerl->qPosX = Q((tmp * gemerl->missilesFired) + targetX);
         }
     } else {
-        if (temp_r2 < 200 - (tmp * gemerl->unk2F)) {
-            var_sb = 1;
-            var_r0 = gCamera.minX + 200;
-            gemerl->qSomeX = Q(var_r0 - (tmp * gemerl->unk2F));
+        if (relX < 200 - (tmp * gemerl->missilesFired)) {
+            slotReached = 1;
+            targetX = gCameraState.limitLeft + 200;
+            gemerl->qPosX = Q(targetX - (tmp * gemerl->missilesFired));
         }
     }
 
-    if (var_sb != 0) {
-        gemerl->unk24[gemerl->unk2F] = 1;
-        sub_807A574(gemerl, (1 & gemerl->unk30) + 6, gemerl->unk2F, gemerl->unk30);
-        gemerl->unk2F += 1;
-        gemerl->qSomeX = qPrevSomeX;
-        if ((gemerl->unk2F == sp0->unk8) && (var_sl != 0)) {
-            gemerl->unk14 >>= 1;
-            gemerl->unk31 = 1;
+    if (slotReached != 0) {
+        gemerl->missileActive[gemerl->missilesFired] = 1;
+        GemerlAttack_Create(gemerl, (1 & gemerl->missileSerial) + 6, gemerl->missilesFired, gemerl->missileSerial);
+        gemerl->missilesFired += 1;
+        gemerl->qPosX = qPrevSomeX;
+        if ((gemerl->missilesFired == behavior->missileCount) && (reachedEdge != 0)) {
+            gemerl->qVelX >>= 1;
+            gemerl->releaseMissiles = 1;
             tf->rotation = 0;
-            Gemerl_SwitchState(gemerl, 0x24);
-            sub_8068A38(gemerl, 0, 1);
+            Gemerl_EnterState(gemerl, 0x24);
+            Gemerl_SetVelocity(gemerl, 0, 1);
         }
     }
-    sub_8067B94(gemerl, 0);
+    Gemerl_CheckPlayerCollision(gemerl, 0);
 
     return FALSE;
 }
 
-bool32 Gemerl_State_36(Gemerl *gemerl)
+bool32 Gemerl_StateSweepAwaitMissiles(GemerlActor *gemerl)
 {
-    s32 var_r6;
-    s16 temp_r2;
-    u8 var_r2;
-    const GemerlFuncs *temp_r5 = &gUnknown_080D5B00[6 + (gemerl->unk30 & 0x1)];
+    s32 allDone;
+    s16 brakeAccel;
+    u8 i;
+    const GemerlAttackSpec *behavior = &kGemerlAttackBehaviors[6 + (gemerl->missileSerial & 0x1)];
 
-    temp_r2 = (gUnknown_080D56F0[4][1] >> 4);
-    var_r6 = 1;
-    if (gemerl->unk2E != 7) {
-        sub_8068A6C(gemerl, 0U, temp_r2 >> 3);
+    brakeAccel = (kGemerlJumpParams[4][1] >> 4);
+    allDone = 1;
+    if (gemerl->attackIndex != 7) {
+        Gemerl_Accelerate(gemerl, 0U, brakeAccel >> 3);
     } else {
-        sub_8068A6C(gemerl, 0U, temp_r2);
+        Gemerl_Accelerate(gemerl, 0U, brakeAccel);
     }
 
-    gemerl->unk14 >>= 1;
+    gemerl->qVelX >>= 1;
 
-    for (var_r2 = 0; var_r2 < temp_r5->unk8; var_r2++) {
-        if (gemerl->unk24[var_r2] != 0) {
-            var_r6 = 0;
+    for (i = 0; i < behavior->missileCount; i++) {
+        if (gemerl->missileActive[i] != 0) {
+            allDone = 0;
             break;
         }
     }
 
-    if (var_r6) {
-        if (gemerl->unk30 == 1) {
-            Gemerl_SwitchState(gemerl, 37);
+    if (allDone) {
+        if (gemerl->missileSerial == 1) {
+            Gemerl_EnterState(gemerl, 37);
         } else {
-            gemerl->unk30 = 1;
-            gemerl->unk2F = 0;
-            gemerl->unk31 = 0;
+            gemerl->missileSerial = 1;
+            gemerl->missilesFired = 0;
+            gemerl->releaseMissiles = 0;
 
-            for (var_r2 = 0; var_r2 < ARRAY_COUNT(gemerl->unk24); var_r2++) {
-                gemerl->unk24[var_r2] = 0;
+            for (i = 0; i < ARRAY_COUNT(gemerl->missileActive); i++) {
+                gemerl->missileActive[i] = 0;
             }
 
-            sub_8068A38(gemerl, 0x250, 1);
-            Gemerl_SwitchState(gemerl, 34);
+            Gemerl_SetVelocity(gemerl, 0x250, 1);
+            Gemerl_EnterState(gemerl, 34);
         }
     }
 
     return FALSE;
 }
 
-bool32 Gemerl_State_39(Gemerl *gemerl)
+bool32 Gemerl_StateBarrageCrouch(GemerlActor *gemerl)
 {
     u8 i;
-    u16 val = gUnknown_080D56F0[gemerl->unk20][0];
+    u16 val = kGemerlJumpParams[gemerl->hitPoints][0];
 
-    if (--gemerl->unk18 == 0) {
-        gemerl->unk2F = 0;
-        gemerl->unk31 = 0;
-        gemerl->unk30 = 0;
+    if (--gemerl->stateTimer == 0) {
+        gemerl->missilesFired = 0;
+        gemerl->releaseMissiles = 0;
+        gemerl->missileSerial = 0;
 
-        for (i = 0; i < ARRAY_COUNT(gemerl->unk24); i++) {
-            gemerl->unk24[i] = 0;
+        for (i = 0; i < ARRAY_COUNT(gemerl->missileActive); i++) {
+            gemerl->missileActive[i] = 0;
         }
 
-        gemerl->qSomeY -= Q(8);
+        gemerl->qPosY -= Q(8);
 
-        sub_8068A38(gemerl, val, 1);
-        Gemerl_SwitchState(gemerl, 40);
-        m4aSongNumStart(SE_537);
+        Gemerl_SetVelocity(gemerl, val, 1);
+        Gemerl_EnterState(gemerl, 40);
+        m4aSongNumStart(SFX_GEMERL_CROUCH);
     }
 
-    if (sub_8067B94(gemerl, 1)) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1)) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
 
     return FALSE;
 }
 
-bool32 Gemerl_State_40(Gemerl *gemerl)
+bool32 Gemerl_StateBarrageRise(GemerlActor *gemerl)
 {
     u8 i;
-    u16 val = gUnknown_080D56F0[gemerl->unk20][1];
+    u16 val = kGemerlJumpParams[gemerl->hitPoints][1];
 
-    sub_8068A6C(gemerl, 0U, val);
+    Gemerl_Accelerate(gemerl, 0U, val);
 
-    if (gemerl->unk16 > 0x200) {
-        Gemerl_SwitchState(gemerl, 41);
-        gemerl->unk2F = 0;
-        gemerl->unk31 = 0;
-        gemerl->unk30 = 0;
+    if (gemerl->qVelY > 0x200) {
+        Gemerl_EnterState(gemerl, 41);
+        gemerl->missilesFired = 0;
+        gemerl->releaseMissiles = 0;
+        gemerl->missileSerial = 0;
 
-        for (i = 0; i < ARRAY_COUNT(gemerl->unk24); i++) {
-            gemerl->unk24[i] = 0;
+        for (i = 0; i < ARRAY_COUNT(gemerl->missileActive); i++) {
+            gemerl->missileActive[i] = 0;
         }
     }
 
-    if (sub_8067B94(gemerl, 1)) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1)) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
 
     return FALSE;
 }
 
-bool32 Gemerl_State_44(Gemerl *gemerl)
+bool32 Gemerl_StateBarrageSpinFire(GemerlActor *gemerl)
 {
-    const GemerlFuncs *strc = &gUnknown_080D5B00[8];
-    SpriteTransform *tf = &gemerl->tf6C;
-    Sprite2 *s = &gemerl->spr3C;
+    const GemerlAttackSpec *strc = &kGemerlAttackBehaviors[8];
+    SpriteAffineParams *tf = &gemerl->tfBody;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
 
     if (s->frameFlags & 0x400) {
-        tf->rotation = (tf->rotation + gUnknown_080D56F0[gemerl->unk20][4]) & 0x3FF;
+        tf->rotation = (tf->rotation + kGemerlJumpParams[gemerl->hitPoints][4]) & 0x3FF;
     } else {
-        tf->rotation = (tf->rotation - gUnknown_080D56F0[gemerl->unk20][4]) & 0x3FF;
+        tf->rotation = (tf->rotation - kGemerlJumpParams[gemerl->hitPoints][4]) & 0x3FF;
     }
 
-    if (gemerl->unk18 == 90) {
-        u8 var_r6;
-        for (var_r6 = 0; var_r6 < strc->unk8; var_r6++) {
-            gemerl->unk24[gemerl->unk2F] = 1;
-            sub_807A574(gemerl, 8U, gemerl->unk2F, gemerl->unk30);
-            gemerl->unk2F += 1;
+    if (gemerl->stateTimer == 90) {
+        u8 i;
+        for (i = 0; i < strc->missileCount; i++) {
+            gemerl->missileActive[gemerl->missilesFired] = 1;
+            GemerlAttack_Create(gemerl, 8U, gemerl->missilesFired, gemerl->missileSerial);
+            gemerl->missilesFired += 1;
         }
-    } else if (gemerl->unk18 == 30) {
-        gemerl->unk31 = 1;
+    } else if (gemerl->stateTimer == 30) {
+        gemerl->releaseMissiles = 1;
     }
 
-    if (Gemerl_SwitchStateAfterDelay(gemerl, 45)) {
+    if (Gemerl_EnterStateOnTimeout(gemerl, 45)) {
         tf->rotation = 0;
-        gemerl->qSomeY += Q(8);
+        gemerl->qPosY += Q(8);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_47(Gemerl *gemerl)
+bool32 Gemerl_StateBarrageDescend(GemerlActor *gemerl)
 {
-    s16 temp_r2 = (-gUnknown_080D56F0[gemerl->unk20][1] >> 2);
-    const GemerlFuncs *temp_r5 = &gUnknown_080D5B00[8];
-    s32 var_r6 = 1;
+    s16 fallAccel = (-kGemerlJumpParams[gemerl->hitPoints][1] >> 2);
+    const GemerlAttackSpec *behavior = &kGemerlAttackBehaviors[8];
+    s32 allDone = 1;
     u8 i;
 
-    for (i = 0; i < temp_r5->unk8; i++) {
-        if (gemerl->unk24[i] != 0) {
-            var_r6 = 0;
+    for (i = 0; i < behavior->missileCount; i++) {
+        if (gemerl->missileActive[i] != 0) {
+            allDone = 0;
             break;
         }
     }
 
-    if ((sub_8068984(gemerl, temp_r2) == 1) && (var_r6 != 0)) {
-        Gemerl_SwitchState(gemerl, 48);
-        sub_8068A38(gemerl, 0, 0);
-        sub_8068A38(gemerl, 0, 1);
+    if ((Gemerl_FallAndLand(gemerl, fallAccel) == 1) && (allDone != 0)) {
+        Gemerl_EnterState(gemerl, 48);
+        Gemerl_SetVelocity(gemerl, 0, 0);
+        Gemerl_SetVelocity(gemerl, 0, 1);
     }
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
 
     return FALSE;
 }
 
-void sub_8067590(Gemerl *gemerl)
+void Gemerl_TakeHit(GemerlActor *gemerl)
 {
-    Sprite2 *s = &gemerl->spr3C;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
 
-    if ((gemerl->unk21 == 0) && (gemerl->unk20 != 0)) {
-        gemerl->unk20 -= 1;
-        gemerl->unk22 = 2;
-        gemerl->unk21 = 0x78;
-        m4aSongNumStart(SE_546);
+    if ((gemerl->invincibilityTimer == 0) && (gemerl->hitPoints != 0)) {
+        gemerl->hitPoints -= 1;
+        gemerl->hitStunFrames = 2;
+        gemerl->invincibilityTimer = 0x78;
+        m4aSongNumStart(SFX_GEMERL_HIT);
 
-        sub_8078DB0(1304, 0, 120, 0);
+        BossPalAnim_Create(1304, 0, 120, 0);
 
-        if (gemerl->unk20) {
-            if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
-                if (gStageData.playerIndex == PLAYER_1) {
-                    s32 a = gemerl->unk20;
-                    sub_8027674(0x83, a);
+        if (gemerl->hitPoints) {
+            if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
+                if (gStageData.playerIndex == PLAYER_SLOT_A) {
+                    s32 a = gemerl->hitPoints;
+                    MpSync_QueueBossEvent(0x83, a);
                 } else {
-                    s32 a = gemerl->unk20;
-                    sub_8027674(0x84, a);
+                    s32 a = gemerl->hitPoints;
+                    MpSync_QueueBossEvent(0x84, a);
                 }
             }
         } else {
             u8 pid;
             for (pid = 0; pid < 2; pid++) {
-                Player *p = &gPlayers[pid];
-                if (p->sprColliding == (Sprite *)s) {
-                    if (!(p->moveState & MOVESTATE_DEAD)) {
-                        p->sprColliding = NULL;
-                        Player_8005380(p);
+                PlayerActor *p = &gPlayers[pid];
+                if (p->touchedSprite == (SpriteInstance *)s) {
+                    if (!(p->moveState & MOVE_FLAG_DEAD)) {
+                        p->touchedSprite = NULL;
+                        Player_EnterIdle(p);
                     }
                 }
             }
 
-            s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-            gemerl->tf6C.rotation = 0;
-            if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
-                gemerl->unk1A = 0;
-                gemerl->qSomeY = gemerl->unk10;
+            s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+            gemerl->tfBody.rotation = 0;
+            if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
+                gemerl->wavePhase = 0;
+                gemerl->qPosY = gemerl->qRestY;
                 if (gStageData.playerIndex == 0) {
-                    s32 qSomeX = (gemerl->qSomeX);
-                    sub_8027674(0x81, qSomeX >> 8);
-                    Gemerl_SwitchState(gemerl, 51);
+                    s32 qSomeX = (gemerl->qPosX);
+                    MpSync_QueueBossEvent(0x81, qSomeX >> 8);
+                    Gemerl_EnterState(gemerl, 51);
                 } else {
-                    sub_8027674(0x84, gemerl->unk20);
-                    Gemerl_SwitchState(gemerl, 54);
+                    MpSync_QueueBossEvent(0x84, gemerl->hitPoints);
+                    Gemerl_EnterState(gemerl, 54);
                 }
-            } else if (sub_8068984(gemerl, 0x100) == 1) {
-                Gemerl_SwitchState(gemerl, 51);
+            } else if (Gemerl_FallAndLand(gemerl, 0x100) == 1) {
+                Gemerl_EnterState(gemerl, 51);
             } else {
-                Gemerl_SwitchState(gemerl, 53);
+                Gemerl_EnterState(gemerl, 53);
             }
         }
     }
 }
 
-void Gemerl_SwitchState(Gemerl *gemerl, s32 stateId)
+void Gemerl_EnterState(GemerlActor *gemerl, s32 stateId)
 {
-    Sprite2 *s = &gemerl->spr3C;
-    const GemerlState *state = &gGemerlStates[stateId];
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
+    const GemerlStateDef *state = &kGemerlStateTable[stateId];
 
-    gemerl->callback = state->callback;
+    gemerl->stepFn = state->stepFn;
 
-    if (gemerl->unk20 != 0) {
-        gemerl->unk18 = state->unk4[gemerl->unk20 - 1];
+    if (gemerl->hitPoints != 0) {
+        gemerl->stateTimer = state->timerByHp[gemerl->hitPoints - 1];
     } else {
-        gemerl->unk18 = state->unk4[0];
+        gemerl->stateTimer = state->timerByHp[0];
     }
 
-    s->anim = state->anim;
-    s->variant = state->pattern;
-    s->prevAnim = -1;
-    s->prevVariant = -1;
-    s->hitboxes[0].index = -1;
-    s->hitboxes[1].index = -1;
+    s->animId = state->animId;
+    s->variant = state->animVariant;
+    s->lastAnimId = -1;
+    s->lastVariantId = -1;
+    s->hitboxSlots[0].index = -1;
+    s->hitboxSlots[1].index = -1;
 
-    if (state->unkC != 0) {
-        sub_8068A00(gemerl);
+    if (state->refaceOnEnter != 0) {
+        Gemerl_FaceScreenCenter(gemerl);
     }
 }
 
 // TODO: Fake-match
-void sub_806773C(Gemerl *arg0)
+void Gemerl_PickNextAttack(GemerlActor *gemerl)
 {
     s32 index;
     s32 newState;
@@ -1083,38 +1083,38 @@ void sub_806773C(Gemerl *arg0)
 #endif
 
     switch (gStageData.zone) {
-        case ZONE_1: {
+        case ZONE_INDEX_0: {
             newState = 49;
         } break;
 
-        case ZONE_2: {
-            index = ((u32)PseudoRandom32() >> 16);
-            mask = ARRAY_COUNT(gUnknown_080D5724) - 1;
-            newState = gUnknown_080D5724[index & mask];
+        case ZONE_INDEX_1: {
+            index = ((u32)LCG_NEXT_U32() >> 16);
+            mask = ARRAY_COUNT(kGemerlZone2AttackStates) - 1;
+            newState = kGemerlZone2AttackStates[index & mask];
         } break;
 
-        case ZONE_3:
-        case ZONE_5:
-        case ZONE_7: {
+        case ZONE_INDEX_2:
+        case ZONE_INDEX_4:
+        case ZONE_INDEX_6: {
             newState = 1;
         } break;
 
-        case ZONE_4: {
-            index = ((u32)PseudoRandom32() >> 16);
-            mask = ARRAY_COUNT(gUnknown_080D572C) - 1;
-            newState = gUnknown_080D572C[index & mask];
+        case ZONE_INDEX_3: {
+            index = ((u32)LCG_NEXT_U32() >> 16);
+            mask = ARRAY_COUNT(kGemerlZone4AttackStates) - 1;
+            newState = kGemerlZone4AttackStates[index & mask];
         } break;
 
-        case ZONE_6: {
-            index = ((u32)PseudoRandom32() >> 16);
-            mask = ARRAY_COUNT(gUnknown_080D573C) - 1;
-            newState = gUnknown_080D573C[index & mask];
+        case ZONE_INDEX_5: {
+            index = ((u32)LCG_NEXT_U32() >> 16);
+            mask = ARRAY_COUNT(kGemerlZone6AttackStates) - 1;
+            newState = kGemerlZone6AttackStates[index & mask];
         } break;
 
-        case ZONE_FINAL: {
-            index = ((u32)PseudoRandom32() >> 16);
-            mask = ARRAY_COUNT(gUnknown_080D574C) - 1;
-            newState = gUnknown_080D574C[index & mask];
+        case ZONE_INDEX_FINALE: {
+            index = ((u32)LCG_NEXT_U32() >> 16);
+            mask = ARRAY_COUNT(kGemerlFinalAttackStates) - 1;
+            newState = kGemerlFinalAttackStates[index & mask];
         } break;
 
         default: {
@@ -1122,120 +1122,120 @@ void sub_806773C(Gemerl *arg0)
         } break;
     }
 
-    if (--arg0->unk18 == 0) {
-        Gemerl_SwitchState(arg0, newState);
+    if (--gemerl->stateTimer == 0) {
+        Gemerl_EnterState(gemerl, newState);
     }
 }
 
-void sub_8067840(Gemerl *gemerl)
+void Gemerl_ApplyVelocity(GemerlActor *gemerl)
 {
     s32 res;
     void *ptr;
 
-    gemerl->qSomeX += gemerl->unk14;
-    gemerl->qSomeY += gemerl->unk16;
+    gemerl->qPosX += gemerl->qVelX;
+    gemerl->qPosY += gemerl->qVelY;
     ptr = 0;
-    res = SA2_LABEL(sub_801E4E4)(I(gemerl->qSomeY + Q(11)), I(gemerl->qSomeX), 1, 8, ptr, SA2_LABEL(sub_801EE64));
+    res = Terrain_ScanSurfaceDistance(I(gemerl->qPosY + Q(11)), I(gemerl->qPosX), 1, 8, ptr, Terrain_ProbeTileAngleAlongY);
     if (res <= 0) {
-        gemerl->qSomeY = ((gemerl->qSomeY + (Q(res + 1))) & 0xFFFFFF00) - 1;
-        gemerl->unk16 = 0;
+        gemerl->qPosY = ((gemerl->qPosY + (Q(res + 1))) & 0xFFFFFF00) - 1;
+        gemerl->qVelY = 0;
     }
 
-    if (gemerl->callback != Gemerl_State_8) {
-        if (gemerl->qSomeX < Q(gCamera.minX)) {
-            gemerl->qSomeX = Q(gCamera.minX);
-        } else if (gemerl->qSomeX > Q(gCamera.maxX)) {
-            gemerl->qSomeX = Q(gCamera.maxX);
+    if (gemerl->stepFn != Gemerl_StateFlyOffDefeated) {
+        if (gemerl->qPosX < Q(gCameraState.limitLeft)) {
+            gemerl->qPosX = Q(gCameraState.limitLeft);
+        } else if (gemerl->qPosX > Q(gCameraState.maxX)) {
+            gemerl->qPosX = Q(gCameraState.maxX);
         }
     }
 }
 
-void sub_80678C0(Sprite *s0, Sprite *s1, Sprite *s2)
+void Gemerl_InitSprites(SpriteInstance *s0, SpriteInstance *s1, SpriteInstance *s2)
 {
-    s0->tiles = ALLOC_TILES(ANIM_GEMERL_IDLE);
-    s0->anim = ANIM_GEMERL_IDLE;
+    s0->tiles = ANIM_VRAM_RESERVE(ANIMATION_GEMERL_IDLE);
+    s0->animId = ANIMATION_GEMERL_IDLE;
     s0->variant = 0;
-    s0->oamFlags = SPRITE_OAM_ORDER(19);
-    s0->animCursor = 0;
-    s0->qAnimDelay = 0;
-    s0->prevVariant = -1;
-    s0->animSpeed = 0x10;
-    s0->palId = 0;
-    s0->hitboxes[0].index = -1;
+    s0->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s0->scriptPos = 0;
+    s0->qFrameTimer = 0;
+    s0->lastVariantId = -1;
+    s0->playbackRate = 0x10;
+    s0->paletteSlot = 0;
+    s0->hitboxSlots[0].index = -1;
     s0->frameFlags = 0x1000;
 
-    s1->tiles = ALLOC_TILES(ANIM_GEMERL_DASH_DUST);
-    s1->anim = ANIM_GEMERL_DASH_DUST;
+    s1->tiles = ANIM_VRAM_RESERVE(ANIMATION_GEMERL_DASH_DUST);
+    s1->animId = ANIMATION_GEMERL_DASH_DUST;
     s1->variant = 0;
-    s1->oamFlags = SPRITE_OAM_ORDER(19);
-    s1->animCursor = 0;
-    s1->qAnimDelay = 0;
-    s1->prevVariant = -1;
-    s1->animSpeed = 0x10;
-    s1->palId = 0;
-    s1->hitboxes[0].index = -1;
+    s1->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s1->scriptPos = 0;
+    s1->qFrameTimer = 0;
+    s1->lastVariantId = -1;
+    s1->playbackRate = 0x10;
+    s1->paletteSlot = 0;
+    s1->hitboxSlots[0].index = -1;
     s1->frameFlags = 0x1000;
 
-    s2->tiles = ALLOC_TILES(ANIM_GEMERL_SHIELD);
-    s2->anim = ANIM_GEMERL_SHIELD;
+    s2->tiles = ANIM_VRAM_RESERVE(ANIMATION_GEMERL_SHIELD);
+    s2->animId = ANIMATION_GEMERL_SHIELD;
     s2->variant = 0;
-    s2->oamFlags = SPRITE_OAM_ORDER(18);
-    s2->animCursor = 0;
-    s2->qAnimDelay = 0;
-    s2->prevVariant = -1;
-    s2->animSpeed = 0x10;
-    s2->palId = 0;
-    s2->hitboxes[0].index = -1;
+    s2->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s2->scriptPos = 0;
+    s2->qFrameTimer = 0;
+    s2->lastVariantId = -1;
+    s2->playbackRate = 0x10;
+    s2->paletteSlot = 0;
+    s2->hitboxSlots[0].index = -1;
     s2->frameFlags = 0x1000;
 
-    UpdateSpriteAnimation(s0);
-    UpdateSpriteAnimation(s1);
-    UpdateSpriteAnimation(s2);
+    SpriteAnim_Step(s0);
+    SpriteAnim_Step(s1);
+    SpriteAnim_Step(s2);
 }
 
-AnimCmdResult sub_806799C(Gemerl *gemerl)
+AnimStepResult Gemerl_DisplayBody(GemerlActor *gemerl)
 {
-    Sprite2 *s = &gemerl->spr3C;
-    SpriteTransform *tf = &gemerl->tf6C;
-    AnimCmdResult result = ACMD_RESULT__ENDED;
-    u8 temp_r1;
+    SpriteInstanceHb2 *s = &gemerl->sprBody;
+    SpriteAffineParams *tf = &gemerl->tfBody;
+    AnimStepResult result = ANIM_STEP_FINISHED;
+    u8 unusedValue;
 
-    if (gemerl->unk33 == 0) {
-        return ACMD_RESULT__ENDED;
+    if (gemerl->spritesLoaded == 0) {
+        return ANIM_STEP_FINISHED;
     }
 
-    s->x = I(gemerl->qSomeX) - gCamera.x;
-    s->y = I(gemerl->qSomeY) - gCamera.y;
+    s->x = I(gemerl->qPosX) - gCameraState.x;
+    s->y = I(gemerl->qPosY) - gCameraState.y;
 
-    if (gemerl->unk21 != 0) {
-        gemerl->unk21--;
+    if (gemerl->invincibilityTimer != 0) {
+        gemerl->invincibilityTimer--;
     }
 
-    if ((s->prevVariant == 0xFF) || (gemerl->unk22 == 0) || (gemerl->unk20 <= 0)) {
-        result = UpdateSpriteAnimation((Sprite *)s);
+    if ((s->lastVariantId == 0xFF) || (gemerl->hitStunFrames == 0) || (gemerl->hitPoints <= 0)) {
+        result = SpriteAnim_Step((SpriteInstance *)s);
     }
 
-    if ((tf->rotation != 0) && (gemerl->unk20 > 0)) {
-        s->frameFlags |= (u8)(gNextFreeAffineIndex++ | 0x60);
+    if ((tf->rotation != 0) && (gemerl->hitPoints > 0)) {
+        s->frameFlags |= (u8)(gAffineSlotNext++ | 0x60);
         tf->x = s->x;
         tf->y = s->y;
-        TransformSprite((Sprite *)s, tf);
+        SpriteXform_Apply((SpriteInstance *)s, tf);
     } else {
         s->frameFlags &= ~0x7F;
     }
-    DisplaySprite((Sprite *)s);
+    SpriteDraw_Emit((SpriteInstance *)s);
 
     return result;
 }
 
-void sub_8067A64(Gemerl *gemerl)
+void Gemerl_DisplayDashDust(GemerlActor *gemerl)
 {
-    Sprite *s = &gemerl->spr78;
+    SpriteInstance *s = &gemerl->sprDashDust;
 
-    if (UpdateSpriteAnimation(s) != ACMD_RESULT__ENDED) {
-        s->x = I(gemerl->qSomeX) - gCamera.x;
+    if (SpriteAnim_Step(s) != ANIM_STEP_FINISHED) {
+        s->x = I(gemerl->qPosX) - gCameraState.x;
 
-        if (gemerl->spr3C.frameFlags & 0x400) {
+        if (gemerl->sprBody.frameFlags & 0x400) {
             s->frameFlags |= 0x400;
             s->x -= 16;
         } else {
@@ -1243,81 +1243,81 @@ void sub_8067A64(Gemerl *gemerl)
             s->x += 16;
         }
 
-        s->y = (I(gemerl->qSomeY) - gCamera.y) - 8;
-        DisplaySprite(s);
+        s->y = (I(gemerl->qPosY) - gCameraState.y) - 8;
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8067ACC(Gemerl *gemerl)
+void Gemerl_DisplayHitSpark(GemerlActor *gemerl)
 {
-    Sprite *s = &gemerl->sprA0;
+    SpriteInstance *s = &gemerl->sprImpactFx;
 
-    if ((gemerl->unk32 != 0) && (s->anim == 0x50E)) {
-        gemerl->unk32--;
-        s->x = (gemerl->qSomeX >> 8) - gCamera.x;
-        s->y = ((gemerl->qSomeY >> 8) - gCamera.y) + 0xC;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+    if ((gemerl->effectTimer != 0) && (s->animId == 0x50E)) {
+        gemerl->effectTimer--;
+        s->x = (gemerl->qPosX >> 8) - gCameraState.x;
+        s->y = ((gemerl->qPosY >> 8) - gCameraState.y) + 0xC;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8067B20(Gemerl *gemerl)
+void Gemerl_DisplayMuzzleFlash(GemerlActor *gemerl)
 {
-    Sprite *s = &gemerl->sprA0;
+    SpriteInstance *s = &gemerl->sprImpactFx;
 
-    if ((gemerl->unk32 != 0) && (s->anim == 0x514)) {
-        gemerl->unk32--;
-        if (gemerl->spr3C.frameFlags & 0x400) {
-            s->x = (I(gemerl->qSomeX) - gCamera.x) - 4;
+    if ((gemerl->effectTimer != 0) && (s->animId == 0x514)) {
+        gemerl->effectTimer--;
+        if (gemerl->sprBody.frameFlags & 0x400) {
+            s->x = (I(gemerl->qPosX) - gCameraState.x) - 4;
         } else {
-            s->x = (I(gemerl->qSomeX) - gCamera.x) + 4;
+            s->x = (I(gemerl->qPosX) - gCameraState.x) + 4;
         }
-        s->y = (I(gemerl->qSomeY) - gCamera.y) - 16;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->y = (I(gemerl->qPosY) - gCameraState.y) - 16;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-bool32 sub_8067B94(Gemerl *gemerl, s32 stateIndex)
+bool32 Gemerl_CheckPlayerCollision(GemerlActor *gemerl, s32 stateIndex)
 {
-    Player *p;
-    s8 unk21;
-    u8 var_r6;
+    PlayerActor *p;
+    s8 hitTimer;
+    u8 pid;
     u32 result = 0;
-    s32 var_r8 = 1;
-    Sprite *s = (Sprite *)&gemerl->spr3C;
-    unk21 = gemerl->unk21;
-    if (unk21 != 0) {
-        if (unk21 < 60) {
-            for (var_r6 = 0; var_r6 < 2; var_r6++) {
-                p = &gPlayers[var_r6];
-                if ((sub_802C080(p) == 0) && (s->hitboxes[1].index != -1) && (var_r8 != 0)) {
-                    sub_8020CE0(s, I(gemerl->qSomeX), I(gemerl->qSomeY), 1, p);
+    s32 canHurt = 1;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+    hitTimer = gemerl->invincibilityTimer;
+    if (hitTimer != 0) {
+        if (hitTimer < 60) {
+            for (pid = 0; pid < 2; pid++) {
+                p = &gPlayers[pid];
+                if ((EntitiesManager_IsPlayerOutOfLocalPlay(p) == 0) && (s->hitboxSlots[1].index != -1) && (canHurt != 0)) {
+                    Player_HurtOnSpriteHitbox(s, I(gemerl->qPosX), I(gemerl->qPosY), 1, p);
                 }
             }
         }
     } else {
         u8 chara;
-        sub_8004D68(gemerl->qSomeX, gemerl->qSomeY);
-        chara = gPlayers[gStageData.playerIndex].charFlags.character;
-        if (((chara == CREAM) || (gPlayers[gPlayers[gStageData.playerIndex].charFlags.partnerIndex].charFlags.character == CREAM))
-            && (IsCollidingWithCheese((Sprite *)s) == 1)) {
+        Player_OfferEnemyTarget(gemerl->qPosX, gemerl->qPosY);
+        chara = gPlayers[gStageData.playerIndex].identityBits.character;
+        if (((chara == CHARACTER_CREAM) || (gPlayers[gPlayers[gStageData.playerIndex].identityBits.partnerIndex].identityBits.character == CHARACTER_CREAM))
+            && (BossCommon_IsCheeseColliding((SpriteInstance *)s) == 1)) {
             result = 1;
         }
-        for (var_r6 = 0; var_r6 < 2; var_r6++) {
-            p = &gPlayers[var_r6];
-            if (sub_802C080(p) == 0) {
-                if ((s->hitboxes[0].index != -1) && (var_r8 != 0)) {
-                    if ((sub_8020E3C((Sprite *)s, I(gemerl->qSomeX), I(gemerl->qSomeY), 0, p) == 1) && (stateIndex != 0)) {
+        for (pid = 0; pid < 2; pid++) {
+            p = &gPlayers[pid];
+            if (EntitiesManager_IsPlayerOutOfLocalPlay(p) == 0) {
+                if ((s->hitboxSlots[0].index != -1) && (canHurt != 0)) {
+                    if ((Player_AttackHitboxOverlapsSprite((SpriteInstance *)s, I(gemerl->qPosX), I(gemerl->qPosY), 0, p) == 1) && (stateIndex != 0)) {
                         result = 1;
-                        var_r8 = 0;
-                        sub_80044CC(p);
-                    } else if (sub_8020CE0((Sprite *)s, I(gemerl->qSomeX), I(gemerl->qSomeY), 0, p) != 0) {
-                        var_r8 = 0;
+                        canHurt = 0;
+                        Player_ReboundFromEnemyHit(p);
+                    } else if (Player_HurtOnSpriteHitbox((SpriteInstance *)s, I(gemerl->qPosX), I(gemerl->qPosY), 0, p) != 0) {
+                        canHurt = 0;
                     }
                 }
-                if ((s->hitboxes[1].index != -1) && (var_r8 != 0)) {
-                    sub_8020CE0((Sprite *)s, I(gemerl->qSomeX), I(gemerl->qSomeY), 1, p);
+                if ((s->hitboxSlots[1].index != -1) && (canHurt != 0)) {
+                    Player_HurtOnSpriteHitbox((SpriteInstance *)s, I(gemerl->qPosX), I(gemerl->qPosY), 1, p);
                 }
             }
         }
@@ -1325,44 +1325,44 @@ bool32 sub_8067B94(Gemerl *gemerl, s32 stateIndex)
     return result;
 }
 
-bool32 sub_8067D20(Gemerl *gemerl, s32 stateIndex)
+bool32 Gemerl_CheckPlayerCollisionAlt(GemerlActor *gemerl, s32 stateIndex)
 {
-    Player *p;
+    PlayerActor *p;
     bool32 result = 0;
-    s32 var_r8 = 1;
-    Sprite *s = (Sprite *)&gemerl->spr3C;
-    u8 var_r6;
+    s32 canHurt = 1;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+    u8 pid;
 
-    if ((s8)gemerl->unk21 != 0) {
-        for (var_r6 = 0; var_r6 < 2; var_r6++) {
-            p = &gPlayers[var_r6];
-            if ((sub_802C080(p) == 0) && (s->hitboxes[1].index != -1) && (var_r8 != 0)) {
-                sub_8020CE0(s, I(gemerl->qSomeX), I(gemerl->qSomeY), 1, p);
+    if ((s8)gemerl->invincibilityTimer != 0) {
+        for (pid = 0; pid < 2; pid++) {
+            p = &gPlayers[pid];
+            if ((EntitiesManager_IsPlayerOutOfLocalPlay(p) == 0) && (s->hitboxSlots[1].index != -1) && (canHurt != 0)) {
+                Player_HurtOnSpriteHitbox(s, I(gemerl->qPosX), I(gemerl->qPosY), 1, p);
             }
         }
     } else {
         u8 chara;
-        sub_8004D68(gemerl->qSomeX, gemerl->qSomeY);
-        chara = gPlayers[gStageData.playerIndex].charFlags.character;
-        if (((chara == CREAM) || (gPlayers[gPlayers[gStageData.playerIndex].charFlags.partnerIndex].charFlags.character == CREAM))
-            && (IsCollidingWithCheese(s) == 1)) {
+        Player_OfferEnemyTarget(gemerl->qPosX, gemerl->qPosY);
+        chara = gPlayers[gStageData.playerIndex].identityBits.character;
+        if (((chara == CHARACTER_CREAM) || (gPlayers[gPlayers[gStageData.playerIndex].identityBits.partnerIndex].identityBits.character == CHARACTER_CREAM))
+            && (BossCommon_IsCheeseColliding(s) == 1)) {
             result = 1;
         }
-        for (var_r6 = 0; var_r6 < 2; var_r6++) {
-            p = &gPlayers[var_r6];
-            if (sub_802C080(p) == 0) {
-                if (s->hitboxes[1].index != -1) {
-                    if (sub_8020CE0(s, I(gemerl->qSomeX), I(gemerl->qSomeY), 1, p) != 0) {
-                        var_r8 = 0;
+        for (pid = 0; pid < 2; pid++) {
+            p = &gPlayers[pid];
+            if (EntitiesManager_IsPlayerOutOfLocalPlay(p) == 0) {
+                if (s->hitboxSlots[1].index != -1) {
+                    if (Player_HurtOnSpriteHitbox(s, I(gemerl->qPosX), I(gemerl->qPosY), 1, p) != 0) {
+                        canHurt = 0;
                     }
                 }
 
-                if ((s->hitboxes[0].index != -1) && (var_r8)) {
-                    if ((sub_8020E3C(s, I(gemerl->qSomeX), I(gemerl->qSomeY), 0, p) == 1) && (stateIndex != 0)) {
-                        sub_80044CC(p);
+                if ((s->hitboxSlots[0].index != -1) && (canHurt)) {
+                    if ((Player_AttackHitboxOverlapsSprite(s, I(gemerl->qPosX), I(gemerl->qPosY), 0, p) == 1) && (stateIndex != 0)) {
+                        Player_ReboundFromEnemyHit(p);
                         result = 1;
                     } else {
-                        sub_8020CE0(s, I(gemerl->qSomeX), I(gemerl->qSomeY), 0, p);
+                        Player_HurtOnSpriteHitbox(s, I(gemerl->qPosX), I(gemerl->qPosY), 0, p);
                     }
                 }
             }
@@ -1371,198 +1371,198 @@ bool32 sub_8067D20(Gemerl *gemerl, s32 stateIndex)
     return result;
 }
 
-void sub_8067EA0(u8 *unknown)
+void Gemerl_HandleCoopMessage(u8 *message)
 {
-    Gemerl *gemerl = TASK_DATA(gStageData.taskBoss);
-    Sprite *s = (Sprite *)&gemerl->spr3C;
-    s32 x = unknown[2];
-    s32 temp_r1 = 0x7F;
+    GemerlActor *gemerl = TASK_PAYLOAD(gStageData.bossTask);
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+    s32 x = message[2];
+    s32 messageType = 0x7F;
     u32 xMatch;
-    temp_r1 &= x;
-    x = unknown[3];
-    x |= (unknown[4] << 8);
+    messageType &= x;
+    x = message[3];
+    x |= (message[4] << 8);
     xMatch = x;
 
-    switch (temp_r1) {
+    switch (messageType) {
         case 1: {
-            gemerl->unk20 = 0;
-            gemerl->qSomeX = Q(x);
-            gemerl->qSomeY = gemerl->unk10;
-            s->animSpeed = 0x10;
-            Gemerl_SwitchState((Gemerl *)gemerl, 0x33);
+            gemerl->hitPoints = 0;
+            gemerl->qPosX = Q(x);
+            gemerl->qPosY = gemerl->qRestY;
+            s->playbackRate = 0x10;
+            Gemerl_EnterState((GemerlActor *)gemerl, 0x33);
         } break;
         case 2:
         case 3:
         case 4: {
             s32 value = 3;
-            if (temp_r1 >= value && gemerl->unk20 != (u8)xMatch) {
-                sub_8067590((Gemerl *)gemerl);
+            if (messageType >= value && gemerl->hitPoints != (u8)xMatch) {
+                Gemerl_TakeHit((GemerlActor *)gemerl);
             }
         } break;
     }
 }
 
-bool32 Gemerl_State_0(Gemerl *gemerl)
+bool32 Gemerl_StateIdleStart(GemerlActor *gemerl)
 {
-    Gemerl_SwitchStateAfterDelay(gemerl, 1);
+    Gemerl_EnterStateOnTimeout(gemerl, 1);
     return 0U;
 }
 
-bool32 Gemerl_State_1(Gemerl *gemerl)
+bool32 Gemerl_StateIdleHoverA(GemerlActor *gemerl)
 {
-    u32 var_r0;
+    u32 hitResult;
 
-    Gemerl_SwitchStateAfterDelay(gemerl, 3);
+    Gemerl_EnterStateOnTimeout(gemerl, 3);
     if (gemerl->zone == 5) {
-        var_r0 = sub_8067D20(gemerl, 1);
+        hitResult = Gemerl_CheckPlayerCollisionAlt(gemerl, 1);
     } else {
-        var_r0 = sub_8067B94(gemerl, 1);
+        hitResult = Gemerl_CheckPlayerCollision(gemerl, 1);
     }
-    if (var_r0 != 0) {
+    if (hitResult != 0) {
         if (gemerl->zone == 5) {
-            sub_8068AE4(gemerl);
+            Gemerl_StartHitSpark(gemerl);
         } else {
-            sub_8068AAC(gemerl);
-            sub_8067590(gemerl);
+            Gemerl_NoopHitReaction(gemerl);
+            Gemerl_TakeHit(gemerl);
         }
     }
-    sub_8067ACC(gemerl);
+    Gemerl_DisplayHitSpark(gemerl);
     return 0U;
 }
 
-bool32 Gemerl_State_2(Gemerl *gemerl)
+bool32 Gemerl_StateIdleHoverB(GemerlActor *gemerl)
 {
-    u32 var_r0;
+    u32 hitResult;
 
-    Gemerl_SwitchStateAfterDelay(gemerl, 3);
+    Gemerl_EnterStateOnTimeout(gemerl, 3);
     if (gemerl->zone == 5) {
-        var_r0 = sub_8067D20(gemerl, 1);
+        hitResult = Gemerl_CheckPlayerCollisionAlt(gemerl, 1);
     } else {
-        var_r0 = sub_8067B94(gemerl, 1);
+        hitResult = Gemerl_CheckPlayerCollision(gemerl, 1);
     }
-    if (var_r0 != 0) {
+    if (hitResult != 0) {
         if (gemerl->zone == 5) {
-            sub_8068AE4(gemerl);
+            Gemerl_StartHitSpark(gemerl);
         } else {
-            sub_8068AAC(gemerl);
-            sub_8067590(gemerl);
+            Gemerl_NoopHitReaction(gemerl);
+            Gemerl_TakeHit(gemerl);
         }
     }
-    sub_8067ACC(gemerl);
+    Gemerl_DisplayHitSpark(gemerl);
     return 0U;
 }
 
-bool32 Gemerl_State_49(Gemerl *gemerl)
+bool32 Gemerl_StateIdleHoverC(GemerlActor *gemerl)
 {
-    Gemerl_SwitchStateAfterDelay(gemerl, 3);
+    Gemerl_EnterStateOnTimeout(gemerl, 3);
 
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
-    sub_8067ACC(gemerl);
+    Gemerl_DisplayHitSpark(gemerl);
     return 0U;
 }
 
-bool32 Gemerl_State_3(Gemerl *gemerl)
+bool32 Gemerl_StateDashWindup(GemerlActor *gemerl)
 {
-    u16 temp_r5;
+    u16 dashSpeed;
 
-    temp_r5 = gUnknown_080D56DC[4 - gemerl->unk20][0];
-    if (--gemerl->unk18 == 0) {
-        m4aSongNumStart(SE_547);
-        Gemerl_SwitchState(gemerl, 5);
-        sub_8068A38(gemerl, (s16)temp_r5, 0);
-        sub_8068A38(gemerl, 0, 1);
-        sub_8068AD8(gemerl);
-    } else if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    dashSpeed = kGemerlDashSpeeds[4 - gemerl->hitPoints][0];
+    if (--gemerl->stateTimer == 0) {
+        m4aSongNumStart(SFX_GEMERL_DASH);
+        Gemerl_EnterState(gemerl, 5);
+        Gemerl_SetVelocity(gemerl, (s16)dashSpeed, 0);
+        Gemerl_SetVelocity(gemerl, 0, 1);
+        Gemerl_SetDustDash(gemerl);
+    } else if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_4(Gemerl *gemerl)
+bool32 Gemerl_StateHitPause(GemerlActor *gemerl)
 {
-    if (--gemerl->unk18 == 0) {
-        if (gemerl->unk20 != 0) {
-            Gemerl_SwitchState(gemerl, 9);
+    if (--gemerl->stateTimer == 0) {
+        if (gemerl->hitPoints != 0) {
+            Gemerl_EnterState(gemerl, 9);
         } else {
-            Gemerl_SwitchState(gemerl, 8);
+            Gemerl_EnterState(gemerl, 8);
         }
     }
     return 0U;
 }
 
-bool32 Gemerl_State_52(Gemerl *gemerl)
+bool32 Gemerl_StateDefeatedStagger(GemerlActor *gemerl)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
 
-    if (--gemerl->unk18 == 0) {
-        Gemerl_SwitchState(gemerl, 8);
+    if (--gemerl->stateTimer == 0) {
+        Gemerl_EnterState(gemerl, 8);
         s->frameFlags |= 0x400;
     }
     if (!(gStageData.timer & 0x3F)) {
-        m4aSongNumStart(SE_548);
+        m4aSongNumStart(SFX_GEMERL_STAGGER);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_53(Gemerl *gemerl)
+bool32 Gemerl_StateCoopDefeatedFall(GemerlActor *gemerl)
 {
-    if (sub_8068984(gemerl, 0x200) == 1) {
-        Gemerl_SwitchState(gemerl, 0x33);
+    if (Gemerl_FallAndLand(gemerl, 0x200) == 1) {
+        Gemerl_EnterState(gemerl, 0x33);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_54(Gemerl *gemerl) { return 0U; }
+bool32 Gemerl_StateCoopIdle(GemerlActor *gemerl) { return 0U; }
 
-bool32 Gemerl_State_7(Gemerl *gemerl)
+bool32 Gemerl_StateTurnAround(GemerlActor *gemerl)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
-    u32 temp_r1;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+    u32 unusedValue;
 
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
         if (s->frameFlags & 0x400) {
             s->frameFlags &= ~0x400;
         } else {
             s->frameFlags |= 0x400;
         }
     } else {
-        sub_806773C(gemerl);
+        Gemerl_PickNextAttack(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_50(Gemerl *gemerl)
+bool32 Gemerl_StatePickAttack(GemerlActor *gemerl)
 {
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     } else {
-        sub_806773C(gemerl);
+        Gemerl_PickNextAttack(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_9(Gemerl *gemerl)
+bool32 Gemerl_StateHitRecover(GemerlActor *gemerl)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
-    s16 temp_r0;
-    u32 temp_r4;
-    u32 var_r0;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+    s16 unusedShort;
+    u32 savedFlags;
+    u32 unusedValue;
 
-    if (--gemerl->unk18 == 0) {
-        if (gemerl->unk20 != 0) {
-            gemerl->unk18 = 1;
-            sub_806773C(gemerl);
+    if (--gemerl->stateTimer == 0) {
+        if (gemerl->hitPoints != 0) {
+            gemerl->stateTimer = 1;
+            Gemerl_PickNextAttack(gemerl);
         } else {
-            temp_r4 = s->frameFlags;
-            Gemerl_SwitchState(gemerl, 0x34);
-            if (temp_r4 & 0x400) {
+            savedFlags = s->frameFlags;
+            Gemerl_EnterState(gemerl, 0x34);
+            if (savedFlags & 0x400) {
                 s->frameFlags |= 0x400;
             } else {
                 s->frameFlags &= 0xFFFFFBFF;
@@ -1572,192 +1572,192 @@ bool32 Gemerl_State_9(Gemerl *gemerl)
     return 0U;
 }
 
-bool32 Gemerl_State_10_12_14(Gemerl *gemerl)
+bool32 Gemerl_StateIntroFall(GemerlActor *gemerl)
 {
-    s32 temp_r0_2;
-    s32 temp_r0_3;
-    s32 var_r5;
-    u8 temp_r0;
+    s32 prevQY;
+    s32 surfaceDist;
+    s32 landedState;
+    u8 zoneId;
 
-    var_r5 = 0xB;
-    temp_r0 = gemerl->zone;
-    switch (temp_r0) {
+    landedState = 0xB;
+    zoneId = gemerl->zone;
+    switch (zoneId) {
         case 0:
         case 1:
-            var_r5 = 0xB;
+            landedState = 0xB;
             break;
         case 3:
-            var_r5 = 0xD;
+            landedState = 0xD;
             break;
         case 5:
         case 7:
-            var_r5 = 0xF;
+            landedState = 0xF;
             break;
     }
-    temp_r0_2 = gemerl->qSomeY;
-    gemerl->qSomeY = temp_r0_2 + 0x200;
-    temp_r0_3 = sa2__sub_801E4E4((s32)(temp_r0_2 + 0xD00) >> 8, (s32)gemerl->qSomeX >> 8, 1, 8, NULL, sa2__sub_801EE64);
-    if (temp_r0_3 <= 2) {
-        gemerl->qSomeY += temp_r0_3 << 8;
-        Gemerl_SwitchState(gemerl, var_r5);
+    prevQY = gemerl->qPosY;
+    gemerl->qPosY = prevQY + 0x200;
+    surfaceDist = Terrain_ScanSurfaceDistance((s32)(prevQY + 0xD00) >> 8, (s32)gemerl->qPosX >> 8, 1, 8, NULL, Terrain_ProbeTileAngleAlongY);
+    if (surfaceDist <= 2) {
+        gemerl->qPosY += surfaceDist << 8;
+        Gemerl_EnterState(gemerl, landedState);
     }
     return 1U;
 }
 
-bool32 Gemerl_State_11_13_15(Gemerl *gemerl)
+bool32 Gemerl_StateIntroLanded(GemerlActor *gemerl)
 {
-    Gemerl_SwitchStateAfterDelay(gemerl, 0x10);
+    Gemerl_EnterStateOnTimeout(gemerl, 0x10);
     return 1U;
 }
 
-bool32 Gemerl_State_16(Gemerl *gemerl)
+bool32 Gemerl_StateIntroPose(GemerlActor *gemerl)
 {
-    Gemerl_SwitchStateAfterDelay(gemerl, 0x11);
+    Gemerl_EnterStateOnTimeout(gemerl, 0x11);
     return 1U;
 }
 
-bool32 Gemerl_State_18(Gemerl *gemerl)
+bool32 Gemerl_StateJumpCrouch(GemerlActor *gemerl)
 {
-    s16 val = gUnknown_080D56F0[gemerl->unk20][0];
+    s16 val = kGemerlJumpParams[gemerl->hitPoints][0];
 
-    if (--gemerl->unk18 == 0) {
-        gemerl->qSomeY -= Q(8);
-        sub_8068A38(gemerl, val, 1);
-        Gemerl_SwitchState(gemerl, 0x13);
-        m4aSongNumStart(SE_537);
+    if (--gemerl->stateTimer == 0) {
+        gemerl->qPosY -= Q(8);
+        Gemerl_SetVelocity(gemerl, val, 1);
+        Gemerl_EnterState(gemerl, 0x13);
+        m4aSongNumStart(SFX_GEMERL_CROUCH);
     }
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_19(Gemerl *gemerl)
+bool32 Gemerl_StateJumpRise(GemerlActor *gemerl)
 {
-    s16 val = gUnknown_080D56F0[gemerl->unk20][1];
+    s16 val = kGemerlJumpParams[gemerl->hitPoints][1];
 
-    sub_8068A6C(gemerl, 0, val);
-    if ((s32)gemerl->unk16 > 0x200) {
-        Gemerl_SwitchState(gemerl, 0x14);
+    Gemerl_Accelerate(gemerl, 0, val);
+    if ((s32)gemerl->qVelY > 0x200) {
+        Gemerl_EnterState(gemerl, 0x14);
     }
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_22(Gemerl *gemerl)
+bool32 Gemerl_StateJumpLand(GemerlActor *gemerl)
 {
-    s16 val = -gUnknown_080D56F0[gemerl->unk20][1];
+    s16 val = -kGemerlJumpParams[gemerl->hitPoints][1];
 
-    if (sub_8068984(gemerl, val) == 1) {
-        if (gemerl->zone == ZONE_4) {
-            Gemerl_SwitchState(gemerl, 0x32);
+    if (Gemerl_FallAndLand(gemerl, val) == 1) {
+        if (gemerl->zone == ZONE_INDEX_3) {
+            Gemerl_EnterState(gemerl, 0x32);
         } else {
-            Gemerl_SwitchState(gemerl, 7);
+            Gemerl_EnterState(gemerl, 7);
         }
-        sub_8068A38(gemerl, 0, 0);
-        sub_8068A38(gemerl, 0, 1);
-        m4aSongNumStop(SE_231);
+        Gemerl_SetVelocity(gemerl, 0, 0);
+        Gemerl_SetVelocity(gemerl, 0, 1);
+        m4aSongNumStop(SFX_GEMERL_JUMP_CHARGE);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_23(Gemerl *gemerl)
+bool32 Gemerl_StateJumpSlide(GemerlActor *gemerl)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
-    s32 var_r2;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+    s32 reachedEdge;
 
-    var_r2 = 0;
+    reachedEdge = 0;
     if (s->frameFlags & 0x400) {
-        if (Q(gCamera.maxX - 46) < gemerl->qSomeX) {
-            var_r2 = 1;
+        if (Q(gCameraState.maxX - 46) < gemerl->qPosX) {
+            reachedEdge = 1;
         }
-    } else if (Q(gCamera.minX + 46) > gemerl->qSomeX) {
-        var_r2 = 1;
+    } else if (Q(gCameraState.limitLeft + 46) > gemerl->qPosX) {
+        reachedEdge = 1;
     }
 
-    if (var_r2 != 0) {
-        sub_8068ACC(gemerl);
-        Gemerl_SwitchState(gemerl, 6);
-        gemerl->unk14 >>= 1;
-        m4aSongNumStop(SE_231);
+    if (reachedEdge != 0) {
+        Gemerl_SetDustStop(gemerl);
+        Gemerl_EnterState(gemerl, 6);
+        gemerl->qVelX >>= 1;
+        m4aSongNumStop(SFX_GEMERL_JUMP_CHARGE);
     }
 
-    sub_8067B94(gemerl, 0);
-    sub_8067A64(gemerl);
+    Gemerl_CheckPlayerCollision(gemerl, 0);
+    Gemerl_DisplayDashDust(gemerl);
     return 0U;
 }
 
-bool32 Gemerl_State_24(Gemerl *gemerl)
+bool32 Gemerl_StateVolleyStart(GemerlActor *gemerl)
 {
-    if (Gemerl_SwitchStateAfterDelay(gemerl, 0x19) == 1) {
+    if (Gemerl_EnterStateOnTimeout(gemerl, 0x19) == 1) {
         if (gStageData.zone == 3) {
-            gemerl->unk2E = 2;
+            gemerl->attackIndex = 2;
         } else {
-            gemerl->unk2E = 0;
+            gemerl->attackIndex = 0;
         }
-        gemerl->unk2F = 0;
+        gemerl->missilesFired = 0;
     }
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_26(Gemerl *gemerl)
+bool32 Gemerl_StateVolleyAwaitMissiles(GemerlActor *gemerl)
 {
-    const GemerlFuncs *temp_r3 = &gUnknown_080D5B00[gemerl->unk2E];
-    s32 var_r6 = 1;
-    u8 var_r2;
+    const GemerlAttackSpec *behavior = &kGemerlAttackBehaviors[gemerl->attackIndex];
+    s32 allDone = 1;
+    u8 i;
 
-    for (var_r2 = 0; var_r2 < temp_r3->unk8; var_r2++) {
-        if (gemerl->unk24[var_r2] != 0) {
-            var_r6 = 0;
+    for (i = 0; i < behavior->missileCount; i++) {
+        if (gemerl->missileActive[i] != 0) {
+            allDone = 0;
             break;
         }
     }
 
-    if (var_r6 != 0) {
-        Gemerl_SwitchState(gemerl, 0x1F);
+    if (allDone != 0) {
+        Gemerl_EnterState(gemerl, 0x1F);
     }
 
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_27(Gemerl *gemerl)
+bool32 Gemerl_StateGrabApproach(GemerlActor *gemerl)
 {
-    Player *p = &gPlayers[PLAYER_1];
-    Sprite *s = (Sprite *)&gemerl->spr3C;
+    PlayerActor *p = &gPlayers[PLAYER_SLOT_A];
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
 
-    if (Gemerl_SwitchStateAfterDelay(gemerl, 0x1C) == 1) {
+    if (Gemerl_EnterStateOnTimeout(gemerl, 0x1C) == 1) {
         if (s->frameFlags & 0x400) {
-            if (Q(gCamera.maxX - 46) >= p->qWorldX) {
-                gemerl->qSomeX = p->qWorldX + Q(40);
+            if (Q(gCameraState.maxX - 46) >= p->qWorldX) {
+                gemerl->qPosX = p->qWorldX + Q(40);
                 s->frameFlags &= ~0x400;
             } else {
-                gemerl->qSomeX = p->qWorldX - Q(40);
+                gemerl->qPosX = p->qWorldX - Q(40);
                 s->frameFlags |= 0x400;
             }
         } else {
-            if (Q(gCamera.minX + 46) > p->qWorldX) {
+            if (Q(gCameraState.limitLeft + 46) > p->qWorldX) {
 #ifndef NON_MATCHING
-                register s32 r3 asm("r3") = Q(40);
-                gemerl->qSomeX = p->qWorldX + r3;
-                asm("" ::"r"(r3));
+                register s32 offsetX asm("r3") = Q(40);
+                gemerl->qPosX = p->qWorldX + offsetX;
+                asm("" ::"r"(offsetX));
 #else
-                gemerl->qSomeX = p->qWorldX + Q(40);
+                gemerl->qPosX = p->qWorldX + Q(40);
 #endif
                 s->frameFlags &= ~0x400;
             } else {
-                gemerl->qSomeX = p->qWorldX - Q(40);
+                gemerl->qPosX = p->qWorldX - Q(40);
                 s->frameFlags |= 0x400;
             }
         }
@@ -1765,93 +1765,93 @@ bool32 Gemerl_State_27(Gemerl *gemerl)
     return 0U;
 }
 
-bool32 Gemerl_State_30(Gemerl *gemerl)
+bool32 Gemerl_StateGrabRelease(GemerlActor *gemerl)
 {
-    Gemerl_SwitchStateAfterDelay(gemerl, 0x32);
-    sub_8067A64(gemerl);
+    Gemerl_EnterStateOnTimeout(gemerl, 0x32);
+    Gemerl_DisplayDashDust(gemerl);
     return 0U;
 }
 
-bool32 Gemerl_State_31(Gemerl *gemerl)
+bool32 Gemerl_StatePickAttackAfterVolley(GemerlActor *gemerl)
 {
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     } else {
-        sub_806773C(gemerl);
+        Gemerl_PickNextAttack(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_32(Gemerl *gemerl)
+bool32 Gemerl_StateSweepCrouch(GemerlActor *gemerl)
 {
-    s16 temp_r0 = gUnknown_080D56F0[gemerl->unk20][0];
+    s16 jumpSpeed = kGemerlJumpParams[gemerl->hitPoints][0];
 
-    if (--gemerl->unk18 == 0) {
-        gemerl->qSomeY -= Q(8);
-        sub_8068A38(gemerl, temp_r0, 1);
-        Gemerl_SwitchState(gemerl, 0x21);
-        m4aSongNumStart(SE_537);
+    if (--gemerl->stateTimer == 0) {
+        gemerl->qPosY -= Q(8);
+        Gemerl_SetVelocity(gemerl, jumpSpeed, 1);
+        Gemerl_EnterState(gemerl, 0x21);
+        m4aSongNumStart(SFX_GEMERL_CROUCH);
     }
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
-    }
-    return 0U;
-}
-
-bool32 Gemerl_State_37(Gemerl *gemerl)
-{
-    s16 var = -gUnknown_080D56F0[gemerl->unk20][1];
-    if (sub_8068984(gemerl, var) == 1) {
-        Gemerl_SwitchState(gemerl, 0x26);
-        sub_8068A38(gemerl, 0, 0);
-        sub_8068A38(gemerl, 0, 1);
-    }
-    if (sub_8067B94(gemerl, 1) != 0) {
-        sub_8068AAC(gemerl);
-        sub_8067590(gemerl);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_38(Gemerl *gemerl)
+bool32 Gemerl_StateSweepDescend(GemerlActor *gemerl)
 {
-    Gemerl_SwitchStateAfterDelay(gemerl, 0x32);
-    return 0U;
-}
-
-bool32 Gemerl_State_41(Gemerl *gemerl)
-{
-    s32 var = -gUnknown_080D56F0[gemerl->unk20][1];
-    sub_8068A6C(gemerl, 0, var);
-    if ((s32)gemerl->unk16 < -Q(2.5)) {
-        sub_8068A38(gemerl, 0, 0);
-        sub_8068A38(gemerl, 0, 1);
-        Gemerl_SwitchState(gemerl, 0x2A);
-        gemerl->qSomeY += 0x800;
+    s16 fallAccel = -kGemerlJumpParams[gemerl->hitPoints][1];
+    if (Gemerl_FallAndLand(gemerl, fallAccel) == 1) {
+        Gemerl_EnterState(gemerl, 0x26);
+        Gemerl_SetVelocity(gemerl, 0, 0);
+        Gemerl_SetVelocity(gemerl, 0, 1);
     }
-    sub_8067B94(gemerl, 0);
-    return 0U;
-}
-
-bool32 Gemerl_State_42(Gemerl *gemerl)
-{
-    s16 temp_r0;
-
-    if (--gemerl->unk18 == 0) {
-        gemerl->qSomeX = ((s32)(gCamera.minX + gCamera.maxX) >> 1) << 8;
-        Gemerl_SwitchState(gemerl, 0x2B);
+    if (Gemerl_CheckPlayerCollision(gemerl, 1) != 0) {
+        Gemerl_NoopHitReaction(gemerl);
+        Gemerl_TakeHit(gemerl);
     }
     return 0U;
 }
 
-bool32 Gemerl_State_43(Gemerl *gemerl)
+bool32 Gemerl_StateSweepRecover(GemerlActor *gemerl)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
+    Gemerl_EnterStateOnTimeout(gemerl, 0x32);
+    return 0U;
+}
 
-    if (Gemerl_SwitchStateAfterDelay(gemerl, 0x2C) != 0) {
-        gemerl->qSomeY += 0xFFFFF800;
+bool32 Gemerl_StateBarrageBrake(GemerlActor *gemerl)
+{
+    s32 riseAccel = -kGemerlJumpParams[gemerl->hitPoints][1];
+    Gemerl_Accelerate(gemerl, 0, riseAccel);
+    if ((s32)gemerl->qVelY < -Q(2.5)) {
+        Gemerl_SetVelocity(gemerl, 0, 0);
+        Gemerl_SetVelocity(gemerl, 0, 1);
+        Gemerl_EnterState(gemerl, 0x2A);
+        gemerl->qPosY += 0x800;
+    }
+    Gemerl_CheckPlayerCollision(gemerl, 0);
+    return 0U;
+}
+
+bool32 Gemerl_StateBarrageHoldHigh(GemerlActor *gemerl)
+{
+    s16 unusedValue;
+
+    if (--gemerl->stateTimer == 0) {
+        gemerl->qPosX = ((s32)(gCameraState.limitLeft + gCameraState.maxX) >> 1) << 8;
+        Gemerl_EnterState(gemerl, 0x2B);
+    }
+    return 0U;
+}
+
+bool32 Gemerl_StateBarrageSettleCenter(GemerlActor *gemerl)
+{
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+
+    if (Gemerl_EnterStateOnTimeout(gemerl, 0x2C) != 0) {
+        gemerl->qPosY += 0xFFFFF800;
         if (s->frameFlags & 0x400) {
             s->variant += 1;
         }
@@ -1859,214 +1859,214 @@ bool32 Gemerl_State_43(Gemerl *gemerl)
     return 0U;
 }
 
-bool32 Gemerl_State_45(Gemerl *gemerl)
+bool32 Gemerl_StateBarrageSnapToEdge(GemerlActor *gemerl)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
-    s32 var_r0;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+    s32 edgeX;
 
-    if (Gemerl_SwitchStateAfterDelay(gemerl, 0x2E) != 0) {
+    if (Gemerl_EnterStateOnTimeout(gemerl, 0x2E) != 0) {
         if (s->frameFlags & 0x400) {
-            var_r0 = gCamera.maxX - 0xC;
+            edgeX = gCameraState.maxX - 0xC;
         } else {
-            var_r0 = gCamera.minX + 0xC;
+            edgeX = gCameraState.limitLeft + 0xC;
         }
-        gemerl->qSomeX = var_r0 << 8;
+        gemerl->qPosX = edgeX << 8;
     }
     return 0U;
 }
 
-bool32 Gemerl_State_46(Gemerl *gemerl)
+bool32 Gemerl_StateBarrageDropIn(GemerlActor *gemerl)
 {
-    if (Gemerl_SwitchStateAfterDelay(gemerl, 0x2F) != 0) {
-        gemerl->qSomeY += 0xFFFFF800;
+    if (Gemerl_EnterStateOnTimeout(gemerl, 0x2F) != 0) {
+        gemerl->qPosY += 0xFFFFF800;
     }
     return 0U;
 }
 
-bool32 Gemerl_State_48(Gemerl *gemerl)
+bool32 Gemerl_StateBarrageRecover(GemerlActor *gemerl)
 {
-    Gemerl_SwitchStateAfterDelay(gemerl, 0x32);
+    Gemerl_EnterStateOnTimeout(gemerl, 0x32);
     return 0U;
 }
 
-void TaskDestructor_Gemerl(Task *t)
+void Gemerl_OnDestroy(TaskNode *t)
 {
-    Gemerl *gemerl = TASK_DATA(t);
+    GemerlActor *gemerl = TASK_PAYLOAD(t);
 
-    if (gemerl->vram4 != NULL) {
-        VramFree(gemerl->spr3C.tiles);
-        VramFree(gemerl->spr78.tiles);
-        VramFree(gemerl->sprA0.tiles);
-        VramFree(gemerl->vram4);
+    if (gemerl->tilePool != NULL) {
+        VramHeap_Release(gemerl->sprBody.tiles);
+        VramHeap_Release(gemerl->sprDashDust.tiles);
+        VramHeap_Release(gemerl->sprImpactFx.tiles);
+        VramHeap_Release(gemerl->tilePool);
     }
 }
 
-void Task_Gemerl_8068860()
+void Gemerl_TaskStart()
 {
-    Gemerl *gemerl = TASK_DATA(gCurTask);
-    void (*var_r0)(Gemerl *);
+    GemerlActor *gemerl = TASK_PAYLOAD(gRunningTask);
+    void (*unusedCallback)(GemerlActor *);
 
-    if (*gemerl->inputArg0 == 3) {
-        TaskDestroy(gCurTask);
+    if (*gemerl->controlFlagPtr == 3) {
+        Tasks_Kill(gRunningTask);
         return;
     }
-    sub_8068954(gemerl);
-    sub_806799C(gemerl);
-    if (sub_8079FFC()) {
-        gCurTask->main = Task_Gemerl_80688B4;
+    Gemerl_ClampToCameraX(gemerl);
+    Gemerl_DisplayBody(gemerl);
+    if (BossCommon_BeginCoopRegroup()) {
+        gRunningTask->entryFn = Gemerl_TaskAwaitStart;
     } else {
-        gCurTask->main = Task_Gemerl_80663F0;
+        gRunningTask->entryFn = Gemerl_TaskBattle;
     }
 }
 
-void Task_Gemerl_80688B4(void)
+void Gemerl_TaskAwaitStart(void)
 {
-    Gemerl *gemerl = TASK_DATA(gCurTask);
-    if (*gemerl->inputArg0 == 3) {
-        TaskDestroy(gCurTask);
+    GemerlActor *gemerl = TASK_PAYLOAD(gRunningTask);
+    if (*gemerl->controlFlagPtr == 3) {
+        Tasks_Kill(gRunningTask);
         return;
     }
-    sub_8068954(gemerl);
-    sub_806799C(gemerl);
-    if ((*gemerl->inputArg0 == 2) && sub_807A074()) {
-        gCurTask->main = Task_Gemerl_80663F0;
+    Gemerl_ClampToCameraX(gemerl);
+    Gemerl_DisplayBody(gemerl);
+    if ((*gemerl->controlFlagPtr == 2) && BossCommon_PollCoopRegroup()) {
+        gRunningTask->entryFn = Gemerl_TaskBattle;
     }
 }
 
-void sub_8068908(void)
+void Gemerl_TaskDefeated(void)
 {
-    Gemerl *gemerl = TASK_DATA(gCurTask);
-    if (gemerl->unk22) {
-        gemerl->unk22 -= 1;
-    } else if (gemerl->callback(gemerl) != 0) {
-        *gemerl->inputArg0 = 0;
+    GemerlActor *gemerl = TASK_PAYLOAD(gRunningTask);
+    if (gemerl->hitStunFrames) {
+        gemerl->hitStunFrames -= 1;
+    } else if (gemerl->stepFn(gemerl) != 0) {
+        *gemerl->controlFlagPtr = 0;
         return;
     }
 
-    sub_8067840(gemerl);
-    sub_806799C(gemerl);
+    Gemerl_ApplyVelocity(gemerl);
+    Gemerl_DisplayBody(gemerl);
 }
 
-void sub_8068954(Gemerl *gemerl)
+void Gemerl_ClampToCameraX(GemerlActor *gemerl)
 {
-    s32 temp_r1;
-    s32 var_r0;
+    s32 qX;
+    s32 limit;
 
-    if ((gemerl->callback != Gemerl_State_8)
-        && ((var_r0 = gCamera.minX << 8, temp_r1 = gemerl->qSomeX, (temp_r1 < var_r0))
-            || (var_r0 = gCamera.maxX << 8, (temp_r1 > var_r0)))) {
-        gemerl->qSomeX = var_r0;
+    if ((gemerl->stepFn != Gemerl_StateFlyOffDefeated)
+        && ((limit = gCameraState.limitLeft << 8, qX = gemerl->qPosX, (qX < limit))
+            || (limit = gCameraState.maxX << 8, (qX > limit)))) {
+        gemerl->qPosX = limit;
     }
 }
 
-u32 sub_8068984(Gemerl *gemerl, s16 arg1)
+u32 Gemerl_FallAndLand(GemerlActor *gemerl, s16 accel)
 {
-    s32 temp_r0;
-    u32 var_r5;
+    s32 surfaceDist;
+    u32 landed;
 
-    var_r5 = 0;
-    gemerl->unk16 += arg1;
-    temp_r0 = sa2__sub_801E4E4((s32)(gemerl->qSomeY + 0xB00) >> 8, (s32)gemerl->qSomeX >> 8, 1, 8, NULL, sa2__sub_801EE64);
-    if (temp_r0 <= 0) {
-        gemerl->qSomeY = ((gemerl->qSomeY + ((temp_r0 + 1) << 8)) & 0xFFFFFF00) - 1;
-        gemerl->unk16 = 0;
-        var_r5 = 1;
+    landed = 0;
+    gemerl->qVelY += accel;
+    surfaceDist = Terrain_ScanSurfaceDistance((s32)(gemerl->qPosY + 0xB00) >> 8, (s32)gemerl->qPosX >> 8, 1, 8, NULL, Terrain_ProbeTileAngleAlongY);
+    if (surfaceDist <= 0) {
+        gemerl->qPosY = ((gemerl->qPosY + ((surfaceDist + 1) << 8)) & 0xFFFFFF00) - 1;
+        gemerl->qVelY = 0;
+        landed = 1;
     }
-    return var_r5;
+    return landed;
 }
 
-bool32 Gemerl_SwitchStateAfterDelay(Gemerl *gemerl, s32 stateIndex)
+bool32 Gemerl_EnterStateOnTimeout(GemerlActor *gemerl, s32 stateIndex)
 {
     bool32 result = 0;
 
-    if (--gemerl->unk18 == 0) {
+    if (--gemerl->stateTimer == 0) {
         result = 1;
-        Gemerl_SwitchState(gemerl, stateIndex);
+        Gemerl_EnterState(gemerl, stateIndex);
     }
 
     return result;
 }
 
-void sub_8068A00(Gemerl *gemerl)
+void Gemerl_FaceScreenCenter(GemerlActor *gemerl)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
 
-    if ((s32)(((s32)(gCamera.minX + gCamera.maxX) >> 1) << 8) > (s32)gemerl->qSomeX) {
+    if ((s32)(((s32)(gCameraState.limitLeft + gCameraState.maxX) >> 1) << 8) > (s32)gemerl->qPosX) {
         s->frameFlags |= 0x400;
     } else {
         s->frameFlags &= ~0x400;
     }
 }
 
-void sub_8068A38(Gemerl *gemerl, s16 arg1, s8 arg2)
+void Gemerl_SetVelocity(GemerlActor *gemerl, s16 speed, s8 axis)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
-    if (arg2 == 0) {
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
+    if (axis == 0) {
         if (s->frameFlags & 0x400) {
-            gemerl->unk14 = +arg1;
+            gemerl->qVelX = +speed;
             return;
         } else {
-            gemerl->unk14 = -arg1;
+            gemerl->qVelX = -speed;
         }
         return;
     } else {
-        gemerl->unk16 = arg1;
+        gemerl->qVelY = speed;
     }
 }
 
-void sub_8068A6C(Gemerl *gemerl, s16 arg1, s16 arg2)
+void Gemerl_Accelerate(GemerlActor *gemerl, s16 accelX, s16 accelY)
 {
-    Sprite *s = (Sprite *)&gemerl->spr3C;
+    SpriteInstance *s = (SpriteInstance *)&gemerl->sprBody;
     if (s->frameFlags & 0x400) {
-        gemerl->unk14 -= arg1;
+        gemerl->qVelX -= accelX;
     } else {
-        gemerl->unk14 += arg1;
+        gemerl->qVelX += accelX;
     }
-    gemerl->unk16 -= arg2;
+    gemerl->qVelY -= accelY;
 }
 
-void sub_8068AAC(Gemerl *gemerl)
+void Gemerl_NoopHitReaction(GemerlActor *gemerl)
 {
-    if (gemerl->unk21 == 0) {
-        u8 var_r0;
-        for (var_r0 = 0; var_r0 < 4; var_r0++) {
+    if (gemerl->invincibilityTimer == 0) {
+        u8 i;
+        for (i = 0; i < 4; i++) {
             //
         }
     }
 }
 
-void sub_8068ACC(Gemerl *gemerl)
+void Gemerl_SetDustStop(GemerlActor *gemerl)
 {
-    Sprite *s = &gemerl->spr78;
+    SpriteInstance *s = &gemerl->sprDashDust;
     s->variant = 1;
-    s->prevVariant = -1;
+    s->lastVariantId = -1;
 }
 
-void sub_8068AD8(Gemerl *gemerl)
+void Gemerl_SetDustDash(GemerlActor *gemerl)
 {
-    Sprite *s = &gemerl->spr78;
+    SpriteInstance *s = &gemerl->sprDashDust;
     s->variant = 0;
-    s->prevVariant = -1;
+    s->lastVariantId = -1;
 }
 
-void sub_8068AE4(Gemerl *gemerl)
+void Gemerl_StartHitSpark(GemerlActor *gemerl)
 {
-    Sprite *s = &gemerl->sprA0;
-    gemerl->unk32 = 0x14;
-    s->anim = 0x50E;
+    SpriteInstance *s = &gemerl->sprImpactFx;
+    gemerl->effectTimer = 0x14;
+    s->animId = 0x50E;
     s->variant = 0;
-    s->prevAnim = -1;
-    s->prevVariant = -1;
-    s->oamFlags = 0x480;
+    s->lastAnimId = -1;
+    s->lastVariantId = -1;
+    s->oamOrderBits = 0x480;
 }
 
-void sub_8068B10(Gemerl *gemerl)
+void Gemerl_StartMuzzleFlash(GemerlActor *gemerl)
 {
-    Sprite *s = &gemerl->sprA0;
-    gemerl->unk32 = 0x12;
-    s->anim = 0x514;
+    SpriteInstance *s = &gemerl->sprImpactFx;
+    gemerl->effectTimer = 0x12;
+    s->animId = 0x514;
     s->variant = 0;
-    s->prevAnim = -1;
-    s->prevVariant = -1;
-    s->oamFlags = 0x500;
+    s->lastAnimId = -1;
+    s->lastVariantId = -1;
+    s->oamOrderBits = 0x500;
 }

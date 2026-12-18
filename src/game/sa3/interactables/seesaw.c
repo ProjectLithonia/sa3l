@@ -12,201 +12,201 @@
 #include "constants/move_states.h"
 #include "constants/songs.h"
 
-typedef struct Seesaw {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ SpriteTransform tf;
-    /* 0x40 */ Sprite s2;
-    /* 0x68 */ u16 unk68;
-    /* 0x6A */ s16 unk6A;
-    /* 0x6C */ s32 unk6C;
-    /* 0x70 */ s32 unk70;
-    /* 0x74 */ s16 unk74;
-    /* 0x76 */ s16 unk76;
-    /* 0x78 */ u8 unk78[2];
-    /* 0x7A */ u8 unk7A;
-    /* 0x7B */ u8 unk7B;
-} Seesaw;
+typedef struct SeesawEntity {
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ SpriteAffineParams tf;
+    /* 0x40 */ SpriteInstance ballSprite;
+    /* 0x68 */ u16 tiltAngle;
+    /* 0x6A */ s16 pad6A;
+    /* 0x6C */ s32 qBallX;
+    /* 0x70 */ s32 qBallY;
+    /* 0x74 */ s16 qBallSpeedX;
+    /* 0x76 */ s16 qBallSpeedY;
+    /* 0x78 */ u8 playerOnBoard[2];
+    /* 0x7A */ u8 pad7A;
+    /* 0x7B */ u8 pad7B;
+} SeesawEntity;
 
-void CreateEntity_Seesaw(MapEntity *me, u16 regionX, u16 regionY, u8 id);
-void sub_8036FBC(void);
-u32 sub_8036BC4(u8 arg0, u8 arg1);
-bool32 sub_8036E34(Player *p);
-void sub_8036F0C(Sprite *s, Sprite *s2);
-void TaskDestructor_Seesaw(struct Task *t);
-s32 sub_8037144(Player *p, Sprite *s, s16 worldX, s16 worldY, u16 arg4, s16 arg5);
-void Task_SeesawInitA(void);
-void Task_SeesawInitB(void);
+void Seesaw_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id);
+void Seesaw_Display(void);
+u32 Seesaw_UpdateBall(u8 sideFlag, u8 isSwinging);
+bool32 Seesaw_TryLandPlayer(PlayerActor *p);
+void Seesaw_InitSprites(SpriteInstance *s, SpriteInstance *s2);
+void Seesaw_OnDestroy(struct TaskNode *t);
+s32 Seesaw_PinPlayerToSurface(PlayerActor *p, SpriteInstance *s, s16 worldX, s16 worldY, u16 angle, s16 halfWidth);
+void Seesaw_TaskRestSideA(void);
+void Seesaw_TaskRestSideB(void);
 
-void CreateEntity_Seesaw(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Seesaw_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Seesaw *seesaw;
-    Sprite *s2;
-    Sprite *s;
+    SeesawEntity *seesaw;
+    SpriteInstance *s2;
+    SpriteInstance *s;
 #ifndef NON_MATCHING
-    register SpriteTransform *tf asm("r5");
+    register SpriteAffineParams *tf asm("r5");
 #else
-    SpriteTransform *tf;
+    SpriteAffineParams *tf;
 #endif
-    struct Task *t;
-    u32 temp_r0;
-    u8 temp_r1_2;
+    struct TaskNode *t;
+    u32 startsOnSideA;
+    u8 dataFlags;
 
-    temp_r1_2 = me->d.sData[4];
-    temp_r0 = (u32)((0 - temp_r1_2) | temp_r1_2) >> 0x1F;
-    if (temp_r0 != 0) {
-        t = TaskCreate(Task_SeesawInitA, sizeof(Seesaw), 0x2100U, 0U, TaskDestructor_Seesaw);
+    dataFlags = me->params.signedParams[4];
+    startsOnSideA = (u32)((0 - dataFlags) | dataFlags) >> 0x1F;
+    if (startsOnSideA != 0) {
+        t = Tasks_Spawn(Seesaw_TaskRestSideA, sizeof(SeesawEntity), 0x2100U, 0U, Seesaw_OnDestroy);
     } else {
-        t = TaskCreate(Task_SeesawInitB, sizeof(Seesaw), 0x2100U, 0U, TaskDestructor_Seesaw);
+        t = Tasks_Spawn(Seesaw_TaskRestSideB, sizeof(SeesawEntity), 0x2100U, 0U, Seesaw_OnDestroy);
     }
-    seesaw = TASK_DATA(t);
+    seesaw = TASK_PAYLOAD(t);
     s = &seesaw->s;
-    s2 = &seesaw->s2;
+    s2 = &seesaw->ballSprite;
     tf = &seesaw->tf;
     seesaw->base.regionX = regionX;
     seesaw->base.regionY = regionY;
-    seesaw->base.me = me;
-    seesaw->base.meX = me->x;
+    seesaw->base.placement = me;
+    seesaw->base.savedPlacementX = me->x;
     seesaw->base.id = id;
-    seesaw->unk78[0] = 0;
-    seesaw->unk78[1] = 0;
+    seesaw->playerOnBoard[0] = 0;
+    seesaw->playerOnBoard[1] = 0;
 
-    if (temp_r0 != 0) {
-        seesaw->unk68 = 84;
+    if (startsOnSideA != 0) {
+        seesaw->tiltAngle = 84;
     } else {
-        seesaw->unk68 = 1024 - 84;
+        seesaw->tiltAngle = 1024 - 84;
     }
-    seesaw->unk74 = 0;
-    seesaw->unk76 = 0;
-    s->x = TO_WORLD_POS_RAW(me->x * TILE_WIDTH, regionX);
-    s->y = TO_WORLD_POS_RAW(me->y * TILE_WIDTH, regionY);
+    seesaw->qBallSpeedX = 0;
+    seesaw->qBallSpeedY = 0;
+    s->x = WORLD_FROM_REGION_PX(me->x * TILE_WIDTH, regionX);
+    s->y = WORLD_FROM_REGION_PX(me->y * TILE_WIDTH, regionY);
 
-    if (temp_r0 != 0) {
-        seesaw->unk6C = Q(s->x + 24);
+    if (startsOnSideA != 0) {
+        seesaw->qBallX = Q(s->x + 24);
     } else {
-        seesaw->unk6C = Q(s->x - 24);
+        seesaw->qBallX = Q(s->x - 24);
     }
 
-    seesaw->unk70 = Q(s->y + 5);
+    seesaw->qBallY = Q(s->y + 5);
     s2->x = s->x;
     s2->y = s->y;
     tf->qScaleX = Q(1);
     tf->qScaleY = Q(1);
     tf->rotation = 0;
-    SET_MAP_ENTITY_INITIALIZED(me);
-    sub_8036F0C(s, s2);
+    MARK_PLACEMENT_SPAWNED(me);
+    Seesaw_InitSprites(s, s2);
 }
 
-s32 sub_8036584(u8 arg0)
+s32 Seesaw_UpdateWaiting(u8 sideFlag)
 {
-    Seesaw *seesaw;
-    Sprite *s;
-    s32 sp18 = 0;
-    s16 sp1C;
-    s16 sp20;
+    SeesawEntity *seesaw;
+    SpriteInstance *s;
+    s32 flipTriggered = 0;
+    s16 worldX;
+    s16 worldY;
     u8 i;
-    Player *p;
-    s32 var_r4;
+    PlayerActor *p;
+    s32 clearAirborne;
     s16 qTempSpeedAirY;
     s32 qTempWorldY;
-    u32 temp_r0;
-    u32 temp_r1;
-    u32 temp_r1_3;
-    u32 temp_r2;
-    u32 temp_r3;
-    MapEntity *me;
+    u32 intangible;
+    u32 prevMoveState;
+    u32 curMoveState;
+    u32 contactMoveState;
+    u32 contact;
+    EntityPlacement *me;
 
-    seesaw = TASK_DATA(gCurTask);
-    me = seesaw->base.me;
+    seesaw = TASK_PAYLOAD(gRunningTask);
+    me = seesaw->base.placement;
     s = &seesaw->s;
 
-    sp1C = (s32)(u16)((seesaw->base.meX * 8) + (seesaw->base.regionX << 8));
-    sp20 = (s32)(u16)((me->y * 8) + (seesaw->base.regionY << 8));
+    worldX = (s32)(u16)((seesaw->base.savedPlacementX * 8) + (seesaw->base.regionX << 8));
+    worldY = (s32)(u16)((me->y * 8) + (seesaw->base.regionY << 8));
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V1(i);
-        temp_r0 = sub_802C0D4(p);
-        if (temp_r0 == 0) {
-            temp_r3 = sub_8020874(s, sp1C, sp20, 0, p, 0, 0);
-            if (temp_r3 == 0) {
-                if (seesaw->unk78[i]) {
-                    temp_r1 = p->moveState;
-                    if ((0x20 & temp_r1) && (p->sprColliding == s)) {
-                        p->moveState = temp_r1 & ~0x20;
-                        p->sprColliding = (Sprite *)NULL;
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_B(i);
+        intangible = EntitiesManager_IsPlayerIntangible(p);
+        if (intangible == 0) {
+            contact = Player_GetSpriteHitboxContact(s, worldX, worldY, 0, p, 0, 0);
+            if (contact == 0) {
+                if (seesaw->playerOnBoard[i]) {
+                    prevMoveState = p->moveState;
+                    if ((MOVE_FLAG_ON_ENTITY & prevMoveState) && (p->touchedSprite == s)) {
+                        p->moveState = prevMoveState & ~MOVE_FLAG_ON_ENTITY;
+                        p->touchedSprite = (SpriteInstance *)NULL;
                     }
-                    seesaw->unk78[i] = 0;
+                    seesaw->playerOnBoard[i] = 0;
                 }
             } else {
-                temp_r2 = p->moveState;
-                if (!(temp_r2 & MOVESTATE_COLLIDING_ENT) || (p->sprColliding != s)) {
-                    if (arg0 != 0) {
-                        if (0x80000 & temp_r3) {
-                            if (0x10 & p->keyInput) {
+                contactMoveState = p->moveState;
+                if (!(contactMoveState & MOVE_FLAG_ON_ENTITY) || (p->touchedSprite != s)) {
+                    if (sideFlag != 0) {
+                        if (0x80000 & contact) {
+                            if (0x10 & p->heldKeys) {
                                 p->qWorldX += Q(1);
-                                p->moveState = temp_r2 | MOVESTATE_40;
+                                p->moveState = contactMoveState | MOVE_FLAG_PUSHING;
                             }
-                            p->qWorldX += (s16)(temp_r3 & 0xFF00);
+                            p->qWorldX += (s16)(contact & 0xFF00);
                             p->qSpeedGround = 0;
                             p->qSpeedAirX = 0;
                         } else {
                             goto block_24;
                         }
-                    } else if (0x40000 & temp_r3) {
-                        if (0x20 & p->keyInput) {
+                    } else if (0x40000 & contact) {
+                        if (0x20 & p->heldKeys) {
                             p->qWorldX -= Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
-                        p->qWorldX += (s16)(temp_r3 & 0xFF00);
+                        p->qWorldX += (s16)(contact & 0xFF00);
                         p->qSpeedGround = 0;
                         p->qSpeedAirX = 0;
                     } else {
                     block_24:
-                        if (sub_8036E34(p) == 1) {
-                            seesaw->unk78[i] = 1;
-                            p->moveState |= MOVESTATE_COLLIDING_ENT;
-                            p->sprColliding = s;
-                            if (p->moveState & MOVESTATE_TAG_ACTION_CHARGED) {
-                                SetPlayerCallback(p, Player_80077CC);
+                        if (Seesaw_TryLandPlayer(p) == 1) {
+                            seesaw->playerOnBoard[i] = 1;
+                            p->moveState |= MOVE_FLAG_ON_ENTITY;
+                            p->touchedSprite = s;
+                            if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
+                                PlayerState_AssignHandler(p, Player_EnterTagChargedGround);
                             } else {
-                                SetPlayerCallback(p, Player_8005380);
+                                PlayerState_AssignHandler(p, Player_EnterIdle);
                             }
                             goto block_29;
                         }
                     }
                 } else {
                 block_29:
-                    if (seesaw->unk78[i] != 0) {
-                        if (((arg0 != 0) && (sp1C > I(p->qWorldX))) || ((arg0 == 0) && (sp1C < I(p->qWorldX)))) {
+                    if (seesaw->playerOnBoard[i] != 0) {
+                        if (((sideFlag != 0) && (worldX > I(p->qWorldX))) || ((sideFlag == 0) && (worldX < I(p->qWorldX)))) {
                             qTempSpeedAirY = p->qSpeedAirY;
                             qTempWorldY = p->qWorldY;
-                            if (0x10000 & sub_8020950(s, sp1C, sp20, p, 0U)) {
-                                p->moveState |= 4;
+                            if (0x10000 & Player_CollideSolidSprite(s, worldX, worldY, p, 0U)) {
+                                p->moveState |= MOVE_FLAG_IN_AIR;
                                 p->qSpeedAirY = qTempSpeedAirY;
                                 p->qWorldY = qTempWorldY;
-                                sp18 = 1;
+                                flipTriggered = 1;
                             }
-                            if (((sub_8020700(s, sp1C, sp20, 0, p, 0) == 1) && (p->moveState & 0x20) && (p->sprColliding == s))
-                                || ((p->moveState & 4) && ((s32)p->qSpeedAirY > 0))) {
-                                sp18 |= sub_8037144(p, s, (s16)sp1C, sp20, (s32)(u16)seesaw->unk68, 0x30);
+                            if (((Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0) == 1) && (p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s))
+                                || ((p->moveState & MOVE_FLAG_IN_AIR) && ((s32)p->qSpeedAirY > 0))) {
+                                flipTriggered |= Seesaw_PinPlayerToSurface(p, s, (s16)worldX, worldY, (s32)(u16)seesaw->tiltAngle, 0x30);
                             } else {
-                                ResolvePlayerSpriteCollision(s, p);
+                                PlayerCollision_DetachFromSprite(s, p);
                             }
                         } else {
-                            if (sub_8037144(p, s, (s16)sp1C, sp20, (s32)(u16)seesaw->unk68, 0x30) == 0) {
-                                temp_r1_3 = p->moveState;
-                                if ((((MOVESTATE_JUMPING & temp_r1_3) != MOVESTATE_JUMPING) || ((s32)p->qSpeedAirY <= 0))
-                                    && (temp_r1_3 & MOVESTATE_IN_AIR)
-                                    && ((sa2__sub_801F100((s32)p->qWorldY >> 8, (s32)p->qWorldX >> 8, (s32)p->layer, 8, sa2__sub_801EC3C)
+                            if (Seesaw_PinPlayerToSurface(p, s, (s16)worldX, worldY, (s32)(u16)seesaw->tiltAngle, 0x30) == 0) {
+                                curMoveState = p->moveState;
+                                if ((((MOVE_FLAGS_JUMPING & curMoveState) != MOVE_FLAGS_JUMPING) || ((s32)p->qSpeedAirY <= 0))
+                                    && (curMoveState & MOVE_FLAG_IN_AIR)
+                                    && ((Terrain_MeasureTileDistance((s32)p->qWorldY >> 8, (s32)p->qWorldX >> 8, (s32)p->layer, 8, Terrain_ProbeTileAlongY)
                                          <= 4)
-                                        || ((p->moveState & MOVESTATE_IN_AIR) && ((s32)p->qSpeedAirY < 0)))) {
-                                    var_r4 = 0;
+                                        || ((p->moveState & MOVE_FLAG_IN_AIR) && ((s32)p->qSpeedAirY < 0)))) {
+                                    clearAirborne = 0;
                                 } else {
-                                    var_r4 = 1;
+                                    clearAirborne = 1;
                                 }
-                                ResolvePlayerSpriteCollision(s, p);
-                                if (var_r4 != 0) {
-                                    p->moveState &= ~MOVESTATE_IN_AIR;
+                                PlayerCollision_DetachFromSprite(s, p);
+                                if (clearAirborne != 0) {
+                                    p->moveState &= ~MOVE_FLAG_IN_AIR;
                                 }
                             }
                         }
@@ -216,46 +216,46 @@ s32 sub_8036584(u8 arg0)
         }
     }
 
-    sp18 |= sub_8036BC4(arg0, 0U);
+    flipTriggered |= Seesaw_UpdateBall(sideFlag, 0U);
 
-    return sp18;
+    return flipTriggered;
 }
 
-void sub_80368E4(u8 arg0)
+void Seesaw_UpdateSwinging(u8 sideFlag)
 {
     s16 worldX, worldY;
-    Sprite *s;
-    s16 var_r0;
+    SpriteInstance *s;
+    s16 dx;
     u32 coll;
     u8 i;
 
-    Player *p;
-    Seesaw *seesaw = TASK_DATA(gCurTask);
-    MapEntity *me = seesaw->base.me;
+    PlayerActor *p;
+    SeesawEntity *seesaw = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = seesaw->base.placement;
 
     s = &seesaw->s;
-    worldX = TO_WORLD_POS_RAW(seesaw->base.meX * TILE_WIDTH, seesaw->base.regionX);
-    worldY = TO_WORLD_POS_RAW(me->y * TILE_WIDTH, seesaw->base.regionY);
+    worldX = WORLD_FROM_REGION_PX(seesaw->base.savedPlacementX * TILE_WIDTH, seesaw->base.regionX);
+    worldY = WORLD_FROM_REGION_PX(me->y * TILE_WIDTH, seesaw->base.regionY);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V1(i);
-        if (!sub_802C0D4(p)) {
-            coll = sub_8020874(s, worldX, worldY, 0, p, 0, 0);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_B(i);
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            coll = Player_GetSpriteHitboxContact(s, worldX, worldY, 0, p, 0, 0);
             if (coll == 0) {
-                if (seesaw->unk78[i] != 0) {
-                    if ((MOVESTATE_COLLIDING_ENT & p->moveState) && (p->sprColliding == s)) {
-                        p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                        p->sprColliding = NULL;
+                if (seesaw->playerOnBoard[i] != 0) {
+                    if ((MOVE_FLAG_ON_ENTITY & p->moveState) && (p->touchedSprite == s)) {
+                        p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+                        p->touchedSprite = NULL;
                     }
-                    seesaw->unk78[i] = 0;
+                    seesaw->playerOnBoard[i] = 0;
                 }
             } else {
-                if (!(p->moveState & MOVESTATE_COLLIDING_ENT) || (p->sprColliding != s)) {
-                    if (arg0 != 0) {
+                if (!(p->moveState & MOVE_FLAG_ON_ENTITY) || (p->touchedSprite != s)) {
+                    if (sideFlag != 0) {
                         if (0x80000 & coll) {
-                            if (0x10 & p->keyInput) {
+                            if (0x10 & p->heldKeys) {
                                 p->qWorldX += 0x100;
-                                p->moveState |= MOVESTATE_40;
+                                p->moveState |= MOVE_FLAG_PUSHING;
                             }
                             p->qWorldX += (s16)(coll & 0xFF00);
                             p->qSpeedGround = 0;
@@ -264,31 +264,31 @@ void sub_80368E4(u8 arg0)
                             goto block_24;
                         }
                     } else if (0x40000 & coll) {
-                        if (DPAD_LEFT & p->keyInput) {
+                        if (DPAD_LEFT & p->heldKeys) {
                             p->qWorldX -= Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
                         p->qWorldX += (s16)(coll & 0xFF00);
                         p->qSpeedGround = 0;
                         p->qSpeedAirX = 0;
                     } else {
                     block_24:
-                        if (sub_8036E34(p) == 1) {
-                            seesaw->unk78[i] = 1;
-                            p->moveState |= MOVESTATE_COLLIDING_ENT;
-                            p->sprColliding = s;
-                            if (p->moveState & MOVESTATE_TAG_ACTION_CHARGED) {
-                                SetPlayerCallback(p, Player_80077CC);
+                        if (Seesaw_TryLandPlayer(p) == 1) {
+                            seesaw->playerOnBoard[i] = 1;
+                            p->moveState |= MOVE_FLAG_ON_ENTITY;
+                            p->touchedSprite = s;
+                            if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
+                                PlayerState_AssignHandler(p, Player_EnterTagChargedGround);
                             } else {
-                                SetPlayerCallback(p, Player_8005380);
+                                PlayerState_AssignHandler(p, Player_EnterIdle);
                             }
                             goto block_29;
                         }
                     }
                 } else {
                 block_29:
-                    if (seesaw->unk78[i] != 0) {
-                        if (arg0 != 0) {
+                    if (seesaw->playerOnBoard[i] != 0) {
+                        if (sideFlag != 0) {
                             if (worldX < I(p->qWorldX)) {
                                 goto block_34;
                             }
@@ -296,21 +296,21 @@ void sub_80368E4(u8 arg0)
                         }
                         if (worldX > I(p->qWorldX)) {
                         block_34:
-                            if (sub_8037144(p, s, worldX, worldY, seesaw->unk68, 0x30) == 1) {
-                                ResolvePlayerSpriteCollision(s, p);
-                                var_r0 = I(p->qWorldX) - worldX;
-                                p->qSpeedAirY = ((s32)(0 - (ABS(var_r0) << 10)) >> 5) - Q(5);
-                                p->charFlags.unk2C_04 = 1;
-                                SetPlayerCallback(p, Player_8006F98);
-                                Player_PlaySong(p, SE_WAGGLE_COIL);
+                            if (Seesaw_PinPlayerToSurface(p, s, worldX, worldY, seesaw->tiltAngle, 0x30) == 1) {
+                                PlayerCollision_DetachFromSprite(s, p);
+                                dx = I(p->qWorldX) - worldX;
+                                p->qSpeedAirY = ((s32)(0 - (ABS(dx) << 10)) >> 5) - Q(5);
+                                p->identityBits.launchedIntoAir = 1;
+                                PlayerState_AssignHandler(p, Player_EnterLaunchUp);
+                                PlayerSfx_Start(p, SFX_WAGGLE_COIL);
                             }
                         } else {
                         block_38:
-                            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+                            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
                                 p->qWorldY += Q(16);
-                                if (sub_8037144(p, s, worldX, worldY, seesaw->unk68, 0x30) == 0) {
+                                if (Seesaw_PinPlayerToSurface(p, s, worldX, worldY, seesaw->tiltAngle, 0x30) == 0) {
                                     p->qWorldY -= Q(16);
-                                    ResolvePlayerSpriteCollision(s, p);
+                                    PlayerCollision_DetachFromSprite(s, p);
                                 }
                             }
                         }
@@ -320,171 +320,171 @@ void sub_80368E4(u8 arg0)
         }
     }
 
-    sub_8036BC4(arg0, 1);
+    Seesaw_UpdateBall(sideFlag, 1);
 }
 
-u32 sub_8036BC4(u8 arg0, u8 arg1)
+u32 Seesaw_UpdateBall(u8 sideFlag, u8 isSwinging)
 {
-    s32 sp4;
-    s32 sp8;
-    s32 spC = 0;
-    s32 sp10;
-    s32 temp_r1_4;
+    s32 unusedA;
+    s32 unusedB;
+    s32 ballLanded = 0;
+    s32 unusedC;
+    s32 surfaceBaseY;
     s16 worldX, worldY;
-    s32 temp_r5;
-    s32 temp_r6;
-    s16 var_r0;
-    s32 unk70;
-    u32 var_r1;
-    u8 var_r6;
+    s32 ballX;
+    s32 unusedD;
+    s16 dist;
+    s32 ballY;
+    u32 unusedE;
+    u8 playerIdx;
     s16 w;
     s32 sinVal;
     s32 qSinVal;
-    s32 r0;
+    s32 unusedF;
 
-    Player *p;
-    Seesaw *seesaw = TASK_DATA(gCurTask);
-    MapEntity *me = seesaw->base.me;
-    Sprite *s2 = &seesaw->s2;
+    PlayerActor *p;
+    SeesawEntity *seesaw = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = seesaw->base.placement;
+    SpriteInstance *s2 = &seesaw->ballSprite;
 
-    worldX = TO_WORLD_POS_RAW((seesaw->base.meX * TILE_WIDTH), seesaw->base.regionX);
-    worldY = TO_WORLD_POS_RAW(me->y * TILE_WIDTH, seesaw->base.regionY);
-    seesaw->unk76 += Q(32. / 256.);
-    if (seesaw->unk76 > Q(6)) {
-        seesaw->unk76 = Q(6);
+    worldX = WORLD_FROM_REGION_PX((seesaw->base.savedPlacementX * TILE_WIDTH), seesaw->base.regionX);
+    worldY = WORLD_FROM_REGION_PX(me->y * TILE_WIDTH, seesaw->base.regionY);
+    seesaw->qBallSpeedY += Q(32. / 256.);
+    if (seesaw->qBallSpeedY > Q(6)) {
+        seesaw->qBallSpeedY = Q(6);
     }
-    seesaw->unk70 += seesaw->unk76;
+    seesaw->qBallY += seesaw->qBallSpeedY;
 
-    for (var_r6 = 0; var_r6 < 2; var_r6++) {
-        p = GET_SP_PLAYER_V1(var_r6);
-        sub_8020CE0(s2, I(seesaw->unk6C), I(seesaw->unk70), 0U, p);
+    for (playerIdx = 0; playerIdx < 2; playerIdx++) {
+        p = PLAYER_FROM_SLOT_B(playerIdx);
+        Player_HurtOnSpriteHitbox(s2, I(seesaw->qBallX), I(seesaw->qBallY), 0U, p);
     }
 
-    temp_r5 = I(seesaw->unk6C);
-    w = (temp_r5 - worldX);
-    sinVal = ((w * SIN(seesaw->unk68)) << 2);
+    ballX = I(seesaw->qBallX);
+    w = (ballX - worldX);
+    sinVal = ((w * SIN(seesaw->tiltAngle)) << 2);
     qSinVal = Q(worldY + (sinVal >> 16));
 
-    if (seesaw->unk70 >= qSinVal) {
-        seesaw->unk70 = qSinVal;
-        if (arg1 != 0) {
-            if (((arg0 != 0) && (worldX < temp_r5)) || ((arg0 == 0) && (worldX > temp_r5))) {
-                seesaw->unk76 = -Q(6);
-                seesaw->unk74 = (worldX > I(seesaw->unk6C)) ? +160 : -160;
+    if (seesaw->qBallY >= qSinVal) {
+        seesaw->qBallY = qSinVal;
+        if (isSwinging != 0) {
+            if (((sideFlag != 0) && (worldX < ballX)) || ((sideFlag == 0) && (worldX > ballX))) {
+                seesaw->qBallSpeedY = -Q(6);
+                seesaw->qBallSpeedX = (worldX > I(seesaw->qBallX)) ? +160 : -160;
             }
         } else {
-            if (((arg0 != 0) && (worldX > temp_r5)) || ((arg0 == 0) && (worldX < temp_r5))) {
-                spC = 1;
+            if (((sideFlag != 0) && (worldX > ballX)) || ((sideFlag == 0) && (worldX < ballX))) {
+                ballLanded = 1;
             }
         }
     } else {
-        seesaw->unk6C += seesaw->unk74;
-        if (worldX > I(seesaw->unk6C)) {
-            var_r0 = worldX - I(seesaw->unk6C);
+        seesaw->qBallX += seesaw->qBallSpeedX;
+        if (worldX > I(seesaw->qBallX)) {
+            dist = worldX - I(seesaw->qBallX);
         } else {
-            var_r0 = I(seesaw->unk6C) - worldX;
+            dist = I(seesaw->qBallX) - worldX;
         }
 
-        if (var_r0 > 30) {
-            if (worldX > I(seesaw->unk6C)) {
-                seesaw->unk6C = Q(worldX - 30);
+        if (dist > 30) {
+            if (worldX > I(seesaw->qBallX)) {
+                seesaw->qBallX = Q(worldX - 30);
             } else {
-                seesaw->unk6C = Q(worldX + 30);
+                seesaw->qBallX = Q(worldX + 30);
             }
         }
     }
-    unk70 = I(seesaw->unk70);
-    temp_r1_4 = TO_WORLD_POS_RAW((seesaw->base.me->y * TILE_WIDTH), seesaw->base.regionY);
-    if (unk70 > (temp_r1_4 + 4)) {
-        seesaw->unk70 = Q(temp_r1_4) + Q(4);
+    ballY = I(seesaw->qBallY);
+    surfaceBaseY = WORLD_FROM_REGION_PX((seesaw->base.placement->y * TILE_WIDTH), seesaw->base.regionY);
+    if (ballY > (surfaceBaseY + 4)) {
+        seesaw->qBallY = Q(surfaceBaseY) + Q(4);
     }
-    return spC;
+    return ballLanded;
 }
 
-void sub_8036D94()
+void Seesaw_TaskSwingToB()
 {
-    Seesaw *seesaw = TASK_DATA(gCurTask);
+    SeesawEntity *seesaw = TASK_PAYLOAD(gRunningTask);
 
-    sub_80368E4(1);
+    Seesaw_UpdateSwinging(1);
 
-    seesaw->unk68 -= 20;
-    seesaw->unk68 &= 0x3FF;
+    seesaw->tiltAngle -= 20;
+    seesaw->tiltAngle &= 0x3FF;
 
-    if ((seesaw->unk68 > 512) && (seesaw->unk68 < 940)) {
-        seesaw->unk68 = 940;
-        gCurTask->main = Task_SeesawInitB;
+    if ((seesaw->tiltAngle > 512) && (seesaw->tiltAngle < 940)) {
+        seesaw->tiltAngle = 940;
+        gRunningTask->entryFn = Seesaw_TaskRestSideB;
     }
 
-    sub_8036FBC();
+    Seesaw_Display();
 }
 
-void sub_8036DE8()
+void Seesaw_TaskSwingToA()
 {
-    Seesaw *seesaw = TASK_DATA(gCurTask);
+    SeesawEntity *seesaw = TASK_PAYLOAD(gRunningTask);
 
-    sub_80368E4(0);
+    Seesaw_UpdateSwinging(0);
 
-    seesaw->unk68 += 20;
-    seesaw->unk68 &= 0x3FF;
+    seesaw->tiltAngle += 20;
+    seesaw->tiltAngle &= 0x3FF;
 
-    if ((seesaw->unk68 > 84) && (seesaw->unk68 < 512)) {
-        seesaw->unk68 = 84;
-        gCurTask->main = Task_SeesawInitA;
+    if ((seesaw->tiltAngle > 84) && (seesaw->tiltAngle < 512)) {
+        seesaw->tiltAngle = 84;
+        gRunningTask->entryFn = Seesaw_TaskRestSideA;
     }
 
-    sub_8036FBC();
+    Seesaw_Display();
 }
 
-u32 sub_8036E34(Player *p)
+u32 Seesaw_TryLandPlayer(PlayerActor *p)
 {
     s16 worldX, worldY;
     s16 dx;
-    s32 var_r3;
+    s32 playerFeetY;
 
     u32 result = 0;
-    Seesaw *seesaw = TASK_DATA(gCurTask);
-    MapEntity *me = seesaw->base.me;
-    Sprite *s = &seesaw->s;
-    s32 temp_r5 = seesaw->unk68;
+    SeesawEntity *seesaw = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = seesaw->base.placement;
+    SpriteInstance *s = &seesaw->s;
+    s32 surfaceY = seesaw->tiltAngle;
     s32 sinVal;
-    s16 r1;
+    s16 surfaceOffset;
 
-    worldX = TO_WORLD_POS_RAW(seesaw->base.meX * TILE_WIDTH, seesaw->base.regionX);
-    worldY = TO_WORLD_POS_RAW(me->y * TILE_WIDTH, seesaw->base.regionY);
+    worldX = WORLD_FROM_REGION_PX(seesaw->base.savedPlacementX * TILE_WIDTH, seesaw->base.regionX);
+    worldY = WORLD_FROM_REGION_PX(me->y * TILE_WIDTH, seesaw->base.regionY);
 
     dx = I(p->qWorldX) - worldX;
     if (ABS(dx) > 32) {
-        ResolvePlayerSpriteCollision(s, p);
+        PlayerCollision_DetachFromSprite(s, p);
         return FALSE;
     }
 
-    sinVal = SIN(temp_r5);
-    r1 = ((dx * sinVal * 4) >> 16);
-    temp_r5 = worldY + r1;
-    var_r3 = I(p->qWorldY) + p->spriteOffsetY;
+    sinVal = SIN(surfaceY);
+    surfaceOffset = ((dx * sinVal * 4) >> 16);
+    surfaceY = worldY + surfaceOffset;
+    playerFeetY = I(p->qWorldY) + p->spriteOffsetY;
 
-    if (p->charFlags.anim0 == 92 || p->charFlags.anim0 == 93) {
-        if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-            var_r3 -= 32;
+    if (p->identityBits.animState == PAS_HANG_FROM_PARTNER || p->identityBits.animState == PAS_HANG_FROM_PARTNER_TURN) {
+        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+            playerFeetY -= 32;
         } else {
-            var_r3 += 32;
+            playerFeetY += 32;
         }
     }
 
-    if ((var_r3 > temp_r5) && (var_r3 < (temp_r5 + 8)) && (p->qSpeedAirY >= 0)) {
-        p->qWorldY = (var_r3 - p->spriteOffsetY) << 8;
+    if ((playerFeetY > surfaceY) && (playerFeetY < (surfaceY + 8)) && (p->qSpeedAirY >= 0)) {
+        p->qWorldY = (playerFeetY - p->spriteOffsetY) << 8;
         result = 1;
     }
 
     return result;
 }
 
-void sub_8036F0C(Sprite *s, Sprite *s2)
+void Seesaw_InitSprites(SpriteInstance *s, SpriteInstance *s2)
 {
     s32 tilesBall;
     u16 anim;
     u8 variantA, variantB;
-    u32 var_r0;
+    u32 unusedValue;
     s32 tileCount;
     u8 *vram;
 
@@ -502,79 +502,79 @@ void sub_8036F0C(Sprite *s, Sprite *s2)
         tileCount = 52;
     }
 
-    vram = VramMalloc(tileCount);
+    vram = VramHeap_Acquire(tileCount);
 
     s->tiles = vram;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->anim = anim;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->animId = anim;
     s->variant = variantA;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
     s2->tiles = vram + (tilesBall * TILE_SIZE_4BPP);
-    s2->oamFlags = SPRITE_OAM_ORDER(23);
-    s2->anim = anim;
+    s2->oamOrderBits = SPRITE_OAM_ORDER_BITS(23);
+    s2->animId = anim;
     s2->variant = variantB;
-    s2->qAnimDelay = 0;
-    s2->prevVariant = -1;
-    s2->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s2->palId = 0;
+    s2->qFrameTimer = 0;
+    s2->lastVariantId = -1;
+    s2->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s2->paletteSlot = 0;
     s2->frameFlags = 0x1000;
-    UpdateSpriteAnimation(s);
-    UpdateSpriteAnimation(s2);
+    SpriteAnim_Step(s);
+    SpriteAnim_Step(s2);
 }
 
-void sub_8036FBC()
+void Seesaw_Display()
 {
-    MapEntity *me;
-    Player *p;
-    Sprite *s;
+    EntityPlacement *me;
+    PlayerActor *p;
+    SpriteInstance *s;
     s16 worldX;
     s16 worldY;
-    u16 var_r0_3;
-    u32 temp_r2;
+    u16 angleFromFlat;
+    u32 angle;
     s16 i;
     u8 variant;
 
-    Seesaw *seesaw = TASK_DATA(gCurTask);
+    SeesawEntity *seesaw = TASK_PAYLOAD(gRunningTask);
 
     s = &seesaw->s;
-    me = seesaw->base.me;
-    worldX = TO_WORLD_POS_RAW(seesaw->base.meX * TILE_WIDTH, seesaw->base.regionX);
-    worldY = TO_WORLD_POS_RAW(me->y * TILE_WIDTH, seesaw->base.regionY);
+    me = seesaw->base.placement;
+    worldX = WORLD_FROM_REGION_PX(seesaw->base.savedPlacementX * TILE_WIDTH, seesaw->base.regionX);
+    worldY = WORLD_FROM_REGION_PX(me->y * TILE_WIDTH, seesaw->base.regionY);
 
-    if (IsWorldPtActive(worldX, worldY) == 0) {
+    if (EntitiesManager_IsWorldPosInRange(worldX, worldY) == 0) {
         for (i = 0; i < 2; i++) {
-            p = GET_SP_PLAYER_V1(i);
-            ResolvePlayerSpriteCollision(s, p);
+            p = PLAYER_FROM_SLOT_B(i);
+            PlayerCollision_DetachFromSprite(s, p);
         }
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, seesaw->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, seesaw->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    temp_r2 = 0x3FF & seesaw->unk68;
-    if (temp_r2 > 0x200U) {
-        SPRITE_FLAG_CLEAR(s, X_FLIP);
+    angle = 0x3FF & seesaw->tiltAngle;
+    if (angle > 0x200U) {
+        FRAME_BIT_LOWER(s, X_FLIP);
     } else {
-        SPRITE_FLAG_SET(s, X_FLIP);
+        FRAME_BIT_RAISE(s, X_FLIP);
     }
 
-    if (temp_r2 > 0x200U) {
-        s32 v = 0x400 - temp_r2;
+    if (angle > 0x200U) {
+        s32 v = 0x400 - angle;
         if (v < 0) {
-            var_r0_3 = temp_r2 - 0x400;
+            angleFromFlat = angle - 0x400;
         } else {
-            var_r0_3 = v;
+            angleFromFlat = v;
         }
     } else {
-        var_r0_3 = temp_r2;
+        angleFromFlat = angle;
     }
     variant = 0;
-    if (var_r0_3 > 27) {
-        if (var_r0_3 < 56) {
+    if (angleFromFlat > 27) {
+        if (angleFromFlat < 56) {
             variant = 1;
         } else {
             variant = 2;
@@ -582,84 +582,84 @@ void sub_8036FBC()
     }
 
     s->variant = variant;
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &seesaw->s2;
-    s->x = I(seesaw->unk6C) - gCamera.x;
-    s->y = I(seesaw->unk70) - gCamera.y;
-    DisplaySprite(s);
+    s = &seesaw->ballSprite;
+    s->x = I(seesaw->qBallX) - gCameraState.x;
+    s->y = I(seesaw->qBallY) - gCameraState.y;
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_Seesaw(struct Task *t)
+void Seesaw_OnDestroy(struct TaskNode *t)
 {
-    Seesaw *seesaw = TASK_DATA(t);
-    VramFree(seesaw->s.tiles);
+    SeesawEntity *seesaw = TASK_PAYLOAD(t);
+    VramHeap_Release(seesaw->s.tiles);
 }
 
-s32 sub_8037144(Player *p, Sprite *s, s16 worldX, s16 worldY, u16 arg4, s16 arg5)
+s32 Seesaw_PinPlayerToSurface(PlayerActor *p, SpriteInstance *s, s16 worldX, s16 worldY, u16 angle, s16 halfWidth)
 {
-    s16 temp_r2;
-    s32 var_r1;
+    s16 dx;
+    s32 unusedValue;
     s32 res;
-    s32 temp_r3;
-    s32 var_r0;
-    s32 var_r8;
-    s16 temp_r1;
+    s32 surfaceY;
+    s32 qTargetY;
+    s32 pinned;
+    s16 surfaceOffset;
     s32 sinVal;
 
-    var_r8 = 0;
-    temp_r2 = I(p->qWorldX) - worldX;
+    pinned = 0;
+    dx = I(p->qWorldX) - worldX;
 
-    if (ABS(temp_r2) >= arg5) {
-        ResolvePlayerSpriteCollision(s, p);
+    if (ABS(dx) >= halfWidth) {
+        PlayerCollision_DetachFromSprite(s, p);
         return 0;
     }
 
-    sinVal = SIN(arg4);
-    temp_r1 = ((temp_r2 * sinVal * 4) >> 16);
-    temp_r3 = worldY + temp_r1;
+    sinVal = SIN(angle);
+    surfaceOffset = ((dx * sinVal * 4) >> 16);
+    surfaceY = worldY + surfaceOffset;
 
-    if (MOVESTATE_2 & p->moveState) {
-        var_r0 = Q(temp_r3 - 0xB);
+    if (MOVE_FLAG_SPINNING & p->moveState) {
+        qTargetY = Q(surfaceY - 0xB);
     } else {
-        var_r0 = Q(temp_r3 - 0x10);
+        qTargetY = Q(surfaceY - 0x10);
     }
 
-    if ((p->qWorldY >= var_r0)
-        || ((((MOVESTATE_COLLIDING_ENT | MOVESTATE_IN_AIR) & p->moveState) == MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s))) {
-        var_r8 = 1;
-        p->qWorldY = var_r0;
-        res = SA2_LABEL(sub_801E4E4)(I(p->qWorldY), I(p->qWorldX), p->layer, 8, NULL, sa2__sub_801EE64);
+    if ((p->qWorldY >= qTargetY)
+        || ((((MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR) & p->moveState) == MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s))) {
+        pinned = 1;
+        p->qWorldY = qTargetY;
+        res = Terrain_ScanSurfaceDistance(I(p->qWorldY), I(p->qWorldX), p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY);
         if (res < 0) {
             p->qWorldY += Q(res);
         }
-        p->moveState = (p->moveState | 0x20) & ~4;
-        p->sprColliding = s;
+        p->moveState = (p->moveState | MOVE_FLAG_ON_ENTITY) & ~MOVE_FLAG_IN_AIR;
+        p->touchedSprite = s;
     }
-    return var_r8;
+    return pinned;
 }
 
-void Task_SeesawInitA(void)
+void Seesaw_TaskRestSideA(void)
 {
-    Seesaw *seesaw = TASK_DATA(gCurTask);
+    SeesawEntity *seesaw = TASK_PAYLOAD(gRunningTask);
 
-    if (sub_8036584(1)) {
-        gCurTask->main = sub_8036D94;
+    if (Seesaw_UpdateWaiting(1)) {
+        gRunningTask->entryFn = Seesaw_TaskSwingToB;
     }
 
-    sub_8036FBC();
+    Seesaw_Display();
 }
 
-void Task_SeesawInitB(void)
+void Seesaw_TaskRestSideB(void)
 {
-    Seesaw *seesaw = TASK_DATA(gCurTask);
+    SeesawEntity *seesaw = TASK_PAYLOAD(gRunningTask);
 
-    if (sub_8036584(0)) {
-        gCurTask->main = sub_8036DE8;
+    if (Seesaw_UpdateWaiting(0)) {
+        gRunningTask->entryFn = Seesaw_TaskSwingToA;
     }
 
-    sub_8036FBC();
+    Seesaw_Display();
 }

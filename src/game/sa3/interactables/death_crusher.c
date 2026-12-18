@@ -15,86 +15,86 @@
 #include "constants/move_states.h"
 #include "constants/songs.h"
 
-#define DCKIND_NO_LED   0
-#define DCKIND_WITH_LED 1
+#define DEATH_CRUSHER_PLAIN   0
+#define DEATH_CRUSHER_SPIKED 1
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Hitbox reserved;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ HitboxSlot reserved;
     /* 0x3C */ s32 qWorldX;
     /* 0x40 */ s32 qWorldY;
-    /* 0x44 */ u16 unused44;
-    /* 0x46 */ u16 unused46;
-    /* 0x48 */ u16 speedup;
-    /* 0x4A */ u16 timeAlive;
-    /* 0x4C */ u8 hasLED;
-} DeathCrusher;
+    /* 0x44 */ u16 reserved44;
+    /* 0x46 */ u16 reserved46;
+    /* 0x48 */ u16 cycleOffset;
+    /* 0x4A */ u16 ticksElapsed;
+    /* 0x4C */ u8 isSpikedVariant;
+} DeathCrusherEntity;
 
-// const u16 gUnknown_080CFBC8[6] = {32, 64, 96, 0, 0, 0};
-extern const u16 gUnknown_080CFBC8[6];
+// const u16 kDeathCrusherSpeedups[6] = {32, 64, 96, 0, 0, 0};
+extern const u16 kDeathCrusherSpeedups[6];
 
-void Task_DeathCrusher(void);
-static void InitSprite(Sprite *s, u8 kind);
-static void UpdateAnimations(void);
-void TaskDestructor_DeathCrusher(struct Task *);
+void DeathCrusher_TaskSlam(void);
+static void DeathCrusher_InitSprite(SpriteInstance *s, u8 kind);
+static void DeathCrusher_UpdateAnimations(void);
+void DeathCrusher_OnDestroy(struct TaskNode *);
 
-void CreateEntity_DeathCrusher(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void DeathCrusher_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    u16 arr[ARRAY_COUNT(gUnknown_080CFBC8)];
-    struct Task *t;
-    DeathCrusher *crusher;
-    Sprite *s;
+    u16 arr[ARRAY_COUNT(kDeathCrusherSpeedups)];
+    struct TaskNode *t;
+    DeathCrusherEntity *crusher;
+    SpriteInstance *s;
     s16 i;
     s32 speedup;
 
-    memcpy(arr, gUnknown_080CFBC8, sizeof(arr));
+    memcpy(arr, kDeathCrusherSpeedups, sizeof(arr));
 
-    t = TaskCreate(Task_DeathCrusher, sizeof(DeathCrusher), 0x2100, 0, TaskDestructor_DeathCrusher);
-    crusher = TASK_DATA(t);
+    t = Tasks_Spawn(DeathCrusher_TaskSlam, sizeof(DeathCrusherEntity), 0x2100, 0, DeathCrusher_OnDestroy);
+    crusher = TASK_PAYLOAD(t);
 
     crusher->base.regionX = regionX;
     crusher->base.regionY = regionY;
-    crusher->base.me = me;
-    crusher->base.meX = me->x;
+    crusher->base.placement = me;
+    crusher->base.savedPlacementX = me->x;
     crusher->base.id = id;
 
-    crusher->qWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    crusher->qWorldY = Q(TO_WORLD_POS(me->y, regionY));
+    crusher->qWorldX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    crusher->qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
 
-    crusher->unused46 = 0;
-    crusher->timeAlive = 0;
-    crusher->unused44 = 0;
+    crusher->reserved46 = 0;
+    crusher->ticksElapsed = 0;
+    crusher->reserved44 = 0;
 
-    crusher->hasLED = (me->d.uData[4] & 0x1);
+    crusher->isSpikedVariant = (me->params.rawParams[4] & 0x1);
 
-    for (i = 2; i <= (s32)ARRAY_COUNT(gUnknown_080CFBC8); i++) {
-        if (GetBit(me->d.uData[4], i))
+    for (i = 2; i <= (s32)ARRAY_COUNT(kDeathCrusherSpeedups); i++) {
+        if (BIT_EXTRACT(me->params.rawParams[4], i))
             break;
     }
 
-    if ((me->d.uData[4] & 0xFC) != 0) {
+    if ((me->params.rawParams[4] & 0xFC) != 0) {
         speedup = arr[i - 2];
     } else {
         speedup = 0;
     }
 
-    crusher->speedup = speedup;
+    crusher->cycleOffset = speedup;
 
     s = &crusher->s;
     s->x = I(crusher->qWorldX);
     s->y = I(crusher->qWorldY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprite(s, crusher->hasLED);
+    DeathCrusher_InitSprite(s, crusher->isSpikedVariant);
 }
 
-void Task_DeathCrusher(void)
+void DeathCrusher_TaskSlam(void)
 {
-    DeathCrusher *crusher = TASK_DATA(gCurTask);
-    Sprite *s = &crusher->s;
-    MapEntity *me = crusher->base.me;
+    DeathCrusherEntity *crusher = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &crusher->s;
+    EntityPlacement *me = crusher->base.placement;
     s16 i;
     s32 qWorldX, qWorldY, qPathTop;
 #ifndef NON_MATCHING
@@ -105,63 +105,63 @@ void Task_DeathCrusher(void)
     s32 qPathHeight;
     s32 qBottom;
 #endif
-    s32 r4;
+    s32 cycleTime;
     s32 timer;
     s32 qCrusherX, qCrusherY;
     u32 modVal;
 
-    qWorldY = Q(TO_WORLD_POS(me->y, crusher->base.regionY));
+    qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, crusher->base.regionY));
     timer = gStageData.timer;
-    r4 = timer + crusher->speedup;
+    cycleTime = timer + crusher->cycleOffset;
 
     modVal = 127;
-    qPathTop = qWorldY + Q(me->d.sData[1] * (TILE_SIZE_4BPP / 4));
+    qPathTop = qWorldY + Q(me->params.signedParams[1] * (TILE_SIZE_4BPP / 4));
 #ifndef NON_MATCHING
     {
-        register u32 h asm("r0") = me->d.uData[3];
+        register u32 h asm("r0") = me->params.rawParams[3];
         asm("" : "+r"(h));
         qPathHeight = Q(h * (TILE_SIZE_4BPP / 4));
     }
 #else
-    qPathHeight = Q(me->d.uData[3] * (TILE_SIZE_4BPP / 4));
+    qPathHeight = Q(me->params.rawParams[3] * (TILE_SIZE_4BPP / 4));
 #endif
 
     qCrusherX = crusher->qWorldX;
     qCrusherY = crusher->qWorldY;
 
-    r4 &= modVal;
+    cycleTime &= modVal;
 
-    if (r4 < 64) {
+    if (cycleTime < 64) {
 #ifndef NON_MATCHING
         s32 bottom = (qPathTop + qPathHeight);
         register s32 h asm("r0") = qPathHeight;
         asm("" : "+r"(h));
 
-        crusher->qWorldY = bottom - ((h * r4) >> 6);
+        crusher->qWorldY = bottom - ((h * cycleTime) >> 6);
 #else
         qBottom = (qPathTop + qPathHeight);
 
-        crusher->qWorldY = qBottom - ((qPathHeight * r4) >> 6);
+        crusher->qWorldY = qBottom - ((qPathHeight * cycleTime) >> 6);
 #endif
-    } else if (r4 < 80) {
+    } else if (cycleTime < 80) {
         // _08041C1C+0x4
         crusher->qWorldY = qPathTop;
-        crusher->unused44 = 0;
-    } else if (r4 < 96) {
+        crusher->reserved44 = 0;
+    } else if (cycleTime < 96) {
         // _08041C34+0x4
 #ifndef NON_MATCHING
         asm("" : "+r"(qPathTop));
 #endif
-        qBottom = qPathTop + ((s16)(r4 & 0x4) << 6);
+        qBottom = qPathTop + ((s16)(cycleTime & 0x4) << 6);
         crusher->qWorldY = qBottom;
-    } else if (r4 < 104) {
+    } else if (cycleTime < 104) {
         // _08041C46+0x4
-        qBottom = qPathTop + (((r4 - 96) * qPathHeight) >> 3);
+        qBottom = qPathTop + (((cycleTime - 96) * qPathHeight) >> 3);
         crusher->qWorldY = qBottom;
-    } else if (r4 < 120) {
+    } else if (cycleTime < 120) {
         // _08041C56+0x4
-        if (r4 == 104) {
-            sub_8003DF0(SE_DEATH_CRUSHER);
+        if (cycleTime == 104) {
+            StageAudio_PlaySong(SFX_DEATH_CRUSHER);
         }
 
         qBottom = qPathTop + qPathHeight;
@@ -169,12 +169,12 @@ void Task_DeathCrusher(void)
         asm("" : "+r"(qBottom));
         {
             register s32 mask asm("r1") = 3;
-            r4 &= mask;
-            asm("" : "+r"(r4));
-            qBottom += QS(r4);
+            cycleTime &= mask;
+            asm("" : "+r"(cycleTime));
+            qBottom += FIXED_SHL_SHORT(cycleTime);
         }
 #else
-        qBottom += QS(r4 & 3);
+        qBottom += FIXED_SHL_SHORT(cycleTime & 3);
 #endif
 
         crusher->qWorldY = qBottom;
@@ -189,36 +189,36 @@ void Task_DeathCrusher(void)
     qCrusherY -= crusher->qWorldY;
 
     // _08041C90_loop
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C080(p) && (crusher->hasLED != 0) && (p->framesInvulnerable == 0) && (p->framesInvincible == 0)
-            && (r4 = sub_8020CE0(s, I(crusher->qWorldX), I(crusher->qWorldY), 1, p))) {
-            Player_PlaySong(p, SE_SPIKES);
-        } else if (!sub_802C0D4(p)) {
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && p->sprColliding == s) {
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p) && (crusher->isSpikedVariant != 0) && (p->hurtGraceFrames == 0) && (p->starPowerFrames == 0)
+            && (cycleTime = Player_HurtOnSpriteHitbox(s, I(crusher->qWorldX), I(crusher->qWorldY), 1, p))) {
+            PlayerSfx_Start(p, SFX_SPIKES);
+        } else if (!EntitiesManager_IsPlayerIntangible(p)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && p->touchedSprite == s) {
                 // _08041D1C+0x12
                 p->qWorldX -= qCrusherX;
                 p->qWorldY += (Q(4) - qCrusherY);
 
-                if ((crusher->hasLED != 0) && (crusher->timeAlive == 0)) {
-                    crusher->timeAlive++;
+                if ((crusher->isSpikedVariant != 0) && (crusher->ticksElapsed == 0)) {
+                    crusher->ticksElapsed++;
                 }
             }
             // _08041D5A
 
-            if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
+            if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
                 // _08041D70
 
-                u32 res = sub_8020950(s, I(crusher->qWorldX), I(crusher->qWorldY), p, 0);
+                u32 res = Player_CollideSolidSprite(s, I(crusher->qWorldX), I(crusher->qWorldY), p, 0);
 
                 if (res & 0x10000) {
                     p->qWorldY += Q_8_8(res);
                     p->qSpeedAirY = 0;
 
-                    if (sub_801226C(p) < 0) {
-                        if (!sub_802C080(p)) {
-                            Player_HitWithoutRingsUpdate(p);
+                    if (Player_ProbeCrushCeiling(p) < 0) {
+                        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                            PlayerDeath_ApplyDeathState(p);
                         }
                     }
                 } else if (res & 0x20000) {
@@ -226,9 +226,9 @@ void Task_DeathCrusher(void)
                     p->qWorldY += Q_8_8(res) + Q(1);
                     p->qSpeedAirY = 0;
 
-                    if (sub_8012368(p) < 0) {
-                        if (!sub_802C080(p)) {
-                            Player_HitWithoutRingsUpdate(p);
+                    if (Player_ProbeCrushFloor(p) < 0) {
+                        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                            PlayerDeath_ApplyDeathState(p);
                         }
                     }
                 }
@@ -238,12 +238,12 @@ void Task_DeathCrusher(void)
                     // _08041DF0+0xA
                     p->qWorldX += Q((s16)res >> 8);
 
-                    if ((res & 0x40000) && (p->keyInput & DPAD_LEFT)) {
+                    if ((res & 0x40000) && (p->heldKeys & DPAD_LEFT)) {
                         p->qWorldX -= Q(1);
-                        p->moveState |= MOVESTATE_40;
-                    } else if ((res & 0x80000) && (p->keyInput & DPAD_RIGHT)) {
+                        p->moveState |= MOVE_FLAG_PUSHING;
+                    } else if ((res & 0x80000) && (p->heldKeys & DPAD_RIGHT)) {
                         p->qWorldX += Q(1);
-                        p->moveState |= MOVESTATE_40;
+                        p->moveState |= MOVE_FLAG_PUSHING;
                     }
 
                     p->qSpeedAirX = 0;
@@ -253,130 +253,130 @@ void Task_DeathCrusher(void)
         }
     }
 
-    UpdateAnimations();
+    DeathCrusher_UpdateAnimations();
 }
 
-static void InitSprite(Sprite *s, u8 hasLED)
+static void DeathCrusher_InitSprite(SpriteInstance *s, u8 hasLED)
 {
     if (!hasLED) {
-        s->tiles = ALLOC_TILES(ANIM_DEATH_CRUSHER_NO_LED);
-        s->anim = ANIM_DEATH_CRUSHER_NO_LED;
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_DEATH_CRUSHER_NO_LED);
+        s->animId = ANIMATION_DEATH_CRUSHER_NO_LED;
         s->variant = 0;
     } else {
-        s->tiles = ALLOC_TILES(ANIM_DEATH_CRUSHER_SPIKED);
-        s->anim = ANIM_DEATH_CRUSHER;
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_DEATH_CRUSHER_SPIKED);
+        s->animId = ANIMATION_DEATH_CRUSHER;
         s->variant = 0;
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->hitboxes[1].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->hitboxSlots[1].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-static void UpdateAnimations(void)
+static void DeathCrusher_UpdateAnimations(void)
 {
-    DeathCrusher *crusher = TASK_DATA(gCurTask);
-    Sprite *s = &crusher->s;
-    MapEntity *me = crusher->base.me;
+    DeathCrusherEntity *crusher = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &crusher->s;
+    EntityPlacement *me = crusher->base.placement;
     s16 worldX, worldY;
     s16 i;
     u8 j;
 
-    worldX = TO_WORLD_POS(crusher->base.meX, crusher->base.regionX);
-    worldY = TO_WORLD_POS(me->y, crusher->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(crusher->base.savedPlacementX, crusher->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, crusher->base.regionY);
 
-    s->x = I(crusher->qWorldX) - gCamera.x;
-    s->y = I(crusher->qWorldY) - gCamera.y;
+    s->x = I(crusher->qWorldX) - gCameraState.x;
+    s->y = I(crusher->qWorldY) - gCameraState.y;
 
-    if (!sub_802C140(worldX, worldY, s->x, s->y)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
+    if (!EntitiesManager_IsWorldOrScreenPtActive(worldX, worldY, s->x, s->y)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, crusher->base.meX);
+        MARK_PLACEMENT_PENDING(me, crusher->base.savedPlacementX);
 
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
-    } else if (crusher->hasLED != 0) {
+    } else if (crusher->isSpikedVariant != 0) {
         u16 timeAlive;
 
-        if (crusher->timeAlive != 0) {
-            if (++crusher->timeAlive >= 320) {
-                crusher->timeAlive = 0;
+        if (crusher->ticksElapsed != 0) {
+            if (++crusher->ticksElapsed >= 320) {
+                crusher->ticksElapsed = 0;
             }
         }
 
-        timeAlive = crusher->timeAlive;
+        timeAlive = crusher->ticksElapsed;
         if (timeAlive == 0) {
             // With LED, off
-            s->anim = ANIM_DEATH_CRUSHER;
+            s->animId = ANIMATION_DEATH_CRUSHER;
             s->variant = 0;
         } else if (timeAlive < 174) {
             // With LED, on
-            s->anim = ANIM_DEATH_CRUSHER;
+            s->animId = ANIMATION_DEATH_CRUSHER;
             s->variant = 1;
-            s->animSpeed = timeAlive / 8u;
+            s->playbackRate = timeAlive / 8u;
         } else if (timeAlive < 180) {
-            s->anim = ANIM_DEATH_CRUSHER_SPIKED;
+            s->animId = ANIMATION_DEATH_CRUSHER_SPIKED;
             s->variant = 0;
-            s->animSpeed = SPRITE_ANIM_SPEED(1.0);
+            s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
         } else if (timeAlive < 182) {
-            s->anim = ANIM_DEATH_CRUSHER_SPIKED;
+            s->animId = ANIMATION_DEATH_CRUSHER_SPIKED;
             s->variant = 1;
         } else if (timeAlive < 184) {
-            s->anim = ANIM_DEATH_CRUSHER_SPIKED;
+            s->animId = ANIMATION_DEATH_CRUSHER_SPIKED;
             s->variant = 2;
         } else if (timeAlive < 304) {
-            s->anim = ANIM_DEATH_CRUSHER_SPIKED;
+            s->animId = ANIMATION_DEATH_CRUSHER_SPIKED;
             s->variant = 3;
         } else if (timeAlive < 306) {
-            s->anim = ANIM_DEATH_CRUSHER_SPIKED;
+            s->animId = ANIMATION_DEATH_CRUSHER_SPIKED;
             s->variant = 2;
         } else if (timeAlive < 308) {
-            s->anim = ANIM_DEATH_CRUSHER_SPIKED;
+            s->animId = ANIMATION_DEATH_CRUSHER_SPIKED;
             s->variant = 1;
         } else if (timeAlive < 320) {
             // Remove (bounds of) 2nd hitbox
-            CPU_FILL(0, &s->hitboxes[1].b, sizeof(s->hitboxes[0].b), 16);
-            s->anim = ANIM_DEATH_CRUSHER;
+            CPU_FILL(0, &s->hitboxSlots[1].bounds, sizeof(s->hitboxSlots[0].bounds), 16);
+            s->animId = ANIMATION_DEATH_CRUSHER;
             s->variant = 0;
         }
     }
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
 #ifndef NON_MATCHING
     // The loop must be from a macro...
     for (j = 0; j < 2; j++) {
         if (j != 0) {
-            SPRITE_FLAG_SET(s, X_FLIP);
-            DisplaySprite(s);
+            FRAME_BIT_RAISE(s, X_FLIP);
+            SpriteDraw_Emit(s);
         } else {
-            SPRITE_FLAG_CLEAR(s, X_FLIP);
-            DisplaySprite(s);
+            FRAME_BIT_LOWER(s, X_FLIP);
+            SpriteDraw_Emit(s);
         }
     }
 #else
-    SPRITE_FLAG_SET(s, X_FLIP);
-    DisplaySprite(s);
+    FRAME_BIT_RAISE(s, X_FLIP);
+    SpriteDraw_Emit(s);
 
-    SPRITE_FLAG_CLEAR(s, X_FLIP);
-    DisplaySprite(s);
+    FRAME_BIT_LOWER(s, X_FLIP);
+    SpriteDraw_Emit(s);
 #endif
 }
 
-void TaskDestructor_DeathCrusher(struct Task *t)
+void DeathCrusher_OnDestroy(struct TaskNode *t)
 {
-    DeathCrusher *crusher = TASK_DATA(t);
-    VramFree(crusher->s.tiles);
+    DeathCrusherEntity *crusher = TASK_PAYLOAD(t);
+    VramHeap_Release(crusher->s.tiles);
 }

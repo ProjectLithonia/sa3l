@@ -9,18 +9,18 @@
 #if AGBFLASH_USE_V126
 static const u16 *gFlashMaxTime;
 #endif
-#if (ENGINE != ENGINE_3)
+#if (ENGINE_REV_ACTIVE != ENGINE_REV_3)
 static u8 (*PollFlashStatus)(u8 *);
 #endif
 static u8 sTimerNum;
 static u16 sTimerCount;
-#if (ENGINE != ENGINE_3)
+#if (ENGINE_REV_ACTIVE != ENGINE_REV_3)
 static u8 gFlashTimeoutFlag;
 #endif
 static vu16 *gTimerReg;
 static u16 gSavedIme;
 
-#if (ENGINE != ENGINE_3)
+#if (ENGINE_REV_ACTIVE != ENGINE_REV_3)
 u8 (*FlashTempA)(u8 *) = NULL;
 u8 (*FlashTempB)(u8 *) = NULL;
 u8 (*FlashTempC)(u8 *) = NULL;

@@ -15,100 +15,100 @@
 #include "constants/move_states.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
+    /* 0x00 */ EntitySpawnRef base;
     /* 0x0C */ s32 qWorldX;
     /* 0x10 */ s32 qWorldY;
-    /* 0x14 */ u16 unk14;
-    /* 0x16 */ u16 unk16;
-    /* 0x18 */ u8 unk18;
-    /* 0x1C */ s32 unk1C;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ s32 unk24;
-    /* 0x28 */ s32 unk28;
-    /* 0x2C */ s32 unk2C;
-    /* 0x30 */ s32 unk30;
+    /* 0x14 */ u16 theta;
+    /* 0x16 */ u16 phase;
+    /* 0x18 */ u8 speedMultiplier;
+    /* 0x1C */ s32 qPathTop;
+    /* 0x20 */ s32 qPathHalfHeight;
+    /* 0x24 */ s32 qPathLeft;
+    /* 0x28 */ s32 qPathHalfWidth;
+    /* 0x2C */ s32 qPathMiddleX;
+    /* 0x30 */ s32 qPathMiddleY;
 
-    /* 0x34 */ s16 unk34;
-    /* 0x36 */ s16 unk36;
-    /* 0x38 */ Player *ps[NUM_SINGLE_PLAYER_CHARS];
-    /* 0x40 */ Sprite s;
-    /* 0x68 */ u8 filler68[0x10];
-} PlatformSpiked; /* size: 0x78 */
+    /* 0x34 */ s16 spawnWorldX;
+    /* 0x36 */ s16 spawnWorldY;
+    /* 0x38 */ PlayerActor *riders[SOLO_TEAM_SIZE];
+    /* 0x40 */ SpriteInstance s;
+    /* 0x68 */ u8 pad68[0x10];
+} PlatformSpikedEntity; /* size: 0x78 */
 
-void Task_80452AC(void);
-void sub_80455FC(PlatformSpiked *);
-void TaskDestructor_PlatformSpiked(struct Task *);
+void PlatformSpiked_TaskMove(void);
+void PlatformSpiked_Display(PlatformSpikedEntity *);
+void PlatformSpiked_OnDestroy(struct TaskNode *);
 
-void CreateEntity_PlatformSpiked(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void PlatformSpiked_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_80452AC, sizeof(PlatformSpiked), 0x2100, 0, TaskDestructor_PlatformSpiked);
-    PlatformSpiked *platform = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(PlatformSpiked_TaskMove, sizeof(PlatformSpikedEntity), 0x2100, 0, PlatformSpiked_OnDestroy);
+    PlatformSpikedEntity *platform = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s32 worldX, worldY;
     u8 i;
 
     platform->base.regionX = regionX;
     platform->base.regionY = regionY;
-    platform->base.me = me;
-    platform->base.unk8 = me->x;
-    platform->base.unk9 = id;
+    platform->base.placement = me;
+    platform->base.meXAlt = me->x;
+    platform->base.idAlt = id;
 
     // NOTE:
     //   platform->qWorldX/Y not yet fixed-point value here
-    worldX = TO_WORLD_POS(me->x, regionX);
+    worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
     platform->qWorldX = worldX;
-    worldY = TO_WORLD_POS(me->y, regionY);
+    worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
     platform->qWorldY = worldY;
 
-    platform->unk34 = worldX;
-    platform->unk36 = worldY;
+    platform->spawnWorldX = worldX;
+    platform->spawnWorldY = worldY;
 
-    platform->unk1C = Q(worldY + me->d.sData[1] * TILE_WIDTH);
-    platform->unk20 = Q(me->d.uData[3] * (TILE_WIDTH / 2));
-    platform->unk24 = Q(worldX + me->d.sData[0] * TILE_WIDTH);
-    platform->unk28 = Q(me->d.uData[2] * (TILE_WIDTH / 2));
+    platform->qPathTop = Q(worldY + me->params.signedParams[1] * TILE_WIDTH);
+    platform->qPathHalfHeight = Q(me->params.rawParams[3] * (TILE_WIDTH / 2));
+    platform->qPathLeft = Q(worldX + me->params.signedParams[0] * TILE_WIDTH);
+    platform->qPathHalfWidth = Q(me->params.rawParams[2] * (TILE_WIDTH / 2));
 
-    platform->unk2C = platform->unk24 + platform->unk28;
-    platform->unk30 = platform->unk1C + platform->unk20;
+    platform->qPathMiddleX = platform->qPathLeft + platform->qPathHalfWidth;
+    platform->qPathMiddleY = platform->qPathTop + platform->qPathHalfHeight;
 
-    platform->ps[0] = &gPlayers[gStageData.playerIndex];
-    platform->ps[1] = &gPlayers[platform->ps[0]->charFlags.partnerIndex];
+    platform->riders[0] = &gPlayers[gStageData.playerIndex];
+    platform->riders[1] = &gPlayers[platform->riders[0]->identityBits.partnerIndex];
 
-    platform->unk16 = sub_804DC38(0, worldX, worldY, me);
-    platform->unk14 = 0;
+    platform->phase = PlatformShared_ComputePhase(0, worldX, worldY, me);
+    platform->theta = 0;
 
     // NOTE: Only now platform->qWorldX/Y is fixed-point value
     platform->qWorldX = Q(platform->qWorldX);
     platform->qWorldY = Q(platform->qWorldY);
 
-    GetFirstSetBitIndexExt(me->d.uData[4], 6, i);
+    FIRST_SET_BIT_WITH_ITER(me->params.rawParams[4], 6, i);
 
-    platform->unk18 = i + 1;
+    platform->speedMultiplier = i + 1;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
     s = &platform->s;
-    s->tiles = ALLOC_TILES(ANIM_PLATFORM_SPIKED);
-    s->anim = ANIM_PLATFORM_SPIKED;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_PLATFORM_SPIKED);
+    s->animId = ANIMATION_PLATFORM_SPIKED;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void Task_80452AC(void)
+void PlatformSpiked_TaskMove(void)
 {
-    PlatformSpiked *platform = TASK_DATA(gCurTask);
-    MapEntity *me = platform->base.me;
-    Sprite *s = &platform->s;
-    Player **p0;
-    Player *p;
+    PlatformSpikedEntity *platform = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = platform->base.placement;
+    SpriteInstance *s = &platform->s;
+    PlayerActor **p0;
+    PlayerActor *p;
     s32 qWorldX0, qWorldY0;
     s32 qWorldX, qWorldY;
     s32 worldX, worldY;
@@ -117,71 +117,71 @@ void Task_80452AC(void)
     qWorldX0 = platform->qWorldX;
     qWorldY0 = platform->qWorldY;
 
-    if (platform->unk18 > 0) {
-        s32 val = gStageData.timer * platform->unk18 + platform->unk16;
-        platform->unk14 = val & ONE_CYCLE;
+    if (platform->speedMultiplier > 0) {
+        s32 val = gStageData.timer * platform->speedMultiplier + platform->phase;
+        platform->theta = val & TRIG_INDEX_MASK;
     } else {
         s32 val = gStageData.timer;
-        platform->unk14 = ((val + (platform->unk16 / 4)) & 0xFF) << 2;
+        platform->theta = ((val + (platform->phase / 4)) & 0xFF) << 2;
     }
 
     qWorldX = platform->qWorldX;
     qWorldY = platform->qWorldY;
 
-    platform->qWorldX = platform->unk2C + ((SIN(platform->unk14) * platform->unk28) >> 14);
-    platform->qWorldY = platform->unk30 + ((SIN(platform->unk14) * platform->unk20) >> 14);
+    platform->qWorldX = platform->qPathMiddleX + ((SIN(platform->theta) * platform->qPathHalfWidth) >> 14);
+    platform->qWorldY = platform->qPathMiddleY + ((SIN(platform->theta) * platform->qPathHalfHeight) >> 14);
 
     qWorldX -= platform->qWorldX;
     qWorldY -= platform->qWorldY;
 
-    for (i = 0, p0 = &platform->ps[0], worldX = I(qWorldX0), worldY = I(qWorldY0); i < (s32)ARRAY_COUNT(platform->ps); i++) {
+    for (i = 0, p0 = &platform->riders[0], worldX = I(qWorldX0), worldY = I(qWorldY0); i < (s32)ARRAY_COUNT(platform->riders); i++) {
         p = p0[i];
 
-        if ((p->charFlags.someIndex != 1) && (p->charFlags.someIndex != 2) && (p->charFlags.someIndex != 4)) {
+        if ((p->identityBits.inputSource != 1) && (p->identityBits.inputSource != 2) && (p->identityBits.inputSource != 4)) {
             continue;
         }
 
-        if (sub_802C0D4(p)) {
+        if (EntitiesManager_IsPlayerIntangible(p)) {
             continue;
         }
 
-        if ((p->moveState & MOVESTATE_COLLIDING_ENT) && p->sprColliding == s) {
+        if ((p->moveState & MOVE_FLAG_ON_ENTITY) && p->touchedSprite == s) {
             p->qWorldX -= qWorldX;
             p->qWorldY += +Q(2);
             p->qWorldY -= qWorldY;
         }
 
-        if ((p->framesInvincible != 0) || (p->framesInvulnerable != 0) || sub_802C080(p)
-            || (!sub_8020CE0(s, I(platform->qWorldX), I(platform->qWorldY), 1, p)
-                && !sub_8020CE0(s, I(platform->qWorldX), I(platform->qWorldY), 2, p))) {
-            u32 res = sub_8020950(s, I(platform->qWorldX), I(platform->qWorldY), p, 0);
+        if ((p->starPowerFrames != 0) || (p->hurtGraceFrames != 0) || EntitiesManager_IsPlayerOutOfLocalPlay(p)
+            || (!Player_HurtOnSpriteHitbox(s, I(platform->qWorldX), I(platform->qWorldY), 1, p)
+                && !Player_HurtOnSpriteHitbox(s, I(platform->qWorldX), I(platform->qWorldY), 2, p))) {
+            u32 res = Player_CollideSolidSprite(s, I(platform->qWorldX), I(platform->qWorldY), p, 0);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
 
-                if (p->charFlags.anim0 == 92 || p->charFlags.anim0 == 93) {
-                    if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                if (p->identityBits.animState == PAS_HANG_FROM_PARTNER || p->identityBits.animState == PAS_HANG_FROM_PARTNER_TURN) {
+                    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                         p->qWorldY -= Q(32);
                     } else {
                         p->qWorldY += Q(32);
                     }
                 }
 
-                if ((sub_801226C(p) < 0) && (!sub_802C080(p))) {
-                    Player_HitWithoutRingsUpdate(p);
+                if ((Player_ProbeCrushCeiling(p) < 0) && (!EntitiesManager_IsPlayerOutOfLocalPlay(p))) {
+                    PlayerDeath_ApplyDeathState(p);
                 }
             } else if (res & 0x20000) {
                 p->qWorldY += +Q(1);
                 p->qWorldY += Q_8_8(res);
                 p->qSpeedAirY = 0;
 
-                if ((sub_8012368(p) < 0) && (!sub_802C080(p))) {
-                    Player_HitWithoutRingsUpdate(p);
+                if ((Player_ProbeCrushFloor(p) < 0) && (!EntitiesManager_IsPlayerOutOfLocalPlay(p))) {
+                    PlayerDeath_ApplyDeathState(p);
                 }
             } else if (res & 0x40000) {
                 p->qWorldX += Q((s16)res >> 8);
 
-                if (p->keyInput & DPAD_LEFT) {
+                if (p->heldKeys & DPAD_LEFT) {
                     s32 qPlatformX = platform->qWorldX;
                     p->qWorldX = qPlatformX + Q(16); // NOTE: This should be a nop, right?
 
@@ -193,16 +193,16 @@ void Task_80452AC(void)
 
                     p->qSpeedGround = -qWorldX;
 
-                    p->moveState |= MOVESTATE_40;
+                    p->moveState |= MOVE_FLAG_PUSHING;
                 }
 
-                if ((sub_801246C(p) < 0) && (!sub_802C080(p))) {
-                    Player_HitWithoutRingsUpdate(p);
+                if ((Player_ProbeCrushLeftWall(p) < 0) && (!EntitiesManager_IsPlayerOutOfLocalPlay(p))) {
+                    PlayerDeath_ApplyDeathState(p);
                 }
             } else if (res & 0x80000) {
                 p->qWorldX += Q((s16)res >> 8);
 
-                if (p->keyInput & DPAD_RIGHT) {
+                if (p->heldKeys & DPAD_RIGHT) {
                     s32 qPlatformX = platform->qWorldX;
                     p->qWorldX = qPlatformX - Q(16); // NOTE: This should be a nop, right?
 
@@ -214,50 +214,50 @@ void Task_80452AC(void)
 
                     p->qSpeedGround = -qWorldX;
 
-                    p->moveState |= MOVESTATE_40;
+                    p->moveState |= MOVE_FLAG_PUSHING;
                 }
 
-                if ((sub_8012550(p) < 0) && (!sub_802C080(p))) {
-                    Player_HitWithoutRingsUpdate(p);
+                if ((Player_ProbeCrushRightWall(p) < 0) && (!EntitiesManager_IsPlayerOutOfLocalPlay(p))) {
+                    PlayerDeath_ApplyDeathState(p);
                 }
             }
         }
     }
 
-    if (!sub_802C140(platform->unk34, platform->unk36, worldX - gCamera.x, worldY - gCamera.y)) {
+    if (!EntitiesManager_IsWorldOrScreenPtActive(platform->spawnWorldX, platform->spawnWorldY, worldX - gCameraState.x, worldY - gCameraState.y)) {
         s16 j;
 
-        for (j = 0; j < (s32)ARRAY_COUNT(platform->ps); j++) {
-            p = GET_SP_PLAYER_V1(j);
+        for (j = 0; j < (s32)ARRAY_COUNT(platform->riders); j++) {
+            p = PLAYER_FROM_SLOT_B(j);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, platform->base.unk8);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, platform->base.meXAlt);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        sub_80455FC(platform);
+        PlatformSpiked_Display(platform);
     }
 }
 
-void sub_80455FC(PlatformSpiked *platform)
+void PlatformSpiked_Display(PlatformSpikedEntity *platform)
 {
-    Sprite *s = &platform->s;
+    SpriteInstance *s = &platform->s;
 
-    s->x = I(platform->qWorldX) - gCamera.x;
-    s->y = I(platform->qWorldY) - gCamera.y;
-    UpdateSpriteAnimation(s);
+    s->x = I(platform->qWorldX) - gCameraState.x;
+    s->y = I(platform->qWorldY) - gCameraState.y;
+    SpriteAnim_Step(s);
 
-    SPRITE_FLAG_SET(s, X_FLIP);
-    DisplaySprite(s);
+    FRAME_BIT_RAISE(s, X_FLIP);
+    SpriteDraw_Emit(s);
 
-    SPRITE_FLAG_CLEAR(s, X_FLIP);
-    DisplaySprite(s);
+    FRAME_BIT_LOWER(s, X_FLIP);
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_PlatformSpiked(struct Task *t)
+void PlatformSpiked_OnDestroy(struct TaskNode *t)
 {
-    PlatformSpiked *platform = TASK_DATA(t);
-    VramFree(platform->s.tiles);
+    PlatformSpikedEntity *platform = TASK_PAYLOAD(t);
+    VramHeap_Release(platform->s.tiles);
 }

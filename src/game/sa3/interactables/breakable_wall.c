@@ -18,91 +18,91 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase2 base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRefCounter base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ s16 worldX;
     /* 0x36 */ s16 worldY;
-    /* 0x38 */ u8 unk38;
-    /* 0x39 */ u8 unk39;
-    /* 0x3A */ u8 unk3A;
-} BreakableWall; /* 0x3C */
+    /* 0x38 */ u8 isSideWall;
+    /* 0x39 */ u8 requiredPower;
+    /* 0x3A */ u8 hitPoints;
+} BreakableWallEntity; /* 0x3C */
 
 typedef struct {
     /* 0x00 */ s32 qWorldX;
     /* 0x04 */ s32 qWorldY;
-    /* 0x08 */ s16 qUnk8;
-    /* 0x0A */ s16 qUnkA;
-    /* 0x0C */ u16 qUnkC;
-    /* 0x0E */ u8 unkE;
-    /* 0x0F */ u8 unkF;
-    /* 0x10 */ Sprite s;
-} BreakableWallDebris; /* 0x38 */
+    /* 0x08 */ s16 qVelX;
+    /* 0x0A */ s16 qVelY;
+    /* 0x0C */ u16 qGravity;
+    /* 0x0E */ u8 framesLeft;
+    /* 0x0F */ u8 pad0F;
+    /* 0x10 */ SpriteInstance s;
+} BreakableWallShard; /* 0x38 */
 
-void Task_BreakableWall(void);
-s16 sub_8034A20(Player *p);
-void sub_8034C60(s16);
-void sub_8034D74(void);
-void Task_8034E44(void);
-void sub_803516C(Sprite *s, u8 param1);
-void sub_80351A8(Sprite *s, u8 param1, u8 param2);
-void TaskDestructor_BreakableWall(struct Task *t);
-void CreateBreakableWallDebris(s16 worldX, s16 worldY, s16 param2, s16 rand, u8 param4, u8 param5, void *tiles);
-void Task_Debris(void);
+void BreakableWall_TaskCollide(void);
+s16 BreakableWall_GetAttackPower(PlayerActor *p);
+void BreakableWall_ApplyHit(s16);
+void BreakableWall_DisplayOrDestroy(void);
+void BreakableWall_TaskBreaking(void);
+void BreakableWall_InitSprite(SpriteInstance *s, u8 orientation);
+void BreakableWall_SetDamageAnim(SpriteInstance *s, u8 orientation, u8 damageStage);
+void BreakableWall_OnDestroy(struct TaskNode *t);
+void BreakableWall_SpawnDebris(s16 worldX, s16 worldY, s16 speed, s16 rand, u8 framesLeft, u8 pieceIndex, void *tiles);
+void BreakableWall_TaskDebrisFlight(void);
 
-extern const u16 gUnknown_080CF590[6][2][3];
-extern const u16 gUnknown_080CF5D8[4][6][2];
-extern const u16 gUnknown_080CF638[6][2][3];
+extern const u16 kBreakableWallSpriteInfo[6][2][3];
+extern const u16 kBreakableWallDamageAnims[4][6][2];
+extern const u16 kBreakableWallDebrisSprites[6][2][3];
 
-void CreateEntity_BreakableWall(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void BreakableWall_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_BreakableWall, sizeof(BreakableWall), 0x2100, 0, TaskDestructor_BreakableWall);
-    BreakableWall *wall = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(BreakableWall_TaskCollide, sizeof(BreakableWallEntity), 0x2100, 0, BreakableWall_OnDestroy);
+    BreakableWallEntity *wall = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 i;
 
     wall->base.regionX = regionX;
     wall->base.regionY = regionY;
-    wall->base.me = me;
-    wall->base.meX = me->x;
+    wall->base.placement = me;
+    wall->base.savedPlacementX = me->x;
     wall->base.id = id;
-    wall->base.unk8 = 0;
+    wall->base.counter = 0;
 
-    wall->worldX = TO_WORLD_POS(me->x, regionX);
-    wall->worldY = TO_WORLD_POS(me->y, regionY);
+    wall->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    wall->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     for (i = 0; i < 3; i++) {
-        if (GetBit(me->d.uData[4], i)) {
+        if (BIT_EXTRACT(me->params.rawParams[4], i)) {
             break;
         }
     }
 
-    wall->unk39 = i;
-    wall->unk38 = me->d.uData[4] >> 7;
-    wall->unk3A = me->d.sData[0];
+    wall->requiredPower = i;
+    wall->isSideWall = me->params.rawParams[4] >> 7;
+    wall->hitPoints = me->params.signedParams[0];
 
     s = &wall->s;
-    s->x = wall->worldX - gCamera.x;
-    s->y = wall->worldY - gCamera.y;
+    s->x = wall->worldX - gCameraState.x;
+    s->y = wall->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_803516C(s, wall->unk38);
+    BreakableWall_InitSprite(s, wall->isSideWall);
 }
 
-void Task_BreakableWall(void)
+void BreakableWall_TaskCollide(void)
 {
-    BreakableWall *wall = TASK_DATA(gCurTask);
-    Sprite *s = &wall->s;
+    BreakableWallEntity *wall = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &wall->s;
     s16 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
         u32 res;
 
-        if (!sub_802C0D4(p) && (gStageData.unk4 != 6) && (gStageData.unk4 != 7) && (gStageData.unk4 != 8)
-            && (res = sub_8020874(s, wall->worldX, wall->worldY, 0, p, 1, 1))) {
+        if (!EntitiesManager_IsPlayerIntangible(p) && (gStageData.stageState != STAGE_STATE_RESULTS) && (gStageData.stageState != STAGE_STATE_GAME_OVER) && (gStageData.stageState != STAGE_STATE_WARPING)
+            && (res = Player_GetSpriteHitboxContact(s, wall->worldX, wall->worldY, 0, p, 1, 1))) {
             if (res & 0x10000) {
-                if (wall->unk38 == 0) {
+                if (wall->isSideWall == 0) {
                     p->qWorldY += Q_8_8(res);
                     p->qSpeedAirY = -Q(2);
                 } else {
@@ -110,10 +110,10 @@ void Task_BreakableWall(void)
                     p->qSpeedAirX = 0;
                 }
             } else if (res & 0x20000) {
-                if (wall->unk38 == 0) {
+                if (wall->isSideWall == 0) {
                     p->qWorldY += Q_8_8(res);
 
-                    if (p->moveState & 0x10000) {
+                    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                         p->qWorldY -= Q(1);
                     } else {
                         p->qWorldY += Q(1);
@@ -127,22 +127,22 @@ void Task_BreakableWall(void)
             } else {
                 p->qWorldX += Q((s16)res >> 8);
 
-                if (wall->unk38 != 0) {
+                if (wall->isSideWall != 0) {
                     p->qSpeedAirY = -Q(2);
                 }
             }
 
-            sub_8034C60(sub_8034A20(p));
-            Player_800BB34(p);
-        } else if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) && !sub_802C0D4(p)) {
-            res = sub_8020950(s, wall->worldX, wall->worldY, p, 0);
+            BreakableWall_ApplyHit(BreakableWall_GetAttackPower(p));
+            PlayerGimmick_ReboundFromBreakableWall(p);
+        } else if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) && !EntitiesManager_IsPlayerIntangible(p)) {
+            res = Player_CollideSolidSprite(s, wall->worldX, wall->worldY, p, 0);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
                 p->qSpeedAirY = 0;
             } else if (res & 0x20000) {
                 p->qWorldY += Q_8_8(res);
-                if (p->moveState & 0x10000) {
+                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                     p->qWorldY -= Q(1);
                 } else {
                     p->qWorldY += Q(1);
@@ -156,54 +156,54 @@ void Task_BreakableWall(void)
                 p->qSpeedAirX = 0;
                 p->qSpeedGround = 0;
 
-                if ((res & 0x40000) && (p->keyInput & DPAD_LEFT)) {
+                if ((res & 0x40000) && (p->heldKeys & DPAD_LEFT)) {
                     p->qWorldX -= Q(1);
-                    p->moveState |= MOVESTATE_40;
-                } else if ((res & 0x80000) && (p->keyInput & DPAD_RIGHT)) {
+                    p->moveState |= MOVE_FLAG_PUSHING;
+                } else if ((res & 0x80000) && (p->heldKeys & DPAD_RIGHT)) {
                     p->qWorldX += Q(1);
-                    p->moveState |= MOVESTATE_40;
+                    p->moveState |= MOVE_FLAG_PUSHING;
                 }
             }
         }
     }
 
-    if (wall->unk3A == 0) {
-        gCurTask->main = Task_8034E44;
+    if (wall->hitPoints == 0) {
+        gRunningTask->entryFn = BreakableWall_TaskBreaking;
     }
 
-    sub_8034D74();
+    BreakableWall_DisplayOrDestroy();
 }
 
-s16 sub_8034A20(Player *p)
+s16 BreakableWall_GetAttackPower(PlayerActor *p)
 {
-    if (p->charFlags.someIndex != 3) {
+    if (p->identityBits.inputSource != 3) {
 #ifndef NON_MATCHING
-        switch (p->charFlags.anim0) {
+        switch (p->identityBits.animState) {
 #else
-        switch ((u32)p->charFlags.anim0) {
+        switch ((u32)p->identityBits.animState) {
 #endif
-            case 166:
-            case 168:
-            case 184:
-            case 204:
-            case 230:
-            case 254:
-            case 259: {
+            case PAS_SONIC_SOMERSAULT_FAST:
+            case PAS_SONIC_HAMMER_ATTACK:
+            case PAS_CREAM_HAMMER_ATTACK:
+            case PAS_TAILS_HAMMER_ATTACK:
+            case PAS_KNUCKLES_HAMMER_ATTACK:
+            case PAS_AMY_HAMMER_ATTACK:
+            case PAS_AMY_AIR_HAMMER_SWING: {
                 return 2;
             } break;
 
-            case 226:
-            case 227:
-            case 229:
-            case 255: {
+            case PAS_KNUCKLES_PUNCH:
+            case PAS_KNUCKLES_UPPERCUT:
+            case PAS_KNUCKLES_DRILL_CLAW:
+            case PAS_AMY_BIG_HAMMER_ATTACK: {
                 return 3;
             } break;
         }
     } else {
 #ifndef NON_MATCHING
-        switch (p->charFlags.anim2) {
+        switch (p->identityBits.animIndex) {
 #else
-        switch ((u32)p->charFlags.anim2) {
+        switch ((u32)p->identityBits.animIndex) {
 #endif
             case 526:
             case 527:
@@ -222,256 +222,256 @@ s16 sub_8034A20(Player *p)
             } break;
 
             case 38: {
-                if (p->charFlags.state1 != 2) {
+                if (p->identityBits.animPattern != 2) {
                     goto ret2;
                 }
             } break;
         }
     }
 
-    if ((p->charFlags.anim0 == 213) && (p->charFlags.state1 == 1)) {
+    if ((p->identityBits.animState == PAS_TAILS_ATTACK_FLY) && (p->identityBits.animPattern == 1)) {
     ret2:
         return 2;
     }
 
-    if ((p->callback == Player_801D73C) || (p->callback == Player_801DF18)) {
+    if ((p->stateFn == PlayerTag_StateKnucklesSpinCharge) || (p->stateFn == PlayerTag_StateKnucklesLaunched)) {
         return 3;
     }
 
     return 1;
 }
 
-void sub_8034C60(s16 param0)
+void BreakableWall_ApplyHit(s16 attackPower)
 {
-    BreakableWall *wall = TASK_DATA(gCurTask);
-    s16 r3;
+    BreakableWallEntity *wall = TASK_PAYLOAD(gRunningTask);
+    s16 damage;
 
-    if (wall->unk39 >= param0) {
-        sub_8003DF0(SE_PENDULUM_HIT);
+    if (wall->requiredPower >= attackPower) {
+        StageAudio_PlaySong(SFX_PENDULUM_HIT);
         return;
     }
 
-    r3 = (param0 - wall->unk39);
+    damage = (attackPower - wall->requiredPower);
 
-    if (wall->unk3A <= r3) {
-        Sprite *s;
-        wall->unk3A = 0;
+    if (wall->hitPoints <= damage) {
+        SpriteInstance *s;
+        wall->hitPoints = 0;
 
-        sub_8003DF0(SE_ICE_SPIKE);
+        StageAudio_PlaySong(SFX_ICE_SPIKE);
 
         s = &wall->s;
-        sub_80351A8(s, wall->unk38, 1);
+        BreakableWall_SetDamageAnim(s, wall->isSideWall, 1);
     } else {
-        Sprite *s;
-        wall->unk3A = wall->unk3A - r3;
+        SpriteInstance *s;
+        wall->hitPoints = wall->hitPoints - damage;
 
-        sub_8003DF0(SE_587);
+        StageAudio_PlaySong(SFX_BREAKABLE_WALL_HIT);
         s = &wall->s;
-        sub_80351A8(s, wall->unk38, wall->base.unk8);
+        BreakableWall_SetDamageAnim(s, wall->isSideWall, wall->base.counter);
 
-        if (wall->base.unk8 == 0) {
-            wall->base.unk8++;
+        if (wall->base.counter == 0) {
+            wall->base.counter++;
         }
     }
 }
 
-void sub_8034D0C(Sprite *s, u8 param1)
+void BreakableWall_AllocSprite(SpriteInstance *s, u8 orientation)
 {
     u16 arr[6][2][3];
     s32 zone;
 
-    memcpy(arr, gUnknown_080CF590, sizeof(arr));
+    memcpy(arr, kBreakableWallSpriteInfo, sizeof(arr));
 
-    if (gStageData.act == ACT_BONUS_ENEMIES) {
-        zone = ZONE_1;
+    if (gStageData.act == ACT_SLOT_BONUS_ENEMIES) {
+        zone = ZONE_INDEX_0;
     } else {
-        zone = (gStageData.zone != ZONE_7) ? gStageData.zone : ZONE_1;
+        zone = (gStageData.zone != ZONE_INDEX_6) ? gStageData.zone : ZONE_INDEX_0;
     }
 
-    s->tiles = VramMalloc(arr[zone][param1][2]);
-    s->anim = arr[zone][param1][0];
-    s->variant = arr[zone][param1][1];
+    s->tiles = VramHeap_Acquire(arr[zone][orientation][2]);
+    s->animId = arr[zone][orientation][0];
+    s->variant = arr[zone][orientation][1];
 }
 
-void sub_8034D74(void)
+void BreakableWall_DisplayOrDestroy(void)
 {
-    BreakableWall *wall = TASK_DATA(gCurTask);
-    Sprite *s = &wall->s;
-    MapEntity *me = wall->base.me;
+    BreakableWallEntity *wall = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &wall->s;
+    EntityPlacement *me = wall->base.placement;
     s16 worldX, worldY;
     s16 i;
 
-    worldX = TO_WORLD_POS(wall->base.meX, wall->base.regionX);
-    worldY = TO_WORLD_POS(me->y, wall->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(wall->base.savedPlacementX, wall->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, wall->base.regionY);
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
-            ResolvePlayerSpriteCollision(s, p);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, wall->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, wall->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void Task_8034E44(void)
+void BreakableWall_TaskBreaking(void)
 {
-    BreakableWall *wall = TASK_DATA(gCurTask);
-    MapEntity *me = wall->base.me;
-    Sprite *s = &wall->s;
+    BreakableWallEntity *wall = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = wall->base.placement;
+    SpriteInstance *s = &wall->s;
 
-    switch (wall->unk3A) {
+    switch (wall->hitPoints) {
         case 0: {
             s16 worldX, worldY;
             u8 i;
 
             for (i = 0; i < 4; i++) {
-                Player *p = &gPlayers[i];
+                PlayerActor *p = &gPlayers[i];
 
-                if (p->sprColliding == s) {
-                    p->sprColliding = NULL;
-                    p->moveState &= ~MOVESTATE_COLLIDING_ENT;
+                if (p->touchedSprite == s) {
+                    p->touchedSprite = NULL;
+                    p->moveState &= ~MOVE_FLAG_ON_ENTITY;
                 }
             }
 
-            worldX = TO_WORLD_POS(wall->base.meX, wall->base.regionX);
-            worldX += wall->s.hitboxes[0].b.right / 2;
+            worldX = WORLD_FROM_REGION_TILE(wall->base.savedPlacementX, wall->base.regionX);
+            worldX += wall->s.hitboxSlots[0].bounds.xMax / 2;
 
-            worldY = TO_WORLD_POS(me->y, wall->base.regionY);
-            worldY += wall->s.hitboxes[0].b.bottom / 2;
+            worldY = WORLD_FROM_REGION_TILE(me->y, wall->base.regionY);
+            worldY += wall->s.hitboxSlots[0].bounds.yMax / 2;
 
             for (i = 0; i < 6; i++) {
-                s32 rand = PseudoRandom32() & 0x1FF;
+                s32 rand = LCG_NEXT_U32() & 0x1FF;
 
-                CreateBreakableWallDebris(worldX, worldY, 0x200, rand, 30, i, wall->s.tiles);
+                BreakableWall_SpawnDebris(worldX, worldY, 0x200, rand, 30, i, wall->s.tiles);
             }
         } break;
 
         case 40: {
-            SET_MAP_ENTITY_NOT_INITIALIZED(me, wall->base.meX);
-            TaskDestroy(gCurTask);
+            MARK_PLACEMENT_PENDING(me, wall->base.savedPlacementX);
+            Tasks_Kill(gRunningTask);
             return;
         } break;
     }
 
-    wall->unk3A++;
+    wall->hitPoints++;
 }
 
-void CreateBreakableWallDebris(s16 worldX, s16 worldY, s16 param2, s16 rand, u8 param4, u8 param5, void *tiles)
+void BreakableWall_SpawnDebris(s16 worldX, s16 worldY, s16 speed, s16 rand, u8 framesLeft, u8 pieceIndex, void *tiles)
 {
-    BreakableWallDebris *debris;
-    struct Task *t;
-    Sprite *sprNew;
+    BreakableWallShard *debris;
+    struct TaskNode *t;
+    SpriteInstance *sprNew;
     u16 arr[6][2][3]; // sp04
     s32 randClamped;
     s16 zone;
-    s32 r3;
+    s32 spriteSet;
 
-    memcpy(arr, gUnknown_080CF638, sizeof(arr));
+    memcpy(arr, kBreakableWallDebrisSprites, sizeof(arr));
 
-    t = TaskCreate(Task_Debris, sizeof(BreakableWallDebris), 0x2100, 0, NULL);
-    debris = TASK_DATA(t);
+    t = Tasks_Spawn(BreakableWall_TaskDebrisFlight, sizeof(BreakableWallShard), 0x2100, 0, NULL);
+    debris = TASK_PAYLOAD(t);
     sprNew = &debris->s;
 
-    debris->unkE = param4;
-    debris->qUnkC = 32;
+    debris->framesLeft = framesLeft;
+    debris->qGravity = 32;
 
-    debris->qUnk8 = (COS((randClamped = (rand & ONE_CYCLE)) & ONE_CYCLE) * param2) >> 14;
-    debris->qUnkA = (SIN(randClamped & ONE_CYCLE) * param2) >> 14;
+    debris->qVelX = (COS((randClamped = (rand & TRIG_INDEX_MASK)) & TRIG_INDEX_MASK) * speed) >> 14;
+    debris->qVelY = (SIN(randClamped & TRIG_INDEX_MASK) * speed) >> 14;
 
-    if (gStageData.act == ACT_BONUS_ENEMIES) {
-        zone = ZONE_1;
+    if (gStageData.act == ACT_SLOT_BONUS_ENEMIES) {
+        zone = ZONE_INDEX_0;
     } else {
-        zone = (gStageData.zone != ZONE_7) ? gStageData.zone : ZONE_1;
+        zone = (gStageData.zone != ZONE_INDEX_6) ? gStageData.zone : ZONE_INDEX_0;
     }
 
-    r3 = (param5 & 0x1);
-    if (!r3) {
+    spriteSet = (pieceIndex & 0x1);
+    if (!spriteSet) {
         sprNew->tiles = tiles;
     } else {
         sprNew->tiles = tiles + arr[zone][0][2] * TILE_SIZE_4BPP;
     }
 
-    sprNew->anim = arr[zone][r3][0];
-    sprNew->variant = arr[zone][r3][1];
-    sprNew->oamFlags = SPRITE_OAM_ORDER(8);
-    sprNew->animCursor = 0;
-    sprNew->qAnimDelay = Q(0);
-    sprNew->prevVariant = -1;
-    sprNew->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    sprNew->palId = 0;
-    sprNew->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    sprNew->frameFlags = SPRITE_FLAG(PRIORITY, 0);
+    sprNew->animId = arr[zone][spriteSet][0];
+    sprNew->variant = arr[zone][spriteSet][1];
+    sprNew->oamOrderBits = SPRITE_OAM_ORDER_BITS(8);
+    sprNew->scriptPos = 0;
+    sprNew->qFrameTimer = Q(0);
+    sprNew->lastVariantId = -1;
+    sprNew->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    sprNew->paletteSlot = 0;
+    sprNew->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    sprNew->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
 
-    if (param5 > 1) {
-        sprNew->frameFlags = SPRITE_FLAG_MASK_19;
+    if (pieceIndex > 1) {
+        sprNew->frameFlags = FRAME_BIT_MASK_SKIP_TILE_LOAD;
     }
 
     debris->qWorldX = Q(worldX);
     debris->qWorldY = Q(worldY);
-    UpdateSpriteAnimation(sprNew);
+    SpriteAnim_Step(sprNew);
 }
 
-void Task_Debris(void)
+void BreakableWall_TaskDebrisFlight(void)
 {
-    BreakableWallDebris *debris = TASK_DATA(gCurTask);
-    Sprite *s = &debris->s;
+    BreakableWallShard *debris = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &debris->s;
 
-    if (--debris->unkE == 0) {
-        TaskDestroy(gCurTask);
+    if (--debris->framesLeft == 0) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    debris->qWorldX += debris->qUnk8;
-    debris->qUnkA += debris->qUnkC;
-    debris->qWorldY += debris->qUnkA;
+    debris->qWorldX += debris->qVelX;
+    debris->qVelY += debris->qGravity;
+    debris->qWorldY += debris->qVelY;
 
-    s->x = I(debris->qWorldX) - gCamera.x;
-    s->y = I(debris->qWorldY) - gCamera.y;
-    DisplaySprite(s);
+    s->x = I(debris->qWorldX) - gCameraState.x;
+    s->y = I(debris->qWorldY) - gCameraState.y;
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_BreakableWall(struct Task *t)
+void BreakableWall_OnDestroy(struct TaskNode *t)
 {
-    BreakableWall *wall = TASK_DATA(t);
-    VramFree(wall->s.tiles);
+    BreakableWallEntity *wall = TASK_PAYLOAD(t);
+    VramHeap_Release(wall->s.tiles);
 }
 
-void sub_803516C(Sprite *s, u8 param1)
+void BreakableWall_InitSprite(SpriteInstance *s, u8 orientation)
 {
-    sub_8034D0C(s, param1);
+    BreakableWall_AllocSprite(s, orientation);
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void sub_80351A8(Sprite *s, u8 param1, u8 param2)
+void BreakableWall_SetDamageAnim(SpriteInstance *s, u8 orientation, u8 damageStage)
 {
     u16 arr[6][4][2];
     u32 zone;
-    memcpy(arr, gUnknown_080CF5D8, sizeof(arr));
+    memcpy(arr, kBreakableWallDamageAnims, sizeof(arr));
 
-    if (gStageData.act == ACT_BONUS_ENEMIES) {
-        zone = ZONE_1;
+    if (gStageData.act == ACT_SLOT_BONUS_ENEMIES) {
+        zone = ZONE_INDEX_0;
     } else {
-        zone = (gStageData.zone != ZONE_7) ? gStageData.zone : ZONE_1;
+        zone = (gStageData.zone != ZONE_INDEX_6) ? gStageData.zone : ZONE_INDEX_0;
     }
 
-    s->anim = arr[zone][param1 * 2 + param2][0];
-    s->variant = arr[zone][param1 * 2 + param2][1];
+    s->animId = arr[zone][orientation * 2 + damageStage][0];
+    s->variant = arr[zone][orientation * 2 + damageStage][1];
 }

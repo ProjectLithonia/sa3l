@@ -3,7 +3,7 @@
 #include "core.h"
 #include "flags.h"
 #include "malloc_vram.h"
-#include "code_0_1.h"
+#include "stage_entry.h"
 #include "game/game_over.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
@@ -20,380 +20,380 @@
 #include "constants/songs.h"
 #include "constants/zones.h"
 
-#define NUM_DEFEATABLE_ENEMIES 8
-#define SIZEOF_BAR_FRAME       (MAX_TILES(ANIM_BONUS_UI_BAR) * TILE_SIZE_4BPP)
-#define BAR_WIDTH              (NUM_DEFEATABLE_ENEMIES * ANIM_BONUS_UI_BAR_WIDTH)
-// NOTE: Technically this is offset by (ANIM_BONUS_UI_BAR_WIDTH / 2)
-#define FIRST_ELEM_X ((DISPLAY_CENTER_X - (BAR_WIDTH / 2)) + ANIM_BONUS_UI_BAR_WIDTH)
+#define KILL_BAR_SLOTS 8
+#define KILL_BAR_FRAME_BYTES       (ANIM_TILE_BUDGET(ANIMATION_BONUS_UI_BAR) * TILE_SIZE_4BPP)
+#define KILL_BAR_TOTAL_WIDTH              (KILL_BAR_SLOTS * ANIMATION_BONUS_UI_BAR_WIDTH)
+// NOTE: Technically this is offset by (ANIMATION_BONUS_UI_BAR_WIDTH / 2)
+#define KILL_BAR_START_X ((DISPLAY_CENTER_X - (KILL_BAR_TOTAL_WIDTH / 2)) + ANIMATION_BONUS_UI_BAR_WIDTH)
 
-#define LIFE_ICON_P1_X      95
-#define LIFE_ICON_P1_Y      78
-#define LIFE_ICON_P2_X      105
-#define LIFE_ICON_P2_Y      78
-#define LIFE_BACKDROP_X     108
-#define LIFE_BACKDROP_Y     85
-#define EXTRALIFE_COUNTER_X 150
-#define EXTRALIFE_COUNTER_Y 85
-#define LIFE_COUNT_X_X      138
-#define LIFE_COUNT_X_Y      86
-#define COUNTDOWN_DIGIT_X   DISPLAY_CENTER_X
-#define COUNTDOWN_DIGIT_Y   DISPLAY_CENTER_Y
-
-typedef struct {
-    /* 0x00 */ Sprite s;
-    /* 0x28 */ s32 qUnk28;
-    /* 0x2C */ s32 qUnk2C;
-    /* 0x30 */ s16 unk30;
-    /* 0x32 */ s16 unk32;
-    /* 0x34 */ u8 unk34;
-} BonusFlower;
+#define HUD_LIFE_ICON_P1_X      95
+#define HUD_LIFE_ICON_P1_Y      78
+#define HUD_LIFE_ICON_P2_X      105
+#define HUD_LIFE_ICON_P2_Y      78
+#define HUD_LIFE_PANEL_X     108
+#define HUD_LIFE_PANEL_Y     85
+#define HUD_LIFE_DIGIT_X 150
+#define HUD_LIFE_DIGIT_Y 85
+#define HUD_LIFE_TIMES_X      138
+#define HUD_LIFE_TIMES_Y      86
+#define HUD_COUNTDOWN_X   DISPLAY_CENTER_X
+#define HUD_COUNTDOWN_Y   DISPLAY_CENTER_Y
 
 typedef struct {
-    /* 0x000 */ SpriteBase base;
-    /* 0x00C */ u8 unkC[4];
+    /* 0x00 */ SpriteInstance s;
+    /* 0x28 */ s32 qVelY;
+    /* 0x2C */ s32 qPosY;
+    /* 0x30 */ s16 worldX;
+    /* 0x32 */ s16 worldY;
+    /* 0x34 */ u8 gravityFlipped;
+} BonusFlowerEntity;
+
+typedef struct {
+    /* 0x000 */ EntitySpawnRef base;
+    /* 0x00C */ u8 savedInputSources[4];
     /* 0x010 */ s16 timer;
-    /* 0x012 */ s16 unk12;
-    /* 0x014 */ u8 unk14;
-    /* 0x015 */ u8 unk15;
-    /* 0x016 */ s8 unk16;
-    /* 0x017 */ u8 unk17;
-    /* 0x018 */ Sprite sprTimer[21];
-    /* 0x360 */ Sprite sprCountdownDigit;
-    /* 0x388 */ Sprite sprKillBar[NUM_DEFEATABLE_ENEMIES];
-    /* 0x4C8 */ Sprite sprPlayer1Icon;
-    /* 0x4F0 */ Sprite sprPlayer2Icon;
-    /* 0x518 */ Sprite spr518;
-    /* 0x540 */ Sprite spr540;
-    /* 0x568 */ Sprite spr568;
-    /* 0x590 */ ScreenFade fade;
-} BonusGameUI;
+    /* 0x012 */ s16 phaseTimer;
+    /* 0x014 */ u8 extraLivesLeft;
+    /* 0x015 */ u8 lifeTickTimer;
+    /* 0x016 */ s8 prevDefeatedCount;
+    /* 0x017 */ u8 bannerTimer;
+    /* 0x018 */ SpriteInstance timerSprites[21];
+    /* 0x360 */ SpriteInstance countdownSprite;
+    /* 0x388 */ SpriteInstance killBarSprites[KILL_BAR_SLOTS];
+    /* 0x4C8 */ SpriteInstance lifeIconSpriteP1;
+    /* 0x4F0 */ SpriteInstance lifeIconSpriteP2;
+    /* 0x518 */ SpriteInstance lifeBackdropSprite;
+    /* 0x540 */ SpriteInstance lifeTimesSprite;
+    /* 0x568 */ SpriteInstance lifeDigitSprite;
+    /* 0x590 */ ScreenFadeState screenFade;
+} BonusGameHud;
 
-void Task_BonusGameUIInit(void);
-void TaskDestructor_BonusGameUI(struct Task *);
-void Task_BonusFlower_803C4A0(void);
-void sub_803C6F4(s16);
-void Task_803C898(void);
-void Task_803CA28(void);
-void Task_803CF84(void);
-void Task_803D248(void);
-void Task_803D324(void);
-void Task_803D39C(void);
-void InitCountdownDigitSprite(Sprite *s);
-void sub_803D4C8(void);
-void sub_803D614(void);
-void Task_803D750(void);
-void sub_803D784(bool32 param0);
+void BonusGameHud_TaskIntro(void);
+void BonusGameUI_OnDestroy(struct TaskNode *);
+void BonusFlower_TaskLanded(void);
+void BonusGameUI_ApplyIntroDistortion(s16);
+void BonusGameUI_TaskCountdown(void);
+void BonusGameUI_TaskPlaying(void);
+void BonusGameUI_TaskTimeUp(void);
+void BonusGameUI_TaskExitTimeUp(void);
+void BonusGameUI_TaskResultsDelay(void);
+void BonusGameUI_TaskExitSuccess(void);
+void BonusGameUI_InitCountdownSprite(SpriteInstance *s);
+void BonusGameUI_DisplayHud(void);
+void BonusGameUI_DisplayLifeCounter(void);
+void BonusGameUI_TaskPlayerDied(void);
+void BonusGameUI_DisplayBanner(bool32 param0);
 
 // TODO: Merge ia_bonus_capsule and bonus_game_UI?
-extern void sub_8039D60(Sprite *, u8 i, void *tiles);
+extern void BonusCapsule_InitTimerDigitSprite(SpriteInstance *, u8 i, void *tiles);
 
-// const TileInfo gUnknown_080CF770[7] = {
-//     [0] = {ANIM_BONUS_STATUS_TEXT, 0},
-//     [1] = {ANIM_BONUS_STATUS_TEXT, 1},
-//     [2] = {ANIM_BONUS_STATUS_TEXT, 2},
-//     [3] = {ANIM_BONUS_STATUS_TEXT, 3},
-//     [4] = {ANIM_BONUS_COUNTDOWN_DIGIT, 0},
-//     [5] = {ANIM_BONUS_COUNTDOWN_DIGIT, 1},
-//     [6] = {ANIM_BONUS_COUNTDOWN_DIGIT, 2},
+// const TileLoadEntry kBonusBannerTiles[7] = {
+//     [0] = {ANIMATION_BONUS_STATUS_TEXT, 0},
+//     [1] = {ANIMATION_BONUS_STATUS_TEXT, 1},
+//     [2] = {ANIMATION_BONUS_STATUS_TEXT, 2},
+//     [3] = {ANIMATION_BONUS_STATUS_TEXT, 3},
+//     [4] = {ANIMATION_BONUS_COUNTDOWN_DIGIT, 0},
+//     [5] = {ANIMATION_BONUS_COUNTDOWN_DIGIT, 1},
+//     [6] = {ANIMATION_BONUS_COUNTDOWN_DIGIT, 2},
 // };
-extern const TileInfo gUnknown_080CF770[7];
-// const u8 sBonusLifeIconVariants[5] = {
-//      [CHARACTER_SONIC] = 0,
-//      [CHARACTER_CREAM] = 4,
-//      [CHARACTER_TAILS] = 2,
-//      [CHARACTER_KNUCKLES] = 1,
-//      [CHARACTER_AMY] = 3,
+extern const TileLoadEntry kBonusBannerTiles[7];
+// const u8 kBonusEnemiesLifeIconVariants[5] = {
+//      [PLAYABLE_SONIC] = 0,
+//      [PLAYABLE_CREAM] = 4,
+//      [PLAYABLE_TAILS] = 2,
+//      [PLAYABLE_KNUCKLES] = 1,
+//      [PLAYABLE_AMY] = 3,
 //  };
-extern const u8 sBonusLifeIconVariants[5];
+extern const u8 kBonusEnemiesLifeIconVariants[5];
 
-void Task_BonusFlower_Spawn(void);
-void TaskDestructor_BonusFlower(struct Task *);
+void BonusFlower_TaskFall(void);
+void BonusFlower_OnDestroy(struct TaskNode *);
 
-void CreateBonusFlower(s16 worldX, s16 worldY, s32 UNUSED character)
+void BonusFlower_Create(s16 worldX, s16 worldY, s32 UNUSED character)
 {
-    struct Task *t = TaskCreate(Task_BonusFlower_Spawn, sizeof(BonusFlower), 0x2100, 0, TaskDestructor_BonusFlower);
-    BonusFlower *flower = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(BonusFlower_TaskFall, sizeof(BonusFlowerEntity), 0x2100, 0, BonusFlower_OnDestroy);
+    BonusFlowerEntity *flower = TASK_PAYLOAD(t);
 
-    Player *p = &gPlayers[gStageData.playerIndex];
-    flower->unk30 = worldX;
-    flower->unk32 = worldY;
-    flower->qUnk2C = Q(worldY);
+    PlayerActor *p = &gPlayers[gStageData.playerIndex];
+    flower->worldX = worldX;
+    flower->worldY = worldY;
+    flower->qPosY = Q(worldY);
 
-    if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-        flower->unk34 = 1;
-        flower->qUnk28 = +Q(3);
+    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+        flower->gravityFlipped = 1;
+        flower->qVelY = +Q(3);
     } else {
-        flower->unk34 = 0;
-        flower->qUnk28 = -Q(3);
+        flower->gravityFlipped = 0;
+        flower->qVelY = -Q(3);
     }
-    sub_8003DF0(SE_POOF);
+    StageAudio_PlaySong(SFX_POOF);
 
-    flower->s.tiles = ALLOC_TILES(ANIM_BONUS_UI_FLOWER);
-    flower->s.oamFlags = SPRITE_OAM_ORDER(22);
-    flower->s.anim = ANIM_BONUS_UI_FLOWER;
+    flower->s.tiles = ANIM_VRAM_RESERVE(ANIMATION_BONUS_UI_FLOWER);
+    flower->s.oamOrderBits = SPRITE_OAM_ORDER_BITS(22);
+    flower->s.animId = ANIMATION_BONUS_UI_FLOWER;
     flower->s.variant = 0;
-    flower->s.qAnimDelay = Q(0);
-    flower->s.prevVariant = -1;
-    flower->s.animSpeed = SPRITE_ANIM_SPEED(1.0);
-    flower->s.palId = 0;
-    flower->s.x = I(flower->unk30); // TODO: This doesn't make sense... should be qUnk28
-    flower->s.y = I(flower->unk32); // TODO: This doesn't make sense... should be qUnk2C
-    flower->s.frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    flower->s.qFrameTimer = Q(0);
+    flower->s.lastVariantId = -1;
+    flower->s.playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    flower->s.paletteSlot = 0;
+    flower->s.x = I(flower->worldX); // TODO: This doesn't make sense... should be qUnk28
+    flower->s.y = I(flower->worldY); // TODO: This doesn't make sense... should be qUnk2C
+    flower->s.frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    if (!(p->moveState & MOVESTATE_IGNORE_INPUT)) {
-        gUnknown_03001D00++;
+    if (!(p->moveState & MOVE_FLAG_IGNORE_INPUT)) {
+        gBonusGameDefeatedCount++;
     }
 }
 
-void CreateEntity_BonusGameUI(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void BonusGameUI_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t;
-    BonusGameUI *ui;
-    ScreenFade *fade;
-    Sprite *s;
+    struct TaskNode *t;
+    BonusGameHud *ui;
+    ScreenFadeState *fade;
+    SpriteInstance *s;
     void *tiles;
     u8 i;
 
-    gUnknown_03001D00 = FALSE;
-    t = TaskCreate(Task_BonusGameUIInit, sizeof(BonusGameUI), 0x2100, 0, TaskDestructor_BonusGameUI);
-    ui = TASK_DATA(t);
-    fade = &ui->fade;
+    gBonusGameDefeatedCount = FALSE;
+    t = Tasks_Spawn(BonusGameHud_TaskIntro, sizeof(BonusGameHud), 0x2100, 0, BonusGameUI_OnDestroy);
+    ui = TASK_PAYLOAD(t);
+    fade = &ui->screenFade;
 
     ui->base.regionX = regionX;
     ui->base.regionY = regionY;
-    ui->base.me = me;
-    ui->base.meX = me->x;
+    ui->base.placement = me;
+    ui->base.savedPlacementX = me->x;
     ui->base.id = id;
 
-    ui->unk16 = 0;
-    ui->unk12 = 216;
-    ui->timer = TIME(1, 0);
-    ui->unk17 = 60;
+    ui->prevDefeatedCount = 0;
+    ui->phaseTimer = 216;
+    ui->timer = DURATION_FRAMES(1, 0);
+    ui->bannerTimer = 60;
 
-    ui->sprPlayer1Icon.tiles = NULL;
-    ui->unk14 = 0;
-    ui->unk15 = 0;
+    ui->lifeIconSpriteP1.tiles = NULL;
+    ui->extraLivesLeft = 0;
+    ui->lifeTickTimer = 0;
 
     for (i = 0; i < 4; i++) {
-        ui->unkC[i] = gPlayers[i].charFlags.someIndex;
+        ui->savedInputSources[i] = gPlayers[i].identityBits.inputSource;
 
-        if (gPlayers[i].charFlags.someIndex != 3)
-            gPlayers[i].charFlags.someIndex = 1;
+        if (gPlayers[i].identityBits.inputSource != 3)
+            gPlayers[i].identityBits.inputSource = 1;
     }
 
-    fade->window = 0;
-    fade->flags = SCREEN_FADE_FLAG_2;
-    fade->brightness = Q(0);
+    fade->windowId = 0;
+    fade->flags = FADE_OPT_BIT1;
+    fade->level = Q(0);
     fade->speed = Q(0.5);
-    fade->bldCnt = (BLDCNT_EFFECT_DARKEN | BLDCNT_TGT1_ALL);
-    fade->bldAlpha = 0;
+    fade->blendCtrlValue = (BLDCNT_EFFECT_DARKEN | BLDCNT_TGT1_ALL);
+    fade->blendAlphaValue = 0;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    ScreenFadeUpdateValues(&ui->fade);
+    ScreenFade_ApplyRegisters(&ui->screenFade);
 
-    InitCountdownDigitSprite(&ui->sprCountdownDigit);
+    BonusGameUI_InitCountdownSprite(&ui->countdownSprite);
 
-    for (i = 0; i < (s32)ARRAY_COUNT(ui->sprTimer); i++) {
-        sub_8039D60(&ui->sprTimer[i], i, ui->sprTimer[0].tiles);
+    for (i = 0; i < (s32)ARRAY_COUNT(ui->timerSprites); i++) {
+        BonusCapsule_InitTimerDigitSprite(&ui->timerSprites[i], i, ui->timerSprites[0].tiles);
     }
 
-    tiles = VramMalloc(ARRAY_COUNT(ui->sprKillBar) * MAX_TILES(ANIM_BONUS_UI_BAR));
+    tiles = VramHeap_Acquire(ARRAY_COUNT(ui->killBarSprites) * ANIM_TILE_BUDGET(ANIMATION_BONUS_UI_BAR));
 
-    for (i = 0; i < (s32)ARRAY_COUNT(ui->sprKillBar); i++) {
-        Sprite *s = &ui->sprKillBar[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(ui->killBarSprites); i++) {
+        SpriteInstance *s = &ui->killBarSprites[i];
 
-        s->tiles = tiles + (i * SIZEOF_BAR_FRAME);
-        s->oamFlags = SPRITE_OAM_ORDER(0);
-        s->anim = ANIM_BONUS_UI_BAR;
+        s->tiles = tiles + (i * KILL_BAR_FRAME_BYTES);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(0);
+        s->animId = ANIMATION_BONUS_UI_BAR;
         s->variant = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-        s->palId = 0;
-        s->x = FIRST_ELEM_X + i * ANIM_BONUS_UI_BAR_WIDTH;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s->paletteSlot = 0;
+        s->x = KILL_BAR_START_X + i * ANIMATION_BONUS_UI_BAR_WIDTH;
         s->y = DISPLAY_HEIGHT - 10;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-        UpdateSpriteAnimation(s);
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+        SpriteAnim_Step(s);
     }
 
-    gStageData.unk4 = 2;
+    gStageData.stageState = STAGE_STATE_WAIT_START;
 }
 
-void Task_BonusFlower_Spawn(void)
+void BonusFlower_TaskFall(void)
 {
-    s32 r3 = 0;
-    BonusFlower *flower = TASK_DATA(gCurTask);
-    Sprite *s = &flower->s;
+    s32 groundDist = 0;
+    BonusFlowerEntity *flower = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &flower->s;
     s32 checkY;
 
-    if (flower->unk34 == 0) {
-        flower->qUnk28 += Q(0.1875);
-        flower->qUnk2C += flower->qUnk28;
-        SPRITE_FLAG_CLEAR(s, Y_FLIP);
+    if (flower->gravityFlipped == 0) {
+        flower->qVelY += Q(0.1875);
+        flower->qPosY += flower->qVelY;
+        FRAME_BIT_LOWER(s, Y_FLIP);
 
-        checkY = Q(flower->unk32 + 16);
-        if (flower->qUnk2C >= checkY) {
-            r3 = sa2__sub_801F100(I(flower->qUnk2C), flower->unk30, 1, +8, sa2__sub_801EC3C);
+        checkY = Q(flower->worldY + 16);
+        if (flower->qPosY >= checkY) {
+            groundDist = Terrain_MeasureTileDistance(I(flower->qPosY), flower->worldX, 1, +8, Terrain_ProbeTileAlongY);
         }
     } else {
-        flower->qUnk28 -= Q(0.1875);
-        flower->qUnk2C += flower->qUnk28;
-        SPRITE_FLAG_SET(s, Y_FLIP);
+        flower->qVelY -= Q(0.1875);
+        flower->qPosY += flower->qVelY;
+        FRAME_BIT_RAISE(s, Y_FLIP);
 
-        checkY = Q(flower->unk32 - 16);
-        if (flower->qUnk2C <= checkY) {
-            r3 = sa2__sub_801F100(I(flower->qUnk2C), flower->unk30, 1, -8, sa2__sub_801EC3C);
+        checkY = Q(flower->worldY - 16);
+        if (flower->qPosY <= checkY) {
+            groundDist = Terrain_MeasureTileDistance(I(flower->qPosY), flower->worldX, 1, -8, Terrain_ProbeTileAlongY);
         }
     }
 
-    if (r3 < 0) {
-        flower->qUnk2C += Q(r3 + 2);
-        flower->qUnk28 = 0;
+    if (groundDist < 0) {
+        flower->qPosY += Q(groundDist + 2);
+        flower->qVelY = 0;
         s->variant = 1;
-        s->prevVariant = -1;
-        sub_8003DF0(SE_BONUS_DEFEATED_ENEMY);
-        gCurTask->main = Task_BonusFlower_803C4A0;
+        s->lastVariantId = -1;
+        StageAudio_PlaySong(SFX_BONUS_DEFEATED_ENEMY);
+        gRunningTask->entryFn = BonusFlower_TaskLanded;
     }
 
-    s->x = flower->unk30 - gCamera.x;
-    s->y = I(flower->qUnk2C) - gCamera.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = flower->worldX - gCameraState.x;
+    s->y = I(flower->qPosY) - gCameraState.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void Task_BonusFlower_803C4A0(void)
+void BonusFlower_TaskLanded(void)
 {
     s32 res = 0;
-    BonusFlower *flower = TASK_DATA(gCurTask);
-    s8 r3;
-    Sprite *s = &flower->s;
+    BonusFlowerEntity *flower = TASK_PAYLOAD(gRunningTask);
+    s8 yAdjust;
+    SpriteInstance *s = &flower->s;
     s32 checkY;
 
-    if (flower->unk34 == 0) {
-        SPRITE_FLAG_CLEAR(s, Y_FLIP);
+    if (flower->gravityFlipped == 0) {
+        FRAME_BIT_LOWER(s, Y_FLIP);
 
-        res = +sa2__sub_801F100(I(flower->qUnk2C), flower->unk30, 1, +8, sa2__sub_801EC3C);
+        res = +Terrain_MeasureTileDistance(I(flower->qPosY), flower->worldX, 1, +8, Terrain_ProbeTileAlongY);
     } else {
-        SPRITE_FLAG_SET(s, Y_FLIP);
+        FRAME_BIT_RAISE(s, Y_FLIP);
 
-        res = -sa2__sub_801F100(I(flower->qUnk2C), flower->unk30, 1, -8, sa2__sub_801EC3C);
+        res = -Terrain_MeasureTileDistance(I(flower->qPosY), flower->worldX, 1, -8, Terrain_ProbeTileAlongY);
     }
 
     if (ABS(res) > 1) {
-        flower->qUnk2C += Q(res);
-        r3 = 0;
+        flower->qPosY += Q(res);
+        yAdjust = 0;
     } else {
-        r3 = res;
+        yAdjust = res;
     }
 
-    s->x = flower->unk30 - gCamera.x;
-    s->y = (I(flower->qUnk2C) - gCamera.y) + r3;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = flower->worldX - gCameraState.x;
+    s->y = (I(flower->qPosY) - gCameraState.y) + yAdjust;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void sub_803C560(void)
+void BonusGameUI_TaskFadeIn(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-        p->moveState |= MOVESTATE_IGNORE_INPUT;
+        p->moveState |= MOVE_FLAG_IGNORE_INPUT;
     }
 
-    if (ui->unk12 != 0) {
-        ui->unk12--;
+    if (ui->phaseTimer != 0) {
+        ui->phaseTimer--;
 
-        ScreenFadeUpdateValues(&ui->fade);
-    } else if (UpdateScreenFade(&ui->fade) == SCREEN_FADE_COMPLETE) {
-        ui->unk12 = 216;
-        gCurTask->main = Task_BonusGameUIInit;
+        ScreenFade_ApplyRegisters(&ui->screenFade);
+    } else if (ScreenFade_Advance(&ui->screenFade) == FADE_STATE_DONE) {
+        ui->phaseTimer = 216;
+        gRunningTask->entryFn = BonusGameHud_TaskIntro;
     }
 
-    sub_803D4C8();
+    BonusGameUI_DisplayHud();
 }
 
-void Task_BonusGameUIInit(void)
+void BonusGameHud_TaskIntro(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
     u8 i;
 
-    gDispCnt |= DISPCNT_BG0_ON;
-    gStageData.unk4 = 1;
+    gDisplayControl |= DISPCNT_BG0_ON;
+    gStageData.stageState = STAGE_STATE_INTRO;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V1(i);
-        p->moveState |= MOVESTATE_IGNORE_INPUT;
-        p->charFlags.state1 = 0;
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_B(i);
+        p->moveState |= MOVE_FLAG_IGNORE_INPUT;
+        p->identityBits.animPattern = 0;
         p->qSpeedAirX = 0;
         p->qSpeedAirY = 0;
         p->qSpeedGround = 0;
-        p->keyInput = 0;
+        p->heldKeys = 0;
     }
 
-    if (--ui->unk12 == 0) {
-        gDispCnt &= ~DISPCNT_BG0_ON;
-        gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
+    if (--ui->phaseTimer == 0) {
+        gDisplayControl &= ~DISPCNT_BG0_ON;
+        gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
 
-        ui->unk12 = 180;
-        gCurTask->main = Task_803C898;
+        ui->phaseTimer = 180;
+        gRunningTask->entryFn = BonusGameUI_TaskCountdown;
     } else {
         u16 value;
 
-        if (216 - ui->unk12 <= 48) {
-            value = (216 - ui->unk12);
-        } else if (ui->unk12 <= 48) {
-            value = (ui->unk12);
+        if (216 - ui->phaseTimer <= 48) {
+            value = (216 - ui->phaseTimer);
+        } else if (ui->phaseTimer <= 48) {
+            value = (ui->phaseTimer);
         } else {
             value = 48;
         }
-        sub_803C6F4(value);
+        BonusGameUI_ApplyIntroDistortion(value);
     }
 
-    sub_803D4C8();
+    BonusGameUI_DisplayHud();
 }
 
 // (100.00%)
-void sub_803C6F4(s16 param0)
+void BonusGameUI_ApplyIntroDistortion(s16 param0)
 {
-    s16 r6 = 0;
-    s16 r3;
-    s16 sl;
-    s32 sp00;
+    s16 rowsWritten = 0;
+    s16 halfBand;
+    s16 lowerBand;
+    s32 stage;
     s16 i;
     s16 *ptr;
     s16 c72;
 
     if (param0 < 16) {
-        sp00 = 0;
+        stage = 0;
 
         if (param0 < 2) {
             param0 = 2;
         }
 
-        r3 = (param0 * 3) / 2u;
+        halfBand = (param0 * 3) / 2u;
     } else {
         if (param0 > 24) {
             param0 = 24;
         }
 
-        sp00 = 1;
+        stage = 1;
 
-        r3 = 24;
+        halfBand = 24;
 
-        sl = (param0 * 4) - 64;
+        lowerBand = (param0 * 4) - 64;
     }
 
-    gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
+    gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
 
-    gHBlankCopyTarget = (void *)&REG_BG0VOFS;
-    gHBlankCopySize = 2;
+    gHBlankDmaDest = (void *)&REG_BG0VOFS;
+    gHBlankDmaBytes = 2;
 
-    ptr = (s16 *)gBgOffsetsHBlankPrimary;
-#ifdef BUG_FIX
+    ptr = (s16 *)gHBlankScrollFront;
+#ifdef APPLY_ORIGINAL_BUGFIXES
     if (ptr)
 #endif
     {
@@ -403,24 +403,24 @@ void sub_803C6F4(s16 param0)
     }
 
     c72 = 72;
-    ptr = (s16 *)gBgOffsetsHBlankPrimary;
-    ptr = (s16 *)((void *)ptr + (c72 - r3) * 2);
-    for (i = 0; i < 6; i++, r6++) {
-        *ptr++ = r3 - 64;
+    ptr = (s16 *)gHBlankScrollFront;
+    ptr = (s16 *)((void *)ptr + (c72 - halfBand) * 2);
+    for (i = 0; i < 6; i++, rowsWritten++) {
+        *ptr++ = halfBand - 64;
     }
 
-    for (i = c72 - r3; i < c72 + r3; i++, r6++) {
+    for (i = c72 - halfBand; i < c72 + halfBand; i++, rowsWritten++) {
         *ptr++ = (i % 4u) - (i - 32);
     }
 
-    ptr = (s16 *)gBgOffsetsHBlankPrimary;
-    ptr = (s16 *)((void *)ptr + (c72 + r3) * 2);
-    for (i = 0; i < 6; i++, r6++) {
-        *ptr++ = -24 - r3;
+    ptr = (s16 *)gHBlankScrollFront;
+    ptr = (s16 *)((void *)ptr + (c72 + halfBand) * 2);
+    for (i = 0; i < 6; i++, rowsWritten++) {
+        *ptr++ = -24 - halfBand;
     }
 
-    if (sp00 == 0) {
-        for (; r6 < DISPLAY_HEIGHT; r6++) {
+    if (stage == 0) {
+        for (; rowsWritten < DISPLAY_HEIGHT; rowsWritten++) {
             *ptr++ = 0;
         }
     } else {
@@ -455,737 +455,737 @@ void sub_803C6F4(s16 param0)
             "blt 1b\n"
             "2:"
             : "=&l"(ptr)
-            : "r"(&gBgOffsetsHBlankPrimary), "r"(sl)
+            : "r"(&gHBlankScrollFront), "r"(lowerBand)
             : "r0", "r1", "r2", "r3"
         );
 #else
-        ptr = (s16 *)gBgOffsetsHBlankPrimary;
-        ptr = (s16 *)((void *)ptr + (94 - sl) * 2);
-        for (i = 0; i < sl; i++) {
-            *ptr++ = sl - 80;
+        ptr = (s16 *)gHBlankScrollFront;
+        ptr = (s16 *)((void *)ptr + (94 - lowerBand) * 2);
+        for (i = 0; i < lowerBand; i++) {
+            *ptr++ = lowerBand - 80;
         }
 #endif
     }
 }
 
-void Task_803C898(void)
+void BonusGameUI_TaskCountdown(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
-    Sprite *s = &ui->sprCountdownDigit;
-    Player *p;
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ui->countdownSprite;
+    PlayerActor *p;
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_B(i);
 
-        p->moveState |= MOVESTATE_IGNORE_INPUT;
-        p->charFlags.state1 = 0;
+        p->moveState |= MOVE_FLAG_IGNORE_INPUT;
+        p->identityBits.animPattern = 0;
         p->qSpeedAirX = 0;
         p->qSpeedAirY = 0;
         p->qSpeedGround = 0;
-        p->keyInput = 0;
+        p->heldKeys = 0;
     }
 
-    if (--ui->unk12 == 0) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V1(i);
+    if (--ui->phaseTimer == 0) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_B(i);
 
-            p->moveState &= ~MOVESTATE_IGNORE_INPUT;
+            p->moveState &= ~MOVE_FLAG_IGNORE_INPUT;
         }
 
         // "START!"
-        s->anim = gUnknown_080CF770[0].anim;
-        s->variant = gUnknown_080CF770[0].variant;
-        s->prevVariant = -1;
+        s->animId = kBonusBannerTiles[0].animId;
+        s->variant = kBonusBannerTiles[0].variant;
+        s->lastVariantId = -1;
 
-        ui->unk17 = 128;
+        ui->bannerTimer = 128;
 
-        for (i = 0; i < (s32)ARRAY_COUNT(ui->unkC); i++) {
-            gPlayers[i].charFlags.someIndex = ui->unkC[i];
-            gPlayers[i].idleAndCamCounter = TIME(0, 6);
+        for (i = 0; i < (s32)ARRAY_COUNT(ui->savedInputSources); i++) {
+            gPlayers[i].identityBits.inputSource = ui->savedInputSources[i];
+            gPlayers[i].idleLookTimer = DURATION_FRAMES(0, 6);
         }
 
-        gCurTask->main = Task_803CA28;
-        gCurTask->main();
+        gRunningTask->entryFn = BonusGameUI_TaskPlaying;
+        gRunningTask->entryFn();
 
-        gStageData.unk4 = 3;
-        gStageData.unk85 = 1;
+        gStageData.stageState = STAGE_STATE_PLAYING;
+        gStageData.hudHidden = 1;
         return;
-    } else if (ui->unk12 == 120) {
-        ui->unk17 = 60;
+    } else if (ui->phaseTimer == 120) {
+        ui->bannerTimer = 60;
 
         // "2"
-        s->anim = gUnknown_080CF770[5].anim;
-        s->variant = gUnknown_080CF770[5].variant;
-        s->prevVariant = -1;
-    } else if (ui->unk12 == 60) {
-        ui->unk17 = 60;
+        s->animId = kBonusBannerTiles[5].animId;
+        s->variant = kBonusBannerTiles[5].variant;
+        s->lastVariantId = -1;
+    } else if (ui->phaseTimer == 60) {
+        ui->bannerTimer = 60;
 
         // "1"
-        s->anim = gUnknown_080CF770[4].anim;
-        s->variant = gUnknown_080CF770[4].variant;
-        s->prevVariant = -1;
+        s->animId = kBonusBannerTiles[4].animId;
+        s->variant = kBonusBannerTiles[4].variant;
+        s->lastVariantId = -1;
     }
 
-    sub_803D784(TRUE);
-    sub_803D4C8();
+    BonusGameUI_DisplayBanner(TRUE);
+    BonusGameUI_DisplayHud();
 }
 
-void Task_803CA28(void)
+void BonusGameUI_TaskPlaying(void)
 {
-    s8 r6 = 0;
-    BonusGameUI *ui = TASK_DATA(gCurTask);
-    ScreenFade *fade = &ui->fade;
-    u8 arr[ARRAY_COUNT(sBonusLifeIconVariants)];
-    Player *p;
-    Sprite *s;
+    s8 deadCount = 0;
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
+    ScreenFadeState *fade = &ui->screenFade;
+    u8 arr[ARRAY_COUNT(kBonusEnemiesLifeIconVariants)];
+    PlayerActor *p;
+    SpriteInstance *s;
     s8 i;
 
-    for (i = ui->unk16; i < gUnknown_03001D00; i++) {
-        s = &ui->sprKillBar[i];
+    for (i = ui->prevDefeatedCount; i < gBonusGameDefeatedCount; i++) {
+        s = &ui->killBarSprites[i];
         s->variant = 1;
-        s->prevVariant = -1;
+        s->lastVariantId = -1;
     }
 
-    s = &ui->sprCountdownDigit;
+    s = &ui->countdownSprite;
 
-    if (!(gUnknown_03001D00 < 8) || (--ui->timer == 0)) {
+    if (!(gBonusGameDefeatedCount < 8) || (--ui->timer == 0)) {
 
-        ui->unk17 = 128;
+        ui->bannerTimer = 128;
 
-        fade->flags = SCREEN_FADE_FLAG_LIGHTEN;
-        fade->brightness = Q(0);
-        fade->bldCnt = (BLDCNT_EFFECT_LIGHTEN | BLDCNT_TGT1_ALL);
+        fade->flags = FADE_OPT_LIGHTEN;
+        fade->level = Q(0);
+        fade->blendCtrlValue = (BLDCNT_EFFECT_LIGHTEN | BLDCNT_TGT1_ALL);
 
         if (ui->timer == 0) {
-            for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-                p = GET_SP_PLAYER_V1(i);
+            for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+                p = PLAYER_FROM_SLOT_B(i);
 
-                p->moveState |= MOVESTATE_IGNORE_INPUT;
+                p->moveState |= MOVE_FLAG_IGNORE_INPUT;
             }
 
             if (gStageData.playerIndex != 0) {
-                s->anim = gUnknown_080CF770[2].anim;
-                s->variant = gUnknown_080CF770[2].variant;
-                s->prevVariant = -1;
+                s->animId = kBonusBannerTiles[2].animId;
+                s->variant = kBonusBannerTiles[2].variant;
+                s->lastVariantId = -1;
             }
 
-            ui->unk12 = 30;
-            sub_803D4C8();
+            ui->phaseTimer = 30;
+            BonusGameUI_DisplayHud();
 
-            gCurTask->main = Task_803CF84;
+            gRunningTask->entryFn = BonusGameUI_TaskTimeUp;
         } else {
-            for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-                p = GET_SP_PLAYER_V1(i);
+            for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+                p = PLAYER_FROM_SLOT_B(i);
 
-                p->moveState |= MOVESTATE_IGNORE_INPUT;
+                p->moveState |= MOVE_FLAG_IGNORE_INPUT;
             }
 
-            s->anim = gUnknown_080CF770[1].anim;
-            s->variant = gUnknown_080CF770[1].variant;
-            s->prevVariant = -1;
+            s->animId = kBonusBannerTiles[1].animId;
+            s->variant = kBonusBannerTiles[1].variant;
+            s->lastVariantId = -1;
 
             s->y = 60;
-            sub_803D4C8();
+            BonusGameUI_DisplayHud();
 
-            ui->unk12 = 100;
-            memcpy(arr, sBonusLifeIconVariants, sizeof(arr));
+            ui->phaseTimer = 100;
+            memcpy(arr, kBonusEnemiesLifeIconVariants, sizeof(arr));
             {
                 void *tiles = (OBJ_VRAM0 + 0x2800);
-                Player *p1 = &gPlayers[gStageData.playerIndex];
-                Player *p2 = &gPlayers[p1->charFlags.partnerIndex];
-                s32 r4;
+                PlayerActor *p1 = &gPlayers[gStageData.playerIndex];
+                PlayerActor *p2 = &gPlayers[p1->identityBits.partnerIndex];
+                s32 extraLives;
 
-                s = &ui->sprPlayer1Icon;
+                s = &ui->lifeIconSpriteP1;
                 s->tiles = tiles;
-                tiles += MAX_TILES(ANIM_LIFE_ICONS) * TILE_SIZE_4BPP;
-                s->anim = ANIM_LIFE_ICONS;
-                s->variant = arr[p1->charFlags.character];
-                s->oamFlags = SPRITE_OAM_ORDER(0);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = LIFE_ICON_P1_X;
-                s->y = LIFE_ICON_P1_Y;
-                UpdateSpriteAnimation(s);
+                tiles += ANIM_TILE_BUDGET(ANIMATION_LIFE_ICONS) * TILE_SIZE_4BPP;
+                s->animId = ANIMATION_LIFE_ICONS;
+                s->variant = arr[p1->identityBits.character];
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(0);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_ICON_P1_X;
+                s->y = HUD_LIFE_ICON_P1_Y;
+                SpriteAnim_Step(s);
 
-                s = &ui->sprPlayer2Icon;
+                s = &ui->lifeIconSpriteP2;
                 s->tiles = tiles;
-                tiles += MAX_TILES(ANIM_LIFE_ICONS) * TILE_SIZE_4BPP;
-                s->anim = ANIM_LIFE_ICONS;
-                s->variant = arr[p2->charFlags.character];
-                s->oamFlags = SPRITE_OAM_ORDER(1);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = LIFE_ICON_P2_X;
-                s->y = LIFE_ICON_P2_Y;
-                UpdateSpriteAnimation(s);
+                tiles += ANIM_TILE_BUDGET(ANIMATION_LIFE_ICONS) * TILE_SIZE_4BPP;
+                s->animId = ANIMATION_LIFE_ICONS;
+                s->variant = arr[p2->identityBits.character];
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(1);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_ICON_P2_X;
+                s->y = HUD_LIFE_ICON_P2_Y;
+                SpriteAnim_Step(s);
 
-                s = &ui->spr518;
+                s = &ui->lifeBackdropSprite;
                 s->tiles = tiles;
-                tiles += MAX_TILES_VARIANT(ANIM_BONUS_UI_X, 1) * TILE_SIZE_4BPP;
-                s->anim = ANIM_BONUS_UI_X;
+                tiles += ANIM_TILE_BUDGET_VARIANT(ANIMATION_BONUS_UI_X, 1) * TILE_SIZE_4BPP;
+                s->animId = ANIMATION_BONUS_UI_X;
                 s->variant = 1;
-                s->oamFlags = SPRITE_OAM_ORDER(2);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = LIFE_BACKDROP_X;
-                s->y = LIFE_BACKDROP_Y;
-                UpdateSpriteAnimation(s);
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(2);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_PANEL_X;
+                s->y = HUD_LIFE_PANEL_Y;
+                SpriteAnim_Step(s);
 
-                s = &ui->spr540;
+                s = &ui->lifeTimesSprite;
                 s->tiles = tiles;
-                tiles += MAX_TILES_VARIANT(ANIM_BONUS_UI_X, 0) * TILE_SIZE_4BPP;
-                s->anim = ANIM_BONUS_UI_X;
+                tiles += ANIM_TILE_BUDGET_VARIANT(ANIMATION_BONUS_UI_X, 0) * TILE_SIZE_4BPP;
+                s->animId = ANIMATION_BONUS_UI_X;
                 s->variant = 0;
-                s->oamFlags = SPRITE_OAM_ORDER(1);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = LIFE_COUNT_X_X;
-                s->y = LIFE_COUNT_X_Y;
-                UpdateSpriteAnimation(s);
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(1);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_TIMES_X;
+                s->y = HUD_LIFE_TIMES_Y;
+                SpriteAnim_Step(s);
 
                 if (ui->timer >= 1500) {
-                    r4 = 5;
+                    extraLives = 5;
                 } else if (ui->timer >= 600) {
-                    r4 = 2;
+                    extraLives = 2;
                 } else {
-                    r4 = 1;
+                    extraLives = 1;
                 }
 
                 // Lives counter?
-                s = &ui->spr568;
+                s = &ui->lifeDigitSprite;
                 s->tiles = tiles;
-                s->anim = ANIM_BONUS_UI_TIMER_DIGITS;
+                s->animId = ANIMATION_BONUS_UI_TIMER_DIGITS;
                 s->variant = 0;
-                s->oamFlags = SPRITE_OAM_ORDER(1);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = EXTRALIFE_COUNTER_X;
-                s->y = EXTRALIFE_COUNTER_Y;
-                UpdateSpriteAnimation(s);
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(1);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_DIGIT_X;
+                s->y = HUD_LIFE_DIGIT_Y;
+                SpriteAnim_Step(s);
 
-                sub_8003DC4(r4);
-                ui->unk14 = r4;
+                StageStats_AddLivesSilently(extraLives);
+                ui->extraLivesLeft = extraLives;
             }
 
-            gCurTask->main = Task_803D324;
+            gRunningTask->entryFn = BonusGameUI_TaskResultsDelay;
         }
 
-        gStageData.unk4 = 6;
+        gStageData.stageState = STAGE_STATE_RESULTS;
         return;
-    } else if (CURRENT_GAME_MODE != GAME_MODE_MP_STORY_COOP) {
+    } else if (ACTIVE_PLAY_MODE != GAME_MODE_MP_STORY_COOP) {
         p = &gPlayers[gStageData.playerIndex];
 
-        if (p->moveState & MOVESTATE_DEAD) {
-            r6++;
+        if (p->moveState & MOVE_FLAG_DEAD) {
+            deadCount++;
         }
     } else {
-        for (i = 0, r6 = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V1(i);
+        for (i = 0, deadCount = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_B(i);
 
-            if (p->moveState & MOVESTATE_DEAD) {
-                r6++;
+            if (p->moveState & MOVE_FLAG_DEAD) {
+                deadCount++;
             }
         }
     }
 
-    if (r6 != 0) {
-        ui->unk17 = 128;
+    if (deadCount != 0) {
+        ui->bannerTimer = 128;
 
-        fade->flags = SCREEN_FADE_FLAG_LIGHTEN;
-        fade->brightness = Q(0);
-        fade->bldCnt = (BLDCNT_EFFECT_LIGHTEN | BLDCNT_TGT1_ALL);
+        fade->flags = FADE_OPT_LIGHTEN;
+        fade->level = Q(0);
+        fade->blendCtrlValue = (BLDCNT_EFFECT_LIGHTEN | BLDCNT_TGT1_ALL);
 
-        ui->unk12 = 60;
+        ui->phaseTimer = 60;
 
-        gCurTask->main = Task_803D750;
+        gRunningTask->entryFn = BonusGameUI_TaskPlayerDied;
 
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V1(i);
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_B(i);
 
-            p->moveState |= MOVESTATE_IGNORE_INPUT;
+            p->moveState |= MOVE_FLAG_IGNORE_INPUT;
         }
 
-        s->anim = gUnknown_080CF770[3].anim;
-        s->variant = gUnknown_080CF770[3].variant;
-        s->prevVariant = -1;
+        s->animId = kBonusBannerTiles[3].animId;
+        s->variant = kBonusBannerTiles[3].variant;
+        s->lastVariantId = -1;
 
-        gStageData.unk4 = 6;
+        gStageData.stageState = STAGE_STATE_RESULTS;
     } else {
-        u8 prevUnk17 = ui->unk17;
+        u8 prevUnk17 = ui->bannerTimer;
 
-        sub_803D784(FALSE);
+        BonusGameUI_DisplayBanner(FALSE);
 
-        if ((prevUnk17 != 0) && (ui->unk17 == 0)) {
-            gStageData.unk85 = 0;
+        if ((prevUnk17 != 0) && (ui->bannerTimer == 0)) {
+            gStageData.hudHidden = 0;
         }
     }
 
-    sub_803D4C8();
+    BonusGameUI_DisplayHud();
 
-    ui->unk16 = gUnknown_03001D00;
+    ui->prevDefeatedCount = gBonusGameDefeatedCount;
 }
 
-void Task_803CEE4(void)
+void BonusGameUI_TaskExitAfterDeath(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
 
-    if (ui->unk17 == 1) {
-        ui->unk17 = 2;
+    if (ui->bannerTimer == 1) {
+        ui->bannerTimer = 2;
 
-        if (ui->unk12 == 0) {
-            if (UpdateScreenFade(&ui->fade) != SCREEN_FADE_RUNNING) {
-                TasksDestroyAll();
+        if (ui->phaseTimer == 0) {
+            if (ScreenFade_Advance(&ui->screenFade) != FADE_STATE_ACTIVE) {
+                TASKS_DESTROY_EVERY();
 
-                PAUSE_BACKGROUNDS_QUEUE();
-                gBgSpritesCount = 0;
-                PAUSE_GRAPHICS_QUEUE();
+                BG_UPDATE_QUEUE_STALL();
+                gBgSpriteListCount = 0;
+                VRAM_COPY_QUEUE_STALL();
 
-                WarpToMap(LEVEL_INDEX(gStageData.zone, 2), 7);
+                StageEntry_WarpToLevel(LEVEL_ID_OF(gStageData.zone, 2), 7);
                 return;
             }
         } else {
-            ui->unk12--;
+            ui->phaseTimer--;
         }
     }
 
-    sub_803D784(TRUE);
-    sub_803D4C8();
+    BonusGameUI_DisplayBanner(TRUE);
+    BonusGameUI_DisplayHud();
 }
 
-void Task_803CF84(void)
+void BonusGameUI_TaskTimeUp(void)
 {
-    s8 r6 = 0;
-    BonusGameUI *ui = TASK_DATA(gCurTask);
-    u8 arr[ARRAY_COUNT(sBonusLifeIconVariants)];
-    Player *p;
-    Sprite *s;
+    s8 deadCount = 0;
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
+    u8 arr[ARRAY_COUNT(kBonusEnemiesLifeIconVariants)];
+    PlayerActor *p;
+    SpriteInstance *s;
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_B(i);
 
-        p->moveState |= MOVESTATE_IGNORE_INPUT;
+        p->moveState |= MOVE_FLAG_IGNORE_INPUT;
     }
 
-    if ((gStageData.playerIndex == 0) && (ui->unk17 >= 96)) {
-        s = &ui->sprCountdownDigit;
+    if ((gStageData.playerIndex == 0) && (ui->bannerTimer >= 96)) {
+        s = &ui->countdownSprite;
 
-        if (!(gUnknown_03001D00 < 8)) {
-            s->anim = gUnknown_080CF770[1].anim;
-            s->variant = gUnknown_080CF770[1].variant;
-            s->prevVariant = -1;
+        if (!(gBonusGameDefeatedCount < 8)) {
+            s->animId = kBonusBannerTiles[1].animId;
+            s->variant = kBonusBannerTiles[1].variant;
+            s->lastVariantId = -1;
 
             s->y = 60;
-            sub_803D4C8();
+            BonusGameUI_DisplayHud();
 
-            ui->unk12 = 100;
-            memcpy(arr, sBonusLifeIconVariants, sizeof(arr));
+            ui->phaseTimer = 100;
+            memcpy(arr, kBonusEnemiesLifeIconVariants, sizeof(arr));
             {
                 void *tiles = (OBJ_VRAM0 + 0x2800);
-                Player *p1 = &gPlayers[gStageData.playerIndex];
-                Player *p2 = &gPlayers[p1->charFlags.partnerIndex];
-                s32 r4;
+                PlayerActor *p1 = &gPlayers[gStageData.playerIndex];
+                PlayerActor *p2 = &gPlayers[p1->identityBits.partnerIndex];
+                s32 extraLives;
 
-                s = &ui->sprPlayer1Icon;
+                s = &ui->lifeIconSpriteP1;
                 s->tiles = tiles;
-                tiles += MAX_TILES(ANIM_LIFE_ICONS) * TILE_SIZE_4BPP;
-                s->anim = ANIM_LIFE_ICONS;
-                s->variant = arr[p1->charFlags.character];
-                s->oamFlags = SPRITE_OAM_ORDER(0);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = LIFE_ICON_P1_X;
-                s->y = LIFE_ICON_P1_Y;
-                UpdateSpriteAnimation(s);
+                tiles += ANIM_TILE_BUDGET(ANIMATION_LIFE_ICONS) * TILE_SIZE_4BPP;
+                s->animId = ANIMATION_LIFE_ICONS;
+                s->variant = arr[p1->identityBits.character];
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(0);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_ICON_P1_X;
+                s->y = HUD_LIFE_ICON_P1_Y;
+                SpriteAnim_Step(s);
 
-                s = &ui->sprPlayer2Icon;
+                s = &ui->lifeIconSpriteP2;
                 s->tiles = tiles;
-                tiles += MAX_TILES(ANIM_LIFE_ICONS) * TILE_SIZE_4BPP;
-                s->anim = ANIM_LIFE_ICONS;
-                s->variant = arr[p2->charFlags.character];
-                s->oamFlags = SPRITE_OAM_ORDER(1);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = LIFE_ICON_P2_X;
-                s->y = LIFE_ICON_P2_Y;
-                UpdateSpriteAnimation(s);
+                tiles += ANIM_TILE_BUDGET(ANIMATION_LIFE_ICONS) * TILE_SIZE_4BPP;
+                s->animId = ANIMATION_LIFE_ICONS;
+                s->variant = arr[p2->identityBits.character];
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(1);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_ICON_P2_X;
+                s->y = HUD_LIFE_ICON_P2_Y;
+                SpriteAnim_Step(s);
 
-                s = &ui->spr518;
+                s = &ui->lifeBackdropSprite;
                 s->tiles = tiles;
-                tiles += MAX_TILES_VARIANT(ANIM_BONUS_UI_X, 1) * TILE_SIZE_4BPP;
-                s->anim = ANIM_BONUS_UI_X;
+                tiles += ANIM_TILE_BUDGET_VARIANT(ANIMATION_BONUS_UI_X, 1) * TILE_SIZE_4BPP;
+                s->animId = ANIMATION_BONUS_UI_X;
                 s->variant = 1;
-                s->oamFlags = SPRITE_OAM_ORDER(2);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = LIFE_BACKDROP_X;
-                s->y = LIFE_BACKDROP_Y;
-                UpdateSpriteAnimation(s);
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(2);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_PANEL_X;
+                s->y = HUD_LIFE_PANEL_Y;
+                SpriteAnim_Step(s);
 
-                s = &ui->spr540;
+                s = &ui->lifeTimesSprite;
                 s->tiles = tiles;
-                tiles += MAX_TILES_VARIANT(ANIM_BONUS_UI_X, 0) * TILE_SIZE_4BPP;
-                s->anim = ANIM_BONUS_UI_X;
+                tiles += ANIM_TILE_BUDGET_VARIANT(ANIMATION_BONUS_UI_X, 0) * TILE_SIZE_4BPP;
+                s->animId = ANIMATION_BONUS_UI_X;
                 s->variant = 0;
-                s->oamFlags = SPRITE_OAM_ORDER(1);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = LIFE_COUNT_X_X;
-                s->y = LIFE_COUNT_X_Y;
-                UpdateSpriteAnimation(s);
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(1);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_TIMES_X;
+                s->y = HUD_LIFE_TIMES_Y;
+                SpriteAnim_Step(s);
 
                 if (ui->timer >= 1500) {
-                    r4 = 5;
+                    extraLives = 5;
                 } else if (ui->timer >= 600) {
-                    r4 = 2;
+                    extraLives = 2;
                 } else {
-                    r4 = 1;
+                    extraLives = 1;
                 }
 
                 // Lives counter?
-                s = &ui->spr568;
+                s = &ui->lifeDigitSprite;
                 s->tiles = tiles;
-                s->anim = ANIM_BONUS_UI_TIMER_DIGITS;
+                s->animId = ANIMATION_BONUS_UI_TIMER_DIGITS;
                 s->variant = 0;
-                s->oamFlags = SPRITE_OAM_ORDER(1);
-                s->animCursor = 0;
-                s->qAnimDelay = Q(0);
-                s->prevVariant = -1;
-                s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-                s->palId = 0;
-                s->hitboxes[0].index = -1;
-                s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-                s->x = EXTRALIFE_COUNTER_X;
-                s->y = EXTRALIFE_COUNTER_Y;
-                UpdateSpriteAnimation(s);
+                s->oamOrderBits = SPRITE_OAM_ORDER_BITS(1);
+                s->scriptPos = 0;
+                s->qFrameTimer = Q(0);
+                s->lastVariantId = -1;
+                s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+                s->paletteSlot = 0;
+                s->hitboxSlots[0].index = -1;
+                s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+                s->x = HUD_LIFE_DIGIT_X;
+                s->y = HUD_LIFE_DIGIT_Y;
+                SpriteAnim_Step(s);
 
-                sub_8003DC4(r4);
-                ui->unk14 = r4;
+                StageStats_AddLivesSilently(extraLives);
+                ui->extraLivesLeft = extraLives;
             }
 
-            gCurTask->main = Task_803D324;
-            gStageData.unk4 = 6;
+            gRunningTask->entryFn = BonusGameUI_TaskResultsDelay;
+            gStageData.stageState = STAGE_STATE_RESULTS;
             return;
         } else {
-            s->anim = gUnknown_080CF770[2].anim;
-            s->variant = gUnknown_080CF770[2].variant;
-            s->prevVariant = -1;
+            s->animId = kBonusBannerTiles[2].animId;
+            s->variant = kBonusBannerTiles[2].variant;
+            s->lastVariantId = -1;
         }
     }
 
-    if (--ui->unk17 == 0) {
-        ui->unk17 = 128;
+    if (--ui->bannerTimer == 0) {
+        ui->bannerTimer = 128;
 
-        gCurTask->main = Task_803D248;
+        gRunningTask->entryFn = BonusGameUI_TaskExitTimeUp;
     }
 
-    sub_803D4C8();
+    BonusGameUI_DisplayHud();
 }
 
-void Task_803D248(void)
+void BonusGameUI_TaskExitTimeUp(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-        p->moveState |= MOVESTATE_IGNORE_INPUT;
+        p->moveState |= MOVE_FLAG_IGNORE_INPUT;
     }
 
-    if (ui->unk17 == 1) {
-        ui->unk17 = 2;
+    if (ui->bannerTimer == 1) {
+        ui->bannerTimer = 2;
 
-        if (ui->unk12 == 0) {
-            if (UpdateScreenFade(&ui->fade) != SCREEN_FADE_RUNNING) {
-                TasksDestroyAll();
+        if (ui->phaseTimer == 0) {
+            if (ScreenFade_Advance(&ui->screenFade) != FADE_STATE_ACTIVE) {
+                TASKS_DESTROY_EVERY();
 
-                PAUSE_BACKGROUNDS_QUEUE();
-                gBgSpritesCount = 0;
-                PAUSE_GRAPHICS_QUEUE();
+                BG_UPDATE_QUEUE_STALL();
+                gBgSpriteListCount = 0;
+                VRAM_COPY_QUEUE_STALL();
 
-                WarpToMap((gStageData.zone * 10) + 2, 7);
+                StageEntry_WarpToLevel((gStageData.zone * 10) + 2, 7);
                 return;
             }
         } else {
-            ui->unk12--;
+            ui->phaseTimer--;
         }
     }
 
-    sub_803D784(TRUE);
-    sub_803D4C8();
+    BonusGameUI_DisplayBanner(TRUE);
+    BonusGameUI_DisplayHud();
 }
 
-void Task_803D324(void)
+void BonusGameUI_TaskResultsDelay(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-        p->moveState |= MOVESTATE_IGNORE_INPUT;
+        p->moveState |= MOVE_FLAG_IGNORE_INPUT;
     }
 
-    if (--ui->unk17 == 0) {
-        ui->unk17 = 128;
+    if (--ui->bannerTimer == 0) {
+        ui->bannerTimer = 128;
 
-        gCurTask->main = Task_803D39C;
+        gRunningTask->entryFn = BonusGameUI_TaskExitSuccess;
     }
 
-    sub_803D4C8();
+    BonusGameUI_DisplayHud();
 }
 
-void Task_803D39C(void)
+void BonusGameUI_TaskExitSuccess(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-        p->moveState |= MOVESTATE_IGNORE_INPUT;
+        p->moveState |= MOVE_FLAG_IGNORE_INPUT;
     }
 
-    if (ui->unk17 == 1) {
-        ui->unk17 = 2;
+    if (ui->bannerTimer == 1) {
+        ui->bannerTimer = 2;
 
-        if (ui->unk12 == 0) {
-            if (UpdateScreenFade(&ui->fade) != SCREEN_FADE_RUNNING) {
-                TasksDestroyAll();
+        if (ui->phaseTimer == 0) {
+            if (ScreenFade_Advance(&ui->screenFade) != FADE_STATE_ACTIVE) {
+                TASKS_DESTROY_EVERY();
 
-                PAUSE_BACKGROUNDS_QUEUE();
-                gBgSpritesCount = 0;
-                PAUSE_GRAPHICS_QUEUE();
+                BG_UPDATE_QUEUE_STALL();
+                gBgSpriteListCount = 0;
+                VRAM_COPY_QUEUE_STALL();
 
-                WarpToMap((gStageData.zone * 10) + 2, 7);
+                StageEntry_WarpToLevel((gStageData.zone * 10) + 2, 7);
                 return;
             }
         } else {
-            ui->unk12--;
+            ui->phaseTimer--;
         }
     }
 
-    sub_803D614();
-    sub_803D784(TRUE);
-    sub_803D4C8();
+    BonusGameUI_DisplayLifeCounter();
+    BonusGameUI_DisplayBanner(TRUE);
+    BonusGameUI_DisplayHud();
 }
 
-void InitCountdownDigitSprite(Sprite *s)
+void BonusGameUI_InitCountdownSprite(SpriteInstance *s)
 {
-    s->tiles = VramMalloc(gUnknown_080CF770[0].numTiles);
-    s->anim = gUnknown_080CF770[6].anim;
-    s->variant = gUnknown_080CF770[6].variant;
-    s->oamFlags = SPRITE_OAM_ORDER(0);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    s->x = COUNTDOWN_DIGIT_X;
-    s->y = COUNTDOWN_DIGIT_Y;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-    UpdateSpriteAnimation(s);
+    s->tiles = VramHeap_Acquire(kBonusBannerTiles[0].tileCount);
+    s->animId = kBonusBannerTiles[6].animId;
+    s->variant = kBonusBannerTiles[6].variant;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(0);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    s->x = HUD_COUNTDOWN_X;
+    s->y = HUD_COUNTDOWN_Y;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+    SpriteAnim_Step(s);
 }
 
-extern const u8 gUnknown_080CF936[60][2];
-extern const s16 sFrameCountPerSecond[61];
-extern const u8 gUnknown_080CF8BC[61][2];
+extern const u8 kBonusTimerFrameDigits[60][2];
+extern const s16 kBonusGameFrameTotalsByCount[61];
+extern const u8 kBonusTimerSecondDigits[61][2];
 
-void sub_803D4C8(void)
+void BonusGameUI_DisplayHud(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
-    Sprite *s;
-    s32 r4;
-    s32 r9;
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
+    s32 frameInSecond;
+    s32 seconds;
     u8 i;
 
-    r4 = ui->timer;
-    r9 = Div(r4, 60);
-    r4 -= sFrameCountPerSecond[r9];
+    frameInSecond = ui->timer;
+    seconds = Div(frameInSecond, 60);
+    frameInSecond -= kBonusGameFrameTotalsByCount[seconds];
 
-    s = &ui->sprTimer[ARRAY_COUNT(ui->sprTimer) - 1];
+    s = &ui->timerSprites[ARRAY_COUNT(ui->timerSprites) - 1];
     s->x = 128;
     s->y = 22;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &ui->sprTimer[gUnknown_080CF936[r4][0]];
+    s = &ui->timerSprites[kBonusTimerFrameDigits[frameInSecond][0]];
     s->x = 134;
     s->y = 18;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &ui->sprTimer[gUnknown_080CF936[r4][1]];
+    s = &ui->timerSprites[kBonusTimerFrameDigits[frameInSecond][1]];
     s->x = 140;
     s->y = 18;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    if (gUnknown_080CF8BC[r9][0]) {
-        s = &ui->sprTimer[gUnknown_080CF8BC[r9][0]];
+    if (kBonusTimerSecondDigits[seconds][0]) {
+        s = &ui->timerSprites[kBonusTimerSecondDigits[seconds][0]];
         s->x = 112;
         s->y = 14;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 
-    s = &ui->sprTimer[gUnknown_080CF8BC[r9][1]];
+    s = &ui->timerSprites[kBonusTimerSecondDigits[seconds][1]];
     s->x = 120;
     s->y = 14;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    for (i = 0; i < (s32)ARRAY_COUNT(ui->sprKillBar); i++) {
-        s = &ui->sprKillBar[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(ui->killBarSprites); i++) {
+        s = &ui->killBarSprites[i];
 
-        if (UpdateSpriteAnimation(s) == ACMD_RESULT__ENDED) {
-            DisplaySprite(s);
+        if (SpriteAnim_Step(s) == ANIM_STEP_FINISHED) {
+            SpriteDraw_Emit(s);
 
             if (s->variant == 1) {
                 s->variant = 2;
-                s->prevVariant = -1;
+                s->lastVariantId = -1;
             }
         } else {
-            DisplaySprite(s);
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void sub_803D614(void)
+void BonusGameUI_DisplayLifeCounter(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
-    Sprite *s;
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
 
-    s = &ui->sprPlayer1Icon;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s = &ui->lifeIconSpriteP1;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &ui->sprPlayer2Icon;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s = &ui->lifeIconSpriteP2;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &ui->spr518;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s = &ui->lifeBackdropSprite;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &ui->spr540;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s = &ui->lifeTimesSprite;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &ui->spr568;
+    s = &ui->lifeDigitSprite;
 
     // TODO: Maybe a bug? (ui->unk15-- == 0)
-    if ((ui->unk14 != 0) && (ui->unk15-- == 0)) {
-        ui->unk15 = 20;
+    if ((ui->extraLivesLeft != 0) && (ui->lifeTickTimer-- == 0)) {
+        ui->lifeTickTimer = 20;
 
-        sub_8003DF0(SE_BONUS_1UP_COUNTER);
-        ui->unk14--;
+        StageAudio_PlaySong(SFX_BONUS_1UP_COUNTER);
+        ui->extraLivesLeft--;
         s->variant++;
     }
 
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_BonusFlower(struct Task *t)
+void BonusFlower_OnDestroy(struct TaskNode *t)
 {
-    BonusFlower *flower = TASK_DATA(t);
-    VramFree(flower->s.tiles);
+    BonusFlowerEntity *flower = TASK_PAYLOAD(t);
+    VramHeap_Release(flower->s.tiles);
 }
 
-void TaskDestructor_BonusGameUI(struct Task *t)
+void BonusGameUI_OnDestroy(struct TaskNode *t)
 {
-    BonusGameUI *ui = TASK_DATA(t);
-    VramFree(ui->sprTimer[0].tiles);
-    VramFree(ui->sprKillBar[0].tiles);
-    VramFree(ui->sprCountdownDigit.tiles);
+    BonusGameHud *ui = TASK_PAYLOAD(t);
+    VramHeap_Release(ui->timerSprites[0].tiles);
+    VramHeap_Release(ui->killBarSprites[0].tiles);
+    VramHeap_Release(ui->countdownSprite.tiles);
 
-    if (ui->sprPlayer1Icon.tiles != NULL) {
-        VramFree(ui->sprPlayer1Icon.tiles);
-        VramFree(ui->sprPlayer2Icon.tiles);
-        VramFree(ui->spr518.tiles);
-        VramFree(ui->spr540.tiles);
-        VramFree(ui->spr568.tiles);
+    if (ui->lifeIconSpriteP1.tiles != NULL) {
+        VramHeap_Release(ui->lifeIconSpriteP1.tiles);
+        VramHeap_Release(ui->lifeIconSpriteP2.tiles);
+        VramHeap_Release(ui->lifeBackdropSprite.tiles);
+        VramHeap_Release(ui->lifeTimesSprite.tiles);
+        VramHeap_Release(ui->lifeDigitSprite.tiles);
     }
 }
 
-void Task_803D750(void)
+void BonusGameUI_TaskPlayerDied(void)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
 
-    if (--ui->unk17 == 0) {
-        ui->unk17 = 128;
+    if (--ui->bannerTimer == 0) {
+        ui->bannerTimer = 128;
 
-        gCurTask->main = Task_803CEE4;
+        gRunningTask->entryFn = BonusGameUI_TaskExitAfterDeath;
     }
 
-    sub_803D4C8();
+    BonusGameUI_DisplayHud();
 }
 
-void sub_803D784(bool32 param0)
+void BonusGameUI_DisplayBanner(bool32 param0)
 {
-    BonusGameUI *ui = TASK_DATA(gCurTask);
-    Sprite *s;
+    BonusGameHud *ui = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
 
-    if (ui->unk17 != 0) {
-        --ui->unk17;
+    if (ui->bannerTimer != 0) {
+        --ui->bannerTimer;
 
-        if (!param0 && ui->unk17 <= 30) {
-            if (!(ui->unk17 & 2)) {
+        if (!param0 && ui->bannerTimer <= 30) {
+            if (!(ui->bannerTimer & 2)) {
                 return;
             }
         }
 
-        s = &ui->sprCountdownDigit;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s = &ui->countdownSprite;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }

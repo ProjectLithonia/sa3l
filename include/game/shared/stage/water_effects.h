@@ -1,60 +1,60 @@
-#ifndef GUARD_WATER_EFFECT_H
-#define GUARD_WATER_EFFECT_H
+#ifndef INC_GAME_SHARED_STAGE_WATER_EFFECTS_H
+#define INC_GAME_SHARED_STAGE_WATER_EFFECTS_H
 
 #include "core.h"
 
-#if (GAME == GAME_SA1)
-#define HAS_RUN_ON_WATER FALSE
-#elif (GAME >= GAME_SA2)
-#define HAS_RUN_ON_WATER TRUE
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
+#define WATER_RUN_SUPPORTED FALSE
+#elif (GAME_TITLE_ACTIVE >= GAME_TITLE_SA2)
+#define WATER_RUN_SUPPORTED TRUE
 #endif
 
-#if defined(M2C) && (GAME == GAME_SA1)
+#if defined(M2C) && (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
 // M2C: Empty structs are not supported.
 #else
 // Additional "palette memory". Statically alloced in SA1!
-typedef struct WaterData {
-#if (GAME >= GAME_SA2)
-    ColorRaw pal[32][16];
+typedef struct WaterPaletteStore {
+#if (GAME_TITLE_ACTIVE >= GAME_TITLE_SA2)
+    ColorBits shadowPals[32][16];
 #endif
-} WaterData;
+} WaterPaletteStore;
 #endif
 
 typedef struct {
-#if (GAME == GAME_SA1)
-#ifdef BUG_FIX
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
+#ifdef APPLY_ORIGINAL_BUGFIXES
     /* 0x00 */ bool8 isActive;
 #endif
-    /* 0x00 */ int_vcount SA2_LABEL(unk1);
-    /* 0x01 */ int_vcount SA2_LABEL(unk2);
-#elif (GAME >= GAME_SA2)
+    /* 0x00 */ int_vcount latchedSurfaceScanline;
+    /* 0x01 */ int_vcount surfaceScanline;
+#elif (GAME_TITLE_ACTIVE >= GAME_TITLE_SA2)
     /* 0x00 */ bool8 isActive;
-    /* 0x00 */ int_vcount SA2_LABEL(unk1);
-    /* 0x01 */ int_vcount SA2_LABEL(unk2);
-    /* 0x03 */ int_vcount SA2_LABEL(unk3);
+    /* 0x00 */ int_vcount latchedSurfaceScanline;
+    /* 0x01 */ int_vcount surfaceScanline;
+    /* 0x03 */ int_vcount pad03;
 #endif
-    /* 0x02|0x04 */ s16 currentWaterLevel;
-    /* 0x04|0x06 */ s16 targetWaterLevel;
+    /* 0x02|0x04 */ s16 surfaceY;
+    /* 0x04|0x06 */ s16 goalSurfaceY;
     /* 0x08|0x08 */ u32 flags;
-    /* 0x0C|0x0C */ u32 blendColors;
-    /* 0x10 */ struct Task *t; /* -> WaterData |  size: SA1: 0x00, SA2: 0x400, SA3: *unused* */
-    /* 0x14 */ Sprite s;
-#if (GAME == GAME_SA3)
-    /* 0x3C */ WaterData wd;
+    /* 0x0C|0x0C */ u32 tintPair;
+    /* 0x10 */ struct TaskNode *t; /* -> WaterPaletteStore |  size: SA1: 0x00, SA2: 0x400, SA3: *unused* */
+    /* 0x14 */ SpriteInstance s;
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
+    /* 0x3C */ WaterPaletteStore palStore;
 #endif
-} Water;
+} WaterEffectState;
 
-extern Water gWater;
+extern WaterEffectState gWater;
 
-#if (GAME == GAME_SA2)
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
 void InitWaterPalettes(void);
 #endif
 
-#if (HAS_RUN_ON_WATER)
+#if (WATER_RUN_SUPPORTED)
 void CreateRunOnWaterEffect(void);
-#endif // HAS_RUN_ON_WATER
+#endif // WATER_RUN_SUPPORTED
 
-struct Task *CreateWaterfallSurfaceHitEffect(s32 x, s32 y);
+struct TaskNode *CreateWaterfallSurfaceHitEffect(s32 x, s32 y);
 void LoadPalette423Anim(void);
 
-#endif // GUARD_WATER_EFFECT_H
+#endif // INC_GAME_SHARED_STAGE_WATER_EFFECTS_H

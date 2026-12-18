@@ -4,229 +4,229 @@
 #include "game/sa3/stage/stage.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 hasFired;
     /* 0x07 */ s8 direction;
-    /* 0x08 */ u8 unk8;
-    /* 0x09 */ u8 unk9;
+    /* 0x08 */ u8 aimTimer;
+    /* 0x09 */ u8 pad09;
     /* 0x0A */ u16 region[2];
-    /* 0x0E */ u16 unkE;
-    /* 0x10 */ Vec2_32 qUnk10;
-    /* 0x18 */ Vec2_32 qPos;
+    /* 0x0E */ u16 aimAngle;
+    /* 0x10 */ PointS32 qSpawnPos;
+    /* 0x18 */ PointS32 qPos;
     /* 0x20 */ s32 qLeft;
     /* 0x24 */ s32 qRight;
-    /* 0x28 */ Sprite s;
-    /* 0x50 */ Hitbox reserved;
-} Buzzer; /* size: 0x58 */
+    /* 0x28 */ SpriteInstance s;
+    /* 0x50 */ HitboxSlot reserved;
+} BuzzerBadnik; /* size: 0x58 */
 
 typedef struct {
     /* 0x00 */ u16 region[2];
     /* 0x04 */ u16 theta;
-    u8 filler4[0x2];
-    /* 0x08 */ Vec2_32 qUnk8;
-    /* 0x10 */ Vec2_32 qPos;
-    /* 0x18 */ Sprite s;
-    /* 0x40 */ Hitbox reserved;
-} BuzzerProjectile; /* size: 0x48 */
+    u8 pad06[0x2];
+    /* 0x08 */ PointS32 reserved08;
+    /* 0x10 */ PointS32 qPos;
+    /* 0x18 */ SpriteInstance s;
+    /* 0x40 */ HitboxSlot reserved;
+} BuzzerShot; /* size: 0x48 */
 
-void Task_BuzzerMain(void);
-void sub_8059DC0(Buzzer *enemy);
-void sub_8059F08(void);
-void sub_8059FA0(void);
-void TaskDestructor_Buzzer(struct Task *t);
-void Task_BuzzerProjectileInit(void);
-void InitSpriteProjectile(BuzzerProjectile *proj);
-bool32 sub_805A04C(Buzzer *enemy);
-void sub_805A238(Buzzer *enemy);
-AnimCmdResult sub_805A27C(Buzzer *enemy);
-bool32 sub_805A2EC(Buzzer *enemy);
-AnimCmdResult sub_8059640(Buzzer *enemy);
-bool32 sub_8059684(Buzzer *enemy, EnemyUnknownStruc0 *param1);
-void CreateBuzzerProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u16 param4);
-void UpdateProjectilePos(BuzzerProjectile *proj);
-bool32 sub_805A194(BuzzerProjectile *proj);
-void sub_805A3E4(BuzzerProjectile *proj);
-bool32 sub_805A424(BuzzerProjectile *proj);
-AnimCmdResult sub_805A464(BuzzerProjectile *proj);
-void TaskDestructor_BuzzerProjectile(struct Task *t);
+void Buzzer_TaskPatrol(void);
+void Buzzer_InitSprite(BuzzerBadnik *enemy);
+void Buzzer_TaskTurnAround(void);
+void Buzzer_TaskShoot(void);
+void Buzzer_OnDestroy(struct TaskNode *t);
+void BuzzerProjectile_TaskFly(void);
+void BuzzerProjectile_InitSprite(BuzzerShot *proj);
+bool32 Buzzer_FindShotTarget(BuzzerBadnik *enemy);
+void Buzzer_StepPatrol(BuzzerBadnik *enemy);
+AnimStepResult Buzzer_UpdateSprite(BuzzerBadnik *enemy);
+bool32 Buzzer_HandleDefeatOrDespawn(BuzzerBadnik *enemy);
+AnimStepResult Condor_UpdateSprite(BuzzerBadnik *enemy);
+bool32 Condor_CheckPlayerHit(BuzzerBadnik *enemy, BadnikHitContext *ctx);
+void BuzzerProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u16 aimAngle);
+void UpdateProjectilePos(BuzzerShot *proj);
+bool32 BuzzerProjectile_CheckPlayerCollision(BuzzerShot *proj);
+void BuzzerProjectile_UpdatePosition(BuzzerShot *proj);
+bool32 BuzzerProjectile_CheckOffScreen(BuzzerShot *proj);
+AnimStepResult BuzzerProjectile_UpdateSprite(BuzzerShot *proj);
+void BuzzerProjectile_OnDestroy(struct TaskNode *t);
 
-extern const TileInfo2 gUnknown_080D1EAC[6]; // Buzzer
-extern const TileInfo2 gUnknown_080D1EC4[2]; // proj
+extern const TileLoadEntryAnimFirst kBuzzerSprites[6]; // BuzzerBadnik
+extern const TileLoadEntryAnimFirst kBuzzerProjectileSprites[2]; // proj
 
-#define isBetween(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
+#define IN_HALF_OPEN_RANGE(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
 
-void CreateEntity_Buzzer(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Buzzer_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_BuzzerMain, sizeof(Buzzer), 0x2100, 0, TaskDestructor_Buzzer);
-    Buzzer *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Buzzer_TaskPatrol, sizeof(BuzzerBadnik), 0x2100, 0, Buzzer_OnDestroy);
+    BuzzerBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
-    enemy->unk8 = 0;
+    enemy->aimTimer = 0;
 
     qX = Q(me->x * TILE_WIDTH);
     enemy->qPos.x = qX;
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk10.x = qX;
-    enemy->qUnk10.y = qY;
-    enemy->qLeft = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->qRight = enemy->qLeft + Q(me->d.uData[2] * TILE_WIDTH);
-    enemy->unkE = 0;
+    enemy->qSpawnPos.x = qX;
+    enemy->qSpawnPos.y = qY;
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
+    enemy->aimAngle = 0;
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
+    CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
 
-    sub_8059DC0(enemy);
+    Buzzer_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_8059DC0(Buzzer *enemy)
+void Buzzer_InitSprite(BuzzerBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_BUZZER);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_BUZZER);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1EAC[0].anim;
-    s->variant = gUnknown_080D1EAC[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kBuzzerSprites[0].animId;
+    s->variant = kBuzzerSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     if (enemy->direction < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_BuzzerMain(void)
+void Buzzer_TaskPatrol(void)
 {
-    Buzzer *enemy = TASK_DATA(gCurTask);
-    Sprite *s = &enemy->s;
+    BuzzerBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &enemy->s;
 
-    if (sub_805A2EC(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Buzzer_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_805A27C(enemy);
+    Buzzer_UpdateSprite(enemy);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_805A238(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Buzzer_StepPatrol(enemy);
 
-        if ((sub_805A04C(enemy) == TRUE) && enemy->unk6 == 0) {
-            s->anim = gUnknown_080D1EAC[2].anim;
-            s->variant = gUnknown_080D1EAC[2].variant;
+        if ((Buzzer_FindShotTarget(enemy) == TRUE) && enemy->hasFired == 0) {
+            s->animId = kBuzzerSprites[2].animId;
+            s->variant = kBuzzerSprites[2].variant;
 
-            gCurTask->main = sub_8059FA0;
+            gRunningTask->entryFn = Buzzer_TaskShoot;
             return;
         }
     }
 
-    if (((enemy->qPos.x <= enemy->qLeft) && !(s->frameFlags & SPRITE_FLAG(X_FLIP, 1)))
-        || (enemy->qPos.x >= enemy->qRight && (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)))) {
-        s->anim = gUnknown_080D1EAC[1].anim;
-        s->variant = gUnknown_080D1EAC[1].variant;
-        s->prevVariant = -1;
+    if (((enemy->qPos.x <= enemy->qLeft) && !(s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)))
+        || (enemy->qPos.x >= enemy->qRight && (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)))) {
+        s->animId = kBuzzerSprites[1].animId;
+        s->variant = kBuzzerSprites[1].variant;
+        s->lastVariantId = -1;
 
-        gCurTask->main = sub_8059F08;
+        gRunningTask->entryFn = Buzzer_TaskTurnAround;
     }
 }
 
-void sub_8059F08(void)
+void Buzzer_TaskTurnAround(void)
 {
-    Buzzer *enemy = TASK_DATA(gCurTask);
+    BuzzerBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = sub_805A27C(enemy);
+    AnimStepResult acmdRes = Buzzer_UpdateSprite(enemy);
 
-    if (sub_805A2EC(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Buzzer_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4) && (acmdRes == ACMD_RESULT__ENDED)) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1EAC[0].anim;
-        s->variant = gUnknown_080D1EAC[0].variant;
-        s->prevVariant = -1;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN) && (acmdRes == ANIM_STEP_FINISHED)) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kBuzzerSprites[0].animId;
+        s->variant = kBuzzerSprites[0].variant;
+        s->lastVariantId = -1;
 
-        if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
-            s->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
+        if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
+            s->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
         } else {
-            s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+            s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
         }
 
-        enemy->unk6 = 0;
+        enemy->hasFired = 0;
 
-        gCurTask->main = Task_BuzzerMain;
+        gRunningTask->entryFn = Buzzer_TaskPatrol;
     }
 }
 
-void sub_8059FA0(void)
+void Buzzer_TaskShoot(void)
 {
-    Buzzer *enemy = TASK_DATA(gCurTask);
+    BuzzerBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805A27C(enemy);
+    Buzzer_UpdateSprite(enemy);
 
-    if (sub_805A2EC(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Buzzer_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        if (++enemy->unk8 > 33) {
-            Sprite *s = &enemy->s;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if (++enemy->aimTimer > 33) {
+            SpriteInstance *s = &enemy->s;
             s8 dx;
-            s->anim = gUnknown_080D1EAC[0].anim;
-            s->variant = gUnknown_080D1EAC[0].variant;
-            enemy->unk6 = 1;
+            s->animId = kBuzzerSprites[0].animId;
+            s->variant = kBuzzerSprites[0].variant;
+            enemy->hasFired = 1;
 
-            if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
+            if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
                 dx = +10;
             } else {
                 dx = -10;
             }
 
-            CreateBuzzerProjectile(enemy->qPos.x + Q_8_8(dx), enemy->qPos.y + Q(14), enemy->region[0], enemy->region[1], enemy->unkE);
+            BuzzerProjectile_Create(enemy->qPos.x + Q_8_8(dx), enemy->qPos.y + Q(14), enemy->region[0], enemy->region[1], enemy->aimAngle);
 
-            enemy->unk8 = 0;
-            gCurTask->main = Task_BuzzerMain;
+            enemy->aimTimer = 0;
+            gRunningTask->entryFn = Buzzer_TaskPatrol;
         }
     }
 }
 
-bool32 sub_805A04C(Buzzer *enemy)
+bool32 Buzzer_FindShotTarget(BuzzerBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
-    Player *p;
+    SpriteInstance *s = &enemy->s;
+    PlayerActor *p;
     s32 worldX;
     s32 worldY;
     s32 qWorldX;
@@ -235,20 +235,20 @@ bool32 sub_805A04C(Buzzer *enemy)
 
     worldX = I(enemy->qPos.x);
     worldY = I(enemy->qPos.y);
-    worldX = (TO_WORLD_POS_RAW(worldX, enemy->region[0]));
-    worldY = (TO_WORLD_POS_RAW(worldY, enemy->region[1]));
+    worldX = (WORLD_FROM_REGION_PX(worldX, enemy->region[0]));
+    worldY = (WORLD_FROM_REGION_PX(worldY, enemy->region[1]));
 
-    for (i = 0, qWorldX = Q(worldX); i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = EUC_GetPlayer(i);
+    for (i = 0, qWorldX = Q(worldX); i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = Badnik_GetPlayer(i);
         if (p == NULL)
             break;
 
-        dir = (u16)sa2__sub_8004418(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
+        dir = (u16)Sprite_CalcVectorAngle(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
 
-        if ((((u16)(dir - 1) <= 254) && (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))
-            || ((((u16)(dir + (-Q(1) - 1)) <= 254)) && !(s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))) {
+        if ((((u16)(dir - 1) <= 254) && (s->frameFlags & FRAME_BIT_MASK_X_FLIP))
+            || ((((u16)(dir + (-Q(1) - 1)) <= 254)) && !(s->frameFlags & FRAME_BIT_MASK_X_FLIP))) {
             if ((ABS(worldX - I(p->qWorldX)) < 100) && (ABS(worldY - I(p->qWorldY)) < 100)) {
-                enemy->unkE = dir;
+                enemy->aimAngle = dir;
                 return TRUE;
             }
         }
@@ -257,50 +257,50 @@ bool32 sub_805A04C(Buzzer *enemy)
     return FALSE;
 }
 
-void InitSpriteProjectile(BuzzerProjectile *enemy)
+void BuzzerProjectile_InitSprite(BuzzerShot *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_BUZZER_PROJ);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_BUZZER_PROJ);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1EC4[0].anim;
-    s->variant = gUnknown_080D1EC4[0].variant;
-    s->prevVariant = -1;
-    s->x = I(enemy->qPos.x) - gCamera.x;
-    s->y = I(enemy->qPos.y) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(19);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->animId = kBuzzerProjectileSprites[0].animId;
+    s->variant = kBuzzerProjectileSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = I(enemy->qPos.x) - gCameraState.x;
+    s->y = I(enemy->qPos.y) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-bool32 sub_805A194(BuzzerProjectile *proj)
+bool32 BuzzerProjectile_CheckPlayerCollision(BuzzerShot *proj)
 {
-    Sprite *s;
+    SpriteInstance *s;
     s32 worldX, worldY;
     u8 i;
 
-    Player *p = NULL;
+    PlayerActor *p = NULL;
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region[1]);
 
     s = &proj->s;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if ((!sub_802C080(p)) && sub_8020700(s, worldX, worldY, 1, p, 0)) {
-            if (p->framesInvincible == 0) {
-                sub_8020CE0(s, worldX, worldY, 1, p);
+        if ((!EntitiesManager_IsPlayerOutOfLocalPlay(p)) && Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0)) {
+            if (p->starPowerFrames == 0) {
+                Player_HurtOnSpriteHitbox(s, worldX, worldY, 1, p);
             }
 
             return TRUE;
@@ -310,12 +310,12 @@ bool32 sub_805A194(BuzzerProjectile *proj)
     return FALSE;
 }
 
-// NOTE: Like sub_80595FC, but (enemy->qPos.x < enemy->qRight) instead of <=.
-void sub_805A238(Buzzer *enemy)
+// NOTE: Like Condor_StepPatrol, but (enemy->qPos.x < enemy->qRight) instead of <=.
+void Buzzer_StepPatrol(BuzzerBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
+    SpriteInstance *s = &enemy->s;
 
-    if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+    if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
         if (enemy->qPos.x < enemy->qRight) {
             enemy->qPos.x += Q(1);
 
@@ -334,127 +334,127 @@ void sub_805A238(Buzzer *enemy)
     }
 }
 
-AnimCmdResult sub_805A27C(Buzzer *enemy)
+AnimStepResult Buzzer_UpdateSprite(BuzzerBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_805A2C0(Buzzer *enemy, EnemyUnknownStruc0 *param1)
+bool32 Buzzer_CheckPlayerHit(BuzzerBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_805A2EC(Buzzer *enemy)
+bool32 Buzzer_HandleDefeatOrDespawn(BuzzerBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_805A2C0(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnk10.x;
-    unk.posY = enemy->qUnk10.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Buzzer_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qSpawnPos.x;
+    ctx.posY = enemy->qSpawnPos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Buzzer(struct Task *t)
+void Buzzer_OnDestroy(struct TaskNode *t)
 {
-    Buzzer *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    BuzzerBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }
 
-void CreateBuzzerProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u16 param4)
+void BuzzerProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u16 aimAngle)
 {
-    struct Task *t = TaskCreate(Task_BuzzerProjectileInit, sizeof(BuzzerProjectile), 0x4040, 0, TaskDestructor_BuzzerProjectile);
-    BuzzerProjectile *proj = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(BuzzerProjectile_TaskFly, sizeof(BuzzerShot), 0x4040, 0, BuzzerProjectile_OnDestroy);
+    BuzzerShot *proj = TASK_PAYLOAD(t);
 
     proj->qPos.x = qPosX;
     proj->qPos.y = qPosY;
-    proj->qUnk8.x = qPosX;
-    proj->qUnk8.y = qPosY;
+    proj->reserved08.x = qPosX;
+    proj->reserved08.y = qPosY;
     proj->region[0] = regionX;
     proj->region[1] = regionY;
-    proj->theta = param4;
+    proj->theta = aimAngle;
 
     // CpuFill16(0, &proj->reserved.b, sizeof(proj->reserved.b));
 
-    InitSpriteProjectile(proj);
+    BuzzerProjectile_InitSprite(proj);
 }
 
-void Task_BuzzerProjectileInit(void)
+void BuzzerProjectile_TaskFly(void)
 {
-    BuzzerProjectile *proj = TASK_DATA(gCurTask);
-    sub_805A3E4(proj);
-    sub_805A464(proj);
-    sub_805A194(proj);
+    BuzzerShot *proj = TASK_PAYLOAD(gRunningTask);
+    BuzzerProjectile_UpdatePosition(proj);
+    BuzzerProjectile_UpdateSprite(proj);
+    BuzzerProjectile_CheckPlayerCollision(proj);
 
-    if (sub_805A424(proj) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (BuzzerProjectile_CheckOffScreen(proj) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-void sub_805A3E4(BuzzerProjectile *proj)
+void BuzzerProjectile_UpdatePosition(BuzzerShot *proj)
 {
-    proj->qPos.y += SIN_24_8(((proj->theta >> 2) & 0xFF) * 4) * 2;
-    proj->qPos.x += COS_24_8(((proj->theta >> 2) & 0xFF) * 4) * 2;
+    proj->qPos.y += SIN_AS_Q8(((proj->theta >> 2) & 0xFF) * 4) * 2;
+    proj->qPos.x += COS_AS_Q8(((proj->theta >> 2) & 0xFF) * 4) * 2;
 }
 
-bool32 sub_805A424(BuzzerProjectile *proj)
+bool32 BuzzerProjectile_CheckOffScreen(BuzzerShot *proj)
 {
     s16 screenX, screenY;
-    screenX = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region[0]) - gCamera.x;
-    screenY = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region[1]) - gCamera.y;
+    screenX = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region[0]) - gCameraState.x;
+    screenY = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region[1]) - gCameraState.y;
 
     // TODO: This condition is weird, can we check it differently?
-    if (!isBetween(screenX, 0, DISPLAY_WIDTH + 1) || !isBetween(screenY, 0, DISPLAY_HEIGHT + 1)) {
+    if (!IN_HALF_OPEN_RANGE(screenX, 0, DISPLAY_WIDTH + 1) || !IN_HALF_OPEN_RANGE(screenY, 0, DISPLAY_HEIGHT + 1)) {
         return TRUE;
     }
 
     return FALSE;
 }
 
-AnimCmdResult sub_805A464(BuzzerProjectile *proj)
+AnimStepResult BuzzerProjectile_UpdateSprite(BuzzerShot *proj)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &proj->s;
-    s->x = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region[1]) - gCamera.y;
+    SpriteInstance *s = &proj->s;
+    s->x = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-void TaskDestructor_BuzzerProjectile(struct Task *t)
+void BuzzerProjectile_OnDestroy(struct TaskNode *t)
 {
-    BuzzerProjectile *proj = TASK_DATA(t);
-    VramFree(proj->s.tiles);
+    BuzzerShot *proj = TASK_PAYLOAD(t);
+    VramHeap_Release(proj->s.tiles);
 }

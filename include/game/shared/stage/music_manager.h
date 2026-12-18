@@ -1,32 +1,32 @@
-#ifndef GUARD_STAGE_MUSIC_MANAGER_H
-#define GUARD_STAGE_MUSIC_MANAGER_H
+#ifndef INC_GAME_SHARED_STAGE_MUSIC_MANAGER_H
+#define INC_GAME_SHARED_STAGE_MUSIC_MANAGER_H
 
 #include "global.h"
 
-#if (GAME <= GAME_SA2)
-void CreateStageMusicManager(void);
-#elif (GAME == GAME_SA3)
-void CreateStageMusicManager(u16 song);
-void sub_80299D4(u16 songId);
-void sub_80299FC();
-void sub_8029A18(u16 songId);
+#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2)
+void MusManager_StartStageTask(void);
+#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
+void MusManager_StartStageTask(u16 song);
+void MusManager_RequestSong(u16 songId);
+void MusManager_StopAndSuspend();
+void MusManager_ResumeWithSong(u16 songId);
 #endif
 extern const u16 gLevelSongs[];
 
 // SA12: game/globals.h
-typedef struct MusicManagerState {
-    u8 unk0;
-    u8 unk1;
-    u8 unk2;
-    u8 unk3;
-    u8 unk4;
-    u8 unk5;
-    u16 fadeoutSpeed;
-#if (GAME == GAME_SA3)
+typedef struct MusManagerRequests {
+    u8 suspended;
+    u8 songStartRequest;
+    u8 invincibilityMusicRequest;
+    u8 oneUpJingleRequest;
+    u8 drowningMusicRequest;
+    u8 fadeInOnResume;
+    u16 fadeRequestSpeed;
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
     u16 song;
 #endif
-} MusicManagerState; /* size: 0xC */
+} MusManagerRequests; /* size: 0xC */
 
-extern MusicManagerState gMusicManagerState;
+extern MusManagerRequests gMusManagerRequests;
 
-#endif // GUARD_STAGE_MUSIC_MANAGER_H
+#endif // INC_GAME_SHARED_STAGE_MUSIC_MANAGER_H

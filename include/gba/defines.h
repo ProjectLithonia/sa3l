@@ -79,14 +79,14 @@ extern void (*INTR_VECTOR)(void);
 
 extern uint8_t EWRAM_START[EWRAM_SIZE];
 extern uint8_t IWRAM_START[IWRAM_SIZE];
-extern ColorRaw PLTT[PLTT_SIZE/sizeof(uint16_t)];
-#define BG_PLTT  ((ColorRaw*)&PLTT[0])
-#define OBJ_PLTT ((ColorRaw*)&PLTT[BG_PLTT_SIZE/sizeof(uint16_t)])
+extern ColorBits PLTT[PLTT_SIZE/sizeof(uint16_t)];
+#define BG_PLTT  ((ColorBits*)&PLTT[0])
+#define OBJ_PLTT ((ColorBits*)&PLTT[BG_PLTT_SIZE/sizeof(uint16_t)])
 extern uint8_t OAM[OAM_SIZE];
 
 #define BG_VRAM           &VRAM[0]
 #define BG_CHAR_ADDR(n)   (((u8*)BG_VRAM) + (0x4000 * (n)))
-#define BG_CHAR_ADDR_FROM_BGCNT(bg)   (BG_VRAM + ((gBgCntRegs[bg] & BGCNT_CHARBASE(0x3)) << 12))
+#define BG_CHAR_ADDR_FROM_BGCNT(bg)   (BG_VRAM + ((gBgControlRegs[bg] & BGCNT_CHARBASE(0x3)) << 12))
 #define BG_SCREEN_ADDR(n) (void*)(((u8*)BG_VRAM) + (0x800 * (n)))
 #define BG_TILE_ADDR(n)   (void*)(((u8*)BG_VRAM) + (0x80 * (n)))
 
@@ -116,7 +116,7 @@ extern uint8_t OAM[OAM_SIZE];
 
 #define BG_VRAM           VRAM
 #define BG_CHAR_ADDR(n)   (void*)(BG_VRAM + ((n) << 14))
-#define BG_CHAR_ADDR_FROM_BGCNT(bg)   ((u8*)BG_VRAM + ((gBgCntRegs[bg] & BGCNT_CHARBASE(0x3)) << 12))
+#define BG_CHAR_ADDR_FROM_BGCNT(bg)   ((u8*)BG_VRAM + ((gBgControlRegs[bg] & BGCNT_CHARBASE(0x3)) << 12))
 // TODO: Maybe rename BG_SCREEN_ADDR
 #define BG_SCREEN_ADDR(n) (void*)(((u8*)BG_VRAM) + (0x800 * (n)))
 #define BG_TILE_ADDR(n)   (void*)(((u8*)BG_VRAM) + (0x80 * (n)))

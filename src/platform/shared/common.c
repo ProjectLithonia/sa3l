@@ -14,7 +14,7 @@ u16 INTR_CHECK = 0;
 
 void IntrMain(void);
 
-IntrFunc INTR_VECTOR = IntrMain;
+IrqHandler INTR_VECTOR = IntrMain;
 
 void IntrMain(void)
 {
@@ -48,7 +48,7 @@ void IntrMain(void)
 found_instr:
     REG_IF = flag;
 
-    gIntrTable[index]();
+    gIrqVectorTable[index]();
 
 #undef CHECK_INTR
 }

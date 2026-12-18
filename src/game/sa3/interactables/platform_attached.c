@@ -20,71 +20,71 @@
 // Platform that is connected to a hook and rotates around it.
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Hitbox reserved;
-    /* 0x3C */ Sprite2 s2;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance sprPlatform;
+    /* 0x34 */ HitboxSlot reserved;
+    /* 0x3C */ SpriteInstanceHb2 sprArmLink;
     /* 0x6C */ s32 qWorldX;
     /* 0x70 */ s32 qWorldY;
-    /* 0x74 */ s32 qHookWorldX;
-    /* 0x78 */ s32 qHookWorldY;
-    /* 0x7C */ s16 unk7C;
-    /* 0x7E */ s16 qRadius;
+    /* 0x74 */ s32 qPivotX;
+    /* 0x78 */ s32 qPivotY;
+    /* 0x7C */ s16 angularSpeed;
+    /* 0x7E */ s16 qArmLength;
     /* 0x80 */ u16 angle;
-} PlatformAttached;
+} AttachedPlatformEntity;
 
-void Task_AttachedPlatformInit(void);
-void sub_803EBE0(Sprite *s, Sprite2 *s2);
-void sub_803EA98(void);
-void sub_803ECE4(void);
-static void UpdateAngle(void);
-void TaskDestructor_AttachedPlatform(struct Task *);
+void AttachedPlatform_TaskOrbit(void);
+void AttachedPlatform_InitSprites(SpriteInstance *s, SpriteInstanceHb2 *s2);
+void AttachedPlatform_CarryPlayers(void);
+void AttachedPlatform_DisplayOrDestroy(void);
+static void AttachedPlatform_UpdateAngle(void);
+void AttachedPlatform_OnDestroy(struct TaskNode *);
 
-void CreateEntity_AttachedPlatform(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void AttachedPlatform_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_AttachedPlatformInit, sizeof(PlatformAttached), 0x2100, 0, TaskDestructor_AttachedPlatform);
-    PlatformAttached *platform = TASK_DATA(t);
-    Sprite *s = &platform->s;
-    Sprite2 *s2 = &platform->s2;
+    struct TaskNode *t = Tasks_Spawn(AttachedPlatform_TaskOrbit, sizeof(AttachedPlatformEntity), 0x2100, 0, AttachedPlatform_OnDestroy);
+    AttachedPlatformEntity *platform = TASK_PAYLOAD(t);
+    SpriteInstance *s = &platform->sprPlatform;
+    SpriteInstanceHb2 *s2 = &platform->sprArmLink;
     s32 diameter;
     s32 qDirX, qDirY;
 
     platform->base.regionX = regionX;
     platform->base.regionY = regionY;
-    platform->base.me = me;
-    platform->base.meX = me->x;
+    platform->base.placement = me;
+    platform->base.savedPlacementX = me->x;
     platform->base.id = id;
 
-    diameter = ((me->d.uData[3] * TILE_WIDTH) * 2) + 128;
+    diameter = ((me->params.rawParams[3] * TILE_WIDTH) * 2) + 128;
 
-    if (me->d.sData[0] != 0) {
+    if (me->params.signedParams[0] != 0) {
         diameter = -diameter;
     }
 
-    platform->unk7C = diameter;
-    platform->qRadius = Q(me->d.uData[2] * TILE_WIDTH) + Q(1);
+    platform->angularSpeed = diameter;
+    platform->qArmLength = Q(me->params.rawParams[2] * TILE_WIDTH) + Q(1);
     platform->angle = 0;
 
-    platform->qHookWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    platform->qHookWorldY = Q(TO_WORLD_POS(me->y, regionY));
+    platform->qPivotX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    platform->qPivotY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
 
-    qDirX = SIN_24_8(platform->angle);
-    qDirY = COS_24_8(platform->angle);
+    qDirX = SIN_AS_Q8(platform->angle);
+    qDirY = COS_AS_Q8(platform->angle);
 
     // TODO: Why is this set to an I() value?
-    platform->qWorldX = I(platform->qHookWorldX + Q_MUL(qDirX, platform->qRadius));
-    platform->qWorldY = I(platform->qHookWorldY + Q_MUL(qDirY, platform->qRadius));
+    platform->qWorldX = I(platform->qPivotX + FIXED_MUL_8(qDirX, platform->qArmLength));
+    platform->qWorldY = I(platform->qPivotY + FIXED_MUL_8(qDirY, platform->qArmLength));
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_803EBE0(s, s2);
+    AttachedPlatform_InitSprites(s, s2);
 }
 
-void sub_803EA98(void)
+void AttachedPlatform_CarryPlayers(void)
 {
-    PlatformAttached *platform = TASK_DATA(gCurTask);
-    Sprite *s = &platform->s;
-    Player *p;
+    AttachedPlatformEntity *platform = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &platform->sprPlatform;
+    PlayerActor *p;
     s32 dx, dy;
     s32 qDirX, qDirY;
     u8 i;
@@ -92,33 +92,33 @@ void sub_803EA98(void)
     dx = platform->qWorldX;
     dy = platform->qWorldY;
 
-    qDirX = SIN_24_8(platform->angle);
-    qDirY = COS_24_8(platform->angle);
+    qDirX = SIN_AS_Q8(platform->angle);
+    qDirY = COS_AS_Q8(platform->angle);
 
-    platform->qWorldX = (platform->qHookWorldX + Q_MUL(qDirX, platform->qRadius));
-    platform->qWorldY = (platform->qHookWorldY + Q_MUL(qDirY, platform->qRadius));
+    platform->qWorldX = (platform->qPivotX + FIXED_MUL_8(qDirX, platform->qArmLength));
+    platform->qWorldY = (platform->qPivotY + FIXED_MUL_8(qDirY, platform->qArmLength));
 
     dx = dx - platform->qWorldX;
     dy = dy - platform->qWorldY;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_B(i);
 
-        if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) && !sub_802C0D4(p)) {
+        if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) && !EntitiesManager_IsPlayerIntangible(p)) {
             u32 res;
 
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
                 p->qWorldX -= dx;
                 p->qWorldY -= dy;
 
-                if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                     p->qWorldY -= Q(1);
                 } else {
                     p->qWorldY += Q(1);
                 }
             }
 
-            res = sub_8020950(s, I(platform->qWorldX), I(platform->qWorldY), p, 0);
+            res = Player_CollideSolidSprite(s, I(platform->qWorldX), I(platform->qWorldY), p, 0);
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
             }
@@ -126,135 +126,135 @@ void sub_803EA98(void)
     }
 }
 
-void sub_803EBE0(Sprite *s, Sprite2 *s2)
+void AttachedPlatform_InitSprites(SpriteInstance *s, SpriteInstanceHb2 *s2)
 {
     u16 tileSizes[2];
     u16 anims[2];
     u16 patterns[2];
     void *tiles;
 
-    if ((gStageData.zone == ZONE_2) || ((gStageData.zone != ZONE_6) && (gStageData.act == 9))) {
-        tileSizes[0] = MAX_TILES_VARIANT(ANIM_PLATFORM_2_2, 0);
-        anims[0] = ANIM_PLATFORM_2_2;
+    if ((gStageData.zone == ZONE_INDEX_1) || ((gStageData.zone != ZONE_INDEX_5) && (gStageData.act == 9))) {
+        tileSizes[0] = ANIM_TILE_BUDGET_VARIANT(ANIMATION_PLATFORM_2_2, 0);
+        anims[0] = ANIMATION_PLATFORM_2_2;
         patterns[0] = 0;
 
-        tileSizes[1] = MAX_TILES_VARIANT(ANIM_BUNGEE_CORD, 0);
-        anims[1] = ANIM_BUNGEE_CORD;
+        tileSizes[1] = ANIM_TILE_BUDGET_VARIANT(ANIMATION_BUNGEE_CORD, 0);
+        anims[1] = ANIMATION_BUNGEE_CORD;
         patterns[1] = 0;
     } else {
-        tileSizes[0] = MAX_TILES_VARIANT(ANIM_ATTACHED_PLATFORM, 0);
-        anims[0] = ANIM_ATTACHED_PLATFORM;
+        tileSizes[0] = ANIM_TILE_BUDGET_VARIANT(ANIMATION_ATTACHED_PLATFORM, 0);
+        anims[0] = ANIMATION_ATTACHED_PLATFORM;
         patterns[0] = 0;
 
-        tileSizes[1] = MAX_TILES_VARIANT(ANIM_ATTACHED_PLATFORM, 2);
-        anims[1] = ANIM_ATTACHED_PLATFORM;
+        tileSizes[1] = ANIM_TILE_BUDGET_VARIANT(ANIMATION_ATTACHED_PLATFORM, 2);
+        anims[1] = ANIMATION_ATTACHED_PLATFORM;
         patterns[1] = 2;
     }
 
-    tiles = VramMalloc(tileSizes[0] + tileSizes[1]);
+    tiles = VramHeap_Acquire(tileSizes[0] + tileSizes[1]);
     s->tiles = tiles;
-    s->anim = anims[0];
+    s->animId = anims[0];
     s->variant = patterns[0];
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 
     tiles += tileSizes[0] * TILE_SIZE_4BPP;
     s2->tiles = tiles;
-    s2->anim = anims[1];
+    s2->animId = anims[1];
     s2->variant = patterns[1];
-    s2->oamFlags = SPRITE_OAM_ORDER(25);
-    s2->animCursor = 0;
-    s2->qAnimDelay = Q(0);
-    s2->prevVariant = -1;
-    s2->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s2->palId = 0;
-    s2->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s2->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation((Sprite *)s2);
+    s2->oamOrderBits = SPRITE_OAM_ORDER_BITS(25);
+    s2->scriptPos = 0;
+    s2->qFrameTimer = Q(0);
+    s2->lastVariantId = -1;
+    s2->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s2->paletteSlot = 0;
+    s2->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s2->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step((SpriteInstance *)s2);
 }
 
-void sub_803ECE4()
+void AttachedPlatform_DisplayOrDestroy()
 {
-    PlatformAttached *platform = TASK_DATA(gCurTask);
-    Sprite *s = &platform->s;
-    Sprite2 *s2 = &platform->s2;
-    MapEntity *me = platform->base.me;
-    Player *p;
+    AttachedPlatformEntity *platform = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &platform->sprPlatform;
+    SpriteInstanceHb2 *s2 = &platform->sprArmLink;
+    EntityPlacement *me = platform->base.placement;
+    PlayerActor *p;
     s32 qHookWorldX, qHookWorldY;
     s32 hookWorldX, hookWorldY;
     s32 hookScreenX, hookScreenY;
     s16 i;
     s32 qRadMax;
 
-    qHookWorldX = platform->qHookWorldX;
-    qHookWorldY = platform->qHookWorldY;
+    qHookWorldX = platform->qPivotX;
+    qHookWorldY = platform->qPivotY;
 
     hookWorldX = I(qHookWorldX);
     hookWorldY = I(qHookWorldY);
 
-    hookScreenX = hookWorldX - gCamera.x;
-    hookScreenY = hookWorldY - gCamera.y;
+    hookScreenX = hookWorldX - gCameraState.x;
+    hookScreenY = hookWorldY - gCameraState.y;
 
-    if (!sub_802C140(hookWorldX, hookWorldY, hookScreenX, hookScreenY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V1(i);
+    if (!EntitiesManager_IsWorldOrScreenPtActive(hookWorldX, hookWorldY, hookScreenX, hookScreenY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_B(i);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, platform->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, platform->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
         s32 qRad;
         s32 qDirX, qDirY;
 
-        UpdateSpriteAnimation((Sprite *)s2);
+        SpriteAnim_Step((SpriteInstance *)s2);
 
-        qDirX = SIN_24_8(platform->angle);
-        qDirY = COS_24_8(platform->angle);
+        qDirX = SIN_AS_Q8(platform->angle);
+        qDirY = COS_AS_Q8(platform->angle);
 
-        qRadMax = platform->qRadius - Q(22);
+        qRadMax = platform->qArmLength - Q(22);
 
         for (qRad = 0; qRad < qRadMax;) {
             qRad += Q(22);
 
-            s2->x = I(qHookWorldX + Q_MUL(qDirX, qRad)) - gCamera.x;
-            s2->y = I(qHookWorldY + Q_MUL(qDirY, qRad)) - gCamera.y;
+            s2->x = I(qHookWorldX + FIXED_MUL_8(qDirX, qRad)) - gCameraState.x;
+            s2->y = I(qHookWorldY + FIXED_MUL_8(qDirY, qRad)) - gCameraState.y;
 
-            DisplaySprite((Sprite *)s2);
+            SpriteDraw_Emit((SpriteInstance *)s2);
         }
 
-        s->x = I(qHookWorldX + Q_MUL(qDirX, platform->qRadius)) - gCamera.x;
-        s->y = I(qHookWorldY + Q_MUL(qDirY, platform->qRadius)) - gCamera.y;
+        s->x = I(qHookWorldX + FIXED_MUL_8(qDirX, platform->qArmLength)) - gCameraState.x;
+        s->y = I(qHookWorldY + FIXED_MUL_8(qDirY, platform->qArmLength)) - gCameraState.y;
 
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void Task_AttachedPlatformInit(void)
+void AttachedPlatform_TaskOrbit(void)
 {
-    UpdateAngle();
-    sub_803EA98();
-    sub_803ECE4();
+    AttachedPlatform_UpdateAngle();
+    AttachedPlatform_CarryPlayers();
+    AttachedPlatform_DisplayOrDestroy();
 }
 
-void UpdateAngle(void)
+void AttachedPlatform_UpdateAngle(void)
 {
-    PlatformAttached *platform = TASK_DATA(gCurTask);
-    platform->angle = ((gStageData.timer * platform->unk7C) << 14) >> 22;
+    AttachedPlatformEntity *platform = TASK_PAYLOAD(gRunningTask);
+    platform->angle = ((gStageData.timer * platform->angularSpeed) << 14) >> 22;
 }
 
-void TaskDestructor_AttachedPlatform(struct Task *t)
+void AttachedPlatform_OnDestroy(struct TaskNode *t)
 {
-    PlatformAttached *platform = TASK_DATA(t);
-    VramFree(platform->s.tiles);
+    AttachedPlatformEntity *platform = TASK_PAYLOAD(t);
+    VramHeap_Release(platform->sprPlatform.tiles);
 }

@@ -3,396 +3,396 @@
 #include "trig.h"
 #include "malloc_vram.h"
 #include "game/shared/stage/camera.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/shared/stage/entity.h"
 #include "game/sa3/stage/stage.h"
 
-typedef enum UutsuboType {
-    MKTYPE_A,
-    MKTYPE_B,
-} UutsuboType;
+typedef enum MuukadenType {
+    MUUKADEN_LAYOUT_FIRST,
+    MUUKADEN_LAYOUT_SECOND,
+} MuukadenType;
 
-typedef struct Muukaden {
-    /* 0x00 */ MapEntity *me;
+typedef struct MuukadenBadnik {
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
-    /* 0x07 */ u8 unk7;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 pad06;
+    /* 0x07 */ u8 movingParts;
     /* 0x08 */ s8 dir;
-    /* 0x07 */ u16 unkA[5];
+    /* 0x07 */ u16 wavePhases[5];
     /* 0x14 */ u16 region[2];
-    /* 0x18 */ u16 unk18;
-    /* 0x1A */ u16 unk1A;
-    /* 0x2C */ Vec2_32 qUnk1C;
+    /* 0x18 */ u16 releaseTimer;
+    /* 0x1A */ u16 sidePartTimer;
+    /* 0x2C */ PointS32 reserved1C;
     /* 0x24 */ s32 qLeft;
     /* 0x28 */ s32 qRight;
-    /* 0x2C */ Vec2_32 qUnk2C;
+    /* 0x2C */ PointS32 reserved2C;
     /* 0x34 */ s32 qTop;
     /* 0x38 */ s32 qBottom;
-    /* 0x3C */ Vec2_32 qUnk3C[4];
-    /* 0x5C */ Vec2_32 qUnk5C;
-    /* 0x64 */ Vec2_32 qPos;
-    /* 0x6C */ SpriteTransform tf;
-    /* 0x78 */ Sprite2 sprites[5];
-} Muukaden; /* 0x168 */
+    /* 0x3C */ PointS32 qSegmentPos[4];
+    /* 0x5C */ PointS32 qBasePos;
+    /* 0x64 */ PointS32 qPos;
+    /* 0x6C */ SpriteAffineParams tf;
+    /* 0x78 */ SpriteInstanceHb2 sprites[5];
+} MuukadenBadnik; /* 0x168 */
 
-void Task_Muukaden(void);
-void TaskDestructor_Muukaden(struct Task *t);
-void Task_8062B90(void);
-void Task_8062C4C(void);
-void sub_8062CFC(Muukaden *enemy);
-bool32 sub_8062EF8(Muukaden *enemy, Vec2_32 *arg1, u8 arg2);
-bool32 sub_8062FC0(Muukaden *enemy);
-void sub_80631F8(Muukaden *enemy);
-bool32 sub_8063260(Muukaden *enemy);
-void sub_8063514(Sprite2 *s, SpriteTransform *tf, u8 type, u8 arg3);
-void sub_806359C(Sprite2 *s, SpriteTransform *tf, Muukaden *enemy);
-bool32 sub_80630AC(Muukaden *enemy, UNUSED Sprite2 *s, UNUSED Vec2_32 *param2);
-bool32 sub_8063324(Muukaden *enemy);
-bool32 sub_8063574(Muukaden *enemy, Sprite2 *sprCurr, Vec2_32 *qParam2, EnemyUnknownStruc0 *strc);
+void Muukaden_TaskReleaseSegments(void);
+void Muukaden_OnDestroy(struct TaskNode *t);
+void Muukaden_TaskCrawlOut(void);
+void Muukaden_TaskCrawlBack(void);
+void Muukaden_CycleSidePartAnims(MuukadenBadnik *enemy);
+bool32 Muukaden_MoveBodyPart(MuukadenBadnik *enemy, PointS32 *qPartPos, u8 partIndex);
+bool32 Muukaden_DetectPlayerAhead(MuukadenBadnik *enemy);
+void Muukaden_UpdateHeadSprite(MuukadenBadnik *enemy);
+bool32 Muukaden_UpdateSegmentSprites(MuukadenBadnik *enemy);
+void Muukaden_SetupSpriteOrientation(SpriteInstanceHb2 *s, SpriteAffineParams *tf, u8 type, u8 affineIndexOffset);
+void Muukaden_ApplyFacing(SpriteInstanceHb2 *s, SpriteAffineParams *tf, MuukadenBadnik *enemy);
+bool32 Muukaden_CheckDefeatOrDespawn(MuukadenBadnik *enemy, UNUSED SpriteInstanceHb2 *s, UNUSED PointS32 *qHeadPos);
+bool32 Muukaden_UpdateSidePartSprites(MuukadenBadnik *enemy);
+bool32 Muukaden_CheckPartPlayerContact(MuukadenBadnik *enemy, SpriteInstanceHb2 *sprCurr, PointS32 *qPartPos, BadnikHitContext *hitCtx);
 
-extern TileInfo2 gUnknown_080D20C4[9];
+extern TileLoadEntryAnimFirst kMuukadenSprites[9];
 
-void CreateMuukaden(Muukaden *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Muukaden_Init(MuukadenBadnik *enemy, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     u8 i;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
     enemy->qPos.x = Q(me->x * TILE_WIDTH);
     enemy->qPos.y = Q(me->y * TILE_WIDTH);
-    enemy->qUnk5C.x = enemy->qPos.x;
-    enemy->qUnk5C.y = enemy->qPos.y;
-    enemy->unk18 = 0;
-    enemy->unk1A = 0;
-    enemy->unk7 = 0;
+    enemy->qBasePos.x = enemy->qPos.x;
+    enemy->qBasePos.y = enemy->qPos.y;
+    enemy->releaseTimer = 0;
+    enemy->sidePartTimer = 0;
+    enemy->movingParts = 0;
     enemy->tf.rotation = 0;
-    enemy->qLeft = enemy->qUnk5C.x + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->qRight = enemy->qLeft + Q(me->d.uData[2] * TILE_WIDTH);
-    enemy->qTop = enemy->qUnk5C.y + Q(me->d.sData[1] * TILE_WIDTH);
-    enemy->qBottom = enemy->qTop + Q(me->d.uData[3] * TILE_WIDTH);
-    enemy->qUnk2C.x = Q(me->d.uData[2] * TILE_WIDTH);
-    enemy->qUnk2C.y = Q(me->d.uData[3] * TILE_WIDTH);
+    enemy->qLeft = enemy->qBasePos.x + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
+    enemy->qTop = enemy->qBasePos.y + Q(me->params.signedParams[1] * TILE_WIDTH);
+    enemy->qBottom = enemy->qTop + Q(me->params.rawParams[3] * TILE_WIDTH);
+    enemy->reserved2C.x = Q(me->params.rawParams[2] * TILE_WIDTH);
+    enemy->reserved2C.y = Q(me->params.rawParams[3] * TILE_WIDTH);
 
-    if (8 & me->d.uData[4]) {
+    if (8 & me->params.rawParams[4]) {
         enemy->dir = -1;
     } else {
         enemy->dir = +1;
     }
 
     for (i = 0; i < 4; i++) {
-        enemy->qUnk3C[i].x = enemy->qUnk5C.x;
-        enemy->qUnk3C[i].y = enemy->qUnk5C.y;
-        enemy->unkA[i] = 0;
+        enemy->qSegmentPos[i].x = enemy->qBasePos.x;
+        enemy->qSegmentPos[i].y = enemy->qBasePos.y;
+        enemy->wavePhases[i] = 0;
     }
-    enemy->unkA[i] = 0;
+    enemy->wavePhases[i] = 0;
 
 #ifndef NON_MATCHING
     // TODO: Fake-match
     asm("");
 #endif
-    CpuFill16(0, &enemy->sprites[0].hitboxes[1].b, sizeof(enemy->sprites[0].hitboxes[1].b));
-    CpuFill16(0, &enemy->sprites[1].hitboxes[1].b, sizeof(enemy->sprites[1].hitboxes[1].b));
-    CpuFill16(0, &enemy->sprites[2].hitboxes[1].b, sizeof(enemy->sprites[2].hitboxes[1].b));
-    CpuFill16(0, &enemy->sprites[3].hitboxes[1].b, sizeof(enemy->sprites[3].hitboxes[1].b));
-    CpuFill16(0, &enemy->sprites[4].hitboxes[1].b, sizeof(enemy->sprites[4].hitboxes[1].b));
+    CpuFill16(0, &enemy->sprites[0].hitboxSlots[1].bounds, sizeof(enemy->sprites[0].hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->sprites[1].hitboxSlots[1].bounds, sizeof(enemy->sprites[1].hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->sprites[2].hitboxSlots[1].bounds, sizeof(enemy->sprites[2].hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->sprites[3].hitboxSlots[1].bounds, sizeof(enemy->sprites[3].hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->sprites[4].hitboxSlots[1].bounds, sizeof(enemy->sprites[4].hitboxSlots[1].bounds));
 
-    CpuFill16(0, &enemy->sprites[0].hitboxes[0].b, sizeof(enemy->sprites[0].hitboxes[0].b));
-    CpuFill16(0, &enemy->sprites[1].hitboxes[0].b, sizeof(enemy->sprites[1].hitboxes[0].b));
-    CpuFill16(0, &enemy->sprites[2].hitboxes[0].b, sizeof(enemy->sprites[2].hitboxes[0].b));
-    CpuFill16(0, &enemy->sprites[3].hitboxes[0].b, sizeof(enemy->sprites[3].hitboxes[0].b));
-    CpuFill16(0, &enemy->sprites[4].hitboxes[0].b, sizeof(enemy->sprites[4].hitboxes[0].b));
+    CpuFill16(0, &enemy->sprites[0].hitboxSlots[0].bounds, sizeof(enemy->sprites[0].hitboxSlots[0].bounds));
+    CpuFill16(0, &enemy->sprites[1].hitboxSlots[0].bounds, sizeof(enemy->sprites[1].hitboxSlots[0].bounds));
+    CpuFill16(0, &enemy->sprites[2].hitboxSlots[0].bounds, sizeof(enemy->sprites[2].hitboxSlots[0].bounds));
+    CpuFill16(0, &enemy->sprites[3].hitboxSlots[0].bounds, sizeof(enemy->sprites[3].hitboxSlots[0].bounds));
+    CpuFill16(0, &enemy->sprites[4].hitboxSlots[0].bounds, sizeof(enemy->sprites[4].hitboxSlots[0].bounds));
 }
 
-void sub_8062800(Muukaden *enemy, u8 type)
+void Muukaden_InitSprites(MuukadenBadnik *enemy, u8 type)
 {
-    SpriteTransform *tf;
-    Sprite2 *s;
+    SpriteAffineParams *tf;
+    SpriteInstanceHb2 *s;
     u8 *vram;
     u8 timer;
 
     tf = &enemy->tf;
     timer = gStageData.timer & 7;
-    vram = VramMalloc(0x40U);
+    vram = VramHeap_Acquire(0x40U);
     s = &enemy->sprites[1];
     s->tiles = vram;
-    vram += (gUnknown_080D20C4[1].numTiles * TILE_SIZE_4BPP);
-    s->anim = gUnknown_080D20C4[1].anim;
-    s->variant = gUnknown_080D20C4[1].variant;
-    s->prevVariant = 0xFF;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    sub_8063514(s, tf, type, timer);
-    UpdateSpriteAnimation((Sprite *)s);
+    vram += (kMuukadenSprites[1].tileCount * TILE_SIZE_4BPP);
+    s->animId = kMuukadenSprites[1].animId;
+    s->variant = kMuukadenSprites[1].variant;
+    s->lastVariantId = 0xFF;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    Muukaden_SetupSpriteOrientation(s, tf, type, timer);
+    SpriteAnim_Step((SpriteInstance *)s);
 
     s = &enemy->sprites[0];
     enemy->sprites[0].tiles = vram;
-    vram += (gUnknown_080D20C4->numTiles * TILE_SIZE_4BPP);
-    s->anim = gUnknown_080D20C4->anim;
-    s->variant = gUnknown_080D20C4->variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    sub_8063514(s, tf, type, timer);
-    UpdateSpriteAnimation((Sprite *)s);
+    vram += (kMuukadenSprites->tileCount * TILE_SIZE_4BPP);
+    s->animId = kMuukadenSprites->animId;
+    s->variant = kMuukadenSprites->variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    Muukaden_SetupSpriteOrientation(s, tf, type, timer);
+    SpriteAnim_Step((SpriteInstance *)s);
 
     s = &enemy->sprites[2];
     s->tiles = vram;
-    vram += (gUnknown_080D20C4[2].numTiles * TILE_SIZE_4BPP);
-    s->anim = gUnknown_080D20C4[2].anim;
-    s->variant = gUnknown_080D20C4[2].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    sub_8063514(s, tf, type, timer);
-    UpdateSpriteAnimation((Sprite *)s);
+    vram += (kMuukadenSprites[2].tileCount * TILE_SIZE_4BPP);
+    s->animId = kMuukadenSprites[2].animId;
+    s->variant = kMuukadenSprites[2].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    Muukaden_SetupSpriteOrientation(s, tf, type, timer);
+    SpriteAnim_Step((SpriteInstance *)s);
 
     s = &enemy->sprites[3];
     s->tiles = vram;
     vram += 8 * TILE_SIZE_4BPP;
     if (type == 0) {
-        s->anim = gUnknown_080D20C4[5].anim;
-        s->variant = gUnknown_080D20C4[5].variant;
+        s->animId = kMuukadenSprites[5].animId;
+        s->variant = kMuukadenSprites[5].variant;
     } else {
-        s->anim = gUnknown_080D20C4[8].anim;
-        s->variant = gUnknown_080D20C4[8].variant;
+        s->animId = kMuukadenSprites[8].animId;
+        s->variant = kMuukadenSprites[8].variant;
     }
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x1000;
-    UpdateSpriteAnimation((Sprite *)s);
+    SpriteAnim_Step((SpriteInstance *)s);
 
     s = &enemy->sprites[4];
     s->tiles = vram;
     if (type == 0) {
-        s->anim = gUnknown_080D20C4[5].anim;
-        s->variant = gUnknown_080D20C4[5].variant;
+        s->animId = kMuukadenSprites[5].animId;
+        s->variant = kMuukadenSprites[5].variant;
     } else {
-        s->anim = gUnknown_080D20C4[8].anim;
-        s->variant = gUnknown_080D20C4[8].variant;
+        s->animId = kMuukadenSprites[8].animId;
+        s->variant = kMuukadenSprites[8].variant;
     }
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x1000;
-    UpdateSpriteAnimation((Sprite *)s);
+    SpriteAnim_Step((SpriteInstance *)s);
 }
 
-void Task_Muukaden(void)
+void Muukaden_TaskReleaseSegments(void)
 {
-    Vec2_32 *temp_r1;
-    u8 var_r4;
-    u16 temp_r0;
-    u32 var_r3;
-    u8 temp_r2;
+    PointS32 *unusedPos;
+    u8 segment;
+    u16 unusedHalf;
+    u32 releaseDelay;
+    u8 unusedByte;
 
-    Muukaden *enemy = TASK_DATA(gCurTask);
+    MuukadenBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_80631F8(enemy);
-    sub_8063260(enemy);
-    sub_8062CFC(enemy);
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_8062EF8(enemy, &enemy->qPos, 0U);
+    Muukaden_UpdateHeadSprite(enemy);
+    Muukaden_UpdateSegmentSprites(enemy);
+    Muukaden_CycleSidePartAnims(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Muukaden_MoveBodyPart(enemy, &enemy->qPos, 0U);
     }
-    if (sub_80630AC(enemy, enemy->sprites, &enemy->qPos) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Muukaden_CheckDefeatOrDespawn(enemy, enemy->sprites, &enemy->qPos) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
-    for (var_r4 = 0; var_r4 < enemy->unk7 - 1; var_r4++) {
-        sub_8062EF8(enemy, &enemy->qUnk3C[var_r4], var_r4 + 1);
+    for (segment = 0; segment < enemy->movingParts - 1; segment++) {
+        Muukaden_MoveBodyPart(enemy, &enemy->qSegmentPos[segment], segment + 1);
     }
 
-    if (enemy->unk7 == 0) {
-        var_r3 = 5;
+    if (enemy->movingParts == 0) {
+        releaseDelay = 5;
     } else {
-        var_r3 = 10;
+        releaseDelay = 10;
     }
 
-    if (++enemy->unk18 > var_r3) {
-        enemy->unk18 = 0;
-        if (enemy->unk7 == 5) {
-            u8 dat3 = enemy->me->d.uData[4];
+    if (++enemy->releaseTimer > releaseDelay) {
+        enemy->releaseTimer = 0;
+        if (enemy->movingParts == 5) {
+            u8 dat3 = enemy->mapEntry->params.rawParams[4];
             if (dat3 & 8) {
                 if (enemy->dir == -1) {
-                    gCurTask->main = Task_8062B90;
+                    gRunningTask->entryFn = Muukaden_TaskCrawlOut;
                 } else {
-                    gCurTask->main = Task_8062C4C;
+                    gRunningTask->entryFn = Muukaden_TaskCrawlBack;
                 }
             } else {
                 if (enemy->dir == 1) {
-                    gCurTask->main = Task_8062B90;
+                    gRunningTask->entryFn = Muukaden_TaskCrawlOut;
                 } else {
-                    gCurTask->main = Task_8062C4C;
+                    gRunningTask->entryFn = Muukaden_TaskCrawlBack;
                 }
             }
         } else {
-            enemy->unk7++;
+            enemy->movingParts++;
         }
     }
 }
 
-void Task_8062B90(void)
+void Muukaden_TaskCrawlOut(void)
 {
-    Vec2_32 *temp_r1;
-    u8 var_r4;
+    PointS32 *unusedPos;
+    u8 segment;
 
-    Muukaden *enemy = TASK_DATA(gCurTask);
-    MapEntity *me;
-    bool32 var_r6 = FALSE;
+    MuukadenBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me;
+    bool32 tailAtEnd = FALSE;
 
-    sub_80631F8(enemy);
-    sub_8063260(enemy);
-    sub_8062CFC(enemy);
+    Muukaden_UpdateHeadSprite(enemy);
+    Muukaden_UpdateSegmentSprites(enemy);
+    Muukaden_CycleSidePartAnims(enemy);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_8062EF8(enemy, &enemy->qPos, 0U);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Muukaden_MoveBodyPart(enemy, &enemy->qPos, 0U);
 
-        for (var_r4 = 0; var_r4 < (enemy->unk7 - 1); var_r4++) {
-            var_r6 = sub_8062EF8(enemy, &enemy->qUnk3C[var_r4], var_r4 + 1);
+        for (segment = 0; segment < (enemy->movingParts - 1); segment++) {
+            tailAtEnd = Muukaden_MoveBodyPart(enemy, &enemy->qSegmentPos[segment], segment + 1);
         }
     }
-    if (sub_80630AC(enemy, &enemy->sprites[0], &enemy->qPos) == 1) {
-        TaskDestroy(gCurTask);
+    if (Muukaden_CheckDefeatOrDespawn(enemy, &enemy->sprites[0], &enemy->qPos) == 1) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    me = enemy->me;
-    SET_MAP_ENTITY_INITIALIZED(me);
+    me = enemy->mapEntry;
+    MARK_PLACEMENT_SPAWNED(me);
 
-    if (var_r6 == 1) {
+    if (tailAtEnd == 1) {
         enemy->dir = -1;
-        enemy->unk7 = 0U;
-        gCurTask->main = Task_Muukaden;
+        enemy->movingParts = 0U;
+        gRunningTask->entryFn = Muukaden_TaskReleaseSegments;
     }
 }
 
-void Task_8062C4C(void)
+void Muukaden_TaskCrawlBack(void)
 {
-    Vec2_32 *temp_r1;
-    u8 var_r4;
+    PointS32 *unusedPos;
+    u8 segment;
 
-    Muukaden *enemy = TASK_DATA(gCurTask);
-    MapEntity *me;
-    bool32 var_r6 = FALSE;
+    MuukadenBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me;
+    bool32 tailAtEnd = FALSE;
 
-    sub_80631F8(enemy);
-    sub_8063260(enemy);
-    sub_8062CFC(enemy);
+    Muukaden_UpdateHeadSprite(enemy);
+    Muukaden_UpdateSegmentSprites(enemy);
+    Muukaden_CycleSidePartAnims(enemy);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_8062EF8(enemy, &enemy->qPos, 0U);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Muukaden_MoveBodyPart(enemy, &enemy->qPos, 0U);
 
-        for (var_r4 = 0; var_r4 < (enemy->unk7 - 1); var_r4++) {
-            var_r6 = sub_8062EF8(enemy, &enemy->qUnk3C[var_r4], var_r4 + 1);
+        for (segment = 0; segment < (enemy->movingParts - 1); segment++) {
+            tailAtEnd = Muukaden_MoveBodyPart(enemy, &enemy->qSegmentPos[segment], segment + 1);
         }
     }
-    if (sub_80630AC(enemy, &enemy->sprites[0], &enemy->qPos) == 1) {
-        TaskDestroy(gCurTask);
+    if (Muukaden_CheckDefeatOrDespawn(enemy, &enemy->sprites[0], &enemy->qPos) == 1) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (var_r6 == 1) {
+    if (tailAtEnd == 1) {
         enemy->dir = +1;
-        enemy->unk7 = 0U;
-        gCurTask->main = Task_Muukaden;
+        enemy->movingParts = 0U;
+        gRunningTask->entryFn = Muukaden_TaskReleaseSegments;
     }
 }
 
-void sub_8062CFC(Muukaden *enemy)
+void Muukaden_CycleSidePartAnims(MuukadenBadnik *enemy)
 {
-    s32 sp4;
-    Sprite2 *s;
+    s32 animating;
+    SpriteInstanceHb2 *s;
     u8 i;
 
     s = &enemy->sprites[3];
-    if (++enemy->unk1A >= 60) {
-        sp4 = sub_8063324(enemy);
+    if (++enemy->sidePartTimer >= 60) {
+        animating = Muukaden_UpdateSidePartSprites(enemy);
 
-        if ((((s->anim == gUnknown_080D20C4[3].anim) && (s->variant == gUnknown_080D20C4[3].variant))
-             || ((s->anim == gUnknown_080D20C4[6].anim) && (s->variant == gUnknown_080D20C4[6].variant)))
-            && ((u32)enemy->unk1A > 0xB3U)) {
-            sp4 = 0;
+        if ((((s->animId == kMuukadenSprites[3].animId) && (s->variant == kMuukadenSprites[3].variant))
+             || ((s->animId == kMuukadenSprites[6].animId) && (s->variant == kMuukadenSprites[6].variant)))
+            && ((u32)enemy->sidePartTimer > 0xB3U)) {
+            animating = 0;
         }
 
         for (i = 0; i < 2; i++) {
-            if (sp4 == 0) {
+            if (animating == 0) {
                 if (i != 0) {
                     s = &enemy->sprites[4];
                 }
-                if (((s->anim == gUnknown_080D20C4[4].anim) && (s->variant == gUnknown_080D20C4[4].variant))
-                    || ((s->anim == gUnknown_080D20C4[7].anim) && (s->variant == gUnknown_080D20C4[7].variant))) {
-                    if ((s->anim == gUnknown_080D20C4[4].anim) && (s->variant == gUnknown_080D20C4[4].variant)) {
-                        s->anim = gUnknown_080D20C4[5].anim;
-                        s->variant = gUnknown_080D20C4[5].variant;
-                        s->prevVariant = -1;
+                if (((s->animId == kMuukadenSprites[4].animId) && (s->variant == kMuukadenSprites[4].variant))
+                    || ((s->animId == kMuukadenSprites[7].animId) && (s->variant == kMuukadenSprites[7].variant))) {
+                    if ((s->animId == kMuukadenSprites[4].animId) && (s->variant == kMuukadenSprites[4].variant)) {
+                        s->animId = kMuukadenSprites[5].animId;
+                        s->variant = kMuukadenSprites[5].variant;
+                        s->lastVariantId = -1;
                     } else {
-                        s->anim = gUnknown_080D20C4[8].anim;
-                        s->variant = gUnknown_080D20C4[8].variant;
-                        s->prevVariant = -1;
+                        s->animId = kMuukadenSprites[8].animId;
+                        s->variant = kMuukadenSprites[8].variant;
+                        s->lastVariantId = -1;
                     }
                     if (i != 0) {
-                        CpuFill16(0, &enemy->sprites[3].hitboxes[1].b, sizeof(enemy->sprites[3].hitboxes[1].b));
+                        CpuFill16(0, &enemy->sprites[3].hitboxSlots[1].bounds, sizeof(enemy->sprites[3].hitboxSlots[1].bounds));
                     } else {
-                        CpuFill16(0, &enemy->sprites[4].hitboxes[1].b, sizeof(enemy->sprites[4].hitboxes[1].b));
+                        CpuFill16(0, &enemy->sprites[4].hitboxSlots[1].bounds, sizeof(enemy->sprites[4].hitboxSlots[1].bounds));
                     }
-                    enemy->unk1A = 0;
+                    enemy->sidePartTimer = 0;
                 } else {
-                    if (((s->anim == gUnknown_080D20C4[5].anim) && (s->variant == gUnknown_080D20C4[5].variant))
-                        || ((s->anim == gUnknown_080D20C4[8].anim) && (s->variant == gUnknown_080D20C4[8].variant))) {
-                        if ((s->anim == gUnknown_080D20C4[5].anim) && (s->variant == gUnknown_080D20C4[5].variant)) {
-                            s->anim = gUnknown_080D20C4[3].anim;
-                            s->variant = gUnknown_080D20C4[3].variant;
+                    if (((s->animId == kMuukadenSprites[5].animId) && (s->variant == kMuukadenSprites[5].variant))
+                        || ((s->animId == kMuukadenSprites[8].animId) && (s->variant == kMuukadenSprites[8].variant))) {
+                        if ((s->animId == kMuukadenSprites[5].animId) && (s->variant == kMuukadenSprites[5].variant)) {
+                            s->animId = kMuukadenSprites[3].animId;
+                            s->variant = kMuukadenSprites[3].variant;
                         } else {
-                            s->anim = gUnknown_080D20C4[6].anim;
-                            s->variant = gUnknown_080D20C4[6].variant;
+                            s->animId = kMuukadenSprites[6].animId;
+                            s->variant = kMuukadenSprites[6].variant;
                         }
-                        s->prevVariant = -1;
-                        enemy->unk1A = 60;
+                        s->lastVariantId = -1;
+                        enemy->sidePartTimer = 60;
                     } else {
-                        if (((s->anim == gUnknown_080D20C4[3].anim) && (s->variant == gUnknown_080D20C4[3].variant))
-                            || ((s->anim == gUnknown_080D20C4[6].anim) && (s->variant == gUnknown_080D20C4[6].variant))) {
-                            if ((s->anim == gUnknown_080D20C4[6].anim) && (s->variant == gUnknown_080D20C4[6].variant)) {
-                                s->anim = gUnknown_080D20C4[7].anim;
-                                s->variant = gUnknown_080D20C4[7].variant;
+                        if (((s->animId == kMuukadenSprites[3].animId) && (s->variant == kMuukadenSprites[3].variant))
+                            || ((s->animId == kMuukadenSprites[6].animId) && (s->variant == kMuukadenSprites[6].variant))) {
+                            if ((s->animId == kMuukadenSprites[6].animId) && (s->variant == kMuukadenSprites[6].variant)) {
+                                s->animId = kMuukadenSprites[7].animId;
+                                s->variant = kMuukadenSprites[7].variant;
                             } else {
-                                s->anim = gUnknown_080D20C4[4].anim;
-                                s->variant = gUnknown_080D20C4[4].variant;
+                                s->animId = kMuukadenSprites[4].animId;
+                                s->variant = kMuukadenSprites[4].variant;
                             }
-                            s->prevVariant = -1;
+                            s->lastVariantId = -1;
                         }
                     }
                 }
@@ -401,76 +401,76 @@ void sub_8062CFC(Muukaden *enemy)
     }
 }
 
-u32 sub_8062EF8(Muukaden *enemy, Vec2_32 *arg1, u8 arg2)
+u32 Muukaden_MoveBodyPart(MuukadenBadnik *enemy, PointS32 *qPartPos, u8 partIndex)
 {
 #ifndef NON_MATCHING
     s32 forMatching = enemy->tf.rotation;
 #endif
-    s32 var_r6 = 0;
+    s32 atRangeEnd = 0;
 
     if (enemy->tf.rotation != 0) {
-        arg1->y -= Q(enemy->dir);
-        if (enemy->qTop > arg1->y) {
-            arg1->y = enemy->qTop;
-            var_r6 = 1;
-        } else if (enemy->qBottom < arg1->y) {
-            arg1->y = enemy->qBottom;
-            var_r6 = 1;
+        qPartPos->y -= Q(enemy->dir);
+        if (enemy->qTop > qPartPos->y) {
+            qPartPos->y = enemy->qTop;
+            atRangeEnd = 1;
+        } else if (enemy->qBottom < qPartPos->y) {
+            qPartPos->y = enemy->qBottom;
+            atRangeEnd = 1;
         } else {
-            arg1->x = enemy->qUnk5C.x + SIN_24_8(I(enemy->unkA[arg2]) * 4) * 2;
-            enemy->unkA[arg2] += 0x400;
+            qPartPos->x = enemy->qBasePos.x + SIN_AS_Q8(I(enemy->wavePhases[partIndex]) * 4) * 2;
+            enemy->wavePhases[partIndex] += 0x400;
         }
     } else {
-        arg1->x -= Q(enemy->dir);
-        if (enemy->qLeft > arg1->x) {
-            arg1->x = enemy->qLeft;
-            var_r6 = 1;
-        } else if (enemy->qRight < arg1->x) {
-            arg1->x = enemy->qRight;
-            var_r6 = 1;
+        qPartPos->x -= Q(enemy->dir);
+        if (enemy->qLeft > qPartPos->x) {
+            qPartPos->x = enemy->qLeft;
+            atRangeEnd = 1;
+        } else if (enemy->qRight < qPartPos->x) {
+            qPartPos->x = enemy->qRight;
+            atRangeEnd = 1;
         } else {
-            arg1->y = enemy->qUnk5C.y + SIN_24_8(I(enemy->unkA[arg2]) * 4) * 2;
-            enemy->unkA[arg2] += 0x400;
+            qPartPos->y = enemy->qBasePos.y + SIN_AS_Q8(I(enemy->wavePhases[partIndex]) * 4) * 2;
+            enemy->wavePhases[partIndex] += 0x400;
         }
     }
-    if ((var_r6 == 1) && (arg2 == 4)) {
+    if ((atRangeEnd == 1) && (partIndex == 4)) {
         return TRUE;
     }
     return FALSE;
 }
 
-bool32 sub_8062FC0(Muukaden *enemy)
+bool32 Muukaden_DetectPlayerAhead(MuukadenBadnik *enemy)
 {
-    Player *p;
+    PlayerActor *p;
     s32 qDx, qDy;
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = EUC_GetPlayer(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = Badnik_GetPlayer(i);
         if (p == NULL) {
             break;
         }
 
         if (enemy->tf.rotation == 0) {
-            qDy = p->qWorldY - Q(TO_WORLD_POS_RAW(0, enemy->region[1]));
+            qDy = p->qWorldY - Q(WORLD_FROM_REGION_PX(0, enemy->region[1]));
 
             if (ABS(qDy - enemy->qPos.y) <= 0x500) {
-                if ((!(enemy->sprites[0].frameFlags & 0x400) && ((p->qWorldX - Q(TO_WORLD_POS_RAW(0, enemy->region[0]))) <= enemy->qPos.x))
+                if ((!(enemy->sprites[0].frameFlags & 0x400) && ((p->qWorldX - Q(WORLD_FROM_REGION_PX(0, enemy->region[0]))) <= enemy->qPos.x))
                     || ((enemy->sprites[0].frameFlags & 0x400)
-                        && ((p->qWorldX - Q(TO_WORLD_POS_RAW(0, enemy->region[0]))) >= enemy->qPos.x))) {
-                    enemy->qUnk1C.x = p->qWorldX;
-                    enemy->qUnk1C.y = p->qWorldY;
+                        && ((p->qWorldX - Q(WORLD_FROM_REGION_PX(0, enemy->region[0]))) >= enemy->qPos.x))) {
+                    enemy->reserved1C.x = p->qWorldX;
+                    enemy->reserved1C.y = p->qWorldY;
                     return TRUE;
                 }
             }
         } else {
-            qDx = p->qWorldX - Q(TO_WORLD_POS_RAW(0, enemy->region[0]));
+            qDx = p->qWorldX - Q(WORLD_FROM_REGION_PX(0, enemy->region[0]));
 
             if (ABS(qDx - enemy->qPos.x) <= 0x500) {
-                if (((enemy->tf.rotation != 0) && ((p->qWorldY - Q(TO_WORLD_POS_RAW(0, enemy->region[1]))) <= enemy->qPos.y))
-                    || ((enemy->tf.rotation == 0x300) && ((p->qWorldY - Q(TO_WORLD_POS_RAW(0, enemy->region[1]))) >= enemy->qPos.y))) {
-                    enemy->qUnk1C.x = p->qWorldX;
-                    enemy->qUnk1C.y = p->qWorldY;
+                if (((enemy->tf.rotation != 0) && ((p->qWorldY - Q(WORLD_FROM_REGION_PX(0, enemy->region[1]))) <= enemy->qPos.y))
+                    || ((enemy->tf.rotation == 0x300) && ((p->qWorldY - Q(WORLD_FROM_REGION_PX(0, enemy->region[1]))) >= enemy->qPos.y))) {
+                    enemy->reserved1C.x = p->qWorldX;
+                    enemy->reserved1C.y = p->qWorldY;
                     return TRUE;
                 }
             }
@@ -480,158 +480,158 @@ bool32 sub_8062FC0(Muukaden *enemy)
     return FALSE;
 }
 
-bool32 sub_80630AC(Muukaden *enemy, Sprite2 *s, Vec2_32 *param2)
+bool32 Muukaden_CheckDefeatOrDespawn(MuukadenBadnik *enemy, SpriteInstanceHb2 *s, PointS32 *qHeadPos)
 {
-    EnemyUnknownStruc0 strc;
-    Sprite2 *sprCurr;
-    Vec2_32 *qPos;
-    s32 var_r4;
+    BadnikHitContext hitCtx;
+    SpriteInstanceHb2 *sprCurr;
+    PointS32 *qPos;
+    s32 unusedCounter;
     u8 i;
 
-    for (i = 0; i < (enemy->unk7 - 1); i++) {
+    for (i = 0; i < (enemy->movingParts - 1); i++) {
         if ((i == 0) || (i == 3)) {
-            qPos = &enemy->qUnk3C[i];
+            qPos = &enemy->qSegmentPos[i];
 
             sprCurr = &enemy->sprites[3];
-            strc.unk4 = sub_8063574(enemy, sprCurr, qPos, &strc);
-            strc.spr = (Sprite *)sprCurr;
-            strc.posX = qPos->x;
-            strc.posY = qPos->y;
-            strc.regionX = enemy->region[0];
-            strc.regionY = enemy->region[1];
-            strc.me = enemy->me;
-            strc.meX = enemy->meX;
+            hitCtx.defeated = Muukaden_CheckPartPlayerContact(enemy, sprCurr, qPos, &hitCtx);
+            hitCtx.spr = (SpriteInstance *)sprCurr;
+            hitCtx.posX = qPos->x;
+            hitCtx.posY = qPos->y;
+            hitCtx.regionX = enemy->region[0];
+            hitCtx.regionY = enemy->region[1];
+            hitCtx.mapEntity = enemy->mapEntry;
+            hitCtx.mapEntityX = enemy->savedEntryX;
 
             sprCurr = &enemy->sprites[4];
-            strc.unk4 = sub_8063574(enemy, sprCurr, qPos, &strc);
-            strc.spr = (Sprite *)sprCurr;
-            strc.posX = qPos->x;
-            strc.posY = qPos->y;
-            strc.regionX = enemy->region[0];
-            strc.regionY = enemy->region[1];
-            strc.me = enemy->me;
-            strc.meX = enemy->meX;
+            hitCtx.defeated = Muukaden_CheckPartPlayerContact(enemy, sprCurr, qPos, &hitCtx);
+            hitCtx.spr = (SpriteInstance *)sprCurr;
+            hitCtx.posX = qPos->x;
+            hitCtx.posY = qPos->y;
+            hitCtx.regionX = enemy->region[0];
+            hitCtx.regionY = enemy->region[1];
+            hitCtx.mapEntity = enemy->mapEntry;
+            hitCtx.mapEntityX = enemy->savedEntryX;
         }
 
-        qPos = &enemy->qUnk3C[i];
+        qPos = &enemy->qSegmentPos[i];
         sprCurr = &enemy->sprites[1];
-        strc.unk4 = sub_8063574(enemy, sprCurr, &enemy->qUnk3C[i], &strc);
-        strc.spr = (Sprite *)sprCurr;
-        strc.posX = qPos->x;
-        strc.posY = qPos->y;
-        strc.regionX = enemy->region[0];
-        strc.regionY = enemy->region[1];
-        strc.me = enemy->me;
-        strc.meX = enemy->meX;
+        hitCtx.defeated = Muukaden_CheckPartPlayerContact(enemy, sprCurr, &enemy->qSegmentPos[i], &hitCtx);
+        hitCtx.spr = (SpriteInstance *)sprCurr;
+        hitCtx.posX = qPos->x;
+        hitCtx.posY = qPos->y;
+        hitCtx.regionX = enemy->region[0];
+        hitCtx.regionY = enemy->region[1];
+        hitCtx.mapEntity = enemy->mapEntry;
+        hitCtx.mapEntityX = enemy->savedEntryX;
     }
 
     qPos = &enemy->qPos;
     sprCurr = &enemy->sprites[0];
-    strc.unk4 = sub_8063574(enemy, sprCurr, &enemy->qPos, &strc);
-    strc.spr = (Sprite *)sprCurr;
-    strc.posX = Q(sprCurr->x + gCamera.x);
-    strc.posY = Q(sprCurr->y + gCamera.y);
+    hitCtx.defeated = Muukaden_CheckPartPlayerContact(enemy, sprCurr, &enemy->qPos, &hitCtx);
+    hitCtx.spr = (SpriteInstance *)sprCurr;
+    hitCtx.posX = Q(sprCurr->x + gCameraState.x);
+    hitCtx.posY = Q(sprCurr->y + gCameraState.y);
 
-    if (strc.spr->frameFlags & 0x20) {
-        strc.spr->x += 10;
-        strc.spr->y += 30;
+    if (hitCtx.spr->frameFlags & 0x20) {
+        hitCtx.spr->x += 10;
+        hitCtx.spr->y += 30;
     }
 
-    strc.regionX = 0U;
-    strc.regionY = 0U;
-    strc.me = enemy->me;
-    strc.meX = enemy->meX;
-    return sub_805C280((EnemyUnknownStruc0 *)&strc);
+    hitCtx.regionX = 0U;
+    hitCtx.regionY = 0U;
+    hitCtx.mapEntity = enemy->mapEntry;
+    hitCtx.mapEntityX = enemy->savedEntryX;
+    return Badnik_CheckDefeatOrDespawn((BadnikHitContext *)&hitCtx);
 }
 
-void sub_80631F8(Muukaden *enemy)
+void Muukaden_UpdateHeadSprite(MuukadenBadnik *enemy)
 {
-    Sprite2 *s;
-    SpriteTransform *tf;
+    SpriteInstanceHb2 *s;
+    SpriteAffineParams *tf;
 
     tf = &enemy->tf;
     s = enemy->sprites;
 
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    sub_806359C(s, tf, enemy);
+    Muukaden_ApplyFacing(s, tf, enemy);
 
-    if (SPRITE_FLAG_GET(s, ROT_SCALE_ENABLE)) {
+    if (FRAME_BIT_GET(s, ROT_SCALE_ENABLE)) {
         tf->x = s->x;
         tf->y = s->y;
-        TransformSprite((Sprite *)s, tf);
+        SpriteXform_Apply((SpriteInstance *)s, tf);
     }
-    UpdateSpriteAnimation((Sprite *)s);
-    DisplaySprite((Sprite *)s);
+    SpriteAnim_Step((SpriteInstance *)s);
+    SpriteDraw_Emit((SpriteInstance *)s);
 }
 
-bool32 sub_8063260(Muukaden *enemy)
+bool32 Muukaden_UpdateSegmentSprites(MuukadenBadnik *enemy)
 {
-    Sprite2 *s;
-    u8 var_r7;
-    u8 var_sl;
-    SpriteTransform *tf = &enemy->tf;
+    SpriteInstanceHb2 *s;
+    u8 segment;
+    u8 sidePartSegment;
+    SpriteAffineParams *tf = &enemy->tf;
 
-    var_sl = 0;
-    for (var_r7 = 0; var_r7 < 4; var_r7++) {
-        if (var_r7 == var_sl) {
-            var_sl += 3;
+    sidePartSegment = 0;
+    for (segment = 0; segment < 4; segment++) {
+        if (segment == sidePartSegment) {
+            sidePartSegment += 3;
             s = &enemy->sprites[2];
         } else {
             s = &enemy->sprites[1];
         }
 
-        s->x = TO_WORLD_POS_RAW(I(enemy->qUnk3C[var_r7].x), enemy->region[0]) - gCamera.x;
-        s->y = TO_WORLD_POS_RAW(I(enemy->qUnk3C[var_r7].y), enemy->region[1]) - gCamera.y;
-        sub_806359C(s, tf, enemy);
+        s->x = WORLD_FROM_REGION_PX(I(enemy->qSegmentPos[segment].x), enemy->region[0]) - gCameraState.x;
+        s->y = WORLD_FROM_REGION_PX(I(enemy->qSegmentPos[segment].y), enemy->region[1]) - gCameraState.y;
+        Muukaden_ApplyFacing(s, tf, enemy);
 
-        if (SPRITE_FLAG_GET(s, ROT_SCALE_ENABLE)) {
+        if (FRAME_BIT_GET(s, ROT_SCALE_ENABLE)) {
             tf->x = s->x;
             tf->y = s->y;
-            TransformSprite((Sprite *)s, tf);
+            SpriteXform_Apply((SpriteInstance *)s, tf);
         }
-        DisplaySprite((Sprite *)s);
+        SpriteDraw_Emit((SpriteInstance *)s);
     }
 
     s = &enemy->sprites[2];
-    UpdateSpriteAnimation((Sprite *)s);
+    SpriteAnim_Step((SpriteInstance *)s);
     s = &enemy->sprites[1];
-    UpdateSpriteAnimation((Sprite *)s);
+    SpriteAnim_Step((SpriteInstance *)s);
 
     return TRUE;
 }
 
-bool32 sub_8063324(Muukaden *enemy)
+bool32 Muukaden_UpdateSidePartSprites(MuukadenBadnik *enemy)
 {
-    SpriteTransform *tf;
-    Sprite2 *s;
-    Vec2_32 *temp_r5;
-    s32 temp_r3;
-    s32 temp_r5_2;
-    s32 *temp_r4;
-    u8 temp_r0;
-    u8 var_r8;
-    u8 var_sb;
+    SpriteAffineParams *tf;
+    SpriteInstanceHb2 *s;
+    PointS32 *unusedPos;
+    s32 unusedX;
+    s32 unusedY;
+    s32 *unusedPtr;
+    u8 unusedByte;
+    u8 segment;
+    u8 endedCount;
 
     tf = &enemy->tf;
-    var_r8 = 0;
-    var_sb = 0;
-    if (UpdateSpriteAnimation((Sprite *)&enemy->sprites[3]) == ACMD_RESULT__ENDED) {
-        var_sb = 1;
+    segment = 0;
+    endedCount = 0;
+    if (SpriteAnim_Step((SpriteInstance *)&enemy->sprites[3]) == ANIM_STEP_FINISHED) {
+        endedCount = 1;
     }
-    if (UpdateSpriteAnimation((Sprite *)&enemy->sprites[4]) == ACMD_RESULT__ENDED) {
-        var_sb += 1;
+    if (SpriteAnim_Step((SpriteInstance *)&enemy->sprites[4]) == ANIM_STEP_FINISHED) {
+        endedCount += 1;
     }
 
-    for (var_r8 = 0; var_r8 < 4; var_r8 += 3) {
+    for (segment = 0; segment < 4; segment += 3) {
         s = &enemy->sprites[3];
-        s->x = TO_WORLD_POS_RAW(I(enemy->qUnk3C[var_r8].x), enemy->region[0]) - gCamera.x;
-        s->y = TO_WORLD_POS_RAW(I(enemy->qUnk3C[var_r8].y), enemy->region[1]) - gCamera.y;
-        DisplaySprite((Sprite *)s);
+        s->x = WORLD_FROM_REGION_PX(I(enemy->qSegmentPos[segment].x), enemy->region[0]) - gCameraState.x;
+        s->y = WORLD_FROM_REGION_PX(I(enemy->qSegmentPos[segment].y), enemy->region[1]) - gCameraState.y;
+        SpriteDraw_Emit((SpriteInstance *)s);
         s = &enemy->sprites[4];
-        s->x = TO_WORLD_POS_RAW(I(enemy->qUnk3C[var_r8].x), enemy->region[0]) - gCamera.x;
-        s->y = TO_WORLD_POS_RAW(I(enemy->qUnk3C[var_r8].y), enemy->region[1]) - gCamera.y;
+        s->x = WORLD_FROM_REGION_PX(I(enemy->qSegmentPos[segment].x), enemy->region[0]) - gCameraState.x;
+        s->y = WORLD_FROM_REGION_PX(I(enemy->qSegmentPos[segment].y), enemy->region[1]) - gCameraState.y;
         if (tf->rotation != 0) {
             s->frameFlags |= 0x400;
             s->x++;
@@ -639,39 +639,39 @@ bool32 sub_8063324(Muukaden *enemy)
             s->frameFlags |= 0x800;
             s->y++;
         }
-        DisplaySprite((Sprite *)s);
+        SpriteDraw_Emit((SpriteInstance *)s);
     }
-    if (var_sb == 2) {
+    if (endedCount == 2) {
         return FALSE;
     }
 
     return TRUE;
 }
 
-void CreateEntity_Muukaden_0(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Muukaden_CreateHorizontal(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Muukaden *enemy;
+    MuukadenBadnik *enemy;
 
-    enemy = TASK_DATA(TaskCreate(Task_Muukaden, sizeof(Muukaden), 0x2100U, 0U, TaskDestructor_Muukaden));
-    CreateMuukaden(enemy, me, regionX, regionY, id);
-    sub_8062800(enemy, MKTYPE_A);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    enemy = TASK_PAYLOAD(Tasks_Spawn(Muukaden_TaskReleaseSegments, sizeof(MuukadenBadnik), 0x2100U, 0U, Muukaden_OnDestroy));
+    Muukaden_Init(enemy, me, regionX, regionY, id);
+    Muukaden_InitSprites(enemy, MUUKADEN_LAYOUT_FIRST);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Muukaden_1(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Muukaden_CreateVertical(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Muukaden *enemy;
+    MuukadenBadnik *enemy;
 
-    enemy = TASK_DATA(TaskCreate(Task_Muukaden, sizeof(Muukaden), 0x2100U, 0U, TaskDestructor_Muukaden));
-    CreateMuukaden(enemy, me, regionX, regionY, id);
-    sub_8062800(enemy, MKTYPE_B);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    enemy = TASK_PAYLOAD(Tasks_Spawn(Muukaden_TaskReleaseSegments, sizeof(MuukadenBadnik), 0x2100U, 0U, Muukaden_OnDestroy));
+    Muukaden_Init(enemy, me, regionX, regionY, id);
+    Muukaden_InitSprites(enemy, MUUKADEN_LAYOUT_SECOND);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_8063514(Sprite2 *s, SpriteTransform *tf, u8 type, u8 arg3)
+void Muukaden_SetupSpriteOrientation(SpriteInstanceHb2 *s, SpriteAffineParams *tf, u8 type, u8 affineIndexOffset)
 {
-    u32 var_r0;
-    u8 temp_r0;
+    u32 unusedFlags;
+    u8 unusedByte;
 
     s->frameFlags = 0x1000;
     switch (type) {
@@ -681,9 +681,9 @@ void sub_8063514(Sprite2 *s, SpriteTransform *tf, u8 type, u8 arg3)
             tf->rotation = type;
             return;
         case 1:
-            if (arg3 != 0) {
+            if (affineIndexOffset != 0) {
                 s->frameFlags |= 0x60;
-                s->frameFlags |= (arg3 + 10);
+                s->frameFlags |= (affineIndexOffset + 10);
             } else {
                 s->frameFlags |= 0x6A;
             }
@@ -692,25 +692,25 @@ void sub_8063514(Sprite2 *s, SpriteTransform *tf, u8 type, u8 arg3)
             tf->y = s->y;
             tf->qScaleX = Q(1);
             tf->qScaleY = Q(1);
-            TransformSprite((Sprite *)s, tf);
+            SpriteXform_Apply((SpriteInstance *)s, tf);
             return;
     }
 }
 
-bool32 sub_8063574(Muukaden *enemy, Sprite2 *sprCurr, Vec2_32 *qParam2, EnemyUnknownStruc0 *strc)
+bool32 Muukaden_CheckPartPlayerContact(MuukadenBadnik *enemy, SpriteInstanceHb2 *sprCurr, PointS32 *qPartPos, BadnikHitContext *hitCtx)
 {
-    strc->me = NULL;
-    strc->meX = 0;
-    strc->unk4 = 0;
-    strc->spr = (Sprite *)sprCurr;
-    strc->posX = qParam2->x;
-    strc->posY = qParam2->y;
-    strc->regionX = enemy->region[0];
-    strc->regionY = enemy->region[1];
-    return sub_805C63C(strc);
+    hitCtx->mapEntity = NULL;
+    hitCtx->mapEntityX = 0;
+    hitCtx->defeated = 0;
+    hitCtx->spr = (SpriteInstance *)sprCurr;
+    hitCtx->posX = qPartPos->x;
+    hitCtx->posY = qPartPos->y;
+    hitCtx->regionX = enemy->region[0];
+    hitCtx->regionY = enemy->region[1];
+    return Badnik_HandlePlayerContact(hitCtx);
 }
 
-void sub_806359C(Sprite2 *s, SpriteTransform *tf, Muukaden *enemy)
+void Muukaden_ApplyFacing(SpriteInstanceHb2 *s, SpriteAffineParams *tf, MuukadenBadnik *enemy)
 {
     if (tf->rotation != 0) {
         if (enemy->dir < 0) {
@@ -727,8 +727,8 @@ void sub_806359C(Sprite2 *s, SpriteTransform *tf, Muukaden *enemy)
     }
 }
 
-void TaskDestructor_Muukaden(Task *t)
+void Muukaden_OnDestroy(TaskNode *t)
 {
-    Muukaden *enemy = TASK_DATA(t);
-    VramFree(enemy->sprites[1].tiles);
+    MuukadenBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->sprites[1].tiles);
 }

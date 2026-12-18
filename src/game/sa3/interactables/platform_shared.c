@@ -5,34 +5,34 @@
 #include "game/shared/stage/entity.h"
 #include "game/sa3/stage/stage.h"
 
-u16 sub_804DC38(u8 kind, s32 worldX, s32 worldY, MapEntity *me)
+u16 PlatformShared_ComputePhase(u8 kind, s32 worldX, s32 worldY, EntityPlacement *me)
 {
-    s32 r0;
-    s32 r1;
-    s32 r2_32;
-    s16 r2;
-    bool32 r6;
+    s32 pathStart;
+    s32 worldPos;
+    s32 halfExtent;
+    s16 qRelativePos;
+    bool32 isVertical;
     u16 i;
 
     // TODO(Jace): This was likely not written this way, and might actually be a bug?
-    //             I don't think MapEntity structs are always aligned in memory.
-    u32 data = *((u32 *)&me->d.uData[1]);
+    //             I don't think EntityPlacement structs are always aligned in memory.
+    u32 data = *((u32 *)&me->params.rawParams[1]);
     if (data & 0x00FFFF00) {
-        if (me->d.uData[3] < me->d.uData[2]) {
-            r2_32 = (me->d.uData[2] * (TILE_WIDTH / 2));
-            r1 = worldX;
-            r0 = worldX + (me->d.sData[0] * TILE_WIDTH);
-            r6 = FALSE;
+        if (me->params.rawParams[3] < me->params.rawParams[2]) {
+            halfExtent = (me->params.rawParams[2] * (TILE_WIDTH / 2));
+            worldPos = worldX;
+            pathStart = worldX + (me->params.signedParams[0] * TILE_WIDTH);
+            isVertical = FALSE;
         } else {
-            r2_32 = (me->d.uData[3] * (TILE_WIDTH / 2));
-            r1 = worldY;
-            r0 = worldY + (me->d.sData[1] * TILE_WIDTH);
-            r6 = TRUE;
+            halfExtent = (me->params.rawParams[3] * (TILE_WIDTH / 2));
+            worldPos = worldY;
+            pathStart = worldY + (me->params.signedParams[1] * TILE_WIDTH);
+            isVertical = TRUE;
         }
 
-        r2 = ((r1 - (r0 + r2_32)) << 14) / r2_32;
-        if (r2 >= 0) {
-            for (i = 0; (i < Q(1)) && (r2 > SIN(i));) {
+        qRelativePos = ((worldPos - (pathStart + halfExtent)) << 14) / halfExtent;
+        if (qRelativePos >= 0) {
+            for (i = 0; (i < Q(1)) && (qRelativePos > SIN(i));) {
                 i += 4;
             }
 
@@ -42,7 +42,7 @@ u16 sub_804DC38(u8 kind, s32 worldX, s32 worldY, MapEntity *me)
                 } break;
 
                 case 1: {
-                    if (r6) {
+                    if (isVertical) {
                         return i;
                     } else {
                         return Q(2) - i;
@@ -50,7 +50,7 @@ u16 sub_804DC38(u8 kind, s32 worldX, s32 worldY, MapEntity *me)
                 } break;
 
                 case 2: {
-                    if (!r6) {
+                    if (!isVertical) {
                         return i;
                     } else {
                         return Q(2) - i;
@@ -63,7 +63,7 @@ u16 sub_804DC38(u8 kind, s32 worldX, s32 worldY, MapEntity *me)
             }
 
         } else {
-            for (i = Q(2); (i < Q(3)) && (r2 < SIN(i));) {
+            for (i = Q(2); (i < Q(3)) && (qRelativePos < SIN(i));) {
                 i += 4;
             }
 
@@ -73,7 +73,7 @@ u16 sub_804DC38(u8 kind, s32 worldX, s32 worldY, MapEntity *me)
                 } break;
 
                 case 1: {
-                    if (!r6) {
+                    if (!isVertical) {
                         return i;
                     } else {
                         return Q(6) - i;
@@ -81,7 +81,7 @@ u16 sub_804DC38(u8 kind, s32 worldX, s32 worldY, MapEntity *me)
                 } break;
 
                 case 2: {
-                    if (r6) {
+                    if (isVertical) {
                         return i;
                     } else {
                         return Q(6) - i;
@@ -98,21 +98,21 @@ u16 sub_804DC38(u8 kind, s32 worldX, s32 worldY, MapEntity *me)
     return 0;
 }
 
-void sub_804DD68(PlatformShared *platform)
+void PlatformShared_UpdatePosition(PlatformMover *platform)
 {
     s32 sinVal;
-    u32 unk2A = platform->unk2A;
-    u16 theta = platform->unk28;
-    s32 qMiddleX = platform->qMiddleX;
-    s32 qMiddleY = platform->qMiddleY;
-    s32 qHalfWidth = platform->qHalfWidth;
-    s32 qHalfHeight = platform->qHalfHeight;
+    u32 unk2A = platform->speedMultiplier;
+    u16 theta = platform->phase;
+    s32 qMiddleX = platform->qCenterX;
+    s32 qMiddleY = platform->qCenterY;
+    s32 qHalfWidth = platform->qExtentX;
+    s32 qHalfHeight = platform->qExtentY;
 
     if (unk2A) {
-        theta = (theta + (unk2A * gStageData.timer)) & ONE_CYCLE;
+        theta = (theta + (unk2A * gStageData.timer)) & TRIG_INDEX_MASK;
     } else {
         s32 timer = gStageData.timer;
-        theta = (((timer + (theta >> 2)) % (SIN_PERIOD >> 2)) * 4);
+        theta = (((timer + (theta >> 2)) % (TRIG_STEPS_PER_TURN >> 2)) * 4);
     }
 
     sinVal = SIN(theta);
@@ -121,18 +121,18 @@ void sub_804DD68(PlatformShared *platform)
     platform->qWorldY = qMiddleY + ((qHalfHeight * sinVal) >> 14);
 }
 
-void DrawPlatformShared(PlatformShared *platform, Sprite *s)
+void PlatformShared_Draw(PlatformMover *platform, SpriteInstance *s)
 {
     s16 worldX, worldY;
-    worldX = s->x = I(platform->qWorldX) - gCamera.x;
-    worldY = s->y = I(platform->qWorldY) - gCamera.y;
+    worldX = s->x = I(platform->qWorldX) - gCameraState.x;
+    worldY = s->y = I(platform->qWorldY) - gCameraState.y;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     if ((worldX > -31) && (worldX < (DISPLAY_WIDTH + 32))) {
         if (worldY > -32) {
             if (worldY < DISPLAY_HEIGHT + 32) {
-                DisplaySprite(s);
+                SpriteDraw_Emit(s);
             }
         }
     }

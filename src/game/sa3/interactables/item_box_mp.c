@@ -3,7 +3,7 @@
 #include "sprite.h"
 #include "trig.h"
 #include "malloc_vram.h"
-#include "multi_sio_stuff.h"
+#include "mp_link_sync.h"
 #include "lib/m4a/m4a.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
@@ -18,107 +18,107 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite sprBox;
-    /* 0x34 */ Sprite sprItem;
-    /* 0x5C */ SpriteTransform transform;
-    /* 0x68 */ Player *player;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance boxSprite;
+    /* 0x34 */ SpriteInstance contentSprite;
+    /* 0x5C */ SpriteAffineParams itemTransform;
+    /* 0x68 */ PlayerActor *player;
     /* 0x6C */ s16 worldX;
     /* 0x6E */ s16 worldY;
-    /* 0x70 */ s16 qUnk70;
-    /* 0x72 */ u8 unk72;
-    /* 0x73 */ u8 unk73;
-    /* 0x74 */ u8 unk74; // TODO: Is that a 4:4 bitfield?
-} ItemBoxMP; /* 0x78 */
+    /* 0x70 */ s16 qItemOffsetY;
+    /* 0x72 */ u8 boxGroup;
+    /* 0x73 */ u8 phaseTimer;
+    /* 0x74 */ u8 itemCode; // TODO: Is that a 4:4 bitfield?
+} MpItemBoxEntity; /* 0x78 */
 
 typedef struct {
-    /* 0x00 */ Sprite s;
+    /* 0x00 */ SpriteInstance s;
     /* 0x28 */ s16 worldX;
     /* 0x2A */ s16 worldY;
-} CloudEffect; /* 0x2C */
+} CloudEffectEntity; /* 0x2C */
 
-void Task_ItemBoxMP(void);
-void TaskDestructor_ItemBoxMP(struct Task *t);
-void sub_804EC14(ItemBoxMP *itembox);
-void sub_804ED44(ItemBoxMP *itembox);
-void sub_804EE08(u8);
-void CreateCloudEffect(s16, s16);
-void Task_CloudEffect(void);
-void TaskDestructor_CloudEffect(struct Task *t);
-void Task_ItemBoxMP_804F004(void);
-void Task_ItemBoxMP_804F05C(void);
-void Task_ItemBoxMP_804F098(void);
+void MpItemBox_TaskAwaitHit(void);
+void MpItemBox_OnDestroy(struct TaskNode *t);
+void MpItemBox_Open(MpItemBoxEntity *itembox);
+void MpItemBox_InitSprites(MpItemBoxEntity *itembox);
+void MpItemBox_Draw(u8);
+void CloudEffect_Create(s16, s16);
+void CloudEffect_TaskPlayOut(void);
+void CloudEffect_OnDestroy(struct TaskNode *t);
+void MpItemBox_TaskRiseItem(void);
+void MpItemBox_TaskHold(void);
+void MpItemBox_TaskAwaitRespawn(void);
 
-void CreateEntity_MultiplayerItemBox(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void MpItemBox_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_ItemBoxMP, sizeof(ItemBoxMP), 0x2100, 0, TaskDestructor_ItemBoxMP);
-    ItemBoxMP *itembox = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(MpItemBox_TaskAwaitHit, sizeof(MpItemBoxEntity), 0x2100, 0, MpItemBox_OnDestroy);
+    MpItemBoxEntity *itembox = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     itembox->base.regionX = regionX;
     itembox->base.regionY = regionY;
-    itembox->base.me = me;
-    itembox->base.meX = me->x;
+    itembox->base.placement = me;
+    itembox->base.savedPlacementX = me->x;
     itembox->base.id = id;
 
-    itembox->worldX = TO_WORLD_POS(me->x, regionX);
-    itembox->worldY = TO_WORLD_POS(me->y, regionY);
-    itembox->qUnk70 = 0;
-    itembox->unk72 = me->d.uData[4];
-    itembox->unk73 = 0;
-    itembox->unk74 = 0;
+    itembox->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    itembox->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
+    itembox->qItemOffsetY = 0;
+    itembox->boxGroup = me->params.rawParams[4];
+    itembox->phaseTimer = 0;
+    itembox->itemCode = 0;
 
-    s = &itembox->sprBox;
-    s->x = itembox->worldX - gCamera.x;
-    s->y = itembox->worldY - gCamera.y;
+    s = &itembox->boxSprite;
+    s->x = itembox->worldX - gCameraState.x;
+    s->y = itembox->worldY - gCameraState.y;
 
-    s = &itembox->sprItem;
-    s->x = itembox->worldX - gCamera.x;
-    s->y = itembox->worldY - gCamera.y;
+    s = &itembox->contentSprite;
+    s->x = itembox->worldX - gCameraState.x;
+    s->y = itembox->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_804ED44(itembox);
+    MpItemBox_InitSprites(itembox);
 }
 
-void Task_ItemBoxMP(void)
+void MpItemBox_TaskAwaitHit(void)
 {
-    ItemBoxMP *itembox = TASK_DATA(gCurTask);
-    Sprite *s;
-    Player *p;
+    MpItemBoxEntity *itembox = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
+    PlayerActor *p;
     s16 worldX, worldY;
 
     worldX = itembox->worldX;
     worldY = itembox->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        MapEntity *me = itembox->base.me;
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, itembox->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        EntityPlacement *me = itembox->base.placement;
+        MARK_PLACEMENT_PENDING(me, itembox->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (gUnknown_03001060.unk54 != itembox->unk72) {
+    if (gMpLinkSyncSession.stageChoice != itembox->boxGroup) {
         return;
     }
 
-    if (gUnknown_03001060.unk52 > 480) {
+    if (gMpLinkSyncSession.idleTicks > 480) {
         return;
     }
 
-    if (gStageData.unk8F == 1) {
+    if (gStageData.itemBoxClaimed == 1) {
         itembox->player = NULL;
-        sub_804EC14(itembox);
+        MpItemBox_Open(itembox);
 
         // NOTE/TODO: The 416 in the condition below might be (< DISPLAY_HEIGHT + 256)
-    } else if ((gUnknown_03001060.unk52 > 32) && (gUnknown_03001060.unk52 < 416)) {
+    } else if ((gMpLinkSyncSession.idleTicks > 32) && (gMpLinkSyncSession.idleTicks < 416)) {
         p = &gPlayers[gStageData.playerIndex];
-        s = &itembox->sprBox;
-        if (sub_8020700(s, worldX, worldY, 0, p, 1)) {
+        s = &itembox->boxSprite;
+        if (Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 1)) {
             itembox->player = p;
-            sub_804EC14(itembox);
+            MpItemBox_Open(itembox);
         } else {
-            u32 res = sub_8020950(s, worldX, worldY, p, 0);
+            u32 res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
             if (res) {
                 if (res & 0x10000) {
@@ -133,243 +133,243 @@ void Task_ItemBoxMP(void)
         }
 
     } else {
-        Sprite *s;
+        SpriteInstance *s;
         p = &gPlayers[gStageData.playerIndex];
-        s = &itembox->sprBox;
-        ResolvePlayerSpriteCollision(s, p);
+        s = &itembox->boxSprite;
+        PlayerCollision_DetachFromSprite(s, p);
     }
 
-    sub_804EE08(1);
+    MpItemBox_Draw(1);
 }
 
-void sub_804EC14(ItemBoxMP *itembox)
+void MpItemBox_Open(MpItemBoxEntity *itembox)
 {
-    Player *itemboxPlayer = itembox->player, *p;
-    Sprite *s;
+    PlayerActor *itemboxPlayer = itembox->player, *p;
+    SpriteInstance *s;
 
-    if ((itemboxPlayer != NULL) && (itemboxPlayer->moveState & MOVESTATE_IN_AIR)) {
+    if ((itemboxPlayer != NULL) && (itemboxPlayer->moveState & MOVE_FLAG_IN_AIR)) {
         itemboxPlayer->qSpeedAirY = -Q(3);
 
         // TODO: This might be a macro?
-        // Because "p->moveState |= MOVESTATE_IN_AIR;" is already set.
-        itemboxPlayer->charFlags.anim0 = 108;
-        itemboxPlayer->charFlags.anim1 = -1;
-        itemboxPlayer->moveState |= MOVESTATE_IN_AIR;
-        SetPlayerCallback(itemboxPlayer, Player_800DAF4);
+        // Because "p->moveState |= MOVE_FLAG_IN_AIR;" is already set.
+        itemboxPlayer->identityBits.animState = PAS_JUMP;
+        itemboxPlayer->identityBits.prevAnimState = PAS_RESET;
+        itemboxPlayer->moveState |= MOVE_FLAG_IN_AIR;
+        PlayerState_AssignHandler(itemboxPlayer, Player_EnterFall);
     }
 
-    s = &itembox->sprBox;
+    s = &itembox->boxSprite;
     p = &gPlayers[gStageData.playerIndex];
-    ResolvePlayerSpriteCollision(s, p);
+    PlayerCollision_DetachFromSprite(s, p);
 
-    itembox->unk73 = 0;
-    itembox->unk74 = (gUnknown_03001060.unk55 + 1) << 4;
+    itembox->phaseTimer = 0;
+    itembox->itemCode = (gMpLinkSyncSession.itemSetBit + 1) << 4;
 
-    m4aSongNumStart(SE_ITEMBOX);
+    m4aSongNumStart(SFX_ITEMBOX);
 
-    CreateCloudEffect(itembox->worldX, itembox->worldY);
+    CloudEffect_Create(itembox->worldX, itembox->worldY);
 
     if (itemboxPlayer != NULL) {
-        switch (itembox->unk74 & 0xF0) {
+        switch (itembox->itemCode & 0xF0) {
             case 0x10: {
-                sub_80276F4(0x10, gStageData.playerIndex);
+                MpSync_QueueItemBoxEvent(0x10, gStageData.playerIndex);
 
-                gPlayers[gStageData.playerIndex].unk66 = 900;
-                gPlayers[gStageData.playerIndex].unk69 = 0x10;
+                gPlayers[gStageData.playerIndex].timerInvisibility = 900;
+                gPlayers[gStageData.playerIndex].reserved69 = 0x10;
             } break;
 
             case 0x20: {
-                if (gStageData.mpOpponentPlayerIndex == gStageData.playerIndex) {
-                    itembox->unk74 |= (0xF & ~(1 << gStageData.playerIndex));
+                if (gStageData.vsRivalIndex == gStageData.playerIndex) {
+                    itembox->itemCode |= (0xF & ~(1 << gStageData.playerIndex));
                 } else {
-                    itembox->unk74 |= (0xF & (1 << gStageData.mpOpponentPlayerIndex));
+                    itembox->itemCode |= (0xF & (1 << gStageData.vsRivalIndex));
                 }
 
-                sub_80276F4(itembox->unk74, gStageData.playerIndex);
-                sub_80296F8(itembox->unk74);
+                MpSync_QueueItemBoxEvent(itembox->itemCode, gStageData.playerIndex);
+                VsMosaic_Start(itembox->itemCode);
             } break;
         }
     }
 
-    gCurTask->main = Task_ItemBoxMP_804F004;
+    gRunningTask->entryFn = MpItemBox_TaskRiseItem;
 }
 
-void sub_804ED44(ItemBoxMP *itembox)
+void MpItemBox_InitSprites(MpItemBoxEntity *itembox)
 {
-    Sprite *s = &itembox->sprBox;
+    SpriteInstance *s = &itembox->boxSprite;
 
-    s->tiles = ALLOC_TILES(ANIM_ITEM_BOX);
-    s->anim = ANIM_ITEM_BOX;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ITEM_BOX);
+    s->animId = ANIMATION_ITEM_BOX;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1) | SPRITE_FLAG(MOSAIC, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1) | FRAME_BIT_FIELD(MOSAIC, 1);
+    SpriteAnim_Step(s);
 
-    s = &itembox->sprItem;
-    s->tiles = ALLOC_TILES(ANIM_ITEM_BOX_TYPE);
-    s->anim = ANIM_ITEM_BOX_TYPE;
-    s->variant = 15 + (gUnknown_03001060.unk55 & 0x1);
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1) | SPRITE_FLAG(MOSAIC, 1);
-    UpdateSpriteAnimation(s);
+    s = &itembox->contentSprite;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ITEM_BOX_TYPE);
+    s->animId = ANIMATION_ITEM_BOX_TYPE;
+    s->variant = 15 + (gMpLinkSyncSession.itemSetBit & 0x1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1) | FRAME_BIT_FIELD(MOSAIC, 1);
+    SpriteAnim_Step(s);
 
-    itembox->transform.rotation = 0;
-    itembox->transform.qScaleX = Q(1);
-    itembox->transform.qScaleY = Q(1);
-    itembox->transform.x = 0;
-    itembox->transform.y = 0;
+    itembox->itemTransform.rotation = 0;
+    itembox->itemTransform.qScaleX = Q(1);
+    itembox->itemTransform.qScaleY = Q(1);
+    itembox->itemTransform.x = 0;
+    itembox->itemTransform.y = 0;
 }
 
-void sub_804EE08(u8 param0)
+void MpItemBox_Draw(u8 param0)
 {
-    u16 unk52 = gUnknown_03001060.unk52;
-    ItemBoxMP *itembox = TASK_DATA(gCurTask);
-    Sprite *s;
+    u16 cycleTimer = gMpLinkSyncSession.idleTicks;
+    MpItemBoxEntity *itembox = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
     u16 screenX, screenY;
-    u16 r2;
+    u16 scaleY;
 
-    screenX = itembox->worldX - gCamera.x;
-    screenY = itembox->worldY - gCamera.y + I(itembox->qUnk70);
+    screenX = itembox->worldX - gCameraState.x;
+    screenY = itembox->worldY - gCameraState.y + I(itembox->qItemOffsetY);
 
     if (param0 == 0) {
-        r2 = 0x100;
+        scaleY = 0x100;
     } else {
-        if (unk52 < 32) {
-            r2 = unk52 * 8;
+        if (cycleTimer < 32) {
+            scaleY = cycleTimer * 8;
 
             // NOTE/TODO: The 416 in the condition below might be (< DISPLAY_HEIGHT + 256)
-        } else if (unk52 < 416) {
-            r2 = 0x100;
+        } else if (cycleTimer < 416) {
+            scaleY = 0x100;
         } else {
-            r2 = (480 - unk52) << 2;
+            scaleY = (480 - cycleTimer) << 2;
         }
     }
 
-    if (r2 != 0) {
-        if ((r2 & 0xFE00) == 0) {
-            itembox->transform.qScaleY = r2;
-            itembox->transform.x = screenX;
-            itembox->transform.y = screenY;
+    if (scaleY != 0) {
+        if ((scaleY & 0xFE00) == 0) {
+            itembox->itemTransform.qScaleY = scaleY;
+            itembox->itemTransform.x = screenX;
+            itembox->itemTransform.y = screenY;
 
-            s = &itembox->sprItem;
+            s = &itembox->contentSprite;
 
-            s->frameFlags = gNextFreeAffineIndex | SPRITE_FLAG(PRIORITY, 1) | SPRITE_FLAG(ROT_SCALE_ENABLE, 1);
-            TransformSprite(s, &itembox->transform);
-            s->variant = 15 + gUnknown_03001060.unk55;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
-            gNextFreeAffineIndex++;
+            s->frameFlags = gAffineSlotNext | FRAME_BIT_FIELD(PRIORITY, 1) | FRAME_BIT_FIELD(ROT_SCALE_ENABLE, 1);
+            SpriteXform_Apply(s, &itembox->itemTransform);
+            s->variant = 15 + gMpLinkSyncSession.itemSetBit;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
+            gAffineSlotNext++;
 
             if (param0 != 0) {
-                s = &itembox->sprBox;
+                s = &itembox->boxSprite;
 
-                s->frameFlags = gNextFreeAffineIndex | SPRITE_FLAG(PRIORITY, 1) | SPRITE_FLAG(ROT_SCALE_ENABLE, 1);
-                TransformSprite(s, &itembox->transform);
-                UpdateSpriteAnimation(s);
-                DisplaySprite(s);
-                gNextFreeAffineIndex++;
+                s->frameFlags = gAffineSlotNext | FRAME_BIT_FIELD(PRIORITY, 1) | FRAME_BIT_FIELD(ROT_SCALE_ENABLE, 1);
+                SpriteXform_Apply(s, &itembox->itemTransform);
+                SpriteAnim_Step(s);
+                SpriteDraw_Emit(s);
+                gAffineSlotNext++;
             }
         }
     }
 }
 
-void CreateCloudEffect(s16 worldX, s16 worldY)
+void CloudEffect_Create(s16 worldX, s16 worldY)
 {
-    struct Task *t = TaskCreate(Task_CloudEffect, sizeof(CloudEffect), 0x4040, 0, TaskDestructor_CloudEffect);
-    CloudEffect *cloud = TASK_DATA(t);
-    Sprite *s = &cloud->s;
+    struct TaskNode *t = Tasks_Spawn(CloudEffect_TaskPlayOut, sizeof(CloudEffectEntity), 0x4040, 0, CloudEffect_OnDestroy);
+    CloudEffectEntity *cloud = TASK_PAYLOAD(t);
+    SpriteInstance *s = &cloud->s;
 
     cloud->worldX = worldX;
     cloud->worldY = worldY;
 
-    s->tiles = ALLOC_TILES(ANIM_ITEM_BOX_CLOUD_EFFECT);
-    s->anim = ANIM_ITEM_BOX_CLOUD_EFFECT;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ITEM_BOX_CLOUD_EFFECT);
+    s->animId = ANIMATION_ITEM_BOX_CLOUD_EFFECT;
     s->variant = 0;
-    s->prevVariant = -1;
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->lastVariantId = -1;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 }
 
-void TaskDestructor_ItemBoxMP(struct Task *t)
+void MpItemBox_OnDestroy(struct TaskNode *t)
 {
-    ItemBoxMP *itembox = TASK_DATA(t);
-    VramFree(itembox->sprBox.tiles);
-    VramFree(itembox->sprItem.tiles);
+    MpItemBoxEntity *itembox = TASK_PAYLOAD(t);
+    VramHeap_Release(itembox->boxSprite.tiles);
+    VramHeap_Release(itembox->contentSprite.tiles);
 }
 
-void TaskDestructor_CloudEffect(struct Task *t)
+void CloudEffect_OnDestroy(struct TaskNode *t)
 {
-    CloudEffect *itembox = TASK_DATA(t);
-    VramFree(itembox->s.tiles);
+    CloudEffectEntity *itembox = TASK_PAYLOAD(t);
+    VramHeap_Release(itembox->s.tiles);
 }
 
-void Task_ItemBoxMP_804F004(void)
+void MpItemBox_TaskRiseItem(void)
 {
-    ItemBoxMP *itembox = TASK_DATA(gCurTask);
+    MpItemBoxEntity *itembox = TASK_PAYLOAD(gRunningTask);
 
-    if (itembox->unk73++ >= 60) {
-        itembox->unk73 = 0;
-        gCurTask->main = Task_ItemBoxMP_804F05C;
+    if (itembox->phaseTimer++ >= 60) {
+        itembox->phaseTimer = 0;
+        gRunningTask->entryFn = MpItemBox_TaskHold;
     } else {
-        itembox->qUnk70 -= Q(1);
+        itembox->qItemOffsetY -= Q(1);
     }
 
-    sub_804EE08(0);
+    MpItemBox_Draw(0);
 }
 
-void Task_ItemBoxMP_804F05C(void)
+void MpItemBox_TaskHold(void)
 {
-    ItemBoxMP *itembox = TASK_DATA(gCurTask);
+    MpItemBoxEntity *itembox = TASK_PAYLOAD(gRunningTask);
 
-    if (itembox->unk73++ >= 30) {
-        gCurTask->main = Task_ItemBoxMP_804F098;
+    if (itembox->phaseTimer++ >= 30) {
+        gRunningTask->entryFn = MpItemBox_TaskAwaitRespawn;
     } else {
-        sub_804EE08(0);
-    }
-}
-
-void Task_ItemBoxMP_804F098(void)
-{
-    ItemBoxMP *itembox = TASK_DATA(gCurTask);
-
-    if (gUnknown_03001060.unk52 >= 480) {
-        itembox->qUnk70 = 0;
-        itembox->unk73 = 0;
-        itembox->unk74 = 0;
-        gCurTask->main = Task_ItemBoxMP;
+        MpItemBox_Draw(0);
     }
 }
 
-void Task_CloudEffect(void)
+void MpItemBox_TaskAwaitRespawn(void)
 {
-    CloudEffect *cloud = TASK_DATA(gCurTask);
-    Sprite *s = &cloud->s;
+    MpItemBoxEntity *itembox = TASK_PAYLOAD(gRunningTask);
 
-    s->x = cloud->worldX - gCamera.x;
-    s->y = cloud->worldY - gCamera.y;
+    if (gMpLinkSyncSession.idleTicks >= 480) {
+        itembox->qItemOffsetY = 0;
+        itembox->phaseTimer = 0;
+        itembox->itemCode = 0;
+        gRunningTask->entryFn = MpItemBox_TaskAwaitHit;
+    }
+}
 
-    if (UpdateSpriteAnimation(s) != ACMD_RESULT__ENDED) {
-        DisplaySprite(s);
+void CloudEffect_TaskPlayOut(void)
+{
+    CloudEffectEntity *cloud = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cloud->s;
+
+    s->x = cloud->worldX - gCameraState.x;
+    s->y = cloud->worldY - gCameraState.y;
+
+    if (SpriteAnim_Step(s) != ANIM_STEP_FINISHED) {
+        SpriteDraw_Emit(s);
     } else {
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
     }
 }

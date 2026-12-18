@@ -17,14 +17,14 @@ typedef struct {
     size_t size;
 } RawFile;
 
-typedef enum { JAPANESE = 0, ENGLISH = 1, GERMAN = 2, FRENCH = 3, SPANISH = 4, ITALIAN = 5, NUM_LANGUAGES } eLanguage;
-const char *langIdents[NUM_LANGUAGES] = {
-    [JAPANESE] = "JP",
-    [ENGLISH]  = "EN",
-    [GERMAN]   = "DE",
-    [FRENCH]   = "FR",
-    [SPANISH]  = "ES",
-    [ITALIAN]  = "IT",
+typedef enum { LANG_JA = 0, LANG_EN = 1, LANG_DE = 2, LANG_FR = 3, LANG_ES = 4, LANG_IT = 5, LANG_COUNT } eLanguage;
+const char *langIdents[LANG_COUNT] = {
+    [LANG_JA] = "JP",
+    [LANG_EN]  = "EN",
+    [LANG_DE]   = "DE",
+    [LANG_FR]   = "FR",
+    [LANG_ES]  = "ES",
+    [LANG_IT]  = "IT",
 };
 
 static inline void *ptr_from_romptr(RawFile file, RomPtr romptr) {

@@ -1,9 +1,5 @@
 src/lib/m4a/m4a.o(.bss.code);
 
-/* NOTE: If you rename some sa2__ variable or procedure,
-         ensure that all three codebases share the same name!
-*/
-
 . = 0x00000400;
 src/game/shared/stage/terrain_collision.o(.bss)
 
@@ -11,8 +7,8 @@ src/game/shared/stage/terrain_collision.o(.bss)
 src/multi_boot.o(.bss)
 
 . = 0x00000428;
-src/sio_z.o(.data);
-src/sio_z.o(.bss);
+src/gb_player_link.o(.data);
+src/gb_player_link.o(.bss);
 
 . = 0x00000440;
 src/lib/agb_flash/agb_flash.o(.bss);
@@ -32,36 +28,36 @@ src/lib/agb_flash/agb_flash.o(.bss);
 
 . = 0x000008A0; gStageData = .;
 
-. = 0x00000970; gUnknown_03000970 = .;
-. = 0x00000980; gUnknown_03000980 = .;
+. = 0x00000970; gVsRivalWinTally = .;
+. = 0x00000980; gSaveGameShadow = .;
 . = 0x00000CF0; gSaveSectorData = .;
-. = 0x00001060; gUnknown_03001060 = .;
-. = 0x0000106C; gUnknown_0300106C = .;
-. = 0x0000107C; gUnknown_0300107C = .;
-. = 0x000010AC; gUnknown_030010AC = .;
-. = 0x000010C0; gUnknown_030010C0 = .;
-. = 0x000010D0; gUnknown_030010D0 = .;
-. = 0x0000110C; gUnknown_0300110C = .;
-. = 0x00001150; gUnknown_03001150 = .;
+. = 0x00001060; gMpLinkSyncSession = .;
+. = 0x0000106C; gLinkSessionPlayerIds = .;
+. = 0x0000107C; gLinkSessionHandshakePayloads = .;
+. = 0x000010AC; gLinkLobbyPeerCharacters = .;
+. = 0x000010C0; gGameOverFade = .;
+. = 0x000010D0; gPlayerTailsDrawBlock = .;
+. = 0x0000110C; gPlayerCreamDrawBlock = .;
+. = 0x00001150; gPartnerAiState = .;
 
-/* Player struct for all 4 MP players.
-   Also used in Single Player
+/* PlayerActor struct for all 4 MP players.
+   Also used in Single PlayerActor
 */ 
 . = 0x000015C0; gPlayers = .; . += 0x150*4;
 
 
-. = 0x00001B00; gUnknown_03001B00 = .;
-. = 0x00001BF0; gUnknown_03001BF0 = .;
-. = 0x00001CC0; gUnknown_03001CC0 = .;
+. = 0x00001B00; gPlayerBodyDrawBlocks = .;
+. = 0x00001BF0; gPlayerAfterImageHistory = .;
+. = 0x00001CC0; gMpLinkSyncEventQueue = .;
 . = 0x00001CF0;
 src/game/shared/stage/music_manager.o(.data);
-src/game/gTask_03001CFC.o(.data);
-. = 0x00001D00; gUnknown_03001D00 = .;
+src/game/ring_burst.o(.data);
+. = 0x00001D00; gBonusGameDefeatedCount = .;
 . = 0x00001D10;
 src/game/sa3/stage/camera.o(.data);
-. = 0x00001E80; gRefCollision = .;
-. = 0x00001E94; gRngPrevValue = .;
-. = 0x00001E98; gRngValue = .;
+. = 0x00001E80; gTerrainActiveCollision = .;
+. = 0x00001E94; gRngOlderWord = .;
+. = 0x00001E98; gRngNewerWord = .;
 . = 0x00001E9C;
 src/game/sa3/special_stage.o(.data);
 
@@ -84,8 +80,8 @@ src/lib/agb_flash/agb_flash.o(.data);
 
 /* 'end' referenced in tools/agbcc/lib/libc.a(syscalls.o) */
 . = 0x00006C4C; iwram_end = .; end = .;
-. = 0x00007F00; gUnknown_03007F00 = .;
-. = 0x00007FA0; gUnknown_03007FA0 = .;
-. = 0x00007FF0; gUnknown_03007FF0 = .;
-. = 0x00007FF8; gUnknown_03007FF8 = .;
-. = 0x00007FFC; gUnknown_03007FFC = .;
+. = 0x00007F00; gBiosIrqStackBase = .;
+. = 0x00007FA0; gBiosSvcStackBase = .;
+. = 0x00007FF0; gBiosSoundAreaPtr = .;
+. = 0x00007FF8; gBiosIrqCheckFlags = .;
+. = 0x00007FFC; gBiosIrqHandlerPtr = .;

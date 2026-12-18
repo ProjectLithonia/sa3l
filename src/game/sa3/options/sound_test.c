@@ -2,747 +2,747 @@
 #include "core.h"
 #include "flags.h"
 #include "lib/m4a/m4a.h"
-#include "code_z_1.h"
+#include "palette_filter.h"
 #include "game/save.h"
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x000 */ s32 unk0;
-    /* 0x004 */ u8 unk4;
-    /* 0x005 */ u8 unk5;
-    /* 0x006 */ u8 unk6;
-    /* 0x007 */ u8 unk7[3];
-    /* 0x00C */ u8 *initArg3;
-    /* 0x010 */ s16 unk10;
-    /* 0x012 */ u16 unk12;
-    /* 0x014 */ s16 *initArg2;
-    /* 0x018 */ s16 unk18;
-    /* 0x01A */ s16 unk1A[4];
-    /* 0x022 */ s16 unk22;
-    /* 0x024 */ u16 unk24;
-    /* 0x026 */ u16 unk26;
-    /* 0x028 */ s32 unk28[12];
-    /* 0x058 */ u32 unk58;
-    /* 0x05C */ u32 unk5C;
-    /* 0x060 */ s32 unk60;
-    /* 0x064 */ s32 unk64;
-    /* 0x068 */ s32 unk68;
-    /* 0x06C */ s32 unk6C;
-    /* 0x070 */ s32 unk70;
-    /* 0x074 */ s32 unk74;
-    /* 0x078 */ s32 unk78;
-    /* 0x07C */ s32 unk7C;
-    /* 0x080 */ s32 unk80;
-    /* 0x084 */ s32 unk84;
-    /* 0x088 */ s32 unk88;
-    /* 0x08C */ s32 unk8C;
-    /* 0x090 */ s32 unk90;
-    /* 0x094 */ s32 unk94;
-    /* 0x098 */ s32 unk98;
-    /* 0x09C */ s32 unk9C;
-    /* 0x0A0 */ u8 *vramA0;
-    /* 0x0A4 */ Sprite sprA4;
-    /* 0x0CC */ Sprite sprCC;
-    /* 0x0F4 */ Sprite sprF4;
-    /* 0x11C */ Sprite spr11C[3];
-    /* 0x194 */ Sprite spr194;
-    /* 0x1BC */ Sprite spr1BC;
-    /* 0x1E4 */ Sprite spr1E4;
-    /* 0x20C */ u8 filler20C[0x40];
-    /* 0x24C */ struct Task *taskNames;
-} OptionsSoundTest; /* 0x250 */
+    /* 0x000 */ s32 songNameTaskStarted;
+    /* 0x004 */ u8 language;
+    /* 0x005 */ u8 reserved5;
+    /* 0x006 */ u8 isPlaying;
+    /* 0x007 */ u8 songNumberDigits[3];
+    /* 0x00C */ u8 *activeFlagPtr;
+    /* 0x010 */ s16 pad10;
+    /* 0x012 */ u16 playingSongIndex;
+    /* 0x014 */ s16 *valuePtr;
+    /* 0x018 */ s16 selectedSongIndex;
+    /* 0x01A */ s16 prevPsgVolumes[4];
+    /* 0x022 */ s16 psgVolumeDelta;
+    /* 0x024 */ u16 silenceTimer;
+    /* 0x026 */ u16 bgZoom;
+    /* 0x028 */ s32 prevChannelFreqs[12];
+    /* 0x058 */ u32 freqDelta;
+    /* 0x05C */ u32 prevPcmLevel;
+    /* 0x060 */ s32 controlsPosX;
+    /* 0x064 */ s32 controlsPosY;
+    /* 0x068 */ s32 headlinePosX;
+    /* 0x06C */ s32 headlinePosY;
+    /* 0x070 */ s32 scrollTrackX;
+    /* 0x074 */ s32 reserved74;
+    /* 0x078 */ s32 bgZoomCenterX;
+    /* 0x07C */ s32 bgZoomCenterY;
+    /* 0x080 */ s32 framePosX;
+    /* 0x084 */ s32 framePosY;
+    /* 0x088 */ s32 qSpeakerOffsetX;
+    /* 0x08C */ s32 qSpeakerOffsetY;
+    /* 0x090 */ s32 songNumberPosX;
+    /* 0x094 */ s32 songNumberPosY;
+    /* 0x098 */ s32 reserved98;
+    /* 0x09C */ s32 reserved9C;
+    /* 0x0A0 */ u8 *vramNext;
+    /* 0x0A4 */ SpriteInstance controlsSprite;
+    /* 0x0CC */ SpriteInstance playStateSprite;
+    /* 0x0F4 */ SpriteInstance headlineSprite;
+    /* 0x11C */ SpriteInstance digitSprites[3];
+    /* 0x194 */ SpriteInstance pad194;
+    /* 0x1BC */ SpriteInstance speakerSprite;
+    /* 0x1E4 */ SpriteInstance frameSprite;
+    /* 0x20C */ u8 pad20C[0x40];
+    /* 0x24C */ struct TaskNode *songNameTask;
+} SoundTestScreen; /* 0x250 */
 
 typedef struct {
-    u8 *initArg1;
-    u8 unk4;
-    s16 *initArg0;
-    u16 unkC;
-    s32 unk10;
-    s32 unk14;
-    u8 *vram18;
-    Sprite sprites[24];
-} OptionsSoundTestSongName; /* 0x3DC */
+    u8 *activeFlagPtr;
+    u8 phase;
+    s16 *songIndexPtr;
+    u16 reservedC;
+    s32 qTextX;
+    s32 qTextY;
+    u8 *vramNext;
+    SpriteInstance sprites[24];
+} SoundTestSongTitle; /* 0x3DC */
 
-void Task_SoundTest(void);
-void Task_8093D30(void);
-void TaskDestructor_SoundTest(struct Task *t);
-void Options_SoundTest(s16 highlitButton, u8 *vramBase, s16 *arg2, u8 *arg3);
-void sub_8094144(OptionsSoundTest *st); // InitSprites(st);
-void sub_8093DF4(OptionsSoundTest *st);
-void sub_8093F64(OptionsSoundTest *st);
-void sub_8093FDC(OptionsSoundTest *st);
-void sub_80940B4(OptionsSoundTest *st);
-void sub_80945A0(OptionsSoundTest *st);
-void sub_8094604(OptionsSoundTest *st);
-void sub_8094630(OptionsSoundTest *st);
-void sub_8094664(OptionsSoundTest *st);
-void sub_809473C(OptionsSoundTestSongName *name);
-void TaskDestructor_SoundTestUI(Task *t);
-void Task_3DC_80946F0(void);
-extern ColorRaw gUnknown_080D8A8C[16];
-extern const TileInfo2 gUnknown_080D8A84;
+void SoundTest_TaskBoot(void);
+void SoundTest_TaskExit(void);
+void SoundTest_OnDestroy(struct TaskNode *t);
+void SoundTest_Open(s16 highlitButton, u8 *vramBase, s16 *selectionPtr, u8 *activeFlag);
+void SoundTest_InitSprites(SoundTestScreen *st); // InitSprites(st);
+void SoundTest_UpdateAudioLevels(SoundTestScreen *st);
+void SoundTest_RenderPlayControls(SoundTestScreen *st);
+void SoundTest_RenderSongNumber(SoundTestScreen *st);
+void SoundTest_RenderSpeakers(SoundTestScreen *st);
+void SoundTest_UpdateUiPositions(SoundTestScreen *st);
+void SoundTest_UpdateSpeakerBounce(SoundTestScreen *st);
+void SoundTest_RenderHeadline(SoundTestScreen *st);
+void SoundTest_UpdateBgZoom(SoundTestScreen *st);
+void SoundTestSongName_Noop(SoundTestSongTitle *name);
+void SoundTestSongName_OnDestroy(TaskNode *t);
+void SoundTestSongName_TaskDisplay(void);
+extern ColorBits kSoundTestSongNamePalette[16];
+extern const TileLoadEntryAnimFirst kSoundTestSongNameCharTile;
 
-void Task_8093AB0(void);
-struct Task *CreateSoundTestUI(s16 *arg0, u8 *arg1, u8 *vramBase);
+void SoundTest_TaskMain(void);
+struct TaskNode *SoundTestSongName_Create(s16 *songIndexPtr, u8 *activeFlag, u8 *vramBase);
 
-extern u16 sSoundTestSongIds[124];
-extern const TileInfo2 gUnknown_080D7628[6];
-extern const TileInfo2 gUnknown_080D7658[12];
-extern const TileInfo2 gUnknown_080D76C0[6];
-extern const TileInfo2 gUnknown_080D76F0[10];
-extern const TileInfo2 gUnknown_080D76B8;
-extern const TileInfo2 gUnknown_080D7740;
+extern u16 kSoundTestTrackIds[124];
+extern const TileLoadEntryAnimFirst kSoundTestControlsHintTiles[6];
+extern const TileLoadEntryAnimFirst kSoundTestPlayStateTiles[12];
+extern const TileLoadEntryAnimFirst kSoundTestHeadlineTiles[6];
+extern const TileLoadEntryAnimFirst kSoundTestDigitTiles[10];
+extern const TileLoadEntryAnimFirst kSoundTestFrameTile;
+extern const TileLoadEntryAnimFirst kSoundTestSpeakerTile;
 
-extern const ColorRaw gOptionsBgPalette[256];
+extern const ColorBits kOptionsMenuBackdropPalette[256];
 
-void Options_SoundTest(s16 highlitButton, u8 *vramBase, s16 *arg2, u8 *arg3)
+void SoundTest_Open(s16 highlitButton, u8 *vramBase, s16 *selectionPtr, u8 *activeFlag)
 {
-    s32 *temp_r2;
-    s32 *temp_r2_2;
-    s32 *temp_r2_3;
+    s32 *unusedPtrA;
+    s32 *unusedPtrB;
+    s32 *unusedPtrC;
     u8 i;
-    OptionsSoundTest *st = TASK_DATA(TaskCreate(Task_SoundTest, sizeof(OptionsSoundTest), 0x100U, 0U, TaskDestructor_SoundTest));
-    st->initArg3 = arg3;
-    st->unk18 = 0;
-    st->unk5 = 0;
-    st->vramA0 = vramBase;
-    st->unk4 = LOADED_SAVE->language;
-    st->unk6 = 0;
-    st->initArg2 = arg2;
-    st->unk12 = 0;
-    st->unk24 = 0;
-    st->unk22 = 0;
-    st->unk58 = 0;
-    st->unk5C = 0;
+    SoundTestScreen *st = TASK_PAYLOAD(Tasks_Spawn(SoundTest_TaskBoot, sizeof(SoundTestScreen), 0x100U, 0U, SoundTest_OnDestroy));
+    st->activeFlagPtr = activeFlag;
+    st->selectedSongIndex = 0;
+    st->reserved5 = 0;
+    st->vramNext = vramBase;
+    st->language = ACTIVE_SAVE_PTR->language;
+    st->isPlaying = 0;
+    st->valuePtr = selectionPtr;
+    st->playingSongIndex = 0;
+    st->silenceTimer = 0;
+    st->psgVolumeDelta = 0;
+    st->freqDelta = 0;
+    st->prevPcmLevel = 0;
 
-    for (i = 0; i < ARRAY_COUNT(st->unk28); i++) {
-        st->unk28[i] = 0;
+    for (i = 0; i < ARRAY_COUNT(st->prevChannelFreqs); i++) {
+        st->prevChannelFreqs[i] = 0;
 
-        if (i < ARRAY_COUNT(st->unk1A)) {
-            st->unk1A[i] = 0;
+        if (i < ARRAY_COUNT(st->prevPsgVolumes)) {
+            st->prevPsgVolumes[i] = 0;
         }
     }
 
-    st->unk60 = -gBgScrollRegs[1][0] + 24;
-    st->unk64 = -gBgScrollRegs[1][1] + 135;
-    st->unk68 = -gBgScrollRegs[1][0] + 25;
-    st->unk6C = -gBgScrollRegs[1][1] + 25;
-    st->unk70 = -gBgScrollRegs[1][0];
-    st->unk74 = -gBgScrollRegs[1][1];
-    st->unk78 = -gBgScrollRegs[1][0] + 80;
-    st->unk7C = -gBgScrollRegs[1][1] + 92;
-    st->unk80 = -gBgScrollRegs[1][0];
-    st->unk84 = -gBgScrollRegs[1][1];
-    st->unk90 = -gBgScrollRegs[1][0] + 80;
-    st->unk94 = -gBgScrollRegs[1][1] + 92;
-    st->unk98 = -gBgScrollRegs[1][0];
-    st->unk9C = -gBgScrollRegs[1][1];
-    st->unk88 = 0;
-    st->unk8C = 0;
-    st->unk26 = 0x100;
-    st->unk7[2] = 0;
-    st->unk7[1] = 0;
-    st->unk7[0] = 1;
-    st->unk0 = 0;
-    sub_8094144(st); // InitSprites(st);
+    st->controlsPosX = -gBgScrollShadow[1][0] + 24;
+    st->controlsPosY = -gBgScrollShadow[1][1] + 135;
+    st->headlinePosX = -gBgScrollShadow[1][0] + 25;
+    st->headlinePosY = -gBgScrollShadow[1][1] + 25;
+    st->scrollTrackX = -gBgScrollShadow[1][0];
+    st->reserved74 = -gBgScrollShadow[1][1];
+    st->bgZoomCenterX = -gBgScrollShadow[1][0] + 80;
+    st->bgZoomCenterY = -gBgScrollShadow[1][1] + 92;
+    st->framePosX = -gBgScrollShadow[1][0];
+    st->framePosY = -gBgScrollShadow[1][1];
+    st->songNumberPosX = -gBgScrollShadow[1][0] + 80;
+    st->songNumberPosY = -gBgScrollShadow[1][1] + 92;
+    st->reserved98 = -gBgScrollShadow[1][0];
+    st->reserved9C = -gBgScrollShadow[1][1];
+    st->qSpeakerOffsetX = 0;
+    st->qSpeakerOffsetY = 0;
+    st->bgZoom = 0x100;
+    st->songNumberDigits[2] = 0;
+    st->songNumberDigits[1] = 0;
+    st->songNumberDigits[0] = 1;
+    st->songNameTaskStarted = 0;
+    SoundTest_InitSprites(st); // InitSprites(st);
 
-    m4aSongNumStop(MUS_OPTIONS_COPY);
+    m4aSongNumStop(BGM_OPTIONS_COPY);
 }
 
-void Task_8093AB0(void)
+void SoundTest_TaskMain(void)
 {
     u8 i;
-    OptionsSoundTest *st = TASK_DATA(gCurTask);
+    SoundTestScreen *st = TASK_PAYLOAD(gRunningTask);
     struct SoundMixerState *soundInfo = &gSoundInfo;
 
-    sub_80945A0(st);
-    sub_8093F64(st);
-    sub_8094630(st);
-    sub_8094664(st);
-    sub_8093FDC(st);
+    SoundTest_UpdateUiPositions(st);
+    SoundTest_RenderPlayControls(st);
+    SoundTest_RenderHeadline(st);
+    SoundTest_UpdateBgZoom(st);
+    SoundTest_RenderSongNumber(st);
 
-    if (st->unk6 != 0) {
-        sub_8093DF4(st);
+    if (st->isPlaying != 0) {
+        SoundTest_UpdateAudioLevels(st);
     } else {
-        st->unk26 = 0x100;
+        st->bgZoom = 0x100;
     }
 
-    sub_8094604(st);
-    sub_80940B4(st);
+    SoundTest_UpdateSpeakerBounce(st);
+    SoundTest_RenderSpeakers(st);
 
-    if ((gBgScrollRegs[1][0] <= -200) && (st->unk70 <= -gBgScrollRegs[1][0])) {
-        *st->initArg3 = 0;
-        st->unk5 = 0;
-        gCurTask->main = Task_8093D30;
+    if ((gBgScrollShadow[1][0] <= -200) && (st->scrollTrackX <= -gBgScrollShadow[1][0])) {
+        *st->activeFlagPtr = 0;
+        st->reserved5 = 0;
+        gRunningTask->entryFn = SoundTest_TaskExit;
         return;
     }
 
-    st->unk70 = -gBgScrollRegs[1][0];
+    st->scrollTrackX = -gBgScrollShadow[1][0];
 
-    if (B_BUTTON & gPressedKeys) {
-        if (st->unk6 == 1) {
-            st->unk6 = 0;
-            st->unk88 = 0;
-            st->unk8C = 0;
-            m4aSongNumStop(sSoundTestSongIds[st->unk12]);
+    if (B_BUTTON & gKeysDown) {
+        if (st->isPlaying == 1) {
+            st->isPlaying = 0;
+            st->qSpeakerOffsetX = 0;
+            st->qSpeakerOffsetY = 0;
+            m4aSongNumStop(kSoundTestTrackIds[st->playingSongIndex]);
         } else {
             m4aSongNumStart(0x6BU);
             m4aSongNumStart(6U);
-            *st->initArg2 = 0x7B;
-            m4aSongNumStop(sSoundTestSongIds[st->unk12]);
+            *st->valuePtr = 0x7B;
+            m4aSongNumStop(kSoundTestTrackIds[st->playingSongIndex]);
 
-            gCurTask->main = Task_8093D30;
+            gRunningTask->entryFn = SoundTest_TaskExit;
             return;
         }
-    } else if (A_BUTTON & gPressedKeys) {
-        if (gBgScrollRegs[1][0] == 0) {
+    } else if (A_BUTTON & gKeysDown) {
+        if (gBgScrollShadow[1][0] == 0) {
             m4aMPlayAllStop();
-            m4aSongNumStop(sSoundTestSongIds[st->unk12]);
-            st->unk24 = 0;
-            st->unk26 = 0x100;
-            st->unk5C = 0;
-            st->unk58 = 0;
-            st->unk22 = 0;
+            m4aSongNumStop(kSoundTestTrackIds[st->playingSongIndex]);
+            st->silenceTimer = 0;
+            st->bgZoom = 0x100;
+            st->prevPcmLevel = 0;
+            st->freqDelta = 0;
+            st->psgVolumeDelta = 0;
 
-            for (i = 0; i < ARRAY_COUNT(st->unk28); i++) {
-                st->unk28[i] = 0;
+            for (i = 0; i < ARRAY_COUNT(st->prevChannelFreqs); i++) {
+                st->prevChannelFreqs[i] = 0;
                 soundInfo->chans[i].data.sound.freq = 0;
             }
 
-            for (i = 0; i < ARRAY_COUNT(st->unk1A); i++) {
-                st->unk1A[i] = 0;
+            for (i = 0; i < ARRAY_COUNT(st->prevPsgVolumes); i++) {
+                st->prevPsgVolumes[i] = 0;
             }
 
             soundInfo->pcmBuffer[0] = 0;
-            st->unk6 = 1;
-            m4aSongNumStart(sSoundTestSongIds[st->unk18]);
-            st->unk12 = st->unk18;
+            st->isPlaying = 1;
+            m4aSongNumStart(kSoundTestTrackIds[st->selectedSongIndex]);
+            st->playingSongIndex = st->selectedSongIndex;
             return;
         }
     }
 
-    if ((gBgScrollRegs[1][0] == 0) && (DPAD_SIDEWAYS & gRepeatedKeys)) {
-        u8 temp_r5_2 = 0;
-        if (DPAD_RIGHT & gRepeatedKeys) {
-            if (st->unk18 == 0x7A) {
-                st->unk18 = 0;
+    if ((gBgScrollShadow[1][0] == 0) && (DPAD_SIDEWAYS & gKeysAutoRepeat)) {
+        u8 songNumberTens = 0;
+        if (DPAD_RIGHT & gKeysAutoRepeat) {
+            if (st->selectedSongIndex == 0x7A) {
+                st->selectedSongIndex = 0;
             } else {
-                st->unk18 += 1;
+                st->selectedSongIndex += 1;
             }
-        } else if (DPAD_LEFT & gRepeatedKeys) {
-            if (st->unk18 == 0) {
-                st->unk18 = 0x7A;
+        } else if (DPAD_LEFT & gKeysAutoRepeat) {
+            if (st->selectedSongIndex == 0) {
+                st->selectedSongIndex = 0x7A;
             } else {
-                st->unk18 -= 1;
+                st->selectedSongIndex -= 1;
             }
         }
-        temp_r5_2 = ((st->unk18 + 1) / 10);
-        st->unk7[2] = (temp_r5_2 / 10);
-        st->unk7[1] = temp_r5_2 - (st->unk7[2] * 10);
-        st->unk7[0] = (st->unk18 + 1) - (temp_r5_2 * 10);
+        songNumberTens = ((st->selectedSongIndex + 1) / 10);
+        st->songNumberDigits[2] = (songNumberTens / 10);
+        st->songNumberDigits[1] = songNumberTens - (st->songNumberDigits[2] * 10);
+        st->songNumberDigits[0] = (st->selectedSongIndex + 1) - (songNumberTens * 10);
     }
 
-    if (st->unk6 == 1) {
-        if ((st->unk58 == 0) && (st->unk22 == 0)) {
+    if (st->isPlaying == 1) {
+        if ((st->freqDelta == 0) && (st->psgVolumeDelta == 0)) {
             if (soundInfo->pcmBuffer[0] == 0) {
-                if (++st->unk24 >= 120u) {
-                    st->unk24 = 0;
-                    st->unk6 = 0;
-                    st->unk88 = 0;
-                    st->unk8C = 0;
-                    m4aSongNumStop(sSoundTestSongIds[st->unk12]);
+                if (++st->silenceTimer >= 120u) {
+                    st->silenceTimer = 0;
+                    st->isPlaying = 0;
+                    st->qSpeakerOffsetX = 0;
+                    st->qSpeakerOffsetY = 0;
+                    m4aSongNumStop(kSoundTestTrackIds[st->playingSongIndex]);
                 }
             }
         } else {
-            st->unk24 = 0;
+            st->silenceTimer = 0;
         }
     }
 }
 
-void Task_8093D30(void)
+void SoundTest_TaskExit(void)
 {
-    OptionsSoundTest *st = TASK_DATA(gCurTask);
+    SoundTestScreen *st = TASK_PAYLOAD(gRunningTask);
 
-    sub_80945A0(st);
-    sub_8093F64(st);
-    sub_8094630(st);
-    sub_8094664(st);
-    sub_8093FDC(st);
+    SoundTest_UpdateUiPositions(st);
+    SoundTest_RenderPlayControls(st);
+    SoundTest_RenderHeadline(st);
+    SoundTest_UpdateBgZoom(st);
+    SoundTest_RenderSongNumber(st);
 
-    if (st->unk6 != 0) {
-        sub_8093DF4(st);
+    if (st->isPlaying != 0) {
+        SoundTest_UpdateAudioLevels(st);
     }
 
-    sub_8094604(st);
-    sub_80940B4(st);
+    SoundTest_UpdateSpeakerBounce(st);
+    SoundTest_RenderSpeakers(st);
 
-    if ((gBgScrollRegs[1][0] <= -200) && (st->unk70 <= -gBgScrollRegs[1][0])) {
-        if (FLAGS_20000 & gFlags) {
-            CopyObjPaletteMasked(gOptionsBgPalette, 0U, 256);
+    if ((gBgScrollShadow[1][0] <= -200) && (st->scrollTrackX <= -gBgScrollShadow[1][0])) {
+        if (FLAGS_PALETTE_FILTER_OBJ & gCoreFlags) {
+            PaletteFilter_UploadObjThroughMap(kOptionsMenuBackdropPalette, 0U, 256);
         } else {
-            DmaCopy16(3, gOptionsBgPalette, gObjPalette, 256 * sizeof(ColorRaw));
-            gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+            DmaCopy16(3, kOptionsMenuBackdropPalette, gObjPaletteShadow, 256 * sizeof(ColorBits));
+            gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
         }
 
-        *st->initArg3 = 0;
-        TaskDestroy(gCurTask);
+        *st->activeFlagPtr = 0;
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void sub_8093DF4(OptionsSoundTest *st)
+void SoundTest_UpdateAudioLevels(SoundTestScreen *st)
 {
-    u16 temp_r0_3;
-    s16 temp_r0_4;
+    u16 psgDeltaRaw;
+    s16 pcmDelta;
     s16 unk5C;
     s32 freq;
-    u32 var_r1_2;
-    s16 temp_r3_2;
-    s16 var_r4;
-    u32 var_r3;
+    u32 freqDiff;
+    s16 volDiff;
+    s16 psgBoost;
+    u32 freqBoost;
     u8 i;
-    s32 unk26;
+    s32 zoomValue;
     struct SoundMixerState *soundInfo = &gSoundInfo;
-    s16 var_r8 = 0;
+    s16 pcmBoost = 0;
 
-    s16 sp0[4] = { 0 };
-    sp0[0] = (REG_SOUND1CNT_H >> 12);
-    sp0[1] = sp0[0] >> 12; // fake, should be setting equal to 0
-    sp0[2] = (REG_SOUND3CNT_H >> 12);
-    sp0[3] = (REG_SOUND4CNT_L >> 12);
+    s16 psgVolumes[4] = { 0 };
+    psgVolumes[0] = (REG_SOUND1CNT_H >> 12);
+    psgVolumes[1] = psgVolumes[0] >> 12; // fake, should be setting equal to 0
+    psgVolumes[2] = (REG_SOUND3CNT_H >> 12);
+    psgVolumes[3] = (REG_SOUND4CNT_L >> 12);
 
-    st->unk22 = 0;
-    st->unk58 = 0;
+    st->psgVolumeDelta = 0;
+    st->freqDelta = 0;
 
-    for (i = 0; i < ARRAY_COUNT(sp0); i++) {
-        temp_r3_2 = ABS(st->unk1A[i] - sp0[i]);
+    for (i = 0; i < ARRAY_COUNT(psgVolumes); i++) {
+        volDiff = ABS(st->prevPsgVolumes[i] - psgVolumes[i]);
 
-        if (st->unk22 < temp_r3_2) {
-            st->unk22 = temp_r3_2;
+        if (st->psgVolumeDelta < volDiff) {
+            st->psgVolumeDelta = volDiff;
         }
 
-        st->unk1A[i] = sp0[i];
+        st->prevPsgVolumes[i] = psgVolumes[i];
     }
 
     for (i = 0; i < ARRAY_COUNT(soundInfo->chans); i++) {
         freq = soundInfo->chans[i].data.cgb.freq;
-        var_r1_2 = ABS(st->unk28[i] - freq);
-        if (st->unk58 < var_r1_2) {
-            st->unk58 = var_r1_2;
+        freqDiff = ABS(st->prevChannelFreqs[i] - freq);
+        if (st->freqDelta < freqDiff) {
+            st->freqDelta = freqDiff;
         }
-        st->unk28[i] = soundInfo->chans[i].data.cgb.freq;
+        st->prevChannelFreqs[i] = soundInfo->chans[i].data.cgb.freq;
     }
 
-    var_r3 = st->unk58 >> 7;
-    if (var_r3 > 0x20) {
-        var_r3 = 0x20;
+    freqBoost = st->freqDelta >> 7;
+    if (freqBoost > 0x20) {
+        freqBoost = 0x20;
     }
-    temp_r0_3 = (u16)st->unk22;
-    var_r4 = temp_r0_3 * 8;
-    if ((s32)(s16)(temp_r0_3 * 8) > 0x20) {
-        var_r4 = 0x20;
+    psgDeltaRaw = (u16)st->psgVolumeDelta;
+    psgBoost = psgDeltaRaw * 8;
+    if ((s32)(s16)(psgDeltaRaw * 8) > 0x20) {
+        psgBoost = 0x20;
     }
 
     if (soundInfo->pcmBuffer[0] != 0) {
-        unk5C = st->unk5C;
-        temp_r0_4 = ABS(soundInfo->pcmBuffer[0] - unk5C);
-        if (temp_r0_4 > 0) {
-            var_r8 = temp_r0_4 * 4;
+        unk5C = st->prevPcmLevel;
+        pcmDelta = ABS(soundInfo->pcmBuffer[0] - unk5C);
+        if (pcmDelta > 0) {
+            pcmBoost = pcmDelta * 4;
         } else {
-            var_r8 = temp_r0_4 * 2;
+            pcmBoost = pcmDelta * 2;
         }
-        if (var_r8 > 0x30) {
-            var_r8 = 0x30;
+        if (pcmBoost > 0x30) {
+            pcmBoost = 0x30;
         }
-        st->unk5C = soundInfo->pcmBuffer[0];
+        st->prevPcmLevel = soundInfo->pcmBuffer[0];
     }
 
-    st->unk26 = var_r3 + 0x100 + var_r4 + var_r8;
-    if (st->unk26 > 0x180) {
-        st->unk26 = 0x180;
+    st->bgZoom = freqBoost + 0x100 + psgBoost + pcmBoost;
+    if (st->bgZoom > 0x180) {
+        st->bgZoom = 0x180;
     }
 }
 
-void sub_8093F64(OptionsSoundTest *st)
+void SoundTest_RenderPlayControls(SoundTestScreen *st)
 {
     {
-        Sprite *s = &st->sprA4;
-        s->anim = gUnknown_080D7628[st->unk4].anim;
-        s->variant = gUnknown_080D7628[st->unk4].variant;
-        s->x = st->unk60;
-        s->y = st->unk64;
-        DisplaySprite(s);
+        SpriteInstance *s = &st->controlsSprite;
+        s->animId = kSoundTestControlsHintTiles[st->language].animId;
+        s->variant = kSoundTestControlsHintTiles[st->language].variant;
+        s->x = st->controlsPosX;
+        s->y = st->controlsPosY;
+        SpriteDraw_Emit(s);
     }
     {
-        Sprite *s = &st->sprCC;
-        s->anim = gUnknown_080D7658[(st->unk4 * 2) + st->unk6].anim;
-        s->variant = gUnknown_080D7658[(st->unk4 * 2) + st->unk6].variant;
-        s->prevVariant = -1;
-        s->x = st->unk60 + 80;
-        s->y = st->unk64;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteInstance *s = &st->playStateSprite;
+        s->animId = kSoundTestPlayStateTiles[(st->language * 2) + st->isPlaying].animId;
+        s->variant = kSoundTestPlayStateTiles[(st->language * 2) + st->isPlaying].variant;
+        s->lastVariantId = -1;
+        s->x = st->controlsPosX + 80;
+        s->y = st->controlsPosY;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8093FDC(OptionsSoundTest *st)
+void SoundTest_RenderSongNumber(SoundTestScreen *st)
 {
-    Sprite *s;
+    SpriteInstance *s;
     u8 i;
 
-    for (i = 0; i < ARRAY_COUNT(st->unk7); i++) {
-        s = &st->spr11C[i];
-        s->anim = gUnknown_080D76F0[st->unk7[i]].anim;
-        s->variant = gUnknown_080D76F0[st->unk7[i]].variant;
+    for (i = 0; i < ARRAY_COUNT(st->songNumberDigits); i++) {
+        s = &st->digitSprites[i];
+        s->animId = kSoundTestDigitTiles[st->songNumberDigits[i]].animId;
+        s->variant = kSoundTestDigitTiles[st->songNumberDigits[i]].variant;
 
         if (i == 0) {
-            s->x = st->unk90;
-            s->y = st->unk94;
+            s->x = st->songNumberPosX;
+            s->y = st->songNumberPosY;
 
-            if (st->unk7[1] != 0) {
+            if (st->songNumberDigits[1] != 0) {
                 s->x += 6;
             }
 
-            if (st->unk7[2] != 0) {
-                if (st->unk7[1] != 0) {
+            if (st->songNumberDigits[2] != 0) {
+                if (st->songNumberDigits[1] != 0) {
                     s->x -= 6;
                 }
 
                 s->x += 12;
             }
 
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
         } else if (i == 1) {
-            s->x = st->unk90 - 6;
-            s->y = st->unk94;
+            s->x = st->songNumberPosX - 6;
+            s->y = st->songNumberPosY;
 
-            if (st->unk7[2]) {
+            if (st->songNumberDigits[2]) {
                 s->x += 6;
             }
 
-            if (st->unk7[1] || st->unk7[2]) {
-                UpdateSpriteAnimation(s);
-                DisplaySprite(s);
+            if (st->songNumberDigits[1] || st->songNumberDigits[2]) {
+                SpriteAnim_Step(s);
+                SpriteDraw_Emit(s);
             }
         } else if (i == 2) {
-            s->x = st->unk90 - 12;
-            s->y = (s16)st->unk94;
+            s->x = st->songNumberPosX - 12;
+            s->y = (s16)st->songNumberPosY;
 
-            if (st->unk7[2]) {
-                UpdateSpriteAnimation(s);
-                DisplaySprite(s);
+            if (st->songNumberDigits[2]) {
+                SpriteAnim_Step(s);
+                SpriteDraw_Emit(s);
             }
         }
     }
 }
 
-void sub_80940B4(OptionsSoundTest *st)
+void SoundTest_RenderSpeakers(SoundTestScreen *st)
 {
-    Sprite *s = &st->spr1BC;
+    SpriteInstance *s = &st->speakerSprite;
     u8 i;
 
     for (i = 0; i < 2; i++) {
-        s->x = -gBgScrollRegs[1][0] + 56;
-        s->y = -gBgScrollRegs[1][1] + 90;
+        s->x = -gBgScrollShadow[1][0] + 56;
+        s->y = -gBgScrollShadow[1][1] + 90;
 
-        s->y += I(st->unk8C);
+        s->y += I(st->qSpeakerOffsetY);
 
         if (i != 0) {
             s->frameFlags &= ~0x400;
             s->x += 48;
-            s->x += I(st->unk88);
+            s->x += I(st->qSpeakerOffsetX);
         } else {
             s->frameFlags |= 0x400;
-            s->x -= I(st->unk88);
+            s->x -= I(st->qSpeakerOffsetX);
         }
 
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8094144(OptionsSoundTest *st)
+void SoundTest_InitSprites(SoundTestScreen *st)
 {
-    TileInfo2 *sp8;
-    Sprite *s;
-    u8 var_r4;
+    TileLoadEntryAnimFirst *unusedTileInfo;
+    SpriteInstance *s;
+    u8 i;
 
-    st->sprF4.tiles = st->vramA0;
-    st->vramA0 += gUnknown_080D76C0[st->unk4].numTiles * TILE_SIZE_4BPP;
+    st->headlineSprite.tiles = st->vramNext;
+    st->vramNext += kSoundTestHeadlineTiles[st->language].tileCount * TILE_SIZE_4BPP;
     {
-        Sprite *s = &st->sprF4;
-        s->anim = gUnknown_080D76C0[st->unk4].anim;
-        s->variant = gUnknown_080D76C0[st->unk4].variant;
-        s->prevVariant = 0xFF;
-        s->x = (s16)st->unk68;
-        s->y = (s16)st->unk6C;
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &st->headlineSprite;
+        s->animId = kSoundTestHeadlineTiles[st->language].animId;
+        s->variant = kSoundTestHeadlineTiles[st->language].variant;
+        s->lastVariantId = 0xFF;
+        s->x = (s16)st->headlinePosX;
+        s->y = (s16)st->headlinePosY;
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &st->sprA4;
-        s->tiles = st->vramA0;
-        st->vramA0 += 0x280;
-        s->anim = gUnknown_080D7628[st->unk4].anim;
-        s->variant = gUnknown_080D7628[st->unk4].variant;
-        s->prevVariant = -1;
-        s->x = (s16)st->unk60;
-        s->y = (s16)st->unk64;
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &st->controlsSprite;
+        s->tiles = st->vramNext;
+        st->vramNext += 0x280;
+        s->animId = kSoundTestControlsHintTiles[st->language].animId;
+        s->variant = kSoundTestControlsHintTiles[st->language].variant;
+        s->lastVariantId = -1;
+        s->x = (s16)st->controlsPosX;
+        s->y = (s16)st->controlsPosY;
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &st->sprCC;
-        s->tiles = st->vramA0;
-        st->vramA0 += 0x180;
-        s->anim = gUnknown_080D7658[(st->unk4 * 2) + st->unk6].anim;
-        s->variant = gUnknown_080D7658[(st->unk4 * 2) + st->unk6].variant;
-        s->prevVariant = -1;
-        s->x = st->unk60 + 0x40;
-        s->y = (s16)st->unk64;
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &st->playStateSprite;
+        s->tiles = st->vramNext;
+        st->vramNext += 0x180;
+        s->animId = kSoundTestPlayStateTiles[(st->language * 2) + st->isPlaying].animId;
+        s->variant = kSoundTestPlayStateTiles[(st->language * 2) + st->isPlaying].variant;
+        s->lastVariantId = -1;
+        s->x = st->controlsPosX + 0x40;
+        s->y = (s16)st->controlsPosY;
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
-    }
-
-    for (var_r4 = 0; var_r4 < 3; var_r4++) {
-        Sprite *s = &st->spr11C[var_r4];
-        s->tiles = st->vramA0;
-        st->vramA0 += gUnknown_080D76F0[0].numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D76F0[0].anim;
-        s->variant = gUnknown_080D76F0[0].variant;
-        s->prevVariant = -1;
-        s->x = st->unk90;
-        s->y = st->unk94;
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
-    {
-        Sprite *s = &st->spr1E4;
-        s->tiles = st->vramA0;
-        st->vramA0 += gUnknown_080D76B8.numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D76B8.anim;
-        s->variant = gUnknown_080D76B8.variant;
-        s->prevVariant |= ~0;
-        s->x = st->unk80;
-        s->y = st->unk84;
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+    for (i = 0; i < 3; i++) {
+        SpriteInstance *s = &st->digitSprites[i];
+        s->tiles = st->vramNext;
+        st->vramNext += kSoundTestDigitTiles[0].tileCount * TILE_SIZE_4BPP;
+        s->animId = kSoundTestDigitTiles[0].animId;
+        s->variant = kSoundTestDigitTiles[0].variant;
+        s->lastVariantId = -1;
+        s->x = st->songNumberPosX;
+        s->y = st->songNumberPosY;
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
+    }
+
+    {
+        SpriteInstance *s = &st->frameSprite;
+        s->tiles = st->vramNext;
+        st->vramNext += kSoundTestFrameTile.tileCount * TILE_SIZE_4BPP;
+        s->animId = kSoundTestFrameTile.animId;
+        s->variant = kSoundTestFrameTile.variant;
+        s->lastVariantId |= ~0;
+        s->x = st->framePosX;
+        s->y = st->framePosY;
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->frameFlags = 0;
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &st->spr1BC;
-        s->tiles = st->vramA0;
-        st->vramA0 += gUnknown_080D7740.numTiles << 5;
-        s->anim = gUnknown_080D7740.anim;
-        s->variant = gUnknown_080D7740.variant;
-        s->prevVariant |= ~0;
-        s->x = I(st->unk88);
-        s->y = I(st->unk8C);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &st->speakerSprite;
+        s->tiles = st->vramNext;
+        st->vramNext += kSoundTestSpeakerTile.tileCount << 5;
+        s->animId = kSoundTestSpeakerTile.animId;
+        s->variant = kSoundTestSpeakerTile.variant;
+        s->lastVariantId |= ~0;
+        s->x = I(st->qSpeakerOffsetX);
+        s->y = I(st->qSpeakerOffsetY);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 }
 
-void Task_3DC_SoundTestUI_Init(void)
+void SoundTestSongName_TaskInit(void)
 {
-    OptionsSoundTestSongName *name = TASK_DATA(gCurTask);
-    Sprite *temp_r0;
-    s32 temp_r0_2;
-    u8 temp_r8;
-    u8 var_r4;
+    SoundTestSongTitle *name = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *glyphSprite;
+    s32 nextBatchStart;
+    u8 unusedByte;
+    u8 i;
 
-    var_r4 = name->unk4;
-    if ((s32)var_r4 < (s32)(var_r4 + 8)) {
+    i = name->phase;
+    if ((s32)i < (s32)(i + 8)) {
         do {
-            temp_r0 = &name->sprites[var_r4];
-            temp_r0->tiles = name->vram18;
-            name->vram18 += 0x80;
-            temp_r0->anim = gUnknown_080D8A84.anim;
-            temp_r0->variant = gUnknown_080D8A84.variant;
-            temp_r0->prevVariant = 0xFF;
-            temp_r0->x = 0;
-            temp_r0->y = 0;
-            temp_r0->oamFlags = 0;
-            temp_r0->animCursor = 0;
-            temp_r0->qAnimDelay = 0;
-            temp_r0->animSpeed = 0x10;
-            temp_r0->palId = 9;
-            temp_r0->frameFlags = 0x40000;
-            UpdateSpriteAnimation(temp_r0);
-            var_r4 += 1;
-        } while ((s32)var_r4 < (s32)(name->unk4 + 8));
+            glyphSprite = &name->sprites[i];
+            glyphSprite->tiles = name->vramNext;
+            name->vramNext += 0x80;
+            glyphSprite->animId = kSoundTestSongNameCharTile.animId;
+            glyphSprite->variant = kSoundTestSongNameCharTile.variant;
+            glyphSprite->lastVariantId = 0xFF;
+            glyphSprite->x = 0;
+            glyphSprite->y = 0;
+            glyphSprite->oamOrderBits = 0;
+            glyphSprite->scriptPos = 0;
+            glyphSprite->qFrameTimer = 0;
+            glyphSprite->playbackRate = 0x10;
+            glyphSprite->paletteSlot = 9;
+            glyphSprite->frameFlags = 0x40000;
+            SpriteAnim_Step(glyphSprite);
+            i += 1;
+        } while ((s32)i < (s32)(name->phase + 8));
     }
-    temp_r0_2 = name->unk4 + 8;
-    if (temp_r0_2 > 0x17) {
-        if (0x20000 & gFlags) {
-            CopyObjPaletteMasked(gUnknown_080D8A8C, 0xF0U, 0x10U);
+    nextBatchStart = name->phase + 8;
+    if (nextBatchStart > 0x17) {
+        if (0x20000 & gCoreFlags) {
+            PaletteFilter_UploadObjThroughMap(kSoundTestSongNamePalette, 0xF0U, 0x10U);
         } else {
-            DmaCopy16(3, gUnknown_080D8A8C, &gObjPalette[0xF0], 0x20);
-            gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+            DmaCopy16(3, kSoundTestSongNamePalette, &gObjPaletteShadow[0xF0], 0x20);
+            gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
         }
-        name->unk4 = 0U;
-        gCurTask->main = Task_3DC_80946F0;
+        name->phase = 0U;
+        gRunningTask->entryFn = SoundTestSongName_TaskDisplay;
         return;
     }
-    name->unk4 = (u8)temp_r0_2;
+    name->phase = (u8)nextBatchStart;
 }
 
 typedef struct {
-    /* 0x00 */ u8 nameSize;
-    /* 0x01 */ u8 name[32];
-    /* 0x21 */ u8 filler21[7];
-} SongName;
-extern const SongName sSongNames[123];
+    /* 0x00 */ u8 charCount;
+    /* 0x01 */ u8 charCodes[32];
+    /* 0x21 */ u8 pad21[7];
+} SongTitleEntry;
+extern const SongTitleEntry kSoundTestTrackTitles[123];
 
-void SoundTest_DrawSongName(OptionsSoundTestSongName *arg0)
+void SoundTestSongName_RenderTitle(SoundTestSongTitle *songName)
 {
-    Sprite *s;
-    void *temp_r1;
+    SpriteInstance *s;
+    void *unusedPtr;
     u8 nameSize;
     u8 i;
 
-    for (i = 0; i < sSongNames[*arg0->initArg0].nameSize; i++) {
+    for (i = 0; i < kSoundTestTrackTitles[*songName->songIndexPtr].charCount; i++) {
         {
-            s = &arg0->sprites[i];
-            if (sSongNames[*arg0->initArg0].name[i] != 0x30) {
-                s->anim = gUnknown_080D8A84.anim;
-                s->variant = (gUnknown_080D8A84.variant + sSongNames[*arg0->initArg0].name[i]) - 0x20;
-                s->prevVariant = -1;
-                s->x = -gBgScrollRegs[1][0] + I(arg0->unk10) + (i * 8);
-                s->y = I(arg0->unk14);
-                UpdateSpriteAnimation(s);
-                DisplaySprite(s);
+            s = &songName->sprites[i];
+            if (kSoundTestTrackTitles[*songName->songIndexPtr].charCodes[i] != 0x30) {
+                s->animId = kSoundTestSongNameCharTile.animId;
+                s->variant = (kSoundTestSongNameCharTile.variant + kSoundTestTrackTitles[*songName->songIndexPtr].charCodes[i]) - 0x20;
+                s->lastVariantId = -1;
+                s->x = -gBgScrollShadow[1][0] + I(songName->qTextX) + (i * 8);
+                s->y = I(songName->qTextY);
+                SpriteAnim_Step(s);
+                SpriteDraw_Emit(s);
             }
         }
     }
 }
 
-void Task_SoundTest(void)
+void SoundTest_TaskBoot(void)
 {
-    OptionsSoundTest *temp_r4;
+    SoundTestScreen *st;
 
-    temp_r4 = TASK_DATA(gCurTask);
-    if (gBgScrollRegs[1][0] > -30) {
-        temp_r4->taskNames = CreateSoundTestUI(&temp_r4->unk18, temp_r4->initArg3, temp_r4->vramA0);
-        temp_r4->unk0 = 1;
-        gCurTask->main = Task_8093AB0;
+    st = TASK_PAYLOAD(gRunningTask);
+    if (gBgScrollShadow[1][0] > -30) {
+        st->songNameTask = SoundTestSongName_Create(&st->selectedSongIndex, st->activeFlagPtr, st->vramNext);
+        st->songNameTaskStarted = 1;
+        gRunningTask->entryFn = SoundTest_TaskMain;
     }
 }
 
-void sub_80945A0(OptionsSoundTest *st)
+void SoundTest_UpdateUiPositions(SoundTestScreen *st)
 {
-    st->unk60 = 24 - gBgScrollRegs[1][0];
-    st->unk64 = 135 - gBgScrollRegs[1][1];
-    st->unk68 = 25 - gBgScrollRegs[1][0];
-    st->unk6C = 25 - gBgScrollRegs[1][1];
-    st->unk78 = -gBgScrollRegs[1][0] + 80;
-    st->unk7C = -gBgScrollRegs[1][1] + 92;
-    st->unk90 = -gBgScrollRegs[1][0] + 80;
-    st->unk94 = -gBgScrollRegs[1][1] + 92;
+    st->controlsPosX = 24 - gBgScrollShadow[1][0];
+    st->controlsPosY = 135 - gBgScrollShadow[1][1];
+    st->headlinePosX = 25 - gBgScrollShadow[1][0];
+    st->headlinePosY = 25 - gBgScrollShadow[1][1];
+    st->bgZoomCenterX = -gBgScrollShadow[1][0] + 80;
+    st->bgZoomCenterY = -gBgScrollShadow[1][1] + 92;
+    st->songNumberPosX = -gBgScrollShadow[1][0] + 80;
+    st->songNumberPosY = -gBgScrollShadow[1][1] + 92;
 }
 
-void sub_8094604(OptionsSoundTest *st)
+void SoundTest_UpdateSpeakerBounce(SoundTestScreen *st)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
+    s32 offsetX;
+    s32 nextOffsetX;
 
-    temp_r0 = st->unk88;
-    if (temp_r0 <= 0x9FF) {
-        temp_r0_2 = temp_r0 + 0x60;
-        st->unk88 = temp_r0_2;
-        if (temp_r0_2 > 0x9FF) {
-            st->unk88 = 0;
+    offsetX = st->qSpeakerOffsetX;
+    if (offsetX <= 0x9FF) {
+        nextOffsetX = offsetX + 0x60;
+        st->qSpeakerOffsetX = nextOffsetX;
+        if (nextOffsetX > 0x9FF) {
+            st->qSpeakerOffsetX = 0;
         }
     }
-    st->unk8C = 0;
+    st->qSpeakerOffsetY = 0;
 }
 
-void sub_8094630(OptionsSoundTest *st)
+void SoundTest_RenderHeadline(SoundTestScreen *st)
 {
-    Sprite *s = &st->sprF4;
-    s->anim = gUnknown_080D76C0[st->unk4].anim;
-    s->variant = gUnknown_080D76C0[st->unk4].variant;
-    s->x = st->unk68;
-    s->y = st->unk6C;
-    DisplaySprite(s);
+    SpriteInstance *s = &st->headlineSprite;
+    s->animId = kSoundTestHeadlineTiles[st->language].animId;
+    s->variant = kSoundTestHeadlineTiles[st->language].variant;
+    s->x = st->headlinePosX;
+    s->y = st->headlinePosY;
+    SpriteDraw_Emit(s);
 }
 
-void sub_8094664(OptionsSoundTest *st)
+void SoundTest_UpdateBgZoom(SoundTestScreen *st)
 {
-    s16 temp_r2;
+    s16 zoom;
 
-    temp_r2 = (s16)st->unk26;
-    sa2__sub_8003EE4(0U, temp_r2, temp_r2, 0x40, 0x40, (s16)(s32)(s16)st->unk78, (s16)(s32)(s16)st->unk7C, gBgAffineRegs);
+    zoom = (s16)st->bgZoom;
+    BgLayer_ComputeAffineReg(0U, zoom, zoom, 0x40, 0x40, (s16)(s32)(s16)st->bgZoomCenterX, (s16)(s32)(s16)st->bgZoomCenterY, gBgAffineParams);
 }
 
-void TaskDestructor_SoundTest(Task *t) { }
+void SoundTest_OnDestroy(TaskNode *t) { }
 
-struct Task *CreateSoundTestUI(s16 *arg0, u8 *arg1, u8 *vramBase)
+struct TaskNode *SoundTestSongName_Create(s16 *songIndexPtr, u8 *activeFlag, u8 *vramBase)
 {
-    struct Task *t = TaskCreate(Task_3DC_SoundTestUI_Init, sizeof(OptionsSoundTestSongName), 0x100U, 0U, TaskDestructor_SoundTestUI);
-    OptionsSoundTestSongName *name = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(SoundTestSongName_TaskInit, sizeof(SoundTestSongTitle), 0x100U, 0U, SoundTestSongName_OnDestroy);
+    SoundTestSongTitle *name = TASK_PAYLOAD(t);
 
-    name->initArg1 = arg1;
-    name->initArg0 = arg0;
-    name->unk4 = 0;
-    name->unkC = 0;
-    name->unk10 = 0x2300;
-    name->unk14 = 0x3C00;
-    name->vram18 = vramBase;
+    name->activeFlagPtr = activeFlag;
+    name->songIndexPtr = songIndexPtr;
+    name->phase = 0;
+    name->reservedC = 0;
+    name->qTextX = 0x2300;
+    name->qTextY = 0x3C00;
+    name->vramNext = vramBase;
 
     return t;
 }
 
-void TaskDestructor_SoundTestUI(Task *arg0) { }
+void SoundTestSongName_OnDestroy(TaskNode *task) { }
 
-void Task_3DC_80946F0(void)
+void SoundTestSongName_TaskDisplay(void)
 {
-    OptionsSoundTestSongName *name = TASK_DATA(gCurTask);
-    if ((s32)gBgScrollRegs[1][0] >= -0x14) {
-        name->unk4 = 1U;
-        SoundTest_DrawSongName(name);
-        sub_809473C(name);
+    SoundTestSongTitle *name = TASK_PAYLOAD(gRunningTask);
+    if ((s32)gBgScrollShadow[1][0] >= -0x14) {
+        name->phase = 1U;
+        SoundTestSongName_RenderTitle(name);
+        SoundTestSongName_Noop(name);
         return;
     }
-    if (name->unk4 != 0) {
-        TaskDestroy(gCurTask);
+    if (name->phase != 0) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void sub_809473C(OptionsSoundTestSongName *name) { }
+void SoundTestSongName_Noop(SoundTestSongTitle *name) { }

@@ -14,106 +14,106 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ u8 isXFlipped;
-    /* 0x35 */ u8 unk35;
-    /* 0x36 */ u8 unk36;
-    /* 0x37 */ u8 unk37;
-    /* 0x38 */ Player *activePlayer;
-} BouncyBar; /* size: 0x3C */
+    /* 0x35 */ u8 isHoldingPlayer;
+    /* 0x36 */ u8 windupFrame;
+    /* 0x37 */ u8 pad37;
+    /* 0x38 */ PlayerActor *launchTarget;
+} BouncyBarEntity; /* size: 0x3C */
 
-static void InitSprite(Sprite *, u8);
-static void Task_BouncyBarIdle(void);
-static void Task_BouncyBarLaunch(void);
-static void TaskDestructor_BouncyBar(struct Task *);
-static void UpdateSprite(void);
+static void BouncyBar_InitSprite(SpriteInstance *, u8);
+static void BouncyBar_TaskIdle(void);
+static void BouncyBar_TaskLaunch(void);
+static void BouncyBar_OnDestroy(struct TaskNode *);
+static void BouncyBar_UpdateSprite(void);
 
-extern u8 sWindupOffsets[11];
+extern u8 kBouncyBarCoilOffsets[11];
 
-#define LAUNCH_SPEED Q(7.5)
+#define BOUNCY_BAR_LAUNCH_SPEED Q(7.5)
 
-void CreateEntity_BouncyBar(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void BouncyBar_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_BouncyBarIdle, sizeof(BouncyBar), 0x2100, 0, TaskDestructor_BouncyBar);
-    BouncyBar *bar = TASK_DATA(t);
-    Sprite *s = &bar->s;
+    struct TaskNode *t = Tasks_Spawn(BouncyBar_TaskIdle, sizeof(BouncyBarEntity), 0x2100, 0, BouncyBar_OnDestroy);
+    BouncyBarEntity *bar = TASK_PAYLOAD(t);
+    SpriteInstance *s = &bar->s;
 
     bar->base.regionX = regionX;
     bar->base.regionY = regionY;
-    bar->base.me = me;
-    bar->base.meX = me->x;
+    bar->base.placement = me;
+    bar->base.savedPlacementX = me->x;
     bar->base.id = id;
 
-    bar->isXFlipped = GetBit(me->d.uData[4], 0);
-    bar->activePlayer = NULL;
-    bar->unk36 = 0;
-    bar->unk35 = 0;
+    bar->isXFlipped = BIT_EXTRACT(me->params.rawParams[4], 0);
+    bar->launchTarget = NULL;
+    bar->windupFrame = 0;
+    bar->isHoldingPlayer = 0;
 
-    s->x = TO_WORLD_POS(me->x, regionX);
-    s->y = TO_WORLD_POS(me->y, regionY);
+    s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+    s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprite(s, bar->isXFlipped);
+    BouncyBar_InitSprite(s, bar->isXFlipped);
 }
 
-static void Task_BouncyBarIdle(void)
+static void BouncyBar_TaskIdle(void)
 {
-    BouncyBar *bar = TASK_DATA(gCurTask);
-    Sprite *s = &bar->s;
-    MapEntity *me = bar->base.me;
+    BouncyBarEntity *bar = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &bar->s;
+    EntityPlacement *me = bar->base.placement;
     s32 worldX, worldY;
     s32 i;
 
-    worldX = TO_WORLD_POS(bar->base.meX, bar->base.regionX);
-    worldY = TO_WORLD_POS(me->y, bar->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(bar->base.savedPlacementX, bar->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, bar->base.regionY);
 
-    if (bar->unk36 > 0) {
-        bar->unk36--;
+    if (bar->windupFrame > 0) {
+        bar->windupFrame--;
     }
 
-    if (bar->unk35 == 0) {
+    if (bar->isHoldingPlayer == 0) {
         for (i = 0; i < 2; i++) {
-            Player *p;
+            PlayerActor *p;
 
-            if (bar->unk35 == 0) {
-                p = GET_SP_PLAYER_V0(i);
+            if (bar->isHoldingPlayer == 0) {
+                p = PLAYER_FROM_SLOT_A(i);
 
-                if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) && !sub_802C0D4(p)) {
-                    if (((p->callback != Player_8008A8C) && (p->callback != Player_800ED80))
-                        && ((bar->activePlayer != p) || (bar->unk36 == 0))) {
-                        if (p->charFlags.state1 == 1) {
+                if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) && !EntitiesManager_IsPlayerIntangible(p)) {
+                    if (((p->stateFn != PlayerMp_StateTeleportAwaitSync) && (p->stateFn != PlayerMp_StateTeleportCountdown))
+                        && ((bar->launchTarget != p) || (bar->windupFrame == 0))) {
+                        if (p->identityBits.animPattern == 1) {
                             s->y += Q(16. / 256.);
                         }
 
-                        if (sub_8020700(s, worldX, worldY, 0, p, 0)) {
+                        if (Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0)) {
                             if (s->variant == 0) {
                                 s->variant = 1;
                             }
 
                             if (bar->isXFlipped) {
                                 p->qWorldX = Q(worldX + 16);
-                                p->moveState |= MOVESTATE_FACING_LEFT;
+                                p->moveState |= MOVE_FLAG_FACING_LEFT;
                             } else {
                                 p->qWorldX = Q(worldX - 16);
-                                p->moveState &= ~MOVESTATE_FACING_LEFT;
+                                p->moveState &= ~MOVE_FLAG_FACING_LEFT;
                             }
 
                             p->qWorldY = Q(worldY + 20);
 
-                            SetPlayerCallback(p, Player_800BEE8);
-                            bar->activePlayer = p;
+                            PlayerState_AssignHandler(p, PlayerGimmick_GrabBouncyBar);
+                            bar->launchTarget = p;
 
-                            bar->unk36 = 0;
-                            bar->unk35 = 1;
+                            bar->windupFrame = 0;
+                            bar->isHoldingPlayer = 1;
 
-                            Player_PlaySong(p, SE_BOUNCY_BAR);
+                            PlayerSfx_Start(p, SFX_BOUNCY_BAR);
 
-                            gCurTask->main = Task_BouncyBarLaunch;
+                            gRunningTask->entryFn = BouncyBar_TaskLaunch;
                         }
 
-                        if (p->charFlags.state1 == 1) {
+                        if (p->identityBits.animPattern == 1) {
                             s->y -= Q(16. / 256.);
                         }
                     }
@@ -121,32 +121,32 @@ static void Task_BouncyBarIdle(void)
             }
         }
 
-        UpdateSprite();
+        BouncyBar_UpdateSprite();
     }
 }
 
-static void Task_BouncyBarLaunch(void)
+static void BouncyBar_TaskLaunch(void)
 {
-    BouncyBar *bar;
-    MapEntity *me;
-    Player *activePlayer;
+    BouncyBarEntity *bar;
+    EntityPlacement *me;
+    PlayerActor *activePlayer;
     s32 worldX, worldY;
-    u8 sp00[11];
+    u8 windupOffsets[11];
     s32 offset;
-    memcpy(sp00, sWindupOffsets, sizeof(sp00));
+    memcpy(windupOffsets, kBouncyBarCoilOffsets, sizeof(windupOffsets));
 
-    bar = TASK_DATA(gCurTask);
-    me = bar->base.me;
-    activePlayer = bar->activePlayer;
+    bar = TASK_PAYLOAD(gRunningTask);
+    me = bar->base.placement;
+    activePlayer = bar->launchTarget;
 
-    UpdateSprite();
+    BouncyBar_UpdateSprite();
 
-    if ((activePlayer->callback != Player_nullsub_800EAA8) || sub_802C0D4(activePlayer)) {
-        bar->unk35 = 0;
-        gCurTask->main = Task_BouncyBarIdle;
+    if ((activePlayer->stateFn != PlayerGimmick_StateBouncyBarHold) || EntitiesManager_IsPlayerIntangible(activePlayer)) {
+        bar->isHoldingPlayer = 0;
+        gRunningTask->entryFn = BouncyBar_TaskIdle;
     } else {
-        worldX = TO_WORLD_POS(bar->base.meX, bar->base.regionX);
-        worldY = TO_WORLD_POS(me->y, bar->base.regionY);
+        worldX = WORLD_FROM_REGION_TILE(bar->base.savedPlacementX, bar->base.regionX);
+        worldY = WORLD_FROM_REGION_TILE(me->y, bar->base.regionY);
 
         if (bar->isXFlipped) {
             activePlayer->qWorldX = Q(worldX + 16);
@@ -154,70 +154,70 @@ static void Task_BouncyBarLaunch(void)
             activePlayer->qWorldX = Q(worldX - 16);
         }
 
-        offset = sp00[bar->unk36] + 20;
+        offset = windupOffsets[bar->windupFrame] + 20;
         activePlayer->qWorldY = Q(worldY + offset);
 
-        if (++bar->unk36 < ARRAY_COUNT(sp00) - 1) {
+        if (++bar->windupFrame < ARRAY_COUNT(windupOffsets) - 1) {
             return;
         }
 
-        SetPlayerCallback(activePlayer, Player_8006DB8);
+        PlayerState_AssignHandler(activePlayer, PlayerGimmick_EnterBouncyBarLaunch);
         activePlayer->qSpeedAirX = 0;
-        activePlayer->qSpeedAirY = -LAUNCH_SPEED;
-        bar->unk35 = 0;
-        gCurTask->main = Task_BouncyBarIdle;
+        activePlayer->qSpeedAirY = -BOUNCY_BAR_LAUNCH_SPEED;
+        bar->isHoldingPlayer = 0;
+        gRunningTask->entryFn = BouncyBar_TaskIdle;
     }
 }
 
-static void UpdateSprite(void)
+static void BouncyBar_UpdateSprite(void)
 {
-    BouncyBar *bar = TASK_DATA(gCurTask);
-    Sprite *s = &bar->s;
-    MapEntity *me = bar->base.me;
+    BouncyBarEntity *bar = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &bar->s;
+    EntityPlacement *me = bar->base.placement;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(bar->base.meX, bar->base.regionX);
-    worldY = TO_WORLD_POS(me->y, bar->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(bar->base.savedPlacementX, bar->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, bar->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, bar->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, bar->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
 
-        if (((u16)UpdateSpriteAnimation(s) == ACMD_RESULT__ENDED) && (s->variant == 1)) {
+        if (((u16)SpriteAnim_Step(s) == ANIM_STEP_FINISHED) && (s->variant == 1)) {
             s->variant = 0;
         }
 
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-static void TaskDestructor_BouncyBar(struct Task *t)
+static void BouncyBar_OnDestroy(struct TaskNode *t)
 {
-    BouncyBar *bar = TASK_DATA(t);
-    VramFree(bar->s.tiles);
+    BouncyBarEntity *bar = TASK_PAYLOAD(t);
+    VramHeap_Release(bar->s.tiles);
 }
 
-static void InitSprite(Sprite *s, u8 param1)
+static void BouncyBar_InitSprite(SpriteInstance *s, u8 isXFlipped)
 {
-    s->tiles = ALLOC_TILES(ANIM_BOUNCY_BAR);
-    s->anim = ANIM_BOUNCY_BAR;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_BOUNCY_BAR);
+    s->animId = ANIMATION_BOUNCY_BAR;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    if (!param1) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+    if (!isXFlipped) {
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }

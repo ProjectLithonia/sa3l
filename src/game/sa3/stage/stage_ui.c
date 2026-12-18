@@ -10,507 +10,507 @@
 #include "constants/animations.h"
 #include "constants/songs.h"
 
-#define UI_SP_KEY_COUNT_X (36)
-#define UI_SP_KEY_COUNT_Y (40)
+#define HUD_SPKEY_COUNT_X (36)
+#define HUD_SPKEY_COUNT_Y (40)
 
-#define UI_RINGS_X (48)
-#define UI_RINGS_Y (18)
+#define HUD_RING_ICON_X (48)
+#define HUD_RING_ICON_Y (18)
 
-#define UI_ASCII_CHARS_COUNT 12
+#define HUD_GLYPH_TILE_COUNT 12
 
-// Timer layout  :  TIME M'SS"FF
-#define UI_TIMER_TIME_TEXT_X    (DISPLAY_CENTER_X - 32)
-#define UI_TIMER_TIME_TEXT_Y    (7)
-#define UI_TIMER_MINUTES_X      (DISPLAY_CENTER_X - 10)
-#define UI_TIMER_MINUTES_Y      (18)
-#define UI_TIMER_APSTROPHE_X    (DISPLAY_CENTER_X - 3)
-#define UI_TIMER_APSTROPHE_Y    (17)
-#define UI_TIMER_SECONDS_TENS_X (DISPLAY_CENTER_X + 2)
-#define UI_TIMER_SECONDS_TENS_Y (18)
-#define UI_TIMER_SECONDS_ONES_X (DISPLAY_CENTER_X + 10)
-#define UI_TIMER_SECONDS_ONES_Y (18)
-#define UI_TIMER_AIR_QUOTES_X   (DISPLAY_CENTER_X + 17)
-#define UI_TIMER_AIR_QUOTES_Y   (17)
-#define UI_TIMER_FRAMES_TENS_X  (DISPLAY_CENTER_X + 24)
-#define UI_TIMER_FRAMES_TENS_Y  (18)
-#define UI_TIMER_FRAMES_ONES_X  (DISPLAY_CENTER_X + 32)
-#define UI_TIMER_FRAMES_ONES_Y  (18)
+// Timer layout  :  DURATION_FRAMES M'SS"FF
+#define HUD_CLOCK_LABEL_X    (DISPLAY_CENTER_X - 32)
+#define HUD_CLOCK_LABEL_Y    (7)
+#define HUD_CLOCK_MIN_X      (DISPLAY_CENTER_X - 10)
+#define HUD_CLOCK_MIN_Y      (18)
+#define HUD_CLOCK_TICK_X    (DISPLAY_CENTER_X - 3)
+#define HUD_CLOCK_TICK_Y    (17)
+#define HUD_CLOCK_SEC_TENS_X (DISPLAY_CENTER_X + 2)
+#define HUD_CLOCK_SEC_TENS_Y (18)
+#define HUD_CLOCK_SEC_ONES_X (DISPLAY_CENTER_X + 10)
+#define HUD_CLOCK_SEC_ONES_Y (18)
+#define HUD_CLOCK_DQUOTE_X   (DISPLAY_CENTER_X + 17)
+#define HUD_CLOCK_DQUOTE_Y   (17)
+#define HUD_CLOCK_CENTI_TENS_X  (DISPLAY_CENTER_X + 24)
+#define HUD_CLOCK_CENTI_TENS_Y  (18)
+#define HUD_CLOCK_CENTI_ONES_X  (DISPLAY_CENTER_X + 32)
+#define HUD_CLOCK_CENTI_ONES_Y  (18)
 
-#define UI_ZONE_TEXT_X (DISPLAY_WIDTH - 128)
-#define UI_ZONE_TEXT_Y (DISPLAY_HEIGHT - 16)
+#define HUD_ZONE_LABEL_X (DISPLAY_WIDTH - 128)
+#define HUD_ZONE_LABEL_Y (DISPLAY_HEIGHT - 16)
 
-#define UI_PLAYER_ICON_X  5
-#define UI_PLAYER_ICON_Y  (DISPLAY_HEIGHT - 19)
-#define UI_PARTNER_ICON_X (UI_PLAYER_ICON_X + 10)
-#define UI_PARTNER_ICON_Y (DISPLAY_HEIGHT - 19)
-#define UI_LIVE_COUNTER_X (UI_PARTNER_ICON_X + 21)
-#define UI_LIVE_COUNTER_Y (DISPLAY_HEIGHT - 4)
+#define HUD_LEAD_PORTRAIT_X  5
+#define HUD_LEAD_PORTRAIT_Y  (DISPLAY_HEIGHT - 19)
+#define HUD_PARTNER_PORTRAIT_X (HUD_LEAD_PORTRAIT_X + 10)
+#define HUD_PARTNER_PORTRAIT_Y (DISPLAY_HEIGHT - 19)
+#define HUD_LIVES_DIGITS_X (HUD_PARTNER_PORTRAIT_X + 21)
+#define HUD_LIVES_DIGITS_Y (DISPLAY_HEIGHT - 4)
 
-Task *sub_80215A0(void);
-void sub_8021A64(void);
-Task *sub_8021EE8();
-void TaskDestructor_80227A4(Task *);
-void Task_34C_8022868();
+TaskNode *StageUi_Create(void);
+void StageUi_Draw(void);
+TaskNode *StageUiMultiPak_Create();
+void StageUi_OnDestroy(TaskNode *);
+void StageUi_TaskSlideIn();
 
-static const TileInfo sAsciiDigits[UI_ASCII_CHARS_COUNT] = {
-    { 2, ANIM_ASCII, ANIM_ASCII_CHAR('0') }, { 2, ANIM_ASCII, ANIM_ASCII_CHAR('1') },  { 2, ANIM_ASCII, ANIM_ASCII_CHAR('2') },
-    { 2, ANIM_ASCII, ANIM_ASCII_CHAR('3') }, { 2, ANIM_ASCII, ANIM_ASCII_CHAR('4') },  { 2, ANIM_ASCII, ANIM_ASCII_CHAR('5') },
-    { 2, ANIM_ASCII, ANIM_ASCII_CHAR('6') }, { 2, ANIM_ASCII, ANIM_ASCII_CHAR('7') },  { 2, ANIM_ASCII, ANIM_ASCII_CHAR('8') },
-    { 2, ANIM_ASCII, ANIM_ASCII_CHAR('9') }, { 1, ANIM_ASCII, ANIM_ASCII_CHAR('\'') }, { 1, ANIM_ASCII, ANIM_ASCII_CHAR('\"') },
+static const TileLoadEntry sStageUiGlyphTiles[HUD_GLYPH_TILE_COUNT] = {
+    { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('0') }, { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('1') },  { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('2') },
+    { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('3') }, { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('4') },  { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('5') },
+    { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('6') }, { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('7') },  { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('8') },
+    { 2, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('9') }, { 1, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('\'') }, { 1, ANIMATION_ASCII, ANIMATION_ASCII_CHAR('\"') },
 };
-static const TileInfo sEmeraldOverviewZoneNums[] = {
-    { 2, ANIM_857, 0 }, { 4, ANIM_857, 1 }, { 4, ANIM_857, 2 }, { 4, ANIM_857, 3 },
-    { 4, ANIM_857, 4 }, { 4, ANIM_857, 5 }, { 4, ANIM_857, 6 },
+static const TileLoadEntry sEmeraldOverviewZoneNums[] = {
+    { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0 }, { 4, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 1 }, { 4, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 2 }, { 4, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 3 },
+    { 4, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 4 }, { 4, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 5 }, { 4, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 6 },
 };
-static const TileInfo sEmeraldOverviewEmeraldNums[] = {
-    { 2, ANIM_857, 0x07 }, { 2, ANIM_857, 0x08 }, { 2, ANIM_857, 0x09 }, { 2, ANIM_857, 0x0A },
-    { 4, ANIM_857, 0x0B }, { 2, ANIM_857, 0x0C }, { 2, ANIM_857, 0x0D }, { 2, ANIM_857, 0x0E },
-    { 4, ANIM_857, 0x0F }, { 2, ANIM_857, 0x10 }, { 8, ANIM_857, 0x11 },
+static const TileLoadEntry sEmeraldOverviewEmeraldNums[] = {
+    { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x07 }, { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x08 }, { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x09 }, { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x0A },
+    { 4, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x0B }, { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x0C }, { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x0D }, { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x0E },
+    { 4, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x0F }, { 2, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x10 }, { 8, ANIMATION_EMERALD_OVERVIEW_NUMBERS, 0x11 },
 };
-static const TileInfo sEmeraldOverviewEmeraldGotIcons[] = {
-    { 4, ANIM_856, 0 }, { 4, ANIM_856, 1 }, { 4, ANIM_856, 2 }, { 4, ANIM_856, 3 },
-    { 4, ANIM_856, 4 }, { 4, ANIM_856, 5 }, { 4, ANIM_856, 6 },
+static const TileLoadEntry sEmeraldOverviewEmeraldGotIcons[] = {
+    { 4, ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS, 0 }, { 4, ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS, 1 }, { 4, ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS, 2 }, { 4, ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS, 3 },
+    { 4, ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS, 4 }, { 4, ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS, 5 }, { 4, ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS, 6 },
 };
 
-extern const u8 gUnknown_080CF8BC[61][2];
-extern const s16 sFrameCountPerSecond[61];
-extern const u16 gUnknown_080CFA28[61];
-extern const u8 gUnknown_080CF936[60][2];
-extern const Vec2_u16 *gRespawnPositions[NUM_LEVEL_IDS];
+extern const u8 kBonusTimerSecondDigits[61][2];
+extern const s16 kBonusGameFrameTotalsByCount[61];
+extern const u16 kBonusTimerMinuteFrames[61];
+extern const u8 kBonusTimerFrameDigits[60][2];
+extern const PointU16 *kStageRespawnPointsByLevel[LEVEL_ID_COUNT];
 
 typedef struct {
-    u16 unk0;
-    u16 unk2;
-    u8 unk4;
-} Strc_80D1874;
+    u16 goalX;
+    u16 goalY;
+    u8 progressAlongY;
+} StageUiCourseGoal;
 
-extern const Strc_80D1874 *gUnknown_080D191C[NUM_LEVEL_IDS];
+extern const StageUiCourseGoal *kStageUiCourseGoalByLevel[LEVEL_ID_COUNT];
 
 typedef enum {
-    EXT_NONE = 0,
-    EXT_1 = 1,
-    EXT_2 = 2,
-} ExtType;
+    STAGE_UI_EXT_NONE = 0,
+    STAGE_UI_EXT_CHAO_PLAYGROUND = 1,
+    STAGE_UI_EXT_MULTI_PAK = 2,
+} StageUiExtType;
 
 typedef struct {
-    /* 0x000 */ u8 unk0;
-    /* 0x001 */ ExtType extensionType;
-    /* 0x004 */ Sprite sprites4[UI_ASCII_CHARS_COUNT];
-    /* 0x1E4 */ Sprite sprites1E4[4];
-    /* 0x284 */ Sprite sprites284[2];
+    /* 0x000 */ u8 slideOffset;
+    /* 0x001 */ StageUiExtType extraPanelMode;
+    /* 0x004 */ SpriteInstance sprDigits[HUD_GLYPH_TILE_COUNT];
+    /* 0x1E4 */ SpriteInstance sprIcons[4];
+    /* 0x284 */ SpriteInstance sprLabelOrArrow[2];
 } StageUiBase; /* 0x2D4 */
 
 typedef struct {
     /* 0x000 */ StageUiBase base;
-    /* 0x2D4 */ Sprite sprite2D4;
-    /* 0x2FC */ Sprite sprite2FC;
-    /* 0x324 */ Sprite sprite324;
-} StageUi; /* 0x34C */
+    /* 0x2D4 */ SpriteInstance sprZoneNumber;
+    /* 0x2FC */ SpriteInstance sprChaoCount;
+    /* 0x324 */ SpriteInstance sprEmeraldIcon;
+} StageUiHud; /* 0x34C */
 
 typedef struct {
     /* 0x000 */ StageUiBase base;
-    /* 0x2D4 */ SpriteTransform tf;
-    /* 0x2E0 */ Sprite sprite2E0;
-    /* 0x308 */ Sprite sprite308;
-    /* 0x330 */ Sprite sprite330;
-} StageUi2; /* 0x358 */
+    /* 0x2D4 */ SpriteAffineParams tf;
+    /* 0x2E0 */ SpriteInstance sprCharType;
+    /* 0x308 */ SpriteInstance sprStartIcon;
+    /* 0x330 */ SpriteInstance sprGoalFlag;
+} StageUiMultiPak; /* 0x358 */
 
-void sub_80219E8();
-void sub_8022234(void);
-void Task_80227F8();
-void Task_8022824();
-void Task_8022898();
-void Task_80228C8();
-void Task_80228F0();
-void sub_8022664(s16 pid, Sprite *s);
-u8 sub_8022934(s16 arg0);
+void StageUi_ForceSpriteReload();
+void StageUiMultiPak_Draw(void);
+void StageUi_TaskShow();
+void StageUi_TaskSlideOut();
+void StageUiMultiPak_TaskSlideIn();
+void StageUiMultiPak_TaskShow();
+void StageUiMultiPak_TaskSlideOut();
+void StageUiMultiPak_PlaceArrow(s16 pid, SpriteInstance *s);
+u8 StageUiMultiPak_IsPlayerOnScreen(s16 pid);
 
-Task *sub_80215A0(void)
+TaskNode *StageUi_Create(void)
 {
-    u8 patternsLifeIcon[NUM_CHARACTERS] = { 0, 4, 2, 1, 3 };
-    u8 patternsCharType[NUM_CHARACTERS][NUM_CHARACTERS] = {
-        [SONIC]    = {
-            [SONIC]    = (u8)-1, //
-            [CREAM]    = 0,      //
-            [TAILS]    = 0,      //
-            [KNUCKLES] = 0,      //
-            [AMY]      = 0       //
+    u8 patternsLifeIcon[PLAYABLE_COUNT] = { 0, 4, 2, 1, 3 };
+    u8 patternsCharType[PLAYABLE_COUNT][PLAYABLE_COUNT] = {
+        [CHARACTER_SONIC]    = {
+            [CHARACTER_SONIC]    = (u8)-1, //
+            [CHARACTER_CREAM]    = 0,      //
+            [CHARACTER_TAILS]    = 0,      //
+            [CHARACTER_KNUCKLES] = 0,      //
+            [CHARACTER_AMY]      = 0       //
         },
-        [CREAM]    = {
-            [SONIC]    = 00, //
-            [CREAM]    = (u8)-1, //
-            [TAILS]    = 02, //
-            [KNUCKLES] = 01, //
-            [AMY]      = 02 //
+        [CHARACTER_CREAM]    = {
+            [CHARACTER_SONIC]    = 00, //
+            [CHARACTER_CREAM]    = (u8)-1, //
+            [CHARACTER_TAILS]    = 02, //
+            [CHARACTER_KNUCKLES] = 01, //
+            [CHARACTER_AMY]      = 02 //
         },
-        [TAILS]    = {
-            [SONIC]    = 00, //
-            [CREAM]    = 02, //
-            [TAILS]    = (u8)-1, //
-            [KNUCKLES] = 01, //
-            [AMY]      = 02 //
+        [CHARACTER_TAILS]    = {
+            [CHARACTER_SONIC]    = 00, //
+            [CHARACTER_CREAM]    = 02, //
+            [CHARACTER_TAILS]    = (u8)-1, //
+            [CHARACTER_KNUCKLES] = 01, //
+            [CHARACTER_AMY]      = 02 //
         },
-        [KNUCKLES] = {
-            [SONIC]    = 00, //
-            [CREAM]    = 01, //
-            [TAILS]    = 01, //
-            [KNUCKLES] = (u8)-1, //
-            [AMY]      = 01 //
+        [CHARACTER_KNUCKLES] = {
+            [CHARACTER_SONIC]    = 00, //
+            [CHARACTER_CREAM]    = 01, //
+            [CHARACTER_TAILS]    = 01, //
+            [CHARACTER_KNUCKLES] = (u8)-1, //
+            [CHARACTER_AMY]      = 01 //
         },
-        [AMY]      = {
-            [SONIC]    = 00, //
-            [CREAM]    = 02, //
-            [TAILS]    = 02, //
-            [KNUCKLES] = 01, //
-            [AMY]      = (u8)-1 //
+        [CHARACTER_AMY]      = {
+            [CHARACTER_SONIC]    = 00, //
+            [CHARACTER_CREAM]    = 02, //
+            [CHARACTER_TAILS]    = 02, //
+            [CHARACTER_KNUCKLES] = 01, //
+            [CHARACTER_AMY]      = (u8)-1 //
         }
     };
-    Task *resultTask;
-    Player *p;
-    Player *partner;
-    Sprite *s;
+    TaskNode *resultTask;
+    PlayerActor *p;
+    PlayerActor *partner;
+    SpriteInstance *s;
     u8 i;
-    StageUi *strc;
+    StageUiHud *hud;
     void *tiles;
 
-    if (gStageData.act == ACT_BONUS_CAPSULE || gStageData.act == ACT_BONUS_ENEMIES) {
+    if (gStageData.act == ACT_SLOT_BONUS_CAPSULE || gStageData.act == ACT_SLOT_BONUS_ENEMIES) {
         return NULL;
     }
-    if (CURRENT_GAME_MODE == GAME_MODE_MP_MULTI_PACK) {
-        return sub_8021EE8();
+    if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
+        return StageUiMultiPak_Create();
     }
-    if (gStageData.currentLevel == 11) {
-        resultTask = TaskCreate(Task_34C_8022868, sizeof(StageUi), 0x2100U, 0U, TaskDestructor_80227A4);
-        strc = TASK_DATA(resultTask);
-        strc->base.extensionType = EXT_1;
+    if (gStageData.mapId == 11) {
+        resultTask = Tasks_Spawn(StageUi_TaskSlideIn, sizeof(StageUiHud), 0x2100U, 0U, StageUi_OnDestroy);
+        hud = TASK_PAYLOAD(resultTask);
+        hud->base.extraPanelMode = STAGE_UI_EXT_CHAO_PLAYGROUND;
     } else {
-        resultTask = TaskCreate(Task_34C_8022868, sizeof(StageUiBase), 0x2100U, 0U, TaskDestructor_80227A4);
-        strc = TASK_DATA(resultTask);
-        strc->base.extensionType = EXT_NONE;
+        resultTask = Tasks_Spawn(StageUi_TaskSlideIn, sizeof(StageUiBase), 0x2100U, 0U, StageUi_OnDestroy);
+        hud = TASK_PAYLOAD(resultTask);
+        hud->base.extraPanelMode = STAGE_UI_EXT_NONE;
     }
-    strc->base.unk0 = 0x10;
+    hud->base.slideOffset = 0x10;
     tiles = (OBJ_VRAM0 + 0x3800);
-    for (i = 0; i < (s32)ARRAY_COUNT(sAsciiDigits); i++) {
-        s = &strc->base.sprites4[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(sStageUiGlyphTiles); i++) {
+        s = &hud->base.sprDigits[i];
         s->tiles = tiles + ((i * 2) * TILE_SIZE_4BPP);
-        s->anim = sAsciiDigits[i].anim;
-        s->variant = sAsciiDigits[i].variant;
-        s->oamFlags = SPRITE_OAM_ORDER(6);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->animId = sStageUiGlyphTiles[i].animId;
+        s->variant = sStageUiGlyphTiles[i].variant;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(6);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->frameFlags = 0;
     }
     tiles += (24 * TILE_SIZE_4BPP);
 
-    p = GET_SP_PLAYER_V0(PLAYER_1);
-    partner = GET_SP_PLAYER_V0(PLAYER_2);
-    s = &strc->base.sprites1E4[0];
+    p = PLAYER_FROM_SLOT_A(PLAYER_SLOT_A);
+    partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
+    s = &hud->base.sprIcons[0];
     s->tiles = tiles;
-    s->anim = ANIM_LIFE_ICONS;
-    s->variant = patternsLifeIcon[p->charFlags.character];
-    s->oamFlags = SPRITE_OAM_ORDER(5);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->animId = ANIMATION_LIFE_ICONS;
+    s->variant = patternsLifeIcon[p->identityBits.character];
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(5);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
 
-    if (gStageData.zone == ZONE_EXTRA) {
+    if (gStageData.zone == ZONE_INDEX_EXTRA) {
         s->variant = 5;
     }
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
     tiles += 6 * TILE_SIZE_4BPP;
 
-    s = &strc->base.sprites1E4[1];
+    s = &hud->base.sprIcons[1];
     s->tiles = tiles;
-    s->anim = ANIM_LIFE_ICONS;
-    s->variant = patternsLifeIcon[partner->charFlags.character];
-    s->oamFlags = 0x180;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->animId = ANIMATION_LIFE_ICONS;
+    s->variant = patternsLifeIcon[partner->identityBits.character];
+    s->oamOrderBits = 0x180;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
 
-    if (gStageData.zone == ZONE_EXTRA) {
+    if (gStageData.zone == ZONE_INDEX_EXTRA) {
         s->variant = 6;
     }
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     tiles += 6 * TILE_SIZE_4BPP;
-    if (CURRENT_GAME_MODE != GAME_MODE_MP_STORY_COOP) {
-        s = &strc->base.sprites1E4[2];
+    if (ACTIVE_PLAY_MODE != GAME_MODE_MP_STORY_COOP) {
+        s = &hud->base.sprIcons[2];
         s->tiles = tiles;
-        s->anim = ANIM_UI_SPECIAL_KEY;
+        s->animId = ANIMATION_UI_SPECIAL_KEY;
         s->variant = 0;
-        s->oamFlags = 0x180;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant |= -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->oamOrderBits = 0x180;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId |= -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
         tiles += 4 * TILE_SIZE_4BPP;
     }
 
-    s = &strc->base.sprites1E4[3];
+    s = &hud->base.sprIcons[3];
     s->tiles = tiles;
-    s->anim = ANIM_UI_CHARACTER_TYPE;
-    s->variant = patternsCharType[p->charFlags.character][partner->charFlags.character];
-    s->oamFlags = 0x180;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant |= -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->animId = ANIMATION_UI_CHARACTER_TYPE;
+    s->variant = patternsCharType[p->identityBits.character][partner->identityBits.character];
+    s->oamOrderBits = 0x180;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId |= -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     tiles += 9 * TILE_SIZE_4BPP;
 
-    s = &strc->base.sprites284[0];
+    s = &hud->base.sprLabelOrArrow[0];
     s->tiles = tiles;
-    s->anim = 0x58D;
+    s->animId = 0x58D;
     s->variant = 0;
-    s->oamFlags = 0x180;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant |= -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->oamOrderBits = 0x180;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId |= -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
-    s = &strc->base.sprites284[1];
+    s = &hud->base.sprLabelOrArrow[1];
     if ((gStageData.act < 3) && (gStageData.zone < 7)) {
-        s->tiles = ALLOC_TILES(ANIM_ZONEX_NAME);
-        s->anim = ANIM_ZONEX_NAME;
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ZONEX_NAME);
+        s->animId = ANIMATION_ZONEX_NAME;
         s->variant = gStageData.zone;
-        s->oamFlags = 0x180;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant |= -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->oamOrderBits = 0x180;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId |= -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     } else {
         s->tiles = NULL;
     }
 
-    if (strc->base.extensionType == EXT_1) {
+    if (hud->base.extraPanelMode == STAGE_UI_EXT_CHAO_PLAYGROUND) {
         s16 zone = gStageData.zone;
-        s16 chaoCount = GetChaoCount(zone);
-        s = &strc->sprite2D4;
-        s->tiles = VramMalloc(sEmeraldOverviewZoneNums[zone].numTiles);
-        s->anim = sEmeraldOverviewZoneNums[zone].anim;
+        s16 chaoCount = SaveGame_CountZoneChao(zone);
+        s = &hud->sprZoneNumber;
+        s->tiles = VramHeap_Acquire(sEmeraldOverviewZoneNums[zone].tileCount);
+        s->animId = sEmeraldOverviewZoneNums[zone].animId;
         s->variant = sEmeraldOverviewZoneNums[zone].variant;
-        s->oamFlags = SPRITE_OAM_ORDER(3);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(3);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->frameFlags = 0;
         s->x = 160;
         s->y = 40;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
 
-        s = &strc->sprite2FC;
-        s->tiles = VramMalloc(sEmeraldOverviewEmeraldNums[chaoCount].numTiles);
-        s->anim = sEmeraldOverviewEmeraldNums[chaoCount].anim;
+        s = &hud->sprChaoCount;
+        s->tiles = VramHeap_Acquire(sEmeraldOverviewEmeraldNums[chaoCount].tileCount);
+        s->animId = sEmeraldOverviewEmeraldNums[chaoCount].animId;
         s->variant = sEmeraldOverviewEmeraldNums[chaoCount].variant;
-        s->oamFlags = SPRITE_OAM_ORDER(3);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(3);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->frameFlags = 0;
         s->x = 180;
         s->y = 58;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
 
-        s = &strc->sprite324;
-        s->tiles = VramMalloc(sEmeraldOverviewEmeraldGotIcons[zone].numTiles);
-        s->anim = sEmeraldOverviewEmeraldGotIcons[zone].anim;
+        s = &hud->sprEmeraldIcon;
+        s->tiles = VramHeap_Acquire(sEmeraldOverviewEmeraldGotIcons[zone].tileCount);
+        s->animId = sEmeraldOverviewEmeraldGotIcons[zone].animId;
         s->variant = sEmeraldOverviewEmeraldGotIcons[zone].variant;
-        s->oamFlags = SPRITE_OAM_ORDER(3);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(3);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->frameFlags = 0;
         s->x = 208;
         s->y = 58;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
     return resultTask;
 }
 
-void sub_80219E8(void)
+void StageUi_ForceSpriteReload(void)
 {
-    StageUi *strc = TASK_DATA(gCurTask);
-    Sprite *s;
+    StageUiHud *hud = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
 
-    u8 var_r2;
+    u8 glyph;
 
-    for (var_r2 = 0; var_r2 < (s32)ARRAY_COUNT(strc->base.sprites4); var_r2++) {
-        s = &strc->base.sprites4[var_r2];
-        s->prevVariant = -1;
+    for (glyph = 0; glyph < (s32)ARRAY_COUNT(hud->base.sprDigits); glyph++) {
+        s = &hud->base.sprDigits[glyph];
+        s->lastVariantId = -1;
     }
 
-    s = &strc->base.sprites1E4[0];
-    s->prevVariant = -1;
-    s = &strc->base.sprites1E4[1];
-    s->prevVariant = -1;
-    s = &strc->base.sprites1E4[2];
-    s->prevVariant = -1;
-    s = &strc->base.sprites1E4[3];
-    s->prevVariant = -1;
-    s = &strc->base.sprites284[0];
-    s->prevVariant = -1;
-    s = &strc->base.sprites284[1];
-    s->prevVariant = -1;
+    s = &hud->base.sprIcons[0];
+    s->lastVariantId = -1;
+    s = &hud->base.sprIcons[1];
+    s->lastVariantId = -1;
+    s = &hud->base.sprIcons[2];
+    s->lastVariantId = -1;
+    s = &hud->base.sprIcons[3];
+    s->lastVariantId = -1;
+    s = &hud->base.sprLabelOrArrow[0];
+    s->lastVariantId = -1;
+    s = &hud->base.sprLabelOrArrow[1];
+    s->lastVariantId = -1;
 }
 
 // (99.5% reg-swap) https://decomp.me/scratch/kY8aP
-void sub_8021A64(void)
+void StageUi_Draw(void)
 {
-    StageData *sd = &gStageData;
-    s32 sp0;
-    s32 sp4 = (s32)sd->flagSpKey;
+    StageSession *sd = &gStageData;
+    s32 minutesDigit;
+    s32 showSpecialKey = (s32)sd->actSpKeyTaken;
     s32 palId = 0;
-    Sprite *temp_r4_2;
-    Sprite *temp_r4_3;
-    Sprite *temp_r4_4;
-    Sprite *s;
+    SpriteInstance *zoneNumSpr;
+    SpriteInstance *chaoCountSpr;
+    SpriteInstance *emeraldIconSpr;
+    SpriteInstance *s;
     s16 ringCount;
-    s32 temp_r4_7;
-    u8 temp_r4_8;
+    s32 ringsMod100;
+    u8 ringsOnes;
     s32 timerSecs;
     s32 timerMins;
-    s32 temp_r5;
+    s32 subSecondFrames;
     u16 timerFrames;
-    u32 var_r5;
-    u8 temp_r0_3;
-    u8 temp_r0_4;
+    u32 ringsPalId;
+    u8 ringsHundreds;
+    u8 ringsTens;
     s16 baseY;
     u8 lives;
 
-    StageUi *strc = TASK_DATA(gCurTask);
-    baseY = strc->base.unk0;
+    StageUiHud *hud = TASK_PAYLOAD(gRunningTask);
+    baseY = hud->base.slideOffset;
     if (((gStageData.act > 2U) && ((u32)gStageData.zone <= 6U)) || (gStageData.zone == 7) || (gStageData.zone == 8)) {
-        StageData *sd = &gStageData;
-        timerFrames = gStageData.levelTimer;
+        StageSession *sd = &gStageData;
+        timerFrames = gStageData.stageClock;
         timerSecs = Div(timerFrames, 60);
         timerMins = Div(timerSecs, 60);
-        sp0 = timerMins;
-        timerSecs = timerSecs - sFrameCountPerSecond[timerMins];
-        temp_r5 = (timerFrames - sFrameCountPerSecond[timerSecs]) - gUnknown_080CFA28[timerMins];
-        if (sd->unk2 == 0) {
-            if (sd->levelTimer >= TIME(9, 0)) {
+        minutesDigit = timerMins;
+        timerSecs = timerSecs - kBonusGameFrameTotalsByCount[timerMins];
+        subSecondFrames = (timerFrames - kBonusGameFrameTotalsByCount[timerSecs]) - kBonusTimerMinuteFrames[timerMins];
+        if (sd->disableTimeLimit == 0) {
+            if (sd->stageClock >= DURATION_FRAMES(9, 0)) {
                 if (sd->timer & 0x10) {
                     palId = 1;
                 }
             }
 
-            if ((gStageData.levelTimer > TIME(9.666666, 0)) && (temp_r5 == 0)) {
-                m4aSongNumStart(SE_139);
+            if ((gStageData.stageClock > DURATION_FRAMES(9.666666, 0)) && (subSecondFrames == 0)) {
+                m4aSongNumStart(SFX_STAGE_TIMER_WARNING);
             }
         }
 
-        { /* Timer layout  :  TIME M'SS"FF */
+        { /* Timer layout  :  DURATION_FRAMES M'SS"FF */
             // FF
-            s = &strc->base.sprites4[gUnknown_080CF936[temp_r5][0] - 10];
-            s->x = UI_TIMER_FRAMES_TENS_X;
-            s->y = UI_TIMER_FRAMES_TENS_Y - baseY;
-            UpdateSpriteAnimation(s);
-            s->palId = palId;
-            DisplaySprite(s);
-            s->palId = 0;
-            s = &strc->base.sprites4[gUnknown_080CF936[temp_r5][1] - 10];
-            s->x = UI_TIMER_FRAMES_ONES_X;
-            s->y = UI_TIMER_FRAMES_ONES_Y - baseY;
-            UpdateSpriteAnimation(s);
-            s->palId = palId;
-            DisplaySprite(s);
+            s = &hud->base.sprDigits[kBonusTimerFrameDigits[subSecondFrames][0] - 10];
+            s->x = HUD_CLOCK_CENTI_TENS_X;
+            s->y = HUD_CLOCK_CENTI_TENS_Y - baseY;
+            SpriteAnim_Step(s);
+            s->paletteSlot = palId;
+            SpriteDraw_Emit(s);
+            s->paletteSlot = 0;
+            s = &hud->base.sprDigits[kBonusTimerFrameDigits[subSecondFrames][1] - 10];
+            s->x = HUD_CLOCK_CENTI_ONES_X;
+            s->y = HUD_CLOCK_CENTI_ONES_Y - baseY;
+            SpriteAnim_Step(s);
+            s->paletteSlot = palId;
+            SpriteDraw_Emit(s);
 
             // "
-            s->palId = 0;
-            s = &strc->base.sprites4[11];
-            s->x = UI_TIMER_AIR_QUOTES_X;
-            s->y = UI_TIMER_AIR_QUOTES_Y - baseY;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+            s->paletteSlot = 0;
+            s = &hud->base.sprDigits[11];
+            s->x = HUD_CLOCK_DQUOTE_X;
+            s->y = HUD_CLOCK_DQUOTE_Y - baseY;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
 
             // MM
-            s = &strc->base.sprites4[gUnknown_080CF8BC[timerSecs][0]];
-            s->x = UI_TIMER_SECONDS_TENS_X;
-            s->y = UI_TIMER_SECONDS_TENS_Y - baseY;
-            UpdateSpriteAnimation(s);
-            s->palId = palId;
-            DisplaySprite(s);
-            s->palId = 0;
-            s = &strc->base.sprites4[gUnknown_080CF8BC[timerSecs][1]];
-            s->x = UI_TIMER_SECONDS_ONES_X;
-            s->y = UI_TIMER_SECONDS_ONES_Y - baseY;
-            UpdateSpriteAnimation(s);
-            s->palId = palId;
-            DisplaySprite(s);
+            s = &hud->base.sprDigits[kBonusTimerSecondDigits[timerSecs][0]];
+            s->x = HUD_CLOCK_SEC_TENS_X;
+            s->y = HUD_CLOCK_SEC_TENS_Y - baseY;
+            SpriteAnim_Step(s);
+            s->paletteSlot = palId;
+            SpriteDraw_Emit(s);
+            s->paletteSlot = 0;
+            s = &hud->base.sprDigits[kBonusTimerSecondDigits[timerSecs][1]];
+            s->x = HUD_CLOCK_SEC_ONES_X;
+            s->y = HUD_CLOCK_SEC_ONES_Y - baseY;
+            SpriteAnim_Step(s);
+            s->paletteSlot = palId;
+            SpriteDraw_Emit(s);
 
             // M'
-            s->palId = 0;
-            s = &strc->base.sprites4[10];
-            s->x = UI_TIMER_APSTROPHE_X;
-            s->y = UI_TIMER_APSTROPHE_Y - baseY;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
-            s = &strc->base.sprites4[sp0];
-            s->x = UI_TIMER_MINUTES_X;
-            s->y = UI_TIMER_MINUTES_Y - baseY;
-            UpdateSpriteAnimation(s);
-            s->palId = palId;
-            DisplaySprite(s);
+            s->paletteSlot = 0;
+            s = &hud->base.sprDigits[10];
+            s->x = HUD_CLOCK_TICK_X;
+            s->y = HUD_CLOCK_TICK_Y - baseY;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
+            s = &hud->base.sprDigits[minutesDigit];
+            s->x = HUD_CLOCK_MIN_X;
+            s->y = HUD_CLOCK_MIN_Y - baseY;
+            SpriteAnim_Step(s);
+            s->paletteSlot = palId;
+            SpriteDraw_Emit(s);
 
-            // "TIME"
-            s->palId = 0;
-            s = &strc->base.sprites284[0];
-            s->x = UI_TIMER_TIME_TEXT_X;
-            s->y = UI_TIMER_TIME_TEXT_Y - baseY;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+            // "DURATION_FRAMES"
+            s->paletteSlot = 0;
+            s = &hud->base.sprLabelOrArrow[0];
+            s->x = HUD_CLOCK_LABEL_X;
+            s->y = HUD_CLOCK_LABEL_Y - baseY;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
         }
 
-        ringCount = gStageData.rings;
-        temp_r0_3 = (u8)Div(ringCount, 100);
-        temp_r4_7 = (s16)(ringCount - (temp_r0_3 * 100));
-        temp_r0_4 = (u8)Div(temp_r4_7, 10);
-        temp_r4_8 = (u8)(temp_r4_7 - (temp_r0_4 * 10));
+        ringCount = gStageData.ringCount;
+        ringsHundreds = (u8)Div(ringCount, 100);
+        ringsMod100 = (s16)(ringCount - (ringsHundreds * 100));
+        ringsTens = (u8)Div(ringsMod100, 10);
+        ringsOnes = (u8)(ringsMod100 - (ringsTens * 10));
 
         {
             /* Ring Counter */
-            s32 rings = gStageData.rings;
-            var_r5 = 0;
+            s32 rings = gStageData.ringCount;
+            ringsPalId = 0;
             if (rings == 0) {
-                var_r5 = (u32)(0 - (gStageData.timer & 0x10)) >> 0x1F;
+                ringsPalId = (u32)(0 - (gStageData.timer & 0x10)) >> 0x1F;
             }
 #ifndef NON_MATCHING // TODO: Fake-match
             asm("");
@@ -518,540 +518,540 @@ void sub_8021A64(void)
             asm("");
             asm("");
 #endif
-            s = &strc->base.sprites4[temp_r0_3];
-            s->x = UI_RINGS_X - 8;
+            s = &hud->base.sprDigits[ringsHundreds];
+            s->x = HUD_RING_ICON_X - 8;
             s->y = 18 - baseY;
-            UpdateSpriteAnimation(s);
-            s->palId = (u8)var_r5;
-            DisplaySprite(s);
-            s->palId = 0;
+            SpriteAnim_Step(s);
+            s->paletteSlot = (u8)ringsPalId;
+            SpriteDraw_Emit(s);
+            s->paletteSlot = 0;
 
-            s = &strc->base.sprites4[temp_r0_4];
-            s->x = UI_RINGS_X + 0;
+            s = &hud->base.sprDigits[ringsTens];
+            s->x = HUD_RING_ICON_X + 0;
             s->y = 18 - baseY;
-            UpdateSpriteAnimation(s);
+            SpriteAnim_Step(s);
 
-            s->palId = (u8)var_r5;
-            DisplaySprite(s);
-            s->palId = 0;
-            s = &strc->base.sprites4[temp_r4_8];
-            s->x = UI_RINGS_X + 8;
+            s->paletteSlot = (u8)ringsPalId;
+            SpriteDraw_Emit(s);
+            s->paletteSlot = 0;
+            s = &hud->base.sprDigits[ringsOnes];
+            s->x = HUD_RING_ICON_X + 8;
             s->y = 18 - baseY;
-            UpdateSpriteAnimation(s);
-            s->palId = (u8)var_r5;
-            DisplaySprite(s);
-            s->palId = 0;
+            SpriteAnim_Step(s);
+            s->paletteSlot = (u8)ringsPalId;
+            SpriteDraw_Emit(s);
+            s->paletteSlot = 0;
         }
     } else {
-        if (CURRENT_GAME_MODE != GAME_MODE_MP_STORY_COOP) {
+        if (ACTIVE_PLAY_MODE != GAME_MODE_MP_STORY_COOP) {
             s8 keyCount;
-            sp4 = 1;
-            keyCount = LOADED_SAVE->specialKeys[gStageData.zone];
-            s = &strc->base.sprites4[keyCount];
-            s->x = UI_SP_KEY_COUNT_X - baseY * 2;
-            s->y = UI_SP_KEY_COUNT_Y;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+            showSpecialKey = 1;
+            keyCount = ACTIVE_SAVE_PTR->keyCounts[gStageData.zone];
+            s = &hud->base.sprDigits[keyCount];
+            s->x = HUD_SPKEY_COUNT_X - baseY * 2;
+            s->y = HUD_SPKEY_COUNT_Y;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
         } else {
-            sp4 = 0;
+            showSpecialKey = 0;
         }
 
-        s = &strc->base.sprites284[1];
+        s = &hud->base.sprLabelOrArrow[1];
         if (s->tiles != NULL) {
-            s->x = UI_ZONE_TEXT_X;
-            s->y = baseY + UI_ZONE_TEXT_Y;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+            s->x = HUD_ZONE_LABEL_X;
+            s->y = baseY + HUD_ZONE_LABEL_Y;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
         }
 
-        if (strc->base.extensionType == EXT_1) {
-            temp_r4_2 = &strc->sprite2D4;
-            UpdateSpriteAnimation(temp_r4_2);
-            DisplaySprite(temp_r4_2);
-            temp_r4_3 = &strc->sprite2FC;
-            UpdateSpriteAnimation(temp_r4_3);
-            DisplaySprite(temp_r4_3);
+        if (hud->base.extraPanelMode == STAGE_UI_EXT_CHAO_PLAYGROUND) {
+            zoneNumSpr = &hud->sprZoneNumber;
+            SpriteAnim_Step(zoneNumSpr);
+            SpriteDraw_Emit(zoneNumSpr);
+            chaoCountSpr = &hud->sprChaoCount;
+            SpriteAnim_Step(chaoCountSpr);
+            SpriteDraw_Emit(chaoCountSpr);
 
-            if (GetBit(LOADED_SAVE->collectedEmeralds, gStageData.zone)) {
-                temp_r4_4 = &strc->sprite324;
-                UpdateSpriteAnimation(temp_r4_4);
-                DisplaySprite(temp_r4_4);
+            if (BIT_EXTRACT(ACTIVE_SAVE_PTR->emeraldMask, gStageData.zone)) {
+                emeraldIconSpr = &hud->sprEmeraldIcon;
+                SpriteAnim_Step(emeraldIconSpr);
+                SpriteDraw_Emit(emeraldIconSpr);
             }
         }
     }
-    if ((u32)(u8)(CURRENT_GAME_MODE - 3) > 1U) {
+    if ((u32)(u8)(ACTIVE_PLAY_MODE - 3) > 1U) {
         lives = gStageData.lives;
         if (lives > 9) {
             lives = 9;
         }
 
-        s = &strc->base.sprites4[lives];
-        s->x = UI_LIVE_COUNTER_X;
-        s->y = baseY + UI_LIVE_COUNTER_Y;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s = &hud->base.sprDigits[lives];
+        s->x = HUD_LIVES_DIGITS_X;
+        s->y = baseY + HUD_LIVES_DIGITS_Y;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 
-    s = &strc->base.sprites1E4[0];
-    s->x = UI_PLAYER_ICON_X;
-    s->y = baseY + UI_PLAYER_ICON_Y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s = &hud->base.sprIcons[0];
+    s->x = HUD_LEAD_PORTRAIT_X;
+    s->y = baseY + HUD_LEAD_PORTRAIT_Y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &strc->base.sprites1E4[1];
-    s->x = UI_PARTNER_ICON_X;
-    s->y = baseY + UI_PARTNER_ICON_Y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s = &hud->base.sprIcons[1];
+    s->x = HUD_PARTNER_PORTRAIT_X;
+    s->y = baseY + HUD_PARTNER_PORTRAIT_Y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &strc->base.sprites1E4[3];
+    s = &hud->base.sprIcons[3];
     s->x = 8 - baseY * 2;
     s->y = 0;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    if (sp4 != 0) {
-        s = &strc->base.sprites1E4[2];
+    if (showSpecialKey != 0) {
+        s = &hud->base.sprIcons[2];
         s->x = 11 - baseY * 2;
         s->y = 24;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-Task *sub_8021EE8(void)
+TaskNode *StageUiMultiPak_Create(void)
 {
-    u8 patternsLifeIcon[NUM_CHARACTERS] = { 0, 4, 2, 1, 3 };
-    u8 patternsCharType[NUM_CHARACTERS][NUM_CHARACTERS] = {
-        [SONIC]    = {
-            [SONIC]    = (u8)-1, //
-            [CREAM]    = 0,      //
-            [TAILS]    = 0,      //
-            [KNUCKLES] = 0,      //
-            [AMY]      = 0       //
+    u8 patternsLifeIcon[PLAYABLE_COUNT] = { 0, 4, 2, 1, 3 };
+    u8 patternsCharType[PLAYABLE_COUNT][PLAYABLE_COUNT] = {
+        [CHARACTER_SONIC]    = {
+            [CHARACTER_SONIC]    = (u8)-1, //
+            [CHARACTER_CREAM]    = 0,      //
+            [CHARACTER_TAILS]    = 0,      //
+            [CHARACTER_KNUCKLES] = 0,      //
+            [CHARACTER_AMY]      = 0       //
         },
-        [CREAM]    = {
-            [SONIC]    = 00, //
-            [CREAM]    = (u8)-1, //
-            [TAILS]    = 02, //
-            [KNUCKLES] = 01, //
-            [AMY]      = 02 //
+        [CHARACTER_CREAM]    = {
+            [CHARACTER_SONIC]    = 00, //
+            [CHARACTER_CREAM]    = (u8)-1, //
+            [CHARACTER_TAILS]    = 02, //
+            [CHARACTER_KNUCKLES] = 01, //
+            [CHARACTER_AMY]      = 02 //
         },
-        [TAILS]    = {
-            [SONIC]    = 00, //
-            [CREAM]    = 02, //
-            [TAILS]    = (u8)-1, //
-            [KNUCKLES] = 01, //
-            [AMY]      = 02 //
+        [CHARACTER_TAILS]    = {
+            [CHARACTER_SONIC]    = 00, //
+            [CHARACTER_CREAM]    = 02, //
+            [CHARACTER_TAILS]    = (u8)-1, //
+            [CHARACTER_KNUCKLES] = 01, //
+            [CHARACTER_AMY]      = 02 //
         },
-        [KNUCKLES] = {
-            [SONIC]    = 00, //
-            [CREAM]    = 01, //
-            [TAILS]    = 01, //
-            [KNUCKLES] = (u8)-1, //
-            [AMY]      = 01 //
+        [CHARACTER_KNUCKLES] = {
+            [CHARACTER_SONIC]    = 00, //
+            [CHARACTER_CREAM]    = 01, //
+            [CHARACTER_TAILS]    = 01, //
+            [CHARACTER_KNUCKLES] = (u8)-1, //
+            [CHARACTER_AMY]      = 01 //
         },
-        [AMY]      = {
-            [SONIC]    = 00, //
-            [CREAM]    = 02, //
-            [TAILS]    = 02, //
-            [KNUCKLES] = 01, //
-            [AMY]      = (u8)-1 //
+        [CHARACTER_AMY]      = {
+            [CHARACTER_SONIC]    = 00, //
+            [CHARACTER_CREAM]    = 02, //
+            [CHARACTER_TAILS]    = 02, //
+            [CHARACTER_KNUCKLES] = 01, //
+            [CHARACTER_AMY]      = (u8)-1 //
         }
     };
-    Task *resultTask;
-    Player *p;
-    Player *partner;
-    Sprite *s;
+    TaskNode *resultTask;
+    PlayerActor *p;
+    PlayerActor *partner;
+    SpriteInstance *s;
     u8 i, j;
-    StageUi2 *strc;
+    StageUiMultiPak *hud;
     void *tiles;
 
-    resultTask = TaskCreate(Task_8022898, sizeof(StageUi2), 0x2100U, 0U, NULL);
-#if !defined(BUG_FIX)
+    resultTask = Tasks_Spawn(StageUiMultiPak_TaskSlideIn, sizeof(StageUiMultiPak), 0x2100U, 0U, NULL);
+#if !defined(APPLY_ORIGINAL_BUGFIXES)
     // BUG: Assignment to uninitialized pointer
-    strc->base.unk0 = 0x10;
-    strc = TASK_DATA(resultTask);
+    hud->base.slideOffset = 0x10;
+    hud = TASK_PAYLOAD(resultTask);
 #else
-    strc = TASK_DATA(resultTask);
-    strc->base.unk0 = 0x10;
+    hud = TASK_PAYLOAD(resultTask);
+    hud->base.slideOffset = 0x10;
 #endif
-    strc->base.extensionType = EXT_2;
+    hud->base.extraPanelMode = STAGE_UI_EXT_MULTI_PAK;
 
     tiles = (OBJ_VRAM0 + 0x3800);
-    for (i = 0; i < (s32)ARRAY_COUNT(strc->base.sprites4); i++) {
-        s = &strc->base.sprites4[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(hud->base.sprDigits); i++) {
+        s = &hud->base.sprDigits[i];
         s->tiles = tiles + ((i * 2) * TILE_SIZE_4BPP);
-        s->anim = sAsciiDigits[i].anim;
-        s->variant = sAsciiDigits[i].variant;
-        s->oamFlags = SPRITE_OAM_ORDER(6);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->animId = sStageUiGlyphTiles[i].animId;
+        s->variant = sStageUiGlyphTiles[i].variant;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(6);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->frameFlags = 0;
     }
     tiles += (24 * TILE_SIZE_4BPP);
 
-    for (i = 0; i < (s32)ARRAY_COUNT(strc->base.sprites1E4); i++) {
+    for (i = 0; i < (s32)ARRAY_COUNT(hud->base.sprIcons); i++) {
         p = &gPlayers[i];
-        s = &strc->base.sprites1E4[i];
+        s = &hud->base.sprIcons[i];
         s->tiles = tiles;
-        s->anim = ANIM_LIFE_ICONS;
-        s->variant = patternsLifeIcon[p->charFlags.character];
-        s->oamFlags = SPRITE_OAM_ORDER(5);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->animId = ANIMATION_LIFE_ICONS;
+        s->variant = patternsLifeIcon[p->identityBits.character];
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(5);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->frameFlags = 0;
 
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
         tiles += 4 * TILE_SIZE_4BPP;
     }
 
-    s = &strc->base.sprites284[0];
+    s = &hud->base.sprLabelOrArrow[0];
     s->tiles = tiles;
-    s->anim = ANIM_INDICATOR_SONIC;
+    s->animId = ANIMATION_INDICATOR_SONIC;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(5);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(5);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x40000;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     tiles += 4 * TILE_SIZE_4BPP;
 
-    s = &strc->base.sprites284[1];
+    s = &hud->base.sprLabelOrArrow[1];
     s->tiles = tiles;
-    s->anim = ANIM_INDICATOR_SONIC;
+    s->animId = ANIMATION_INDICATOR_SONIC;
     s->variant = 1;
-    s->oamFlags = 0x180;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant |= -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->oamOrderBits = 0x180;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId |= -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x40000;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
     tiles += 4 * TILE_SIZE_4BPP;
 
-    p = GET_SP_PLAYER_V0(PLAYER_1);
-    partner = GET_SP_PLAYER_V0(PLAYER_2);
-    s = &strc->sprite2E0;
+    p = PLAYER_FROM_SLOT_A(PLAYER_SLOT_A);
+    partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
+    s = &hud->sprCharType;
     s->tiles = tiles;
-    s->anim = 0x58C;
-    s->variant = patternsCharType[p->charFlags.character][partner->charFlags.character];
-    s->oamFlags = 0x180;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->animId = 0x58C;
+    s->variant = patternsCharType[p->identityBits.character][partner->identityBits.character];
+    s->oamOrderBits = 0x180;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     tiles += 9 * TILE_SIZE_4BPP;
 
-    s = &strc->sprite308;
+    s = &hud->sprStartIcon;
     s->tiles = tiles;
-    s->anim = 1515;
+    s->animId = 1515;
     s->variant = 0;
-    s->oamFlags = 0x180;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant |= -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->oamOrderBits = 0x180;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId |= -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     tiles += 4 * TILE_SIZE_4BPP;
 
-    s = &strc->sprite330;
+    s = &hud->sprGoalFlag;
     s->tiles = tiles;
-    s->anim = 1514;
+    s->animId = 1514;
     s->variant = 0;
-    s->oamFlags = 0x180;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant |= -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->oamOrderBits = 0x180;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId |= -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     return resultTask;
 }
 
-void sub_8022198(void)
+void StageUiMultiPak_ForceSpriteReload(void)
 {
-    Sprite *s;
-    u8 var_r3;
+    SpriteInstance *s;
+    u8 glyph;
     u8 i;
 
-    StageUi2 *strc = TASK_DATA(gCurTask);
+    StageUiMultiPak *hud = TASK_PAYLOAD(gRunningTask);
 
-    for (var_r3 = 0; var_r3 < (s32)ARRAY_COUNT(strc->base.sprites4); var_r3++) {
-        s = &strc->base.sprites4[var_r3];
-        s->prevVariant = -1;
+    for (glyph = 0; glyph < (s32)ARRAY_COUNT(hud->base.sprDigits); glyph++) {
+        s = &hud->base.sprDigits[glyph];
+        s->lastVariantId = -1;
     }
 
-    for (i = 0; i < (s32)ARRAY_COUNT(strc->base.sprites1E4); i++) {
-        s = &strc->base.sprites1E4[i];
-        s->prevVariant = -1;
+    for (i = 0; i < (s32)ARRAY_COUNT(hud->base.sprIcons); i++) {
+        s = &hud->base.sprIcons[i];
+        s->lastVariantId = -1;
     }
 
-    for (i = 0; i < (s32)ARRAY_COUNT(strc->base.sprites284); i++) {
-        s = &strc->base.sprites284[i];
-        s->prevVariant = -1;
+    for (i = 0; i < (s32)ARRAY_COUNT(hud->base.sprLabelOrArrow); i++) {
+        s = &hud->base.sprLabelOrArrow[i];
+        s->lastVariantId = -1;
     }
 
-    s = &strc->sprite2E0;
-    s->prevVariant = -1;
-    s = &strc->sprite308;
-    s->prevVariant = -1;
-    s = &strc->sprite330;
-    s->prevVariant = -1;
+    s = &hud->sprCharType;
+    s->lastVariantId = -1;
+    s = &hud->sprStartIcon;
+    s->lastVariantId = -1;
+    s = &hud->sprGoalFlag;
+    s->lastVariantId = -1;
 }
 
-void sub_8022234(void)
+void StageUiMultiPak_Draw(void)
 {
-    s32 sp0_0;
-    s32 sp0_1;
-    s8 sp8;
-    u32 spC;
-    s32 sp10_0;
-    s32 sp10_1;
+    s32 minutes;
+    s32 seconds;
+    s8 ringsOnes;
+    u32 timerPalId;
+    s32 startX;
+    s32 startY;
     s16 baseY;
-    Player *temp_r6_3;
-    Sprite *s;
-    s16 temp_r4_2;
-    s32 temp_r4_3;
-    s16 var_r3;
-    s32 temp_r5;
-    s32 var_r0;
-    s32 var_r1;
-    s32 var_r8;
-    s8 temp_r0_3;
-    s8 temp_r6_2;
+    PlayerActor *player;
+    SpriteInstance *s;
+    s16 ringCount;
+    s32 ringsMod100;
+    s16 pid;
+    s32 subSecondFrames;
+    s32 progressX;
+    s32 distFromStart;
+    s32 courseLength;
+    s8 ringsTens;
+    s8 ringsHundreds;
     s32 timer;
     u32 palId;
-    s32 var_sb;
+    s32 rowYThenAxis;
     u32 max;
     u32 levelTimer;
-    const Vec2_u16 *temp_r0_4;
-    const Strc_80D1874 *temp_r0_5;
-    StageUi2 *strc = TASK_DATA(gCurTask);
+    const PointU16 *startPos;
+    const StageUiCourseGoal *goal;
+    StageUiMultiPak *hud = TASK_PAYLOAD(gRunningTask);
 
-    baseY = strc->base.unk0;
-    timer = gStageData.levelTimer;
-    sp0_1 = Div(timer, 60);
-    sp0_0 = Div(sp0_1, 60);
-    sp0_1 -= sFrameCountPerSecond[sp0_0];
-    timer -= sFrameCountPerSecond[sp0_1];
-    temp_r5 = timer - gUnknown_080CFA28[sp0_0];
-    levelTimer = gStageData.levelTimer;
-    max = TIME(9, 0);
-    spC = 0;
+    baseY = hud->base.slideOffset;
+    timer = gStageData.stageClock;
+    seconds = Div(timer, 60);
+    minutes = Div(seconds, 60);
+    seconds -= kBonusGameFrameTotalsByCount[minutes];
+    timer -= kBonusGameFrameTotalsByCount[seconds];
+    subSecondFrames = timer - kBonusTimerMinuteFrames[minutes];
+    levelTimer = gStageData.stageClock;
+    max = DURATION_FRAMES(9, 0);
+    timerPalId = 0;
     if (levelTimer > max) {
-        spC = (u32)(0 - (gStageData.timer & 0x10)) >> 0x1F;
+        timerPalId = (u32)(0 - (gStageData.timer & 0x10)) >> 0x1F;
     }
-    if (((u32)gStageData.levelTimer > 0x87EFU) && (temp_r5 == 0)) {
-        m4aSongNumStart(SE_139);
+    if (((u32)gStageData.stageClock > 0x87EFU) && (subSecondFrames == 0)) {
+        m4aSongNumStart(SFX_STAGE_TIMER_WARNING);
     }
-    s = &strc->base.sprites4[gUnknown_080CF936[temp_r5][0] - 10];
+    s = &hud->base.sprDigits[kBonusTimerFrameDigits[subSecondFrames][0] - 10];
     s->x = 0x90;
     {
         s32 y = 18;
-        var_sb = y - baseY;
+        rowYThenAxis = y - baseY;
     }
-    s->y = var_sb;
-    UpdateSpriteAnimation(s);
-    s->palId = spC;
-    DisplaySprite(s);
-    s->palId = 0;
-    s = &strc->base.sprites4[gUnknown_080CF936[temp_r5][1] - 10];
+    s->y = rowYThenAxis;
+    SpriteAnim_Step(s);
+    s->paletteSlot = timerPalId;
+    SpriteDraw_Emit(s);
+    s->paletteSlot = 0;
+    s = &hud->base.sprDigits[kBonusTimerFrameDigits[subSecondFrames][1] - 10];
     s->x = 0x98;
-    s->y = var_sb;
-    UpdateSpriteAnimation(s);
-    s->palId = spC;
-    DisplaySprite(s);
-    s->palId = 0;
-    s = &strc->base.sprites4[11];
+    s->y = rowYThenAxis;
+    SpriteAnim_Step(s);
+    s->paletteSlot = timerPalId;
+    SpriteDraw_Emit(s);
+    s->paletteSlot = 0;
+    s = &hud->base.sprDigits[11];
     s->x = 0x89;
     s->y = 17 - baseY;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
-    s = &strc->base.sprites4[gUnknown_080CF8BC[sp0_1][0]];
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
+    s = &hud->base.sprDigits[kBonusTimerSecondDigits[seconds][0]];
     s->x = 0x7A;
-    s->y = var_sb;
-    UpdateSpriteAnimation(s);
-    s->palId = spC;
-    DisplaySprite(s);
-    s->palId = 0;
-    s = &strc->base.sprites4[gUnknown_080CF8BC[sp0_1][1]];
+    s->y = rowYThenAxis;
+    SpriteAnim_Step(s);
+    s->paletteSlot = timerPalId;
+    SpriteDraw_Emit(s);
+    s->paletteSlot = 0;
+    s = &hud->base.sprDigits[kBonusTimerSecondDigits[seconds][1]];
     s->x = 0x82;
-    s->y = var_sb;
-    UpdateSpriteAnimation(s);
-    s->palId = spC;
-    DisplaySprite(s);
-    s->palId = 0;
-    s = &strc->base.sprites4[10];
+    s->y = rowYThenAxis;
+    SpriteAnim_Step(s);
+    s->paletteSlot = timerPalId;
+    SpriteDraw_Emit(s);
+    s->paletteSlot = 0;
+    s = &hud->base.sprDigits[10];
     s->x = 0x75;
     s->y = 17 - baseY;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
-    s = &strc->base.sprites4[sp0_0];
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
+    s = &hud->base.sprDigits[minutes];
     s->x = 0x6E;
-    s->y = var_sb;
-    UpdateSpriteAnimation(s);
-    s->palId = spC;
-    DisplaySprite(s);
-    s->palId = 0;
-    temp_r4_2 = gStageData.rings;
-    temp_r6_2 = (s8)Div(temp_r4_2, 100);
-    temp_r4_3 = (s16)(temp_r4_2 - (temp_r6_2 * 100));
-    temp_r0_3 = (s8)Div(temp_r4_3, 10);
-    sp8 = (temp_r4_3 - (temp_r0_3 * 10));
+    s->y = rowYThenAxis;
+    SpriteAnim_Step(s);
+    s->paletteSlot = timerPalId;
+    SpriteDraw_Emit(s);
+    s->paletteSlot = 0;
+    ringCount = gStageData.ringCount;
+    ringsHundreds = (s8)Div(ringCount, 100);
+    ringsMod100 = (s16)(ringCount - (ringsHundreds * 100));
+    ringsTens = (s8)Div(ringsMod100, 10);
+    ringsOnes = (ringsMod100 - (ringsTens * 10));
     {
-        s32 rings = gStageData.rings;
+        s32 rings = gStageData.ringCount;
         palId = 0;
         if (rings == 0) {
             palId = (u32)(0 - (gStageData.timer & 0x10)) >> 0x1F;
         }
     }
-    s = &strc->base.sprites4[temp_r6_2];
+    s = &hud->base.sprDigits[ringsHundreds];
     s->x = 40;
-    s->y = var_sb;
-    UpdateSpriteAnimation(s);
-    s->palId = (u8)palId;
-    DisplaySprite(s);
-    s->palId = 0;
-    s = &strc->base.sprites4[temp_r0_3];
+    s->y = rowYThenAxis;
+    SpriteAnim_Step(s);
+    s->paletteSlot = (u8)palId;
+    SpriteDraw_Emit(s);
+    s->paletteSlot = 0;
+    s = &hud->base.sprDigits[ringsTens];
     s->x = 0x30;
-    s->y = var_sb;
-    UpdateSpriteAnimation(s);
-    s->palId = (u8)palId;
-    DisplaySprite(s);
-    s->palId = 0;
-    s = &strc->base.sprites4[sp8];
+    s->y = rowYThenAxis;
+    SpriteAnim_Step(s);
+    s->paletteSlot = (u8)palId;
+    SpriteDraw_Emit(s);
+    s->paletteSlot = 0;
+    s = &hud->base.sprDigits[ringsOnes];
     s->x = 0x38;
-    s->y = var_sb;
-    UpdateSpriteAnimation(s);
-    s->palId = (u8)palId;
-    DisplaySprite(s);
-    s->palId = 0;
-    temp_r0_4 = gRespawnPositions[gStageData.currentLevel];
-    sp10_0 = temp_r0_4->x;
-    sp10_1 = temp_r0_4->y;
+    s->y = rowYThenAxis;
+    SpriteAnim_Step(s);
+    s->paletteSlot = (u8)palId;
+    SpriteDraw_Emit(s);
+    s->paletteSlot = 0;
+    startPos = kStageRespawnPointsByLevel[gStageData.mapId];
+    startX = startPos->x;
+    startY = startPos->y;
 
     {
-        s32 someX;
-        s32 r2;
-        temp_r0_5 = gUnknown_080D191C[gStageData.currentLevel];
-        someX = temp_r0_5->unk0;
-        r2 = temp_r0_5->unk2;
-        var_sb = temp_r0_5->unk4;
-        if (temp_r0_5->unk4 == 0) {
-            var_r8 = someX - temp_r0_4->x;
+        s32 goalX;
+        s32 goalY;
+        goal = kStageUiCourseGoalByLevel[gStageData.mapId];
+        goalX = goal->goalX;
+        goalY = goal->goalY;
+        rowYThenAxis = goal->progressAlongY;
+        if (goal->progressAlongY == 0) {
+            courseLength = goalX - startPos->x;
         } else {
-            var_r8 = r2 - sp10_1;
+            courseLength = goalY - startY;
         }
     }
 
-    for (var_r3 = 0; var_r3 < MULTI_SIO_PLAYERS_MAX; var_r3++) {
-        s = &strc->base.sprites1E4[var_r3];
-        temp_r6_3 = &gPlayers[var_r3];
+    for (pid = 0; pid < MULTI_SIO_PLAYERS_MAX; pid++) {
+        s = &hud->base.sprIcons[pid];
+        player = &gPlayers[pid];
 
-        if ((temp_r6_3->charFlags.someIndex > 0) && (temp_r6_3->charFlags.someIndex < 4)) {
-            if (var_sb == 0) {
-                var_r1 = (temp_r6_3->qWorldX >> 8) - sp10_0;
+        if ((player->identityBits.inputSource > 0) && (player->identityBits.inputSource < 4)) {
+            if (rowYThenAxis == 0) {
+                distFromStart = (player->qWorldX >> 8) - startX;
             } else {
-                var_r1 = (temp_r6_3->qWorldY >> 8) - sp10_1;
+                distFromStart = (player->qWorldY >> 8) - startY;
             }
-            var_r0 = Div(var_r1 * 224, var_r8);
+            progressX = Div(distFromStart * 224, courseLength);
 
-            if (var_r0 >= 0) {
-                if (var_r0 > 224) {
-                    var_r0 = 224;
+            if (progressX >= 0) {
+                if (progressX > 224) {
+                    progressX = 224;
                 }
             } else {
-                var_r0 = 0;
+                progressX = 0;
             }
-            s->x = var_r0 + 8;
+            s->x = progressX + 8;
             s->y = baseY + 0x8D;
-            s->palId = 0;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+            s->paletteSlot = 0;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
         }
 
-        if ((gStageData.playerIndex != var_r3) && (temp_r6_3->charFlags.someIndex == 3) && ((sub_8022934(var_r3) << 0x18) == 0)) {
-            if (gStageData.playerIndex == temp_r6_3->charFlags.partnerIndex) {
-                s = &strc->base.sprites284[0];
+        if ((gStageData.playerIndex != pid) && (player->identityBits.inputSource == 3) && ((StageUiMultiPak_IsPlayerOnScreen(pid) << 0x18) == 0)) {
+            if (gStageData.playerIndex == player->identityBits.partnerIndex) {
+                s = &hud->base.sprLabelOrArrow[0];
             } else {
-                s = &strc->base.sprites284[1];
+                s = &hud->base.sprLabelOrArrow[1];
             }
-            sub_8022664(var_r3, s);
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+            StageUiMultiPak_PlaceArrow(pid, s);
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
         }
     }
 
-    s = &strc->sprite2E0;
+    s = &hud->sprCharType;
     s->x = 8 - (u16)baseY * 2;
     s->y = 0;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &strc->sprite308;
+    s = &hud->sprStartIcon;
     s->x = 8 - (u16)baseY * 2;
     s->y = 154;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &strc->sprite330;
+    s = &hud->sprGoalFlag;
     s->x = (u16)baseY * 2 + 232;
     s->y = 150;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void sub_8022664(s16 pid, Sprite *s)
+void StageUiMultiPak_PlaceArrow(s16 pid, SpriteInstance *s)
 {
-    StageUi2 *sp0;
-    Player *playerA;
-    Player *playerB;
+    StageUiMultiPak *unusedHud;
+    PlayerActor *target;
+    PlayerActor *localPlayer;
     s16 dx;
     s16 dy;
 
-    StageUi2 *strc = TASK_DATA(gCurTask);
+    StageUiMultiPak *hud = TASK_PAYLOAD(gRunningTask);
 
-    playerB = &gPlayers[gStageData.playerIndex];
-    playerA = &gPlayers[pid];
-    dx = I(playerB->qWorldX - playerA->qWorldX);
-    dy = I(playerB->qWorldY - playerA->qWorldY);
-    s->palId = (u8)(u16)pid;
-    s->frameFlags = gNextFreeAffineIndex | 0x40020;
-    gNextFreeAffineIndex += 1;
-    strc->tf.rotation = (sa2__sub_8004418(dy >> 2, dx >> 2) - Q(1)) & ONE_CYCLE;
+    localPlayer = &gPlayers[gStageData.playerIndex];
+    target = &gPlayers[pid];
+    dx = I(localPlayer->qWorldX - target->qWorldX);
+    dy = I(localPlayer->qWorldY - target->qWorldY);
+    s->paletteSlot = (u8)(u16)pid;
+    s->frameFlags = gAffineSlotNext | 0x40020;
+    gAffineSlotNext += 1;
+    hud->tf.rotation = (Sprite_CalcVectorAngle(dy >> 2, dx >> 2) - Q(1)) & TRIG_INDEX_MASK;
     dx = -dx;
-    dx = dx + (I(playerB->qWorldX) - gCamera.x);
+    dx = dx + (I(localPlayer->qWorldX) - gCameraState.x);
     dy = -dy;
-    dy = dy + (I(playerB->qWorldY) - gCamera.y);
+    dy = dy + (I(localPlayer->qWorldY) - gCameraState.y);
 
     if (dx < 16) {
         dx = 0x10;
@@ -1064,102 +1064,102 @@ void sub_8022664(s16 pid, Sprite *s)
     } else if ((s32)dy > 0x80) {
         dy = 0x80;
     }
-    strc->tf.x = dx;
-    strc->tf.y = dy;
-    strc->tf.qScaleX = Q(1);
-    strc->tf.qScaleY = Q(1);
-    TransformSprite(s, &strc->tf);
+    hud->tf.x = dx;
+    hud->tf.y = dy;
+    hud->tf.qScaleX = Q(1);
+    hud->tf.qScaleY = Q(1);
+    SpriteXform_Apply(s, &hud->tf);
 }
 
-void TaskDestructor_80227A4(Task *t)
+void StageUi_OnDestroy(TaskNode *t)
 {
-    StageUi *timer = TASK_DATA(t);
+    StageUiHud *hud = TASK_PAYLOAD(t);
 
-    if (timer->base.sprites284[1].tiles != NULL) {
-        VramFree(timer->base.sprites284[1].tiles);
+    if (hud->base.sprLabelOrArrow[1].tiles != NULL) {
+        VramHeap_Release(hud->base.sprLabelOrArrow[1].tiles);
     }
-    if (timer->base.extensionType == EXT_1) {
-        VramFree(timer->sprite2D4.tiles);
-        VramFree(timer->sprite2FC.tiles);
-        VramFree(timer->sprite324.tiles);
-    }
-}
-
-void Task_80227F8(void)
-{
-    struct Task *t = gCurTask;
-    sub_8021A64();
-    if (gStageData.unk85 != 0) {
-        gCurTask->main = Task_8022824;
+    if (hud->base.extraPanelMode == STAGE_UI_EXT_CHAO_PLAYGROUND) {
+        VramHeap_Release(hud->sprZoneNumber.tiles);
+        VramHeap_Release(hud->sprChaoCount.tiles);
+        VramHeap_Release(hud->sprEmeraldIcon.tiles);
     }
 }
 
-void Task_8022824(void)
+void StageUi_TaskShow(void)
 {
-    StageUi2 *temp_r1 = TASK_DATA(gCurTask);
-
-    if (temp_r1->base.unk0 < 16) {
-        temp_r1->base.unk0++;
-        sub_8021A64();
-    }
-    if (gStageData.unk85 == 0) {
-        sub_80219E8();
-        gCurTask->main = Task_34C_8022868;
+    struct TaskNode *t = gRunningTask;
+    StageUi_Draw();
+    if (gStageData.hudHidden != 0) {
+        gRunningTask->entryFn = StageUi_TaskSlideOut;
     }
 }
 
-void Task_34C_8022868(void)
+void StageUi_TaskSlideOut(void)
 {
-    StageUi2 *temp_r1 = TASK_DATA(gCurTask);
+    StageUiMultiPak *hud = TASK_PAYLOAD(gRunningTask);
 
-    if (--temp_r1->base.unk0 == 0) {
-        gCurTask->main = Task_80227F8;
+    if (hud->base.slideOffset < 16) {
+        hud->base.slideOffset++;
+        StageUi_Draw();
     }
-    sub_8021A64();
-}
-
-void Task_8022898(void)
-{
-    StageUi2 *temp_r1 = TASK_DATA(gCurTask);
-
-    if (--temp_r1->base.unk0 == 0) {
-        gCurTask->main = Task_80228C8;
-    }
-    sub_8022234();
-}
-
-void Task_80228C8(void)
-{
-    sub_8022234();
-
-    if (gStageData.unk85 != 0) {
-        gCurTask->main = Task_80228F0;
+    if (gStageData.hudHidden == 0) {
+        StageUi_ForceSpriteReload();
+        gRunningTask->entryFn = StageUi_TaskSlideIn;
     }
 }
 
-void Task_80228F0(void)
+void StageUi_TaskSlideIn(void)
 {
-    StageUi2 *temp_r1;
-    u8 temp_r0;
+    StageUiMultiPak *hud = TASK_PAYLOAD(gRunningTask);
 
-    temp_r1 = TASK_DATA(gCurTask);
-    if (temp_r1->base.unk0 < 16) {
-        temp_r1->base.unk0++;
-        sub_8022234();
+    if (--hud->base.slideOffset == 0) {
+        gRunningTask->entryFn = StageUi_TaskShow;
     }
-    if (gStageData.unk85 == 0) {
-        sub_8022198();
-        gCurTask->main = Task_8022898;
+    StageUi_Draw();
+}
+
+void StageUiMultiPak_TaskSlideIn(void)
+{
+    StageUiMultiPak *hud = TASK_PAYLOAD(gRunningTask);
+
+    if (--hud->base.slideOffset == 0) {
+        gRunningTask->entryFn = StageUiMultiPak_TaskShow;
+    }
+    StageUiMultiPak_Draw();
+}
+
+void StageUiMultiPak_TaskShow(void)
+{
+    StageUiMultiPak_Draw();
+
+    if (gStageData.hudHidden != 0) {
+        gRunningTask->entryFn = StageUiMultiPak_TaskSlideOut;
     }
 }
 
-u8 sub_8022934(s16 arg0)
+void StageUiMultiPak_TaskSlideOut(void)
 {
-    Player *p;
-    Sprite2 *s;
+    StageUiMultiPak *hud;
+    u8 unusedByte;
 
-    p = &gPlayers[arg0];
-    s = &p->spriteInfoBody->s;
+    hud = TASK_PAYLOAD(gRunningTask);
+    if (hud->base.slideOffset < 16) {
+        hud->base.slideOffset++;
+        StageUiMultiPak_Draw();
+    }
+    if (gStageData.hudHidden == 0) {
+        StageUiMultiPak_ForceSpriteReload();
+        gRunningTask->entryFn = StageUiMultiPak_TaskSlideIn;
+    }
+}
+
+u8 StageUiMultiPak_IsPlayerOnScreen(s16 pid)
+{
+    PlayerActor *p;
+    SpriteInstanceHb2 *s;
+
+    p = &gPlayers[pid];
+    s = &p->bodyDraw->s;
 
     if ((u32)(u16)(s->x - 1) <= 0xEEU) {
         s16 y = s->y;

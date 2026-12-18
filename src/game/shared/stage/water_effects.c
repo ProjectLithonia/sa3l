@@ -12,46 +12,46 @@
 /* This module is certainly based on the SA2 code, but heavily modified in SA3. */
 
 #ifndef NON_MATCHING
-// NOTE: CopyNColorsFromAnimPalette() only matches using a constant 2
-#define COLOR_SIZE 2
+// NOTE: Water_CopyAnimPaletteColors() only matches using a constant 2
+#define PAL_ENTRY_BYTES 2
 #else
-#define COLOR_SIZE sizeof(ColorRaw)
+#define PAL_ENTRY_BYTES sizeof(ColorBits)
 #endif
 
-#define BG_COPY_SIZE  (16 * (PALETTE_LEN_4BPP * COLOR_SIZE))
-#define OBJ_COPY_SIZE (15 * (PALETTE_LEN_4BPP * COLOR_SIZE))
+#define BG_PAL_COPY_BYTES  (16 * (PAL_BANK_COLORS * PAL_ENTRY_BYTES))
+#define OBJ_PAL_COPY_BYTES (15 * (PAL_BANK_COLORS * PAL_ENTRY_BYTES))
 
-void MaskPaletteWithUnderwaterColor(u32 *dst, u32 *src, u32 mask, s32 size);
-void Task_StageWaterTask(void);
-bool16 IsWaterVisible(Water *water);
-void TaskDestructor_8052C18(Task *t);
-void sub_8052C54(void);
-void VCountCB_WaterEffectCopyPalettes(void);
-void sub_8052D2C(Water *water);
-void CopyNColorsFromAnimPalette(u16 *destPalette, AnimId anim, u16 numColors);
+void Water_BlendPaletteToTint(u32 *dst, u32 *src, u32 mask, s32 size);
+void Water_TaskUpdateSurface(void);
+bool16 Water_FindBoxInView(WaterEffectState *water);
+void Water_OnDestroy(TaskNode *t);
+void Water_VBlankLatchSurface(void);
+void Water_VCountSwapPalettes(void);
+void Water_InitNoOp(WaterEffectState *water);
+void Water_CopyAnimPaletteColors(u16 *destPalette, AnimIndex anim, u16 numColors);
 
-extern AnimId gUnknown_080D1BC4[NUM_CHARACTERS][4];
-extern AnimId gUnknown_080D1BEC[5];
-extern AnimId gUnknown_080D1BF6[5];
+extern AnimIndex kWaterUnderwaterPlayerPalettes[PLAYABLE_COUNT][4];
+extern AnimIndex kWaterUnderwaterSlot2Palettes[5];
+extern AnimIndex kWaterUnderwaterObjPalettes[5];
 
-#define WATER_MASK_COLOR_A 0x7BDE
-#define WATER_MASK_COLOR_B 0x739C
-#define WATER_MASK_A       ((WATER_MASK_COLOR_A << 16) | WATER_MASK_COLOR_A)
-#define WATER_MASK_B       ((WATER_MASK_COLOR_B << 16) | WATER_MASK_COLOR_B)
+#define WATER_KEEP_BITS_A 0x7BDE
+#define WATER_KEEP_BITS_B 0x739C
+#define WATER_KEEP_PAIR_A       ((WATER_KEEP_BITS_A << 16) | WATER_KEEP_BITS_A)
+#define WATER_KEEP_PAIR_B       ((WATER_KEEP_BITS_B << 16) | WATER_KEEP_BITS_B)
 
-#define WATER_SURFACE_SPRITE_COUNT ((DISPLAY_WIDTH + 16) / 16)
+#define WATER_SURFACE_TILE_COUNT ((DISPLAY_WIDTH + 16) / 16)
 
-#define WATER_MASK_PALETTE_CHUNK(in, waterMask)                                                                                            \
+#define WATER_TINT_WORD(in, waterMask)                                                                                            \
     ({                                                                                                                                     \
         u32 temp1, temp2;                                                                                                                  \
         temp1 = (in);                                                                                                                      \
         temp2 = temp1;                                                                                                                     \
-        temp2 = ((temp2 & WATER_MASK_A) + (((temp1 & WATER_MASK_B) + (WATER_MASK_B & (waterMask))) >> 1));                                 \
+        temp2 = ((temp2 & WATER_KEEP_PAIR_A) + (((temp1 & WATER_KEEP_PAIR_B) + (WATER_KEEP_PAIR_B & (waterMask))) >> 1));                                 \
         temp2 >>= 1;                                                                                                                       \
     })
 
-#if (GAME == GAME_SA2)
-static const u16 gUnknown_080D550C[NUM_CHARACTERS] = {
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
+static const u16 kUnderwaterOneUpAnims[PLAYABLE_COUNT] = {
     SA2_ANIM_UNDERWATER_1UP_SONIC,    SA2_ANIM_UNDERWATER_1UP_CREAM, SA2_ANIM_UNDERWATER_1UP_TAILS,
     SA2_ANIM_UNDERWATER_1UP_KNUCKLES, SA2_ANIM_UNDERWATER_1UP_AMY,
 };
@@ -73,237 +73,237 @@ static void inline CopyPalette(u32 *dst, u32 *src, s32 length)
 }
 #endif
 
-static inline void MaskPaletteWithUnderwaterColor_inline(u32 *dst, u32 *src, u32 mask, s32 size)
+static inline void Water_BlendPaletteInline(u32 *dst, u32 *src, u32 mask, s32 size)
 {
     u32 k = (size >> 4);
     while (k-- > 0) {
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
     }
 }
 
-void CreateStageWaterTask(s32 arg0, u32 flags)
+void Water_StartStageTask(s32 packedBlendColors, u32 flags)
 {
-    Water *water;
-    void *temp_r0;
-    Sprite *s;
+    WaterEffectState *water;
+    void *unusedTaskData;
+    SpriteInstance *s;
 
-    gCamera.task54 = TaskCreate(Task_StageWaterTask, sizeof(Water), 0xFFFE, 0, &TaskDestructor_8052C18);
-    water = TASK_DATA(gCamera.task54);
-    water->currentWaterLevel = -1;
-    water->targetWaterLevel = -1;
-    water->SA2_LABEL(unk2) = -1;
-    water->SA2_LABEL(unk1) = -1;
+    gCameraState.waterTask = Tasks_Spawn(Water_TaskUpdateSurface, sizeof(WaterEffectState), 0xFFFE, 0, &Water_OnDestroy);
+    water = TASK_PAYLOAD(gCameraState.waterTask);
+    water->surfaceY = -1;
+    water->goalSurfaceY = -1;
+    water->surfaceScanline = -1;
+    water->latchedSurfaceScanline = -1;
     water->flags = flags & 0x100;
-    water->blendColors = arg0;
-    sub_8052D2C(water);
+    water->tintPair = packedBlendColors;
+    Water_InitNoOp(water);
     s = &water->s;
     s->tiles = OBJ_VRAM0 + 0x4D80;
-    s->anim = ANIM_WATER_SURFACE;
+    s->animId = ANIMATION_WATER_SURFACE;
     s->variant = 0;
-    s->prevVariant = -1;
-    s->oamFlags = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
+    s->lastVariantId = -1;
+    s->oamOrderBits = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
     s->frameFlags = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void MaskPaletteWithUnderwaterColor(u32 *dst, u32 *src, u32 mask, s32 size)
+void Water_BlendPaletteToTint(u32 *dst, u32 *src, u32 mask, s32 size)
 {
     u32 k = (size >> 4);
     while (k-- > 0) {
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
-        *dst++ = WATER_MASK_PALETTE_CHUNK(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
+        *dst++ = WATER_TINT_WORD(*src++, mask);
     }
 }
 
-void sub_805274C(ColorRaw *arg0, ColorRaw *arg1, u32 arg2, s32 count)
+void Water_HalveColorChannels(ColorBits *dst, ColorBits *src, u32 unusedMask, s32 count)
 {
     while ((count--) != 0) {
-        ColorRaw color = ((*arg1) >> 0x0) & 0x1F;
-        u8 g = ((*arg1) >> 0x5) & 0x1F;
-        u8 b = ((*arg1) >> 0xA) & 0x1F;
+        ColorBits color = ((*src) >> 0x0) & 0x1F;
+        u8 g = ((*src) >> 0x5) & 0x1F;
+        u8 b = ((*src) >> 0xA) & 0x1F;
 
         color = (color >> 1) & 0x1F;
         g = (g >> 1) & 0x1F;
         color |= g << 5;
         b = (b >> 1) & 0x1F;
         color |= b << 10;
-        *arg0 = color;
+        *dst = color;
 
-        arg0++;
-        arg1++;
+        dst++;
+        src++;
     }
 }
 
-void Task_StageWaterTask(void)
+void Water_TaskUpdateSurface(void)
 {
-    u16 sp00[6];
-    u16 sp0C[16];
-    Vec2_16 surfaceSpritePositions[15];
-    struct Camera *sp68;
-    Sprite *s;
-    Water *water;
-    Vec2_16 *temp_r1_5;
-    Vec2_16 *var_r4;
-    s16 temp_r0_3;
+    u16 keptObjPal15Colors[6];
+    u16 keptObjPal8Colors[16];
+    PointS16 surfaceSpritePositions[15];
+    struct CameraState *cam;
+    SpriteInstance *s;
+    WaterEffectState *water;
+    PointS16 *unusedPosPtr;
+    PointS16 *posCursor;
+    s16 unusedS16A;
     s16 zone;
-    s16 temp_r4_3;
-    s16 var_r5;
-    s32 temp_r1_3;
-    s8 var_r0_2;
-    u16 temp_r1_4;
-    u16 temp_r4_2;
-    u16 var_r0;
-    u32 temp_r0;
-    u32 temp_r0_4;
-    u32 var_r0_3;
+    s16 unusedS16B;
+    s16 playerPalCount;
+    s32 unusedS32;
+    s8 unusedS8;
+    u16 unusedU16A;
+    u16 unusedU16B;
+    u16 unusedU16C;
+    u32 unusedU32A;
+    u32 unusedU32B;
+    u32 unusedU32C;
     s16 i;
     s16 line;
     s16 sprIdx;
-    s16 var_sb;
-    u8 temp_r0_2;
-    u16 *var_r2;
+    s16 zonePalOffset;
+    u8 unusedU8;
+    u16 *hofsCursor;
 
-    water = TASK_DATA(gCurTask);
-    sp68 = &gCamera;
-    var_sb = 0;
-    if (IsWaterVisible(water)) {
+    water = TASK_PAYLOAD(gRunningTask);
+    cam = &gCameraState;
+    zonePalOffset = 0;
+    if (Water_FindBoxInView(water)) {
         water->isActive = TRUE;
-        sp68->unk69 = 1;
+        cam->waterVisible = 1;
     } else {
         water->isActive = FALSE;
-        sp68->unk69 = 0;
+        cam->waterVisible = 0;
     }
     if (!water->isActive) {
-        gFlags &= ~FLAGS_40;
+        gCoreFlags &= ~FLAGS_ENABLE_VCOUNT_INTR;
         return;
     }
 
     {
-        s16 someY = (water->currentWaterLevel - gCamera.y);
-        if (GAME_MODE_IS_SINGLE_PLAYER(CURRENT_GAME_MODE)) {
+        s16 surfaceScreenY = (water->surfaceY - gCameraState.y);
+        if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) {
             u32 timer = ((u32)(gStageData.timer & 0x1FF) >> 1);
-            gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
-            gHBlankCopyTarget = (void *)&REG_BG3HOFS;
-            gHBlankCopySize = 2;
-            var_r2 = gBgOffsetsHBlankPrimary;
+            gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
+            gHBlankDmaDest = (void *)&REG_BG3HOFS;
+            gHBlankDmaBytes = 2;
+            hofsCursor = gHBlankScrollFront;
 
             for (line = 0; line < DISPLAY_HEIGHT; line++) {
-                if (someY < line) {
-                    *var_r2 = (SIN(((timer + (line * 2)) * 0x10) & ONE_CYCLE) >> 0xC) + 8;
+                if (surfaceScreenY < line) {
+                    *hofsCursor = (SIN(((timer + (line * 2)) * 0x10) & TRIG_INDEX_MASK) >> 0xC) + 8;
                 } else {
-                    *var_r2 = (u16)gBgScrollRegs[3][0];
+                    *hofsCursor = (u16)gBgScrollShadow[3][0];
                 }
-                var_r2++;
+                hofsCursor++;
             }
         }
     }
 
     zone = (gStageData.zone - 1);
-    DmaCopy16(3, &gObjPalette[249], sp00, ARRAY_COUNT(sp00) * COLOR_SIZE);
-    DmaCopy16(3, &gObjPalette[128], sp0C, ARRAY_COUNT(sp0C) * COLOR_SIZE);
+    DmaCopy16(3, &gObjPaletteShadow[249], keptObjPal15Colors, ARRAY_COUNT(keptObjPal15Colors) * PAL_ENTRY_BYTES);
+    DmaCopy16(3, &gObjPaletteShadow[128], keptObjPal8Colors, ARRAY_COUNT(keptObjPal8Colors) * PAL_ENTRY_BYTES);
 
     if (gStageData.zone == 4 && gStageData.act == 9) {
-        var_sb++;
+        zonePalOffset++;
     }
-    if (CURRENT_GAME_MODE != GAME_MODE_MP_MULTI_PACK) {
-        var_r5 = 3;
+    if (ACTIVE_PLAY_MODE != GAME_MODE_MP_MULTI_PACK) {
+        playerPalCount = 3;
     } else {
-        var_r5 = 4;
+        playerPalCount = 4;
     }
-    CopyNColorsFromAnimPalette(water->wd.pal[0], gUnknown_080D1BF6[zone + var_sb], 0x100U);
-    for (i = 0; i < var_r5; i++) {
-        CopyNColorsFromAnimPalette(&water->wd.pal[i][0], gUnknown_080D1BC4[gPlayers[i].charFlags.character][zone], PALETTE_LEN_4BPP);
-    }
-
-    if (GAME_MODE_IS_SINGLE_PLAYER_OR_COOP(CURRENT_GAME_MODE)) {
-        CopyNColorsFromAnimPalette(&water->wd.pal[2][0], gUnknown_080D1BEC[gPlayers[gStageData.playerIndex].charFlags.character], 0x10U);
+    Water_CopyAnimPaletteColors(water->palStore.shadowPals[0], kWaterUnderwaterObjPalettes[zone + zonePalOffset], 0x100U);
+    for (i = 0; i < playerPalCount; i++) {
+        Water_CopyAnimPaletteColors(&water->palStore.shadowPals[i][0], kWaterUnderwaterPlayerPalettes[gPlayers[i].identityBits.character][zone], PAL_BANK_COLORS);
     }
 
-    DmaCopy16(3, sp00, &water->wd.pal[15][9], ARRAY_COUNT(sp00) * COLOR_SIZE);
+    if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
+        Water_CopyAnimPaletteColors(&water->palStore.shadowPals[2][0], kWaterUnderwaterSlot2Palettes[gPlayers[gStageData.playerIndex].identityBits.character], 0x10U);
+    }
+
+    DmaCopy16(3, keptObjPal15Colors, &water->palStore.shadowPals[15][9], ARRAY_COUNT(keptObjPal15Colors) * PAL_ENTRY_BYTES);
     DmaWait(3);
 
-    DmaCopy16(3, sp0C, &water->wd.pal[8], ARRAY_COUNT(sp0C) * COLOR_SIZE);
+    DmaCopy16(3, keptObjPal8Colors, &water->palStore.shadowPals[8], ARRAY_COUNT(keptObjPal8Colors) * PAL_ENTRY_BYTES);
     DmaWait(3);
 
-    MaskPaletteWithUnderwaterColor((u32 *)&water->wd.pal[16][0], (u32 *)gBgPalette, water->blendColors, 0x100);
+    Water_BlendPaletteToTint((u32 *)&water->palStore.shadowPals[16][0], (u32 *)gBgPaletteShadow, water->tintPair, 0x100);
 
-    gVBlankCallbacks[gNumVBlankCallbacks++] = sub_8052C54;
-    gFlags |= FLAGS_EXECUTE_VBLANK_CALLBACKS;
+    gVBlankQueue[gVBlankQueueCount++] = Water_VBlankLatchSurface;
+    gCoreFlags |= SYS_FLAG_VBLANK_HOOKS_ON;
 
-    if (water->currentWaterLevel <= sp68->y) {
-        water->SA2_LABEL(unk2) = 0;
-    } else if (water->currentWaterLevel < (sp68->y + DISPLAY_HEIGHT)) {
-        water->SA2_LABEL(unk2) = water->currentWaterLevel - sp68->y;
+    if (water->surfaceY <= cam->y) {
+        water->surfaceScanline = 0;
+    } else if (water->surfaceY < (cam->y + DISPLAY_HEIGHT)) {
+        water->surfaceScanline = water->surfaceY - cam->y;
     } else {
-        water->SA2_LABEL(unk2) = -1;
+        water->surfaceScanline = -1;
     }
 
-    if ((int_vcount)(water->SA2_LABEL(unk1) - 1) < (DISPLAY_HEIGHT - 1)) {
+    if ((int_vcount)(water->latchedSurfaceScanline - 1) < (DISPLAY_HEIGHT - 1)) {
         s32 theX;
         s32 theY;
         s16 baseX;
         s = &water->s;
-        theX = sp68->x;
+        theX = cam->x;
         theX += (gStageData.timer >> 2);
         theX &= 7;
         theX = -theX;
         s->x = theX;
         baseX = theX;
-        theY = s->y = water->SA2_LABEL(unk2) + 1;
+        theY = s->y = water->surfaceScanline + 1;
 
-        s->frameFlags |= (SPRITE_FLAG_MASK_19 | SPRITE_FLAG_MASK_18);
-        UpdateSpriteAnimation(s);
+        s->frameFlags |= (FRAME_BIT_MASK_SKIP_TILE_LOAD | FRAME_BIT_MASK_SKIP_PALETTE_LOAD);
+        SpriteAnim_Step(s);
 
         if (gStageData.timer & 0x2) {
-            var_r4 = &surfaceSpritePositions[0];
-            DisplaySprite(s);
+            posCursor = &surfaceSpritePositions[0];
+            SpriteDraw_Emit(s);
 
-            for (sprIdx = ARRAY_COUNT(surfaceSpritePositions); sprIdx > 0; sprIdx--, var_r4++) {
+            for (sprIdx = ARRAY_COUNT(surfaceSpritePositions); sprIdx > 0; sprIdx--, posCursor++) {
                 baseX += 16;
-                var_r4->x = baseX;
-                var_r4->y = theY;
+                posCursor->x = baseX;
+                posCursor->y = theY;
             }
 
-            DisplaySprites(s, surfaceSpritePositions, ARRAY_COUNT(surfaceSpritePositions));
+            SpriteDraw_EmitAtOffsets(s, surfaceSpritePositions, ARRAY_COUNT(surfaceSpritePositions));
         }
     }
 
-    if ((int_vcount)(water->SA2_LABEL(unk2) - 1) < (DISPLAY_HEIGHT - 1)) {
+    if ((int_vcount)(water->surfaceScanline - 1) < (DISPLAY_HEIGHT - 1)) {
         REG_IME = 0;
-        gIntrTable[INTR_INDEX_VCOUNT] = VCountCB_WaterEffectCopyPalettes;
+        gIrqVectorTable[INTR_INDEX_VCOUNT] = Water_VCountSwapPalettes;
         REG_IME = 1;
-        sa2__gUnknown_03002874 = water->SA2_LABEL(unk2) - 1;
-        gFlags |= FLAGS_40;
+        gVCountIntrLine = water->surfaceScanline - 1;
+        gCoreFlags |= FLAGS_ENABLE_VCOUNT_INTR;
     } else {
         REG_IME = 0;
-        gIntrTable[INTR_INDEX_VCOUNT] = gIntrTableTemplate[INTR_INDEX_VCOUNT];
+        gIrqVectorTable[INTR_INDEX_VCOUNT] = kIrqVectorTemplate[INTR_INDEX_VCOUNT];
         REG_IME = 1;
 
-        gFlags &= ~FLAGS_40;
+        gCoreFlags &= ~FLAGS_ENABLE_VCOUNT_INTR;
     }
 }
 
-bool16 IsWaterVisible(Water *water)
+bool16 Water_FindBoxInView(WaterEffectState *water)
 {
-    WaterRange *waterRange;
+    WaterBox *waterRange;
     s16 i;
-    s32 count = gStageData.waterRangesCount;
+    s32 count = gStageData.waterBoxCount;
 
     if (count == 0) {
         return FALSE;
@@ -312,20 +312,20 @@ bool16 IsWaterVisible(Water *water)
     {
         u16 camMinX, camMaxX, camMinY, camMaxY;
         u16 rMinX, rMaxX, rMinY, rMaxY;
-        camMinX = gCamera.x;
+        camMinX = gCameraState.x;
         camMaxX = camMinX + DISPLAY_WIDTH;
-        camMinY = gCamera.y;
+        camMinY = gCameraState.y;
         camMaxY = camMinY + DISPLAY_HEIGHT;
 
-        for (waterRange = gStageData.waterRanges, i = 0; i < gStageData.waterRangesCount; i++, waterRange++) {
-            rMinX = waterRange->minX;
-            rMinY = waterRange->minY;
+        for (waterRange = gStageData.waterBoxes, i = 0; i < gStageData.waterBoxCount; i++, waterRange++) {
+            rMinX = waterRange->leftEdge;
+            rMinY = waterRange->topEdge;
             rMaxX = waterRange->maxX;
-            rMaxY = waterRange->maxY;
+            rMaxY = waterRange->bottomEdge;
 
             if ((rMinX < camMaxX) && (rMinY < camMaxY) && (rMaxX > camMinX) && (rMaxY > camMinY)) {
-                water->currentWaterLevel = waterRange->minY;
-                water->targetWaterLevel = waterRange->minY;
+                water->surfaceY = waterRange->topEdge;
+                water->goalSurfaceY = waterRange->topEdge;
                 return TRUE;
             }
         }
@@ -334,54 +334,54 @@ bool16 IsWaterVisible(Water *water)
     return FALSE;
 }
 
-void TaskDestructor_8052C18(Task *t)
+void Water_OnDestroy(TaskNode *t)
 {
-    gFlags &= ~FLAGS_40;
+    gCoreFlags &= ~FLAGS_ENABLE_VCOUNT_INTR;
     REG_IME = 0;
-    gIntrTable[INTR_INDEX_VCOUNT] = gIntrTableTemplate[INTR_INDEX_VCOUNT];
+    gIrqVectorTable[INTR_INDEX_VCOUNT] = kIrqVectorTemplate[INTR_INDEX_VCOUNT];
     REG_IME = 1;
-    gCamera.task54 = NULL;
+    gCameraState.waterTask = NULL;
 }
 
-void sub_8052C54(void)
+void Water_VBlankLatchSurface(void)
 {
-    Water *water = TASK_DATA(gCamera.task54);
-    water->SA2_LABEL(unk1) = water->SA2_LABEL(unk2);
+    WaterEffectState *water = TASK_PAYLOAD(gCameraState.waterTask);
+    water->latchedSurfaceScanline = water->surfaceScanline;
     water->flags &= ~1;
 
-    if (water->SA2_LABEL(unk2) == 0) {
-        DmaCopy32(3, &water->wd.pal[16][0], BG_PLTT, BG_COPY_SIZE);
-        DmaCopy32(3, &water->wd.pal[0][0], OBJ_PLTT, OBJ_COPY_SIZE);
-        gFlags |= (FLAGS_UPDATE_BACKGROUND_PALETTES | FLAGS_UPDATE_SPRITE_PALETTES);
+    if (water->surfaceScanline == 0) {
+        DmaCopy32(3, &water->palStore.shadowPals[16][0], BG_PLTT, BG_PAL_COPY_BYTES);
+        DmaCopy32(3, &water->palStore.shadowPals[0][0], OBJ_PLTT, OBJ_PAL_COPY_BYTES);
+        gCoreFlags |= (SYS_FLAG_BG_PAL_DIRTY | SYS_FLAG_OBJ_PAL_DIRTY);
     }
 }
 
 // DMAs the entire BG Palette and 15/16 OBJ palettes (not the last one) into internal Palette RAM
 // TODO: Find out why it's not the whole thing!
-void VCountCB_WaterEffectCopyPalettes(void)
+void Water_VCountSwapPalettes(void)
 {
-    Water *water = TASK_DATA(gCamera.task54);
-    ColorRaw *paletteOBJ = &water->wd.pal[0][0];
+    WaterEffectState *water = TASK_PAYLOAD(gCameraState.waterTask);
+    ColorBits *paletteOBJ = &water->palStore.shadowPals[0][0];
 
-    DmaCopy32(3, &water->wd.pal[16][0], BG_PLTT, BG_COPY_SIZE);
-    DmaCopy32(3, paletteOBJ, OBJ_PLTT, OBJ_COPY_SIZE);
-    gFlags |= (FLAGS_UPDATE_BACKGROUND_PALETTES | FLAGS_UPDATE_SPRITE_PALETTES);
+    DmaCopy32(3, &water->palStore.shadowPals[16][0], BG_PLTT, BG_PAL_COPY_BYTES);
+    DmaCopy32(3, paletteOBJ, OBJ_PLTT, OBJ_PAL_COPY_BYTES);
+    gCoreFlags |= (SYS_FLAG_BG_PAL_DIRTY | SYS_FLAG_OBJ_PAL_DIRTY);
 
     REG_IF = INTR_FLAG_VCOUNT;
 }
 
-void sub_8052D2C(Water *smol) { }
+void Water_InitNoOp(WaterEffectState *water) { }
 
-void CopyNColorsFromAnimPalette(u16 *destPalette, AnimId anim, u16 numColors)
+void Water_CopyAnimPaletteColors(u16 *destPalette, AnimIndex anim, u16 numColors)
 {
-    const ACmd **animData;
+    const AnimOpRecord **animData;
     s32 *animDataPattern0;
 
-    animData = gAnimations[anim];
+    animData = kAnimCmdLists[anim];
     animDataPattern0 = (s32 *)*animData;
-    if (*animDataPattern0++ == ANIM_CMD__PALETTE) {
+    if (*animDataPattern0++ == ANIMATION_CMD_PALETTE) {
         s32 paletteId = *animDataPattern0;
-        DmaCopy32(3, &gRefSpriteTables->palettes[paletteId * PALETTE_LEN_4BPP], destPalette, numColors * COLOR_SIZE);
-        gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+        DmaCopy32(3, &gSpriteTableBase->palettes[paletteId * PAL_BANK_COLORS], destPalette, numColors * PAL_ENTRY_BYTES);
+        gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
     }
 }

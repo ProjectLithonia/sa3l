@@ -14,157 +14,157 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ bool8 unk34;
-    /* 0x35 */ u8 qEpsilon; // Q_4_4
-    /* 0x36 */ u16 delay;
-    /* 0x38 */ const u16 *path;
-    /* 0x3C */ Vec2_32 qWorld;
-    /* 0x44 */ Vec2_32 qTarget;
-} PlatformOnPath; /* size: 0x4C */
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ bool8 isMoving;
+    /* 0x35 */ u8 qMoveSpeed; // Q_4_4
+    /* 0x36 */ u16 waitFrames;
+    /* 0x38 */ const u16 *routeCursor;
+    /* 0x3C */ PointS32 qPos;
+    /* 0x44 */ PointS32 qGoal;
+} PlatformOnPathEntity; /* size: 0x4C */
 
-void Task_PlatformOnPath(void);
-static void InitSprite(Sprite *);
-void sub_8042520(void);
-void TaskDestructor_PlatformOnPath(struct Task *);
+void PlatformOnPath_TaskFollowRoute(void);
+static void PlatformOnPath_InitSprite(SpriteInstance *);
+void PlatformOnPath_DisplayOrDestroy(void);
+void PlatformOnPath_OnDestroy(struct TaskNode *);
 
-extern const u16 **sPlatformPathTable[NUM_COURSE_ZONES];
+extern const u16 **kPlatformPathZoneTable[COURSE_ZONE_COUNT];
 
-#define ADVANCE_PATH(platform) ((platform)->path += 3)
-#define PATH_STATE_DELAY       ((u16)-2)
-#define PATH_STATE_END         ((u16)-1)
+#define ROUTE_ADVANCE_NODE(platform) ((platform)->routeCursor += 3)
+#define ROUTE_MARK_WAIT       ((u16)-2)
+#define ROUTE_MARK_END         ((u16)-1)
 
-void CreateEntity_PlatformOnAPath(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void PlatformOnPath_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     u8 zone = gStageData.zone;
-    struct Task *t = TaskCreate(Task_PlatformOnPath, sizeof(PlatformOnPath), 0x2100, 0, TaskDestructor_PlatformOnPath);
-    PlatformOnPath *platform = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(PlatformOnPath_TaskFollowRoute, sizeof(PlatformOnPathEntity), 0x2100, 0, PlatformOnPath_OnDestroy);
+    PlatformOnPathEntity *platform = TASK_PAYLOAD(t);
     const u16 *path;
     s32 pathNum;
-    Sprite *s;
+    SpriteInstance *s;
 
     platform->base.regionX = regionX;
     platform->base.regionY = regionY;
-    platform->base.me = me;
-    platform->base.meX = me->x;
+    platform->base.placement = me;
+    platform->base.savedPlacementX = me->x;
     platform->base.id = id;
-    platform->unk34 = FALSE;
+    platform->isMoving = FALSE;
 
-    platform->qWorld.x = Q(TO_WORLD_POS(me->x, regionX));
-    platform->qWorld.y = Q(TO_WORLD_POS(me->y, regionY));
+    platform->qPos.x = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    platform->qPos.y = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
 
-    path = sPlatformPathTable[zone][me->d.uData[4]];
-    platform->path = path;
-    platform->qTarget.x = Q(path[0]);
-    platform->qTarget.y = Q(path[1]);
-    platform->qEpsilon = path[2];
-    platform->delay = 0;
-    ADVANCE_PATH(platform);
+    path = kPlatformPathZoneTable[zone][me->params.rawParams[4]];
+    platform->routeCursor = path;
+    platform->qGoal.x = Q(path[0]);
+    platform->qGoal.y = Q(path[1]);
+    platform->qMoveSpeed = path[2];
+    platform->waitFrames = 0;
+    ROUTE_ADVANCE_NODE(platform);
 
     s = &platform->s;
-    s->x = I(platform->qWorld.x);
-    s->y = I(platform->qWorld.y);
+    s->x = I(platform->qPos.x);
+    s->y = I(platform->qPos.y);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprite(s);
+    PlatformOnPath_InitSprite(s);
 }
 
-void Task_PlatformOnPath(void)
+void PlatformOnPath_TaskFollowRoute(void)
 {
     s32 qWorldX = 0;
     s32 qWorldY = 0;
-    PlatformOnPath *platform = TASK_DATA(gCurTask);
-    s16 qEpsilon = platform->qEpsilon << 4;
-    Sprite *s;
+    PlatformOnPathEntity *platform = TASK_PAYLOAD(gRunningTask);
+    s16 qEpsilon = platform->qMoveSpeed << 4;
+    SpriteInstance *s;
     s16 i;
 
-    if (platform->unk34) {
-        qWorldX = platform->qWorld.x;
-        qWorldY = platform->qWorld.y;
+    if (platform->isMoving) {
+        qWorldX = platform->qPos.x;
+        qWorldY = platform->qPos.y;
 
-        if (platform->qWorld.x < platform->qTarget.x) {
-            platform->qWorld.x = platform->qWorld.x + qEpsilon;
-        } else if (platform->qWorld.x > platform->qTarget.x) {
-            platform->qWorld.x = platform->qWorld.x - qEpsilon;
+        if (platform->qPos.x < platform->qGoal.x) {
+            platform->qPos.x = platform->qPos.x + qEpsilon;
+        } else if (platform->qPos.x > platform->qGoal.x) {
+            platform->qPos.x = platform->qPos.x - qEpsilon;
         }
 
-        if (platform->qWorld.y < platform->qTarget.y) {
-            platform->qWorld.y = platform->qWorld.y + qEpsilon;
-        } else if (platform->qWorld.y > platform->qTarget.y) {
-            platform->qWorld.y = platform->qWorld.y - qEpsilon;
+        if (platform->qPos.y < platform->qGoal.y) {
+            platform->qPos.y = platform->qPos.y + qEpsilon;
+        } else if (platform->qPos.y > platform->qGoal.y) {
+            platform->qPos.y = platform->qPos.y - qEpsilon;
         }
 
-        if (ABS(platform->qWorld.x - platform->qTarget.x) < qEpsilon) {
-            platform->qWorld.x = platform->qTarget.x;
+        if (ABS(platform->qPos.x - platform->qGoal.x) < qEpsilon) {
+            platform->qPos.x = platform->qGoal.x;
         }
 
-        if (ABS(platform->qWorld.y - platform->qTarget.y) < qEpsilon) {
-            platform->qWorld.y = platform->qTarget.y;
+        if (ABS(platform->qPos.y - platform->qGoal.y) < qEpsilon) {
+            platform->qPos.y = platform->qGoal.y;
         }
 
         {
-            const u16 *node = platform->path;
+            const u16 *node = platform->routeCursor;
 
-            if ((node[0] != PATH_STATE_END) && (node[1] != PATH_STATE_END) && (platform->qWorld.x == platform->qTarget.x)
-                && (platform->qWorld.y == platform->qTarget.y)) {
-                if (node[0] == PATH_STATE_DELAY) {
-                    if (node[1] <= platform->delay) {
-                        platform->delay = 0;
-                        ADVANCE_PATH(platform);
+            if ((node[0] != ROUTE_MARK_END) && (node[1] != ROUTE_MARK_END) && (platform->qPos.x == platform->qGoal.x)
+                && (platform->qPos.y == platform->qGoal.y)) {
+                if (node[0] == ROUTE_MARK_WAIT) {
+                    if (node[1] <= platform->waitFrames) {
+                        platform->waitFrames = 0;
+                        ROUTE_ADVANCE_NODE(platform);
 
-                        platform->qTarget.x = Q(platform->path[0]);
-                        platform->qTarget.y = Q(platform->path[1]);
-                        platform->qEpsilon = platform->path[2];
+                        platform->qGoal.x = Q(platform->routeCursor[0]);
+                        platform->qGoal.y = Q(platform->routeCursor[1]);
+                        platform->qMoveSpeed = platform->routeCursor[2];
 
-                        ADVANCE_PATH(platform);
+                        ROUTE_ADVANCE_NODE(platform);
                     } else {
-                        platform->delay++;
+                        platform->waitFrames++;
                     }
                 } else {
-                    platform->qTarget.x = Q(node[0]);
-                    platform->qTarget.y = Q(node[1]);
-                    platform->qEpsilon = platform->path[2];
+                    platform->qGoal.x = Q(node[0]);
+                    platform->qGoal.y = Q(node[1]);
+                    platform->qMoveSpeed = platform->routeCursor[2];
 
-                    ADVANCE_PATH(platform);
+                    ROUTE_ADVANCE_NODE(platform);
                 }
             }
         }
 
-        qWorldX -= platform->qWorld.x;
-        qWorldY -= platform->qWorld.y;
+        qWorldX -= platform->qPos.x;
+        qWorldY -= platform->qPos.y;
     }
 
     s = &platform->s;
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C0D4(p)) {
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
             s32 res;
 
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
                 p->qWorldX -= qWorldX;
 
-                qWorldY += (p->moveState & MOVESTATE_GRAVITY_SWITCHED) ? +Q(2) : -Q(2);
+                qWorldY += (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) ? +Q(2) : -Q(2);
 
                 p->qWorldY -= qWorldY;
 
-                platform->unk34 = TRUE;
+                platform->isMoving = TRUE;
             }
 
-            res = sub_8020950(s, I(platform->qWorld.x), I(platform->qWorld.y), p, 1);
+            res = Player_CollideSolidSprite(s, I(platform->qPos.x), I(platform->qPos.y), p, 1);
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
 
-                if ((platform->qWorld.y != platform->qTarget.y) && (platform->qWorld.y > platform->qTarget.y) && (sub_801226C(p) < 0)
-                    && (sub_802C080(p) == 0)) {
-                    Player_HitWithoutRingsUpdate(p);
+                if ((platform->qPos.y != platform->qGoal.y) && (platform->qPos.y > platform->qGoal.y) && (Player_ProbeCrushCeiling(p) < 0)
+                    && (EntitiesManager_IsPlayerOutOfLocalPlay(p) == 0)) {
+                    PlayerDeath_ApplyDeathState(p);
                 }
             } else if (res & 0x20000) {
                 p->qWorldY += Q_8_8(res);
 
-                if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                     p->qWorldY -= Q(1);
                 } else {
                     p->qWorldY += Q(1);
@@ -177,36 +177,36 @@ void Task_PlatformOnPath(void)
                 p->qWorldX += Q_8_8((s16)res >> 8);
                 p->qSpeedAirX = 0;
 
-                if (!(p->moveState & MOVESTATE_IN_AIR)) {
-                    if ((res & 0x40000) && (p->keyInput & DPAD_LEFT)) {
+                if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
+                    if ((res & 0x40000) && (p->heldKeys & DPAD_LEFT)) {
                         p->qWorldX -= Q(1);
                         p->qSpeedGround = 0;
-                        p->moveState |= MOVESTATE_40;
-                    } else if ((res & 0x80000) && (p->keyInput & DPAD_RIGHT)) {
+                        p->moveState |= MOVE_FLAG_PUSHING;
+                    } else if ((res & 0x80000) && (p->heldKeys & DPAD_RIGHT)) {
                         p->qWorldX += Q(1);
                         p->qSpeedGround = 0;
-                        p->moveState |= MOVESTATE_40;
+                        p->moveState |= MOVE_FLAG_PUSHING;
                     }
                 }
             }
         }
     }
 
-    sub_8042520();
+    PlatformOnPath_DisplayOrDestroy();
 }
 
-static void InitSprite(Sprite *s)
+static void PlatformOnPath_InitSprite(SpriteInstance *s)
 {
     switch (gStageData.zone) {
-        case ZONE_3: {
-            s->tiles = ALLOC_TILES(ANIM_PLATFORM_ON_A_PATH_3);
-            s->anim = ANIM_PLATFORM_ON_A_PATH_3;
+        case ZONE_INDEX_2: {
+            s->tiles = ANIM_VRAM_RESERVE(ANIMATION_PLATFORM_ON_A_PATH_3);
+            s->animId = ANIMATION_PLATFORM_ON_A_PATH_3;
             s->variant = 0;
         } break;
 
-        case ZONE_6: {
-            s->tiles = ALLOC_TILES(ANIM_PLATFORM_ON_A_PATH_6);
-            s->anim = ANIM_PLATFORM_ON_A_PATH_6;
+        case ZONE_INDEX_5: {
+            s->tiles = ANIM_VRAM_RESERVE(ANIMATION_PLATFORM_ON_A_PATH_6);
+            s->animId = ANIMATION_PLATFORM_ON_A_PATH_6;
             s->variant = 0;
         } break;
 
@@ -214,48 +214,48 @@ static void InitSprite(Sprite *s)
             return;
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void sub_8042520(void)
+void PlatformOnPath_DisplayOrDestroy(void)
 {
-    PlatformOnPath *platform = TASK_DATA(gCurTask);
-    Sprite *s = &platform->s;
-    MapEntity *me = platform->base.me;
+    PlatformOnPathEntity *platform = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &platform->s;
+    EntityPlacement *me = platform->base.placement;
     s16 i;
     s32 screenX, screenY;
 
-    screenX = I(platform->qWorld.x) - gCamera.x;
+    screenX = I(platform->qPos.x) - gCameraState.x;
     s->x = screenX;
-    screenY = I(platform->qWorld.y) - gCamera.y;
+    screenY = I(platform->qPos.y) - gCameraState.y;
     s->y = screenY;
 
-    if (!IsScreenPtActive128px((s16)screenX, (s16)screenY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
+    if (!EntitiesManager_IsScreenPosInWideMargin((s16)screenX, (s16)screenY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, platform->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, platform->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_PlatformOnPath(struct Task *t)
+void PlatformOnPath_OnDestroy(struct TaskNode *t)
 {
-    PlatformOnPath *platform = TASK_DATA(t);
-    VramFree(platform->s.tiles);
+    PlatformOnPathEntity *platform = TASK_PAYLOAD(t);
+    VramHeap_Release(platform->s.tiles);
 }

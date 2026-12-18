@@ -206,7 +206,7 @@ FORMAT_H_PATHS   := $(shell find . -name "*.h" ! -path '*/build/*' ! -path '*/ex
 CPPFLAGS ?= $(INCLUDE_CPP_ARGS) -D $(GAME_REGION)
 CC1FLAGS ?= -Wimplicit -Wparentheses -Werror
 
-ifneq ($(GAME_VARIANT), DEFAULT)
+ifneq ($(GAME_VARIANT), BOOSTER_KIND_STANDARD)
 	CPPFLAGS += -D $(GAME_VARIANT)
 endif
 

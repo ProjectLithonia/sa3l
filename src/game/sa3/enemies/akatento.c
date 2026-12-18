@@ -1,7 +1,7 @@
 #include "global.h"
 #include "task.h"
 #include "malloc_vram.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
@@ -10,40 +10,40 @@
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ s8 unk6;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ s8 floorDist;
     /* 0x07 */ s8 direction;
     /* 0x08 */ u16 region[2];
-    /* 0x0C */ Vec2_32 qUnkC;
-    /* 0x14 */ Vec2_32 qPos;
-    /* 0x1C */ s32 unk1C;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ Sprite s;
-    /* 0x4C */ u8 filler4C[0x4];
-    /* 0x50 */ u16 unk50[2]; // TODO: type
-} Akatento; /* size: 0x54 */
+    /* 0x0C */ PointS32 qHomePos;
+    /* 0x14 */ PointS32 qPos;
+    /* 0x1C */ s32 qLeft;
+    /* 0x20 */ s32 qRight;
+    /* 0x24 */ SpriteInstance s;
+    /* 0x4C */ u8 hitbox1Index[0x4];
+    /* 0x50 */ u16 hitbox1Rect[2]; // TODO: type
+} AkatentoBadnik; /* size: 0x54 */
 
-void Task_Akatento(void);
-void Task_80583D4(void);
-void TaskDestructor_Akatento(struct Task *t);
+void Akatento_TaskWalk(void);
+void Akatento_TaskTurn(void);
+void Akatento_OnDestroy(struct TaskNode *t);
 
-void sub_80582B0(Akatento *);
-void sub_8058464(Akatento *);
-bool32 sub_8058518(Akatento *);
-AnimCmdResult sub_80584A8(Akatento *);
+void Akatento_InitSprite(AkatentoBadnik *);
+void Akatento_WalkInBounds(AkatentoBadnik *);
+bool32 Akatento_CheckDefeatOrDespawn(AkatentoBadnik *);
+AnimStepResult Akatento_UpdateSprite(AkatentoBadnik *);
 
-extern const TileInfo2 gUnknown_080D1E20[4];
+extern const TileLoadEntryAnimFirst kAkatentoSprites[4];
 
-void CreateEntity_Akatento(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Akatento_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Akatento, sizeof(Akatento), 0x2100, 0, TaskDestructor_Akatento);
-    Akatento *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Akatento_TaskWalk, sizeof(AkatentoBadnik), 0x2100, 0, Akatento_OnDestroy);
+    AkatentoBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -53,175 +53,175 @@ void CreateEntity_Akatento(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnkC.x = qX;
-    enemy->qUnkC.y = qY;
-    enemy->unk1C = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->unk20 = enemy->unk1C + Q(me->d.uData[2] * TILE_WIDTH);
+    enemy->qHomePos.x = qX;
+    enemy->qHomePos.y = qY;
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    enemy->unk6 = 0;
+    enemy->floorDist = 0;
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    CpuFill16(0, &enemy->unk50, sizeof(enemy->unk50));
+    CpuFill16(0, &enemy->hitbox1Rect, sizeof(enemy->hitbox1Rect));
 
-    sub_80582B0(enemy);
+    Akatento_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_80582B0(Akatento *enemy)
+void Akatento_InitSprite(AkatentoBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_AKATENTO);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_AKATENTO);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1E20[0].anim;
-    s->variant = gUnknown_080D1E20[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kAkatentoSprites[0].animId;
+    s->variant = kAkatentoSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     if (enemy->direction < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_Akatento(void)
+void Akatento_TaskWalk(void)
 {
-    Akatento *enemy = TASK_DATA(gCurTask);
+    AkatentoBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805CD70(&enemy->qPos, &enemy->qUnkC, enemy->region, &enemy->unk6);
+    Badnik_SnapToFloor(&enemy->qPos, &enemy->qHomePos, enemy->region, &enemy->floorDist);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_8058464(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Akatento_WalkInBounds(enemy);
     }
 
-    if (sub_8058518(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Akatento_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_80584A8(enemy);
+    Akatento_UpdateSprite(enemy);
 
-    if ((enemy->qPos.x <= enemy->unk1C) || (enemy->qPos.x >= enemy->unk20)) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1E20[1].anim;
-        s->variant = gUnknown_080D1E20[1].variant;
-        gCurTask->main = Task_80583D4;
+    if ((enemy->qPos.x <= enemy->qLeft) || (enemy->qPos.x >= enemy->qRight)) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kAkatentoSprites[1].animId;
+        s->variant = kAkatentoSprites[1].variant;
+        gRunningTask->entryFn = Akatento_TaskTurn;
     }
 }
 
-void Task_80583D4(void)
+void Akatento_TaskTurn(void)
 {
-    Akatento *enemy = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes = sub_80584A8(enemy);
+    AkatentoBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes = Akatento_UpdateSprite(enemy);
 
-    if (sub_8058518(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Akatento_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4) && (acmdRes == ACMD_RESULT__ENDED)) {
-        Sprite *s = &enemy->s;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN) && (acmdRes == ANIM_STEP_FINISHED)) {
+        SpriteInstance *s = &enemy->s;
 
-        if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
-            s->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
+        if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
+            s->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
         } else {
-            s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+            s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
         }
 
-        s->anim = gUnknown_080D1E20[0].anim;
-        s->variant = gUnknown_080D1E20[0].variant;
+        s->animId = kAkatentoSprites[0].animId;
+        s->variant = kAkatentoSprites[0].variant;
 
-        gCurTask->main = Task_Akatento;
+        gRunningTask->entryFn = Akatento_TaskWalk;
     }
 }
 
-void sub_8058464(Akatento *enemy)
+void Akatento_WalkInBounds(AkatentoBadnik *enemy)
 {
-    if (enemy->s.frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
-        if (enemy->qPos.x <= enemy->unk20) {
+    if (enemy->s.frameFlags & FRAME_BIT_MASK_X_FLIP) {
+        if (enemy->qPos.x <= enemy->qRight) {
             enemy->qPos.x += Q(1.0);
 
-            if (enemy->qPos.x > enemy->unk20) {
-                enemy->qPos.x = enemy->unk20;
+            if (enemy->qPos.x > enemy->qRight) {
+                enemy->qPos.x = enemy->qRight;
             }
         }
     } else {
-        if (enemy->qPos.x >= enemy->unk1C) {
+        if (enemy->qPos.x >= enemy->qLeft) {
             enemy->qPos.x -= Q(1.0);
 
-            if (enemy->qPos.x < enemy->unk1C) {
-                enemy->qPos.x = enemy->unk1C;
+            if (enemy->qPos.x < enemy->qLeft) {
+                enemy->qPos.x = enemy->qLeft;
             }
         }
     }
 }
 
-AnimCmdResult sub_80584A8(Akatento *enemy)
+AnimStepResult Akatento_UpdateSprite(AkatentoBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_80584EC(Akatento *enemy, EnemyUnknownStruc0 *param1)
+bool32 Akatento_CheckPlayerHit(AkatentoBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_8058518(Akatento *enemy)
+bool32 Akatento_CheckDefeatOrDespawn(AkatentoBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_80584EC(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnkC.x;
-    unk.posY = enemy->qUnkC.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Akatento_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qHomePos.x;
+    ctx.posY = enemy->qHomePos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Akatento(struct Task *t)
+void Akatento_OnDestroy(struct TaskNode *t)
 {
-    Akatento *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    AkatentoBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }

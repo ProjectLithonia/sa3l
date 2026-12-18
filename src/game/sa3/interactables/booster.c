@@ -14,103 +14,103 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ u8 kind;
-    /* 0x35 */ u8 unk35;
-    /* 0x36 */ u8 unk36;
-} Booster; /* size: 0x38 */
+    /* 0x35 */ u8 isXFlipped;
+    /* 0x36 */ u8 isYFlipped;
+} BoosterEntity; /* size: 0x38 */
 
 enum BoosterKind {
-    DEFAULT = 0,
-    TILT_RIGHT_SMALL = 1,
-    TILT_LEFT_SMALL = 2,
-    TILT_RIGHT_BIG = 3,
-    TILT_LEFT_BIG = 4,
-    WALL = 5,
+    BOOSTER_KIND_STANDARD = 0,
+    BOOSTER_KIND_TILT_RIGHT_SHALLOW = 1,
+    BOOSTER_KIND_TILT_LEFT_SHALLOW = 2,
+    BOOSTER_KIND_TILT_RIGHT_STEEP = 3,
+    BOOSTER_KIND_TILT_LEFT_STEEP = 4,
+    BOOSTER_KIND_WALL = 5,
 };
 
-void Task_Booster(void);
-static void UpdateSprite(void);
-static void InitSprite(u8 kind, u8 xFlip, u8 yFlip, Sprite *s);
-void TaskDestructor_Booster(struct Task *t);
+void Booster_TaskMain(void);
+static void Booster_UpdateSprite(void);
+static void Booster_InitSprite(u8 kind, u8 xFlip, u8 yFlip, SpriteInstance *s);
+void Booster_OnDestroy(struct TaskNode *t);
 
-void CreateEntity_Booster(u8 kind, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Booster_Create(u8 kind, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Booster, sizeof(Booster), 0x2100, 0, TaskDestructor_Booster);
-    Booster *booster = TASK_DATA(t);
-    Sprite *s = &booster->s;
+    struct TaskNode *t = Tasks_Spawn(Booster_TaskMain, sizeof(BoosterEntity), 0x2100, 0, Booster_OnDestroy);
+    BoosterEntity *booster = TASK_PAYLOAD(t);
+    SpriteInstance *s = &booster->s;
 
     booster->base.regionX = regionX;
     booster->base.regionY = regionY;
-    booster->base.me = me;
-    booster->base.meX = me->x;
+    booster->base.placement = me;
+    booster->base.savedPlacementX = me->x;
     booster->base.id = id;
     booster->kind = kind;
 
-    booster->unk35 = me->d.uData[4] & 1;
-    booster->unk36 = (me->d.uData[4] >> 1) & 1;
+    booster->isXFlipped = me->params.rawParams[4] & 1;
+    booster->isYFlipped = (me->params.rawParams[4] >> 1) & 1;
 
-    s->x = TO_WORLD_POS(me->x, regionX);
-    s->y = TO_WORLD_POS(me->y, regionY);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+    s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprite(kind, booster->unk35, booster->unk36, s);
+    Booster_InitSprite(kind, booster->isXFlipped, booster->isYFlipped, s);
 }
 
-void Task_Booster(void)
+void Booster_TaskMain(void)
 {
-    Booster *booster = TASK_DATA(gCurTask);
-    Sprite *s = &booster->s;
-    MapEntity *me = booster->base.me;
+    BoosterEntity *booster = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &booster->s;
+    EntityPlacement *me = booster->base.placement;
     s16 worldX, worldY;
     s16 qGroundSpeed;
     s16 i;
 
-    worldX = TO_WORLD_POS(booster->base.meX, booster->base.regionX);
-    worldY = TO_WORLD_POS(me->y, booster->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(booster->base.savedPlacementX, booster->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, booster->base.regionY);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p;
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p;
 
-        if ((CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) && (i != 0)) {
+        if ((ACTIVE_PLAY_MODE == PLAY_MODE_MP_ONE_CART) && (i != 0)) {
             continue;
         }
 
-        p = GET_SP_PLAYER_V0(i);
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-            if (!sub_802C0D4(p)) {
-                if (p->moveState & MOVESTATE_IN_AIR) {
+        if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                if (p->moveState & MOVE_FLAG_IN_AIR) {
                     continue;
                 }
 
-                if (!sub_8020700(s, worldX, worldY, 0, p, 0)) {
+                if (!Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0)) {
                     continue;
                 }
 
-                Player_PlaySong(p, SE_SPEED_BOOSTER);
+                PlayerSfx_Start(p, SFX_SPEED_BOOSTER);
 
-                p->unk99 = 0;
-                p->qCamOffsetY = Q(0);
+                p->reserved99 = 0;
+                p->qLookShiftY = Q(0);
 
-                if ((CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) && (p->unkC & 0x1) && !(p->moveState & MOVESTATE_TAG_ACTION_CHARGED)) {
-                    Player_BoostModeEngage(p);
+                if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) && (p->teamAbilities & 0x1) && !(p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
+                    PlayerBoost_Activate(p);
 
                     qGroundSpeed = Q(12);
                 } else {
                     qGroundSpeed = Q(9.5);
                 }
 
-                if (booster->unk35 != 0) {
+                if (booster->isXFlipped != 0) {
                     qGroundSpeed = -qGroundSpeed;
                 }
 
-                if (booster->unk36 != 0) {
+                if (booster->isYFlipped != 0) {
                     qGroundSpeed = -qGroundSpeed;
                 }
 
-                if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                     qGroundSpeed = -qGroundSpeed;
                 }
 
@@ -120,11 +120,11 @@ void Task_Booster(void)
                             p->qSpeedGround = qGroundSpeed;
                         }
                     } else {
-                        p->moveState &= ~MOVESTATE_FACING_LEFT;
+                        p->moveState &= ~MOVE_FLAG_FACING_LEFT;
                         p->qSpeedGround = qGroundSpeed;
                     }
                 } else if (qGroundSpeed < Q(0)) {
-                    p->moveState |= MOVESTATE_FACING_LEFT;
+                    p->moveState |= MOVE_FLAG_FACING_LEFT;
                     p->qSpeedGround = qGroundSpeed;
                 } else {
                     if (p->qSpeedGround < qGroundSpeed) {
@@ -132,107 +132,107 @@ void Task_Booster(void)
                     }
                 }
 
-                if (p->moveState & MOVESTATE_TAG_ACTION_CHARGED) {
-                    Player_8007898(p);
-                } else if (p->charFlags.anim0 == 11) {
-                    Player_800891C(p);
+                if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
+                    PlayerState_TagChargedGround(p);
+                } else if (p->identityBits.animState == PAS_ROLL) {
+                    Player_EnterRoll(p);
                 } else {
-                    Player_8005528(p);
+                    Player_EnterWalk(p);
                 }
             }
         }
     }
 
-    UpdateSprite();
+    Booster_UpdateSprite();
 }
 
-static void InitSprite(u8 kind, u8 xFlip, u8 yFlip, Sprite *s)
+static void Booster_InitSprite(u8 kind, u8 xFlip, u8 yFlip, SpriteInstance *s)
 {
     u32 mask = 0;
 
     // Since the wall-mounted booster is rotated by 90 degrees
     // it needs a different way of flipping the graphics
     if (yFlip != 0) {
-        mask |= (kind == WALL) ? SPRITE_FLAG_MASK_X_FLIP : SPRITE_FLAG_MASK_Y_FLIP;
+        mask |= (kind == BOOSTER_KIND_WALL) ? FRAME_BIT_MASK_X_FLIP : FRAME_BIT_MASK_Y_FLIP;
     }
 
     if (xFlip != 0) {
-        mask |= (kind == WALL) ? SPRITE_FLAG_MASK_Y_FLIP : SPRITE_FLAG_MASK_X_FLIP;
+        mask |= (kind == BOOSTER_KIND_WALL) ? FRAME_BIT_MASK_Y_FLIP : FRAME_BIT_MASK_X_FLIP;
     }
 
-    // TODO: s->tiles = ALLOC_TILES(ANIM_BOOSTER);
-    s->tiles = VramMalloc(20);
-    s->anim = ANIM_BOOSTER;
+    // TODO: s->tiles = ANIM_VRAM_RESERVE(ANIMATION_BOOSTER);
+    s->tiles = VramHeap_Acquire(20);
+    s->animId = ANIMATION_BOOSTER;
 
-    if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
         s->variant = kind;
     } else {
         s->variant = 0;
-        mask |= SPRITE_FLAG_MASK_MOSAIC;
+        mask |= FRAME_BIT_MASK_MOSAIC;
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = mask | SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = mask | FRAME_BIT_FIELD(PRIORITY, 1);
 }
 
-static void UpdateSprite(void)
+static void Booster_UpdateSprite(void)
 {
-    Booster *booster = TASK_DATA(gCurTask);
-    Sprite *s = &booster->s;
-    MapEntity *me = booster->base.me;
+    BoosterEntity *booster = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &booster->s;
+    EntityPlacement *me = booster->base.placement;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(booster->base.meX, booster->base.regionX);
-    worldY = TO_WORLD_POS(me->y, booster->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(booster->base.savedPlacementX, booster->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, booster->base.regionY);
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, booster->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, booster->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void CreateEntity_Booster_Default(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Booster_CreateDefault(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_Booster(DEFAULT, me, regionX, regionY, id);
+    Booster_Create(BOOSTER_KIND_STANDARD, me, regionX, regionY, id);
 }
 
-void CreateEntity_Booster_TiltRight_Small(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Booster_CreateTiltRightSmall(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_Booster(TILT_RIGHT_SMALL, me, regionX, regionY, id);
+    Booster_Create(BOOSTER_KIND_TILT_RIGHT_SHALLOW, me, regionX, regionY, id);
 }
 
-void CreateEntity_Booster_TiltRight_Big(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Booster_CreateTiltRightBig(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_Booster(TILT_RIGHT_BIG, me, regionX, regionY, id);
+    Booster_Create(BOOSTER_KIND_TILT_RIGHT_STEEP, me, regionX, regionY, id);
 }
 
-void CreateEntity_Booster_TiltLeft_Small(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Booster_CreateTiltLeftSmall(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_Booster(TILT_LEFT_SMALL, me, regionX, regionY, id);
+    Booster_Create(BOOSTER_KIND_TILT_LEFT_SHALLOW, me, regionX, regionY, id);
 }
 
-void CreateEntity_Booster_TiltLeft_Big(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Booster_CreateTiltLeftBig(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_Booster(TILT_LEFT_BIG, me, regionX, regionY, id);
+    Booster_Create(BOOSTER_KIND_TILT_LEFT_STEEP, me, regionX, regionY, id);
 }
 
-void CreateEntity_Booster_Wall(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateEntity_Booster(WALL, me, regionX, regionY, id); }
+void Booster_CreateWall(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Booster_Create(BOOSTER_KIND_WALL, me, regionX, regionY, id); }
 
-void TaskDestructor_Booster(struct Task *t)
+void Booster_OnDestroy(struct TaskNode *t)
 {
-    Booster *booster = TASK_DATA(t);
-    VramFree(booster->s.tiles);
+    BoosterEntity *booster = TASK_PAYLOAD(t);
+    VramHeap_Release(booster->s.tiles);
 }

@@ -4,73 +4,73 @@
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/terrain_collision.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 hasThrown;
     /* 0x07 */ s8 direction;
-    /* 0x08 */ u16 unk8;
+    /* 0x08 */ u16 swingAngle;
     /* 0x0A */ u16 region[2];
-    /* 0x0E */ u16 unkE;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ Vec2_32 qUnk14;
-    /* 0x1C */ Vec2_32 qPos;
-    /* 0x24 */ Sprite s;
-    /* 0x4C */ Sprite s2;
-    /* 0x54 */ Hitbox reserved;
-} Ape; /* size: 0x7C */
+    /* 0x0E */ u16 throwDelay;
+    /* 0x10 */ s32 lastThrowTime;
+    /* 0x14 */ PointS32 qPivotPos;
+    /* 0x1C */ PointS32 qPos;
+    /* 0x24 */ SpriteInstance sprTether;
+    /* 0x4C */ SpriteInstance sprBody;
+    /* 0x54 */ HitboxSlot reserved;
+} ApeBadnik; /* size: 0x7C */
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x01 */ s8 unk1;
-    /* 0x02 */ s8 unk2;
-    /* 0x03 */ u8 unk3;
+    /* 0x00 */ u8 bounceCount;
+    /* 0x01 */ s8 direction;
+    /* 0x02 */ s8 launchDirY;
+    /* 0x03 */ u8 pad03;
     /* 0x04 */ u16 region[2];
-    /* 0x08 */ u16 unk8;
-    /* 0x0A */ u16 unkA;
-    /* 0x0C */ u16 unkC;
-    /* 0x0E */ u16 unkE;
-    /* 0x10 */ Vec2_32 qPos;
-    /* 0x18 */ Sprite s;
-    /* 0x40 */ Hitbox reserved;
-} ApeProjectile; /* size: 0x48 */
+    /* 0x08 */ u16 framesSinceLanding;
+    /* 0x0A */ u16 reserved0A;
+    /* 0x0C */ u16 qFallSpeed;
+    /* 0x0E */ u16 pad0E;
+    /* 0x10 */ PointS32 qPos;
+    /* 0x18 */ SpriteInstance s;
+    /* 0x40 */ HitboxSlot reserved;
+} ApeShot; /* size: 0x48 */
 
-void Task_ApeMain(void);
-void sub_805A674(Ape *);
-void Task_805A7F0(void);
-void sub_805A8B0(Ape *);
-bool32 sub_805A964(Ape *);
-AnimCmdResult sub_805AA10(Ape *);
-bool32 sub_805ABE4(ApeProjectile *);
-bool32 sub_805ACB4(Ape *);
-void Task_805ADC8(void);
-void sub_805ADF8(ApeProjectile *);
-AnimCmdResult sub_805AE30(ApeProjectile *);
-static void InitSpriteProjectile(ApeProjectile *proj);
-void TaskDestructor_Ape(struct Task *t);
-void CreateApeProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, s8 param4);
-void TaskDestructor_ApeProjectile(struct Task *t);
+void Ape_TaskSwing(void);
+void Ape_InitSprites(ApeBadnik *);
+void Ape_TaskThrow(void);
+void Ape_StepSwing(ApeBadnik *);
+bool32 Ape_CheckPlayerInFront(ApeBadnik *);
+AnimStepResult Ape_UpdateSprites(ApeBadnik *);
+bool32 ApeProjectile_CheckPlayerCollision(ApeShot *);
+bool32 Ape_HandleDefeatOrDespawn(ApeBadnik *);
+void ApeProjectile_TaskExplode(void);
+void ApeProjectile_UpdatePosition(ApeShot *);
+AnimStepResult ApeProjectile_UpdateSprite(ApeShot *);
+static void ApeProjectile_InitSprite(ApeShot *proj);
+void Ape_OnDestroy(struct TaskNode *t);
+void ApeProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, s8 direction);
+void ApeProjectile_OnDestroy(struct TaskNode *t);
 
-extern const TileInfo2 gUnknown_080D1ECC[6]; // Buzzer
-extern const TileInfo2 gUnknown_080D1EE4[2]; // proj
+extern const TileLoadEntryAnimFirst kApeSprites[6]; // Buzzer
+extern const TileLoadEntryAnimFirst kApeProjectileSprites[2]; // proj
 
-#define isBetween(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
+#define IN_HALF_OPEN_RANGE(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
 
-void CreateEntity_Ape_0(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Ape_CreateSwingRight(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_ApeMain, sizeof(Ape), 0x2100, 0, TaskDestructor_Ape);
-    Ape *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Ape_TaskSwing, sizeof(ApeBadnik), 0x2100, 0, Ape_OnDestroy);
+    ApeBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -80,29 +80,29 @@ void CreateEntity_Ape_0(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk14.x = qX;
-    enemy->qUnk14.y = qY;
-    enemy->unk8 = 0xC0;
-    enemy->unkE = 22;
-    enemy->unk6 = 0;
+    enemy->qPivotPos.x = qX;
+    enemy->qPivotPos.y = qY;
+    enemy->swingAngle = 0xC0;
+    enemy->throwDelay = 22;
+    enemy->hasThrown = 0;
 
-    CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
-    CpuFill16(0, &enemy->s2.hitboxes[0].b, sizeof(enemy->s2.hitboxes[0].b));
-    CpuFill16(0, &enemy->s.hitboxes[0].b, sizeof(enemy->s.hitboxes[0].b));
+    CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
+    CpuFill16(0, &enemy->sprBody.hitboxSlots[0].bounds, sizeof(enemy->sprBody.hitboxSlots[0].bounds));
+    CpuFill16(0, &enemy->sprTether.hitboxSlots[0].bounds, sizeof(enemy->sprTether.hitboxSlots[0].bounds));
 
-    sub_805A674(enemy);
+    Ape_InitSprites(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Ape_1(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Ape_CreateSwingLeft(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_ApeMain, sizeof(Ape), 0x2100, 0, TaskDestructor_Ape);
-    Ape *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Ape_TaskSwing, sizeof(ApeBadnik), 0x2100, 0, Ape_OnDestroy);
+    ApeBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -112,167 +112,167 @@ void CreateEntity_Ape_1(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk14.x = qX;
-    enemy->qUnk14.y = qY;
-    enemy->unk8 = 0x40;
-    enemy->unkE = 22;
-    enemy->unk6 = 0;
+    enemy->qPivotPos.x = qX;
+    enemy->qPivotPos.y = qY;
+    enemy->swingAngle = 0x40;
+    enemy->throwDelay = 22;
+    enemy->hasThrown = 0;
 
-    CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
-    CpuFill16(0, &enemy->s2.hitboxes[0].b, sizeof(enemy->s2.hitboxes[0].b));
-    CpuFill16(0, &enemy->s.hitboxes[0].b, sizeof(enemy->s.hitboxes[0].b));
+    CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
+    CpuFill16(0, &enemy->sprBody.hitboxSlots[0].bounds, sizeof(enemy->sprBody.hitboxSlots[0].bounds));
+    CpuFill16(0, &enemy->sprTether.hitboxSlots[0].bounds, sizeof(enemy->sprTether.hitboxSlots[0].bounds));
 
-    sub_805A674(enemy);
+    Ape_InitSprites(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_805A674(Ape *enemy)
+void Ape_InitSprites(ApeBadnik *enemy)
 {
-    void *tiles = VramMalloc(MAX_TILES(ANIM_APE) + MAX_TILES_VARIANT(ANIM_APE, 2));
-    Sprite *s = &enemy->s;
+    void *tiles = VramHeap_Acquire(ANIM_TILE_BUDGET(ANIMATION_APE) + ANIM_TILE_BUDGET_VARIANT(ANIMATION_APE, 2));
+    SpriteInstance *s = &enemy->sprTether;
     s->tiles = tiles;
-    tiles += gUnknown_080D1ECC[2].numTiles * TILE_SIZE_4BPP;
+    tiles += kApeSprites[2].tileCount * TILE_SIZE_4BPP;
 
-    s->anim = gUnknown_080D1ECC[2].anim;
-    s->variant = gUnknown_080D1ECC[2].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kApeSprites[2].animId;
+    s->variant = kApeSprites[2].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
-    s = &enemy->s2;
+    s = &enemy->sprBody;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1ECC[0].anim;
-    s->variant = gUnknown_080D1ECC[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(19);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kApeSprites[0].animId;
+    s->variant = kApeSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_ApeMain(void)
+void Ape_TaskSwing(void)
 {
-    Ape *enemy = TASK_DATA(gCurTask);
+    ApeBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_805A8B0(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Ape_StepSwing(enemy);
     }
 
-    if (sub_805ACB4(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Ape_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_805AA10(enemy);
+    Ape_UpdateSprites(enemy);
 
-    if ((sub_805A964(enemy) == TRUE) && ((gStageData.timer - enemy->unk10) >= 120)) {
-        Sprite *s = &enemy->s2;
-        s->anim = gUnknown_080D1ECC[1].anim;
-        s->variant = gUnknown_080D1ECC[1].variant;
+    if ((Ape_CheckPlayerInFront(enemy) == TRUE) && ((gStageData.timer - enemy->lastThrowTime) >= 120)) {
+        SpriteInstance *s = &enemy->sprBody;
+        s->animId = kApeSprites[1].animId;
+        s->variant = kApeSprites[1].variant;
 
-        gCurTask->main = Task_805A7F0;
+        gRunningTask->entryFn = Ape_TaskThrow;
         return;
     }
 }
 
-void Task_805A7F0(void)
+void Ape_TaskThrow(void)
 {
-    Ape *enemy = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes;
+    ApeBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes;
 
-    acmdRes = sub_805AA10(enemy);
+    acmdRes = Ape_UpdateSprites(enemy);
 
-    if (sub_805ACB4(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Ape_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
         s8 dir;
 
-        if (enemy->unkE > 22 && enemy->unk6 == 0) {
-            if (enemy->s2.frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+        if (enemy->throwDelay > 22 && enemy->hasThrown == 0) {
+            if (enemy->sprBody.frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
                 dir = +1;
             } else {
                 dir = -1;
             }
 
-            CreateApeProjectile(enemy->qPos.x, enemy->qPos.y, enemy->region[0], enemy->region[1], dir);
-            enemy->unk6 = 1;
+            ApeProjectile_Create(enemy->qPos.x, enemy->qPos.y, enemy->region[0], enemy->region[1], dir);
+            enemy->hasThrown = 1;
         } else {
-            enemy->unkE--;
+            enemy->throwDelay--;
         }
 
-        if (acmdRes == ACMD_RESULT__ENDED) {
-            Sprite *s = &enemy->s2;
-            s->anim = gUnknown_080D1ECC[0].anim;
-            s->variant = gUnknown_080D1ECC[0].variant;
-            enemy->unk10 = gStageData.timer;
-            enemy->unkE = 22;
-            enemy->unk6 = 0;
+        if (acmdRes == ANIM_STEP_FINISHED) {
+            SpriteInstance *s = &enemy->sprBody;
+            s->animId = kApeSprites[0].animId;
+            s->variant = kApeSprites[0].variant;
+            enemy->lastThrowTime = gStageData.timer;
+            enemy->throwDelay = 22;
+            enemy->hasThrown = 0;
 
-            gCurTask->main = Task_ApeMain;
+            gRunningTask->entryFn = Ape_TaskSwing;
         }
     }
 }
 
-void sub_805A8B0(Ape *enemy)
+void Ape_StepSwing(ApeBadnik *enemy)
 {
-    u32 r1 = 160;
+    u32 secondArcStart = 160;
     u32 chk;
-    Sprite *s2 = &enemy->s2;
+    SpriteInstance *s2 = &enemy->sprBody;
 
     const u32 rangeMax[2] = { 84, 212 };
 
-    chk = enemy->unk8;
-    if (isBetween(chk, 45, rangeMax[0]) || isBetween(chk, 173, rangeMax[1])) {
-        enemy->unk8 += 3;
+    chk = enemy->swingAngle;
+    if (IN_HALF_OPEN_RANGE(chk, 45, rangeMax[0]) || IN_HALF_OPEN_RANGE(chk, 173, rangeMax[1])) {
+        enemy->swingAngle += 3;
     } else {
-        enemy->unk8++;
+        enemy->swingAngle++;
     }
     // _0805A8D6
 
-    if (enemy->unk8 > 224) {
-        enemy->unk8 = 32;
+    if (enemy->swingAngle > 224) {
+        enemy->swingAngle = 32;
     }
 
-    if (isBetween(enemy->unk8, 97, r1)) {
-        enemy->unk8 = r1;
+    if (IN_HALF_OPEN_RANGE(enemy->swingAngle, 97, secondArcStart)) {
+        enemy->swingAngle = secondArcStart;
     }
 
-    if (((u16)(enemy->unk8 - 1) <= 62) || ((u16)(enemy->unk8 - 193) <= 62)) {
-        SPRITE_FLAG_SET(s2, X_FLIP);
+    if (((u16)(enemy->swingAngle - 1) <= 62) || ((u16)(enemy->swingAngle - 193) <= 62)) {
+        FRAME_BIT_RAISE(s2, X_FLIP);
     } else {
-        SPRITE_FLAG_CLEAR(s2, X_FLIP);
+        FRAME_BIT_LOWER(s2, X_FLIP);
     }
 
-    enemy->qPos.x = enemy->qUnk14.x + COS_24_8((u8)enemy->unk8 * 4) * 32;
-    enemy->qPos.y = enemy->qUnk14.y + ABS(SIN_24_8((u8)enemy->unk8 * 4) * 32) - Q(10);
+    enemy->qPos.x = enemy->qPivotPos.x + COS_AS_Q8((u8)enemy->swingAngle * 4) * 32;
+    enemy->qPos.y = enemy->qPivotPos.y + ABS(SIN_AS_Q8((u8)enemy->swingAngle * 4) * 32) - Q(10);
 }
 
-bool32 sub_805A964(Ape *enemy)
+bool32 Ape_CheckPlayerInFront(ApeBadnik *enemy)
 {
-    Sprite *s = &enemy->s2;
+    SpriteInstance *s = &enemy->sprBody;
     s32 worldX;
     s32 worldY;
     s32 dir;
@@ -280,17 +280,17 @@ bool32 sub_805A964(Ape *enemy)
 
     worldX = I(enemy->qPos.x);
     worldY = I(enemy->qPos.y);
-    worldX = (TO_WORLD_POS_RAW(worldX, enemy->region[0]));
-    worldY = (TO_WORLD_POS_RAW(worldY, enemy->region[1]));
+    worldX = (WORLD_FROM_REGION_PX(worldX, enemy->region[0]));
+    worldY = (WORLD_FROM_REGION_PX(worldY, enemy->region[1]));
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = EUC_GetPlayer(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = Badnik_GetPlayer(i);
         if (p == NULL)
             break;
 
-        dir = (u16)SA2_LABEL(sub_8004418)(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
-        if (((((u16)(dir + ~Q(3)) < 255) || ((u16)(dir - 1) < 255)) && (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))
-            || ((((u16)(dir + ~Q(1)) < 511)) && !(s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))) {
+        dir = (u16)Sprite_CalcVectorAngle(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
+        if (((((u16)(dir + ~Q(3)) < 255) || ((u16)(dir - 1) < 255)) && (s->frameFlags & FRAME_BIT_MASK_X_FLIP))
+            || ((((u16)(dir + ~Q(1)) < 511)) && !(s->frameFlags & FRAME_BIT_MASK_X_FLIP))) {
             return TRUE;
         }
     }
@@ -298,126 +298,126 @@ bool32 sub_805A964(Ape *enemy)
     return FALSE;
 }
 
-AnimCmdResult sub_805AA10(Ape *enemy)
+AnimStepResult Ape_UpdateSprites(ApeBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
     u8 i = 0;
 
-    Sprite *s = &enemy->s2;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->sprBody;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     for (i = 0; i < 5; i++) {
         s32 ix16;
 
-        s = &enemy->s;
-        s->x = I(enemy->qPos.x + ((enemy->qUnk14.x - enemy->qPos.x) >> 6) * (ix16 = i * 16));
-        s->x += (enemy->region[0] << 8) - gCamera.x;
-        s->y = I(enemy->qPos.y + ((enemy->qUnk14.y - enemy->qPos.y) >> 6) * ix16);
-        s->y += (enemy->region[1] << 8) - gCamera.y;
+        s = &enemy->sprTether;
+        s->x = I(enemy->qPos.x + ((enemy->qPivotPos.x - enemy->qPos.x) >> 6) * (ix16 = i * 16));
+        s->x += (enemy->region[0] << 8) - gCameraState.x;
+        s->y = I(enemy->qPos.y + ((enemy->qPivotPos.y - enemy->qPos.y) >> 6) * ix16);
+        s->y += (enemy->region[1] << 8) - gCameraState.y;
 
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 
     return acmdRes;
 }
 
-static void InitSpriteProjectile(ApeProjectile *proj)
+static void ApeProjectile_InitSprite(ApeShot *proj)
 {
-    void *tiles = VramMalloc(MAX_TILES(ANIM_APE_PROJ) + MAX_TILES(ANIM_CONDOR_PROJ_EXPLOSION));
-    Sprite *s = &proj->s;
+    void *tiles = VramHeap_Acquire(ANIM_TILE_BUDGET(ANIMATION_APE_PROJ) + ANIM_TILE_BUDGET(ANIMATION_CONDOR_PROJ_EXPLOSION));
+    SpriteInstance *s = &proj->s;
     s->tiles = tiles;
-    tiles += gUnknown_080D1EE4[0].numTiles * TILE_SIZE_4BPP;
+    tiles += kApeProjectileSprites[0].tileCount * TILE_SIZE_4BPP;
 
-    s->anim = gUnknown_080D1EE4[0].anim;
-    s->variant = gUnknown_080D1EE4[0].variant;
-    s->prevVariant = -1;
-    s->x = I(proj->qPos.x) - gCamera.x;
-    s->y = I(proj->qPos.y) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->animId = kApeProjectileSprites[0].animId;
+    s->variant = kApeProjectileSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = I(proj->qPos.x) - gCameraState.x;
+    s->y = I(proj->qPos.y) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_ApeProjectileInit(void)
+void ApeProjectile_TaskBounce(void)
 {
-    ApeProjectile *proj = TASK_DATA(gCurTask);
-    bool32 r5 = FALSE;
+    ApeShot *proj = TASK_PAYLOAD(gRunningTask);
+    bool32 unusedHitFlag = FALSE;
     s32 worldX, worldY;
     s32 res;
 
-    if (((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) && (proj->unk0 == 0 || proj->unk0 == 1)) {
-        sub_805ADF8(proj);
+    if (((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) && (proj->bounceCount == 0 || proj->bounceCount == 1)) {
+        ApeProjectile_UpdatePosition(proj);
     }
 
-    sub_805AE30(proj);
-    sub_805ABE4(proj);
+    ApeProjectile_UpdateSprite(proj);
+    ApeProjectile_CheckPlayerCollision(proj);
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region[1]);
 
-    res = SA2_LABEL(sub_801F07C)(worldY, worldX, 1, +8, 0, SA2_LABEL(sub_801EE64));
+    res = Terrain_MeasureTileDistanceAngle(worldY, worldX, 1, +8, 0, Terrain_ProbeTileAngleAlongY);
 
     if (res < 0) {
         proj->qPos.y += Q(res);
-        proj->unk0++;
-        proj->unkC = 0;
-        proj->unk2 = -1;
+        proj->bounceCount++;
+        proj->qFallSpeed = 0;
+        proj->launchDirY = -1;
 
-        if (proj->unk0 >= 2) {
-            proj->unk0 = 2;
+        if (proj->bounceCount >= 2) {
+            proj->bounceCount = 2;
         }
     }
 
-    if (proj->unk0 != 0) {
-        proj->unk8++;
+    if (proj->bounceCount != 0) {
+        proj->framesSinceLanding++;
     }
 
-    if ((proj->unk0 == 2) && (proj->unk8 >= 60)) {
-        Sprite *s = &proj->s;
+    if ((proj->bounceCount == 2) && (proj->framesSinceLanding >= 60)) {
+        SpriteInstance *s = &proj->s;
 
-        s->anim = gUnknown_080D1EE4[1].anim;
-        s->variant = gUnknown_080D1EE4[1].variant;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
+        s->animId = kApeProjectileSprites[1].animId;
+        s->variant = kApeProjectileSprites[1].variant;
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
 
-        gCurTask->main = Task_805ADC8;
+        gRunningTask->entryFn = ApeProjectile_TaskExplode;
     }
 }
 
-bool32 sub_805ABE4(ApeProjectile *proj)
+bool32 ApeProjectile_CheckPlayerCollision(ApeShot *proj)
 {
     s32 worldX, worldY;
-    Sprite *s;
+    SpriteInstance *s;
     u8 i;
 
-    Player *p = NULL;
+    PlayerActor *p = NULL;
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region[1]);
 
     s = &proj->s;
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if ((!sub_802C080(p)) && sub_8020700(s, worldX, worldY, 1, p, 0)) {
-            if (p->framesInvincible == 0) {
-                sub_8020CE0(s, worldX, worldY, 1, p);
+        if ((!EntitiesManager_IsPlayerOutOfLocalPlay(p)) && Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0)) {
+            if (p->starPowerFrames == 0) {
+                Player_HurtOnSpriteHitbox(s, worldX, worldY, 1, p);
             }
 
             return TRUE;
@@ -427,117 +427,117 @@ bool32 sub_805ABE4(ApeProjectile *proj)
     return FALSE;
 }
 
-bool32 sub_805AC88(Ape *enemy, EnemyUnknownStruc0 *param1)
+bool32 Ape_CheckPlayerHit(ApeBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
-    s = &enemy->s2;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    s = &enemy->sprBody;
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_805ACB4(Ape *enemy)
+bool32 Ape_HandleDefeatOrDespawn(ApeBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_805AC88(enemy, &unk);
-    unk.spr = &enemy->s2;
-    unk.posX = enemy->qUnk14.x;
-    unk.posY = enemy->qUnk14.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Ape_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->sprBody;
+    ctx.posX = enemy->qPivotPos.x;
+    ctx.posY = enemy->qPivotPos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Ape(struct Task *t)
+void Ape_OnDestroy(struct TaskNode *t)
 {
-    Ape *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    ApeBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->sprTether.tiles);
 }
 
-void CreateApeProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, s8 param4)
+void ApeProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, s8 direction)
 {
-    struct Task *t = TaskCreate(Task_ApeProjectileInit, sizeof(ApeProjectile), 0x4040, 0, TaskDestructor_ApeProjectile);
-    ApeProjectile *proj = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(ApeProjectile_TaskBounce, sizeof(ApeShot), 0x4040, 0, ApeProjectile_OnDestroy);
+    ApeShot *proj = TASK_PAYLOAD(t);
 
-    proj->qPos.x = qPosX + Q(param4 * 5);
+    proj->qPos.x = qPosX + Q(direction * 5);
     proj->qPos.y = qPosY;
     proj->region[0] = regionX;
     proj->region[1] = regionY;
-    proj->unk0 = 0;
-    proj->unk1 = param4;
-    proj->unk2 = -1;
-    proj->unkA = 0;
-    proj->unkC = 0;
-    proj->unk8 = 0;
+    proj->bounceCount = 0;
+    proj->direction = direction;
+    proj->launchDirY = -1;
+    proj->reserved0A = 0;
+    proj->qFallSpeed = 0;
+    proj->framesSinceLanding = 0;
 
-    CpuFill16(0, &proj->reserved.b, sizeof(proj->reserved.b));
-    CpuFill16(0, &proj->s.hitboxes[0].b, sizeof(proj->s.hitboxes[0].b));
+    CpuFill16(0, &proj->reserved.bounds, sizeof(proj->reserved.bounds));
+    CpuFill16(0, &proj->s.hitboxSlots[0].bounds, sizeof(proj->s.hitboxSlots[0].bounds));
 
-    InitSpriteProjectile(proj);
+    ApeProjectile_InitSprite(proj);
 }
 
-void Task_805ADC8(void)
+void ApeProjectile_TaskExplode(void)
 {
-    ApeProjectile *proj = TASK_DATA(gCurTask);
+    ApeShot *proj = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = sub_805AE30(proj);
+    AnimStepResult acmdRes = ApeProjectile_UpdateSprite(proj);
 
-    sub_805ABE4(proj);
+    ApeProjectile_CheckPlayerCollision(proj);
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        TaskDestroy(gCurTask);
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-void sub_805ADF8(ApeProjectile *proj)
+void ApeProjectile_UpdatePosition(ApeShot *proj)
 {
-    s16 r2 = proj->unk2;
-    s32 r3 = proj->unk1;
-    s32 r1;
+    s16 qVelY = proj->launchDirY;
+    s32 qVelX = proj->direction;
+    s32 dirX;
 
-    proj->unkC += 0x20;
-    r2 = (Q(r2) * 2);
-    r2 += (s16)proj->unkC;
+    proj->qFallSpeed += 0x20;
+    qVelY = (Q(qVelY) * 2);
+    qVelY += (s16)proj->qFallSpeed;
 
-    proj->unkA++;
-    r1 = r3;
-    r3 = QS(r3);
-    r3 += r1;
+    proj->reserved0A++;
+    dirX = qVelX;
+    qVelX = FIXED_SHL_SHORT(qVelX);
+    qVelX += dirX;
 
-    proj->qPos.y += r2;
-    proj->qPos.x += (s16)r3 >> 1;
+    proj->qPos.y += qVelY;
+    proj->qPos.x += (s16)qVelX >> 1;
 }
 
-AnimCmdResult sub_805AE30(ApeProjectile *proj)
+AnimStepResult ApeProjectile_UpdateSprite(ApeShot *proj)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &proj->s;
-    s->x = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region[1]) - gCamera.y;
+    SpriteInstance *s = &proj->s;
+    s->x = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-void TaskDestructor_ApeProjectile(struct Task *t)
+void ApeProjectile_OnDestroy(struct TaskNode *t)
 {
-    ApeProjectile *proj = TASK_DATA(t);
-    VramFree(proj->s.tiles);
+    ApeShot *proj = TASK_PAYLOAD(t);
+    VramHeap_Release(proj->s.tiles);
 }

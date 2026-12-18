@@ -3,556 +3,556 @@
 
 #include "constants/tilemaps.h"
 
-extern struct MapHeader zone_1_act_dummy_fg0;
-extern struct MapHeader zone_1_act_dummy_fg1;
-extern struct MapHeader zone_1_act_dummy_bg0;
-extern struct MapHeader zone_1_act_dummy_bg1;
-extern struct MapHeader zone_1_act_special_fg0;
-extern struct MapHeader zone_1_act_special_fg1;
-extern const Tilemap zone_1_act_special_bg0;
-extern struct MapHeader zone_1_act_special_bg1;
-extern struct MapHeader zone_1_act_hub_fg0;
-extern struct MapHeader zone_1_act_hub_fg1;
-extern struct MapHeader zone_1_act_hub_bg0;
-extern struct MapHeader zone_1_act_hub_bg1;
-extern struct MapHeader zone_1_act_1_fg0;
-extern struct MapHeader zone_1_act_1_fg1;
-extern struct MapHeader zone_1_act_1_bg0;
-extern struct MapHeader zone_1_act_1_bg1;
-extern struct MapHeader zone_1_act_2_fg0;
-extern struct MapHeader zone_1_act_2_fg1;
-extern struct MapHeader zone_1_act_2_bg0;
-extern struct MapHeader zone_1_act_2_bg1;
-extern struct MapHeader zone_1_act_3_fg0;
-extern struct MapHeader zone_1_act_3_fg1;
-extern struct MapHeader zone_1_act_3_bg0;
-extern struct MapHeader zone_1_act_3_bg1;
-extern struct MapHeader zone_1_act_4_fg0;
-extern struct MapHeader zone_1_act_4_fg1;
-extern struct MapHeader zone_1_act_4_bg0;
-extern struct MapHeader zone_1_act_4_bg1;
-extern struct MapHeader zone_1_act_boss_fg0;
-extern struct MapHeader zone_1_act_boss_fg1;
-extern struct MapHeader zone_1_act_boss_bg0;
-extern struct MapHeader zone_1_act_boss_bg1;
-extern struct MapHeader zone_1_act_bonus_capsule_fg0;
-extern struct MapHeader zone_1_act_bonus_capsule_fg1;
-extern struct MapHeader zone_1_act_bonus_capsule_bg0;
-extern struct MapHeader zone_1_act_bonus_capsule_bg1;
-extern struct MapHeader zone_1_act_bonus_enemy_fg0;
-extern struct MapHeader zone_1_act_bonus_enemy_fg1;
-extern struct MapHeader zone_1_act_bonus_enemy_bg0;
-extern struct MapHeader zone_1_act_bonus_enemy_bg1;
-extern struct MapHeader zone_2_act_dummy_fg0;
-extern struct MapHeader zone_2_act_dummy_fg1;
-extern struct MapHeader zone_2_act_dummy_bg0;
-extern struct MapHeader zone_2_act_dummy_bg1;
-extern struct MapHeader zone_2_act_special_fg0;
-extern struct MapHeader zone_2_act_special_fg1;
-extern struct MapHeader zone_2_act_special_bg0;
-extern struct MapHeader zone_2_act_special_bg1;
-extern struct MapHeader zone_2_act_hub_fg0;
-extern struct MapHeader zone_2_act_hub_fg1;
-extern struct MapHeader zone_2_act_hub_bg0;
-extern struct MapHeader zone_2_act_hub_bg1;
-extern struct MapHeader zone_2_act_1_fg0;
-extern struct MapHeader zone_2_act_1_fg1;
-extern struct MapHeader zone_2_act_1_bg0;
-extern struct MapHeader zone_2_act_1_bg1;
-extern struct MapHeader zone_2_act_2_fg0;
-extern struct MapHeader zone_2_act_2_fg1;
-extern struct MapHeader zone_2_act_2_bg0;
-extern struct MapHeader zone_2_act_2_bg1;
-extern struct MapHeader zone_2_act_3_fg0;
-extern struct MapHeader zone_2_act_3_fg1;
-extern struct MapHeader zone_2_act_3_bg0;
-extern struct MapHeader zone_2_act_3_bg1;
-extern struct MapHeader zone_2_act_4_fg0;
-extern struct MapHeader zone_2_act_4_fg1;
-extern struct MapHeader zone_2_act_4_bg0;
-extern struct MapHeader zone_2_act_4_bg1;
-extern struct MapHeader zone_2_act_boss_fg0;
-extern struct MapHeader zone_2_act_boss_fg1;
-extern struct MapHeader zone_2_act_boss_bg0;
-extern struct MapHeader zone_2_act_boss_bg1;
-extern struct MapHeader zone_2_act_bonus_capsule_fg0;
-extern struct MapHeader zone_2_act_bonus_capsule_fg1;
-extern struct MapHeader zone_2_act_bonus_capsule_bg0;
-extern struct MapHeader zone_2_act_bonus_capsule_bg1;
-extern struct MapHeader zone_2_act_bonus_enemy_fg0;
-extern struct MapHeader zone_2_act_bonus_enemy_fg1;
-extern struct MapHeader zone_2_act_bonus_enemy_bg0;
-extern struct MapHeader zone_2_act_bonus_enemy_bg1;
-extern struct MapHeader zone_3_act_dummy_fg0;
-extern struct MapHeader zone_3_act_dummy_fg1;
-extern struct MapHeader zone_3_act_dummy_bg0;
-extern struct MapHeader zone_3_act_dummy_bg1;
-extern struct MapHeader zone_3_act_special_fg0;
-extern struct MapHeader zone_3_act_special_fg1;
-extern struct MapHeader zone_3_act_special_bg0;
-extern struct MapHeader zone_3_act_special_bg1;
-extern struct MapHeader zone_3_act_hub_fg0;
-extern struct MapHeader zone_3_act_hub_fg1;
-extern struct MapHeader zone_3_act_hub_bg0;
-extern struct MapHeader zone_3_act_hub_bg1;
-extern struct MapHeader zone_3_act_1_fg0;
-extern struct MapHeader zone_3_act_1_fg1;
-extern struct MapHeader zone_3_act_1_bg0;
-extern struct MapHeader zone_3_act_1_bg1;
-extern struct MapHeader zone_3_act_2_fg0;
-extern struct MapHeader zone_3_act_2_fg1;
-extern struct MapHeader zone_3_act_2_bg0;
-extern struct MapHeader zone_3_act_2_bg1;
-extern struct MapHeader zone_3_act_3_fg0;
-extern struct MapHeader zone_3_act_3_fg1;
-extern struct MapHeader zone_3_act_3_bg0;
-extern struct MapHeader zone_3_act_3_bg1;
-extern struct MapHeader zone_3_act_4_fg0;
-extern struct MapHeader zone_3_act_4_fg1;
-extern struct MapHeader zone_3_act_4_bg0;
-extern struct MapHeader zone_3_act_4_bg1;
-extern struct MapHeader zone_3_act_boss_fg0;
-extern struct MapHeader zone_3_act_boss_fg1;
-extern struct MapHeader zone_3_act_boss_bg0;
-extern struct MapHeader zone_3_act_boss_bg1;
-extern struct MapHeader zone_3_act_bonus_capsule_fg0;
-extern struct MapHeader zone_3_act_bonus_capsule_fg1;
-extern struct MapHeader zone_3_act_bonus_capsule_bg0;
-extern struct MapHeader zone_3_act_bonus_capsule_bg1;
-extern struct MapHeader zone_3_act_bonus_enemy_fg0;
-extern struct MapHeader zone_3_act_bonus_enemy_fg1;
-extern struct MapHeader zone_3_act_bonus_enemy_bg0;
-extern struct MapHeader zone_3_act_bonus_enemy_bg1;
-extern struct MapHeader zone_4_act_dummy_fg0;
-extern struct MapHeader zone_4_act_dummy_fg1;
-extern struct MapHeader zone_4_act_dummy_bg0;
-extern struct MapHeader zone_4_act_dummy_bg1;
-extern struct MapHeader zone_4_act_special_fg0;
-extern struct MapHeader zone_4_act_special_fg1;
-extern struct MapHeader zone_4_act_special_bg0;
-extern struct MapHeader zone_4_act_special_bg1;
-extern struct MapHeader zone_4_act_hub_fg0;
-extern struct MapHeader zone_4_act_hub_fg1;
-extern struct MapHeader zone_4_act_hub_bg0;
-extern struct MapHeader zone_4_act_hub_bg1;
-extern struct MapHeader zone_4_act_1_fg0;
-extern struct MapHeader zone_4_act_1_fg1;
-extern struct MapHeader zone_4_act_1_bg0;
-extern struct MapHeader zone_4_act_1_bg1;
-extern struct MapHeader zone_4_act_2_fg0;
-extern struct MapHeader zone_4_act_2_fg1;
-extern struct MapHeader zone_4_act_2_bg0;
-extern struct MapHeader zone_4_act_2_bg1;
-extern struct MapHeader zone_4_act_3_fg0;
-extern struct MapHeader zone_4_act_3_fg1;
-extern struct MapHeader zone_4_act_3_bg0;
-extern struct MapHeader zone_4_act_3_bg1;
-extern struct MapHeader zone_4_act_4_fg0;
-extern struct MapHeader zone_4_act_4_fg1;
-extern struct MapHeader zone_4_act_4_bg0;
-extern struct MapHeader zone_4_act_4_bg1;
-extern struct MapHeader zone_4_act_boss_fg0;
-extern struct MapHeader zone_4_act_boss_fg1;
-extern struct MapHeader zone_4_act_boss_bg0;
-extern struct MapHeader zone_4_act_boss_bg1;
-extern struct MapHeader zone_4_act_bonus_capsule_fg0;
-extern struct MapHeader zone_4_act_bonus_capsule_fg1;
-extern struct MapHeader zone_4_act_bonus_capsule_bg0;
-extern struct MapHeader zone_4_act_bonus_capsule_bg1;
-extern struct MapHeader zone_4_act_bonus_enemy_fg0;
-extern struct MapHeader zone_4_act_bonus_enemy_fg1;
-extern struct MapHeader zone_4_act_bonus_enemy_bg0;
-extern struct MapHeader zone_4_act_bonus_enemy_bg1;
-extern struct MapHeader zone_5_act_dummy_fg0;
-extern struct MapHeader zone_5_act_dummy_fg1;
-extern struct MapHeader zone_5_act_dummy_bg0;
-extern struct MapHeader zone_5_act_dummy_bg1;
-extern struct MapHeader zone_5_act_special_fg0;
-extern struct MapHeader zone_5_act_special_fg1;
-extern struct MapHeader zone_5_act_special_bg0;
-extern struct MapHeader zone_5_act_special_bg1;
-extern struct MapHeader zone_5_act_hub_fg0;
-extern struct MapHeader zone_5_act_hub_fg1;
-extern struct MapHeader zone_5_act_hub_bg0;
-extern struct MapHeader zone_5_act_hub_bg1;
-extern struct MapHeader zone_5_act_1_fg0;
-extern struct MapHeader zone_5_act_1_fg1;
-extern struct MapHeader zone_5_act_1_bg0;
-extern struct MapHeader zone_5_act_1_bg1;
-extern struct MapHeader zone_5_act_2_fg0;
-extern struct MapHeader zone_5_act_2_fg1;
-extern struct MapHeader zone_5_act_2_bg0;
-extern struct MapHeader zone_5_act_2_bg1;
-extern struct MapHeader zone_5_act_3_fg0;
-extern struct MapHeader zone_5_act_3_fg1;
-extern struct MapHeader zone_5_act_3_bg0;
-extern struct MapHeader zone_5_act_3_bg1;
-extern struct MapHeader zone_5_act_4_fg0;
-extern struct MapHeader zone_5_act_4_fg1;
-extern struct MapHeader zone_5_act_4_bg0;
-extern struct MapHeader zone_5_act_4_bg1;
-extern struct MapHeader zone_5_act_boss_fg0;
-extern struct MapHeader zone_5_act_boss_fg1;
-extern struct MapHeader zone_5_act_boss_bg0;
-extern struct MapHeader zone_5_act_boss_bg1;
-extern struct MapHeader zone_5_act_bonus_capsule_fg0;
-extern struct MapHeader zone_5_act_bonus_capsule_fg1;
-extern struct MapHeader zone_5_act_bonus_capsule_bg0;
-extern struct MapHeader zone_5_act_bonus_capsule_bg1;
-extern struct MapHeader zone_5_act_bonus_enemy_fg0;
-extern struct MapHeader zone_5_act_bonus_enemy_fg1;
-extern struct MapHeader zone_5_act_bonus_enemy_bg0;
-extern struct MapHeader zone_5_act_bonus_enemy_bg1;
-extern struct MapHeader zone_6_act_dummy_fg0;
-extern struct MapHeader zone_6_act_dummy_fg1;
-extern struct MapHeader zone_6_act_dummy_bg0;
-extern struct MapHeader zone_6_act_dummy_bg1;
-extern struct MapHeader zone_6_act_special_fg0;
-extern struct MapHeader zone_6_act_special_fg1;
-extern struct MapHeader zone_6_act_special_bg0;
-extern struct MapHeader zone_6_act_special_bg1;
-extern struct MapHeader zone_6_act_hub_fg0;
-extern struct MapHeader zone_6_act_hub_fg1;
-extern struct MapHeader zone_6_act_hub_bg0;
-extern struct MapHeader zone_6_act_hub_bg1;
-extern struct MapHeader zone_6_act_1_fg0;
-extern struct MapHeader zone_6_act_1_fg1;
-extern struct MapHeader zone_6_act_1_bg0;
-extern struct MapHeader zone_6_act_1_bg1;
-extern struct MapHeader zone_6_act_2_fg0;
-extern struct MapHeader zone_6_act_2_fg1;
-extern struct MapHeader zone_6_act_2_bg0;
-extern struct MapHeader zone_6_act_2_bg1;
-extern struct MapHeader zone_6_act_3_fg0;
-extern struct MapHeader zone_6_act_3_fg1;
-extern struct MapHeader zone_6_act_3_bg0;
-extern struct MapHeader zone_6_act_3_bg1;
-extern struct MapHeader zone_6_act_4_fg0;
-extern struct MapHeader zone_6_act_4_fg1;
-extern struct MapHeader zone_6_act_4_bg0;
-extern struct MapHeader zone_6_act_4_bg1;
-extern struct MapHeader zone_6_act_boss_fg0;
-extern struct MapHeader zone_6_act_boss_fg1;
-extern struct MapHeader zone_6_act_boss_bg0;
-extern struct MapHeader zone_6_act_boss_bg1;
-extern struct MapHeader zone_6_act_bonus_capsule_fg0;
-extern struct MapHeader zone_6_act_bonus_capsule_fg1;
-extern struct MapHeader zone_6_act_bonus_capsule_bg0;
-extern struct MapHeader zone_6_act_bonus_capsule_bg1;
-extern struct MapHeader zone_6_act_bonus_enemy_fg0;
-extern struct MapHeader zone_6_act_bonus_enemy_fg1;
-extern struct MapHeader zone_6_act_bonus_enemy_bg0;
-extern struct MapHeader zone_6_act_bonus_enemy_bg1;
-extern struct MapHeader zone_7_act_dummy_fg0;
-extern struct MapHeader zone_7_act_dummy_fg1;
-extern struct MapHeader zone_7_act_dummy_bg0;
-extern struct MapHeader zone_7_act_dummy_bg1;
-extern struct MapHeader zone_7_act_special_fg0;
-extern struct MapHeader zone_7_act_special_fg1;
-extern struct MapHeader zone_7_act_special_bg0;
-extern struct MapHeader zone_7_act_special_bg1;
-extern struct MapHeader zone_7_act_hub_fg0;
-extern struct MapHeader zone_7_act_hub_fg1;
-extern struct MapHeader zone_7_act_hub_bg0;
-extern struct MapHeader zone_7_act_hub_bg1;
-extern struct MapHeader zone_7_act_1_fg0;
-extern struct MapHeader zone_7_act_1_fg1;
-extern struct MapHeader zone_7_act_1_bg0;
-extern struct MapHeader zone_7_act_1_bg1;
-extern struct MapHeader zone_7_act_2_fg0;
-extern struct MapHeader zone_7_act_2_fg1;
-extern struct MapHeader zone_7_act_2_bg0;
-extern struct MapHeader zone_7_act_2_bg1;
-extern struct MapHeader zone_7_act_3_fg0;
-extern struct MapHeader zone_7_act_3_fg1;
-extern struct MapHeader zone_7_act_3_bg0;
-extern struct MapHeader zone_7_act_3_bg1;
-extern struct MapHeader zone_7_act_4_fg0;
-extern struct MapHeader zone_7_act_4_fg1;
-extern struct MapHeader zone_7_act_4_bg0;
-extern struct MapHeader zone_7_act_4_bg1;
-extern struct MapHeader zone_7_act_boss_fg0;
-extern struct MapHeader zone_7_act_boss_fg1;
-extern struct MapHeader zone_7_act_boss_bg0;
-extern struct MapHeader zone_7_act_boss_bg1;
-extern struct MapHeader zone_7_act_bonus_capsule_fg0;
-extern struct MapHeader zone_7_act_bonus_capsule_fg1;
-extern struct MapHeader zone_7_act_bonus_capsule_bg0;
-extern struct MapHeader zone_7_act_bonus_capsule_bg1;
-extern struct MapHeader zone_7_act_bonus_enemy_fg0;
-extern struct MapHeader zone_7_act_bonus_enemy_fg1;
-extern struct MapHeader zone_7_act_bonus_enemy_bg0;
-extern struct MapHeader zone_7_act_bonus_enemy_bg1;
-extern struct MapHeader zone_final_act_dummy_fg0;
-extern struct MapHeader zone_final_act_dummy_fg1;
-extern struct MapHeader zone_final_act_dummy_bg0;
-extern struct MapHeader zone_final_act_dummy_bg1;
-extern struct MapHeader zone_final_act_altar_emerald_fg0;
-extern struct MapHeader zone_final_act_altar_emerald_fg1;
-extern struct MapHeader zone_final_act_altar_emerald_bg0;
-extern struct MapHeader zone_final_act_altar_emerald_bg1;
-extern struct MapHeader zone_final_act_nonaggression_fg0;
-extern struct MapHeader zone_final_act_nonaggression_fg1;
-extern struct MapHeader zone_final_act_nonaggression_bg0;
-extern struct MapHeader zone_final_act_nonaggression_bg1;
-extern struct MapHeader unknown_292;
-extern struct MapHeader unknown_293;
-extern struct MapHeader unknown_294;
-extern struct MapHeader unknown_295;
-extern struct MapHeader unknown_296;
-extern struct MapHeader unknown_297;
-extern struct MapHeader unknown_298;
-extern struct MapHeader unknown_299;
-extern struct MapHeader unknown_300;
-extern struct MapHeader unknown_301;
-extern struct MapHeader unknown_302;
-extern struct MapHeader unknown_303;
-extern struct MapHeader unknown_304;
-extern struct MapHeader master_emerald_altar;
-extern struct MapHeader altar_emerald_bg_copy;
-extern struct MapHeader unknown_307;
-extern struct MapHeader unknown_308;
-extern struct MapHeader unknown_309;
-extern struct MapHeader unknown_310;
-extern struct MapHeader unknown_311;
-extern struct MapHeader unknown_312;
-extern struct MapHeader unknown_313;
-extern struct MapHeader unknown_314;
-extern struct MapHeader unknown_315;
-extern struct MapHeader unknown_316;
-extern struct MapHeader unknown_317;
-extern struct MapHeader unknown_318;
-extern struct MapHeader unknown_319;
-extern struct MapHeader unknown_320;
-extern struct MapHeader unknown_321;
-extern struct MapHeader unknown_322;
-extern struct MapHeader unknown_323;
-extern struct MapHeader unknown_324;
-extern struct MapHeader unknown_325;
-extern struct MapHeader unknown_326;
-extern struct MapHeader unknown_327;
-extern struct MapHeader unknown_328;
-extern struct MapHeader unknown_329;
-extern struct MapHeader unknown_330;
-extern struct MapHeader unknown_331;
-extern struct MapHeader unknown_332;
-extern struct MapHeader unknown_333;
-extern struct MapHeader unknown_334;
-extern struct MapHeader unknown_335;
-extern struct MapHeader unknown_336;
-extern struct MapHeader unknown_337;
-extern struct MapHeader unknown_338;
-extern struct MapHeader unknown_339;
-extern struct MapHeader unknown_340;
-extern struct MapHeader unknown_341;
-extern struct MapHeader unknown_342;
-extern struct MapHeader unknown_343;
-extern struct MapHeader unknown_344;
-extern struct MapHeader unknown_345;
-extern struct MapHeader unknown_346;
-extern struct MapHeader unknown_347;
-extern struct MapHeader unknown_348;
-extern struct MapHeader unknown_349;
-extern struct MapHeader unknown_350;
-extern struct MapHeader unknown_351;
-extern struct MapHeader unknown_352;
-extern struct MapHeader unknown_353;
-extern struct MapHeader unknown_354;
-extern struct MapHeader unknown_355;
-extern struct MapHeader unknown_356;
-extern struct MapHeader unknown_357;
-extern struct MapHeader unknown_358;
-extern struct MapHeader unknown_359;
-extern struct MapHeader unknown_360;
-extern struct MapHeader unknown_361;
-extern struct MapHeader unknown_362;
-extern struct MapHeader unknown_363;
-extern struct MapHeader unknown_364;
-extern struct MapHeader unknown_365;
-extern struct MapHeader unknown_366;
-extern struct MapHeader unknown_367;
-extern struct MapHeader unknown_368;
-extern struct MapHeader unknown_369;
-extern struct MapHeader unknown_370;
-extern struct MapHeader unknown_371;
-extern struct MapHeader unknown_372;
-extern struct MapHeader unknown_373;
-extern struct MapHeader unknown_374;
-extern struct MapHeader unknown_375;
-extern struct MapHeader unknown_376;
-extern struct MapHeader unknown_377;
-extern struct MapHeader unknown_378;
-extern struct MapHeader unknown_379;
-extern struct MapHeader unknown_380;
-extern struct MapHeader unknown_381;
-extern struct MapHeader unknown_382;
-extern struct MapHeader unknown_383;
-extern struct MapHeader unknown_384;
-extern struct MapHeader unknown_385;
-extern struct MapHeader unknown_386;
-extern struct MapHeader unknown_387;
-extern struct MapHeader unknown_388;
-extern struct MapHeader unknown_389;
-extern struct MapHeader unknown_390;
-extern struct MapHeader unknown_391;
-extern struct MapHeader unknown_392;
-extern struct MapHeader unknown_393;
-extern struct MapHeader unknown_394;
-extern struct MapHeader unknown_395;
-extern struct MapHeader unknown_396;
-extern struct MapHeader notification_please_wait_jp;
-extern struct MapHeader notification_please_wait_en;
-extern struct MapHeader notification_please_wait_de;
-extern struct MapHeader notification_please_wait_fr;
-extern struct MapHeader notification_please_wait_es;
-extern struct MapHeader notification_please_wait_it;
-extern struct MapHeader notification_unlocked_knuckles_jp;
-extern struct MapHeader notification_unlocked_knuckles_en;
-extern struct MapHeader notification_unlocked_knuckles_de;
-extern struct MapHeader notification_unlocked_knuckles_fr;
-extern struct MapHeader notification_unlocked_knuckles_es;
-extern struct MapHeader notification_unlocked_knuckles_it;
-extern struct MapHeader notification_unlocked_cream_jp;
-extern struct MapHeader notification_unlocked_cream_en;
-extern struct MapHeader notification_unlocked_cream_de;
-extern struct MapHeader notification_unlocked_cream_fr;
-extern struct MapHeader notification_unlocked_cream_es;
-extern struct MapHeader notification_unlocked_cream_it;
-extern struct MapHeader notification_unlocked_amy_jp;
-extern struct MapHeader notification_unlocked_amy_en;
-extern struct MapHeader notification_unlocked_amy_de;
-extern struct MapHeader notification_unlocked_amy_fr;
-extern struct MapHeader notification_unlocked_amy_es;
-extern struct MapHeader notification_unlocked_amy_it;
-extern struct MapHeader unknown_421;
-extern struct MapHeader unknown_422;
-extern struct MapHeader unknown_423;
-extern struct MapHeader unknown_424;
-extern struct MapHeader unknown_425;
-extern struct MapHeader unknown_426;
-extern struct MapHeader unknown_427;
-extern struct MapHeader unknown_428;
-extern struct MapHeader unknown_429;
-extern struct MapHeader unknown_430;
-extern struct MapHeader unknown_431;
-extern struct MapHeader unknown_432;
-extern struct MapHeader unknown_433;
-extern struct MapHeader unknown_434;
-extern struct MapHeader unknown_435;
-extern struct MapHeader unknown_436;
-extern struct MapHeader unknown_437;
-extern struct MapHeader unknown_438;
-extern struct MapHeader unknown_439;
-extern struct MapHeader unknown_440;
-extern struct MapHeader unknown_441;
-extern struct MapHeader unknown_442;
-extern struct MapHeader unknown_443;
-extern struct MapHeader unknown_444;
-extern struct MapHeader unknown_445;
-extern struct MapHeader unknown_446;
-extern struct MapHeader notification_chao_map_jp;
-extern struct MapHeader notification_chao_map_en;
-extern struct MapHeader notification_chao_map_de;
-extern struct MapHeader notification_chao_map_fr;
-extern struct MapHeader notification_chao_map_es;
-extern struct MapHeader notification_chao_map_it;
-extern struct MapHeader unknown_453;
-extern struct MapHeader unknown_454;
-extern struct MapHeader instructions_bonus_capsule_jp;
-extern struct MapHeader instructions_bonus_capsule_en;
-extern struct MapHeader instructions_bonus_capsule_de;
-extern struct MapHeader instructions_bonus_capsule_fr;
-extern struct MapHeader instructions_bonus_capsule_es;
-extern struct MapHeader instructions_bonus_capsule_it;
-extern struct MapHeader instructions_bonus_enemies_jp;
-extern struct MapHeader instructions_bonus_enemies_en;
-extern struct MapHeader instructions_bonus_enemies_de;
-extern struct MapHeader instructions_bonus_enemies_fr;
-extern struct MapHeader instructions_bonus_enemies_es;
-extern struct MapHeader instructions_bonus_enemies_it;
-extern struct MapHeader hyper_eggrobo;
-extern struct MapHeader unknown_laser_beam;
+extern struct StageMapHeader zone_1_act_dummy_fg0;
+extern struct StageMapHeader zone_1_act_dummy_fg1;
+extern struct StageMapHeader zone_1_act_dummy_bg0;
+extern struct StageMapHeader zone_1_act_dummy_bg1;
+extern struct StageMapHeader kStageMap1ActSpecialFg0;
+extern struct StageMapHeader kStageMap1ActSpecialFg1;
+extern const TilemapAsset kStageMap1ActSpecialBg0;
+extern struct StageMapHeader zone_1_act_special_bg1;
+extern struct StageMapHeader kStageMap1ActHubFg0;
+extern struct StageMapHeader kStageMap1ActHubFg1;
+extern struct StageMapHeader kStageMap1ActHubBg0;
+extern struct StageMapHeader zone_1_act_hub_bg1;
+extern struct StageMapHeader kStageMap1Act1Fg0;
+extern struct StageMapHeader kStageMap1Act1Fg1;
+extern struct StageMapHeader kStageMap1Act1Bg0;
+extern struct StageMapHeader kStageMap1Act1Bg1;
+extern struct StageMapHeader kStageMap1Act2Fg0;
+extern struct StageMapHeader kStageMap1Act2Fg1;
+extern struct StageMapHeader zone_1_act_2_bg0;
+extern struct StageMapHeader zone_1_act_2_bg1;
+extern struct StageMapHeader kStageMap1Act3Fg0;
+extern struct StageMapHeader kStageMap1Act3Fg1;
+extern struct StageMapHeader zone_1_act_3_bg0;
+extern struct StageMapHeader zone_1_act_3_bg1;
+extern struct StageMapHeader zone_1_act_4_fg0;
+extern struct StageMapHeader zone_1_act_4_fg1;
+extern struct StageMapHeader zone_1_act_4_bg0;
+extern struct StageMapHeader zone_1_act_4_bg1;
+extern struct StageMapHeader kStageMap1ActBossFg0;
+extern struct StageMapHeader kStageMap1ActBossFg1;
+extern struct StageMapHeader zone_1_act_boss_bg0;
+extern struct StageMapHeader zone_1_act_boss_bg1;
+extern struct StageMapHeader kStageMap1ActBonusCapsuleFg0;
+extern struct StageMapHeader kStageMap1ActBonusCapsuleFg1;
+extern struct StageMapHeader kStageMap1ActBonusCapsuleBg0;
+extern struct StageMapHeader zone_1_act_bonus_capsule_bg1;
+extern struct StageMapHeader kStageMap1ActBonusEnemyFg0;
+extern struct StageMapHeader kStageMap1ActBonusEnemyFg1;
+extern struct StageMapHeader zone_1_act_bonus_enemy_bg0;
+extern struct StageMapHeader zone_1_act_bonus_enemy_bg1;
+extern struct StageMapHeader zone_2_act_dummy_fg0;
+extern struct StageMapHeader zone_2_act_dummy_fg1;
+extern struct StageMapHeader zone_2_act_dummy_bg0;
+extern struct StageMapHeader zone_2_act_dummy_bg1;
+extern struct StageMapHeader kStageMap2ActSpecialFg0;
+extern struct StageMapHeader kStageMap2ActSpecialFg1;
+extern struct StageMapHeader kStageMap2ActSpecialBg0;
+extern struct StageMapHeader zone_2_act_special_bg1;
+extern struct StageMapHeader kStageMap2ActHubFg0;
+extern struct StageMapHeader kStageMap2ActHubFg1;
+extern struct StageMapHeader kStageMap2ActHubBg0;
+extern struct StageMapHeader zone_2_act_hub_bg1;
+extern struct StageMapHeader kStageMap2Act1Fg0;
+extern struct StageMapHeader kStageMap2Act1Fg1;
+extern struct StageMapHeader kStageMap2Act1Bg0;
+extern struct StageMapHeader kStageMap2Act1Bg1;
+extern struct StageMapHeader kStageMap2Act2Fg0;
+extern struct StageMapHeader kStageMap2Act2Fg1;
+extern struct StageMapHeader zone_2_act_2_bg0;
+extern struct StageMapHeader zone_2_act_2_bg1;
+extern struct StageMapHeader kStageMap2Act3Fg0;
+extern struct StageMapHeader kStageMap2Act3Fg1;
+extern struct StageMapHeader zone_2_act_3_bg0;
+extern struct StageMapHeader zone_2_act_3_bg1;
+extern struct StageMapHeader zone_2_act_4_fg0;
+extern struct StageMapHeader zone_2_act_4_fg1;
+extern struct StageMapHeader zone_2_act_4_bg0;
+extern struct StageMapHeader zone_2_act_4_bg1;
+extern struct StageMapHeader kStageMap2ActBossFg0;
+extern struct StageMapHeader kStageMap2ActBossFg1;
+extern struct StageMapHeader zone_2_act_boss_bg0;
+extern struct StageMapHeader zone_2_act_boss_bg1;
+extern struct StageMapHeader zone_2_act_bonus_capsule_fg0;
+extern struct StageMapHeader zone_2_act_bonus_capsule_fg1;
+extern struct StageMapHeader zone_2_act_bonus_capsule_bg0;
+extern struct StageMapHeader zone_2_act_bonus_capsule_bg1;
+extern struct StageMapHeader kStageMap2ActBonusEnemyFg0;
+extern struct StageMapHeader kStageMap2ActBonusEnemyFg1;
+extern struct StageMapHeader zone_2_act_bonus_enemy_bg0;
+extern struct StageMapHeader zone_2_act_bonus_enemy_bg1;
+extern struct StageMapHeader zone_3_act_dummy_fg0;
+extern struct StageMapHeader zone_3_act_dummy_fg1;
+extern struct StageMapHeader zone_3_act_dummy_bg0;
+extern struct StageMapHeader zone_3_act_dummy_bg1;
+extern struct StageMapHeader zone_3_act_special_fg0;
+extern struct StageMapHeader zone_3_act_special_fg1;
+extern struct StageMapHeader zone_3_act_special_bg0;
+extern struct StageMapHeader zone_3_act_special_bg1;
+extern struct StageMapHeader kStageMap3ActHubFg0;
+extern struct StageMapHeader kStageMap3ActHubFg1;
+extern struct StageMapHeader kStageMap3ActHubBg0;
+extern struct StageMapHeader zone_3_act_hub_bg1;
+extern struct StageMapHeader kStageMap3Act1Fg0;
+extern struct StageMapHeader kStageMap3Act1Fg1;
+extern struct StageMapHeader kStageMap3Act1Bg0;
+extern struct StageMapHeader kStageMap3Act1Bg1;
+extern struct StageMapHeader kStageMap3Act2Fg0;
+extern struct StageMapHeader kStageMap3Act2Fg1;
+extern struct StageMapHeader zone_3_act_2_bg0;
+extern struct StageMapHeader zone_3_act_2_bg1;
+extern struct StageMapHeader kStageMap3Act3Fg0;
+extern struct StageMapHeader kStageMap3Act3Fg1;
+extern struct StageMapHeader zone_3_act_3_bg0;
+extern struct StageMapHeader zone_3_act_3_bg1;
+extern struct StageMapHeader zone_3_act_4_fg0;
+extern struct StageMapHeader zone_3_act_4_fg1;
+extern struct StageMapHeader zone_3_act_4_bg0;
+extern struct StageMapHeader zone_3_act_4_bg1;
+extern struct StageMapHeader kStageMap3ActBossFg0;
+extern struct StageMapHeader kStageMap3ActBossFg1;
+extern struct StageMapHeader zone_3_act_boss_bg0;
+extern struct StageMapHeader zone_3_act_boss_bg1;
+extern struct StageMapHeader zone_3_act_bonus_capsule_fg0;
+extern struct StageMapHeader zone_3_act_bonus_capsule_fg1;
+extern struct StageMapHeader zone_3_act_bonus_capsule_bg0;
+extern struct StageMapHeader zone_3_act_bonus_capsule_bg1;
+extern struct StageMapHeader kStageMap3ActBonusEnemyFg0;
+extern struct StageMapHeader kStageMap3ActBonusEnemyFg1;
+extern struct StageMapHeader zone_3_act_bonus_enemy_bg0;
+extern struct StageMapHeader zone_3_act_bonus_enemy_bg1;
+extern struct StageMapHeader zone_4_act_dummy_fg0;
+extern struct StageMapHeader zone_4_act_dummy_fg1;
+extern struct StageMapHeader zone_4_act_dummy_bg0;
+extern struct StageMapHeader zone_4_act_dummy_bg1;
+extern struct StageMapHeader zone_4_act_special_fg0;
+extern struct StageMapHeader zone_4_act_special_fg1;
+extern struct StageMapHeader zone_4_act_special_bg0;
+extern struct StageMapHeader zone_4_act_special_bg1;
+extern struct StageMapHeader kStageMap4ActHubFg0;
+extern struct StageMapHeader kStageMap4ActHubFg1;
+extern struct StageMapHeader kStageMap4ActHubBg0;
+extern struct StageMapHeader zone_4_act_hub_bg1;
+extern struct StageMapHeader kStageMap4Act1Fg0;
+extern struct StageMapHeader kStageMap4Act1Fg1;
+extern struct StageMapHeader kStageMap4Act1Bg0;
+extern struct StageMapHeader kStageMap4Act1Bg1;
+extern struct StageMapHeader kStageMap4Act2Fg0;
+extern struct StageMapHeader kStageMap4Act2Fg1;
+extern struct StageMapHeader zone_4_act_2_bg0;
+extern struct StageMapHeader zone_4_act_2_bg1;
+extern struct StageMapHeader kStageMap4Act3Fg0;
+extern struct StageMapHeader kStageMap4Act3Fg1;
+extern struct StageMapHeader zone_4_act_3_bg0;
+extern struct StageMapHeader zone_4_act_3_bg1;
+extern struct StageMapHeader zone_4_act_4_fg0;
+extern struct StageMapHeader zone_4_act_4_fg1;
+extern struct StageMapHeader zone_4_act_4_bg0;
+extern struct StageMapHeader zone_4_act_4_bg1;
+extern struct StageMapHeader kStageMap4ActBossFg0;
+extern struct StageMapHeader kStageMap4ActBossFg1;
+extern struct StageMapHeader zone_4_act_boss_bg0;
+extern struct StageMapHeader zone_4_act_boss_bg1;
+extern struct StageMapHeader zone_4_act_bonus_capsule_fg0;
+extern struct StageMapHeader zone_4_act_bonus_capsule_fg1;
+extern struct StageMapHeader zone_4_act_bonus_capsule_bg0;
+extern struct StageMapHeader zone_4_act_bonus_capsule_bg1;
+extern struct StageMapHeader kStageMap4ActBonusEnemyFg0;
+extern struct StageMapHeader kStageMap4ActBonusEnemyFg1;
+extern struct StageMapHeader zone_4_act_bonus_enemy_bg0;
+extern struct StageMapHeader zone_4_act_bonus_enemy_bg1;
+extern struct StageMapHeader zone_5_act_dummy_fg0;
+extern struct StageMapHeader zone_5_act_dummy_fg1;
+extern struct StageMapHeader zone_5_act_dummy_bg0;
+extern struct StageMapHeader zone_5_act_dummy_bg1;
+extern struct StageMapHeader zone_5_act_special_fg0;
+extern struct StageMapHeader zone_5_act_special_fg1;
+extern struct StageMapHeader zone_5_act_special_bg0;
+extern struct StageMapHeader zone_5_act_special_bg1;
+extern struct StageMapHeader kStageMap5ActHubFg0;
+extern struct StageMapHeader kStageMap5ActHubFg1;
+extern struct StageMapHeader kStageMap5ActHubBg0;
+extern struct StageMapHeader zone_5_act_hub_bg1;
+extern struct StageMapHeader kStageMap5Act1Fg0;
+extern struct StageMapHeader kStageMap5Act1Fg1;
+extern struct StageMapHeader kStageMap5Act1Bg0;
+extern struct StageMapHeader kStageMap5Act1Bg1;
+extern struct StageMapHeader kStageMap5Act2Fg0;
+extern struct StageMapHeader kStageMap5Act2Fg1;
+extern struct StageMapHeader zone_5_act_2_bg0;
+extern struct StageMapHeader zone_5_act_2_bg1;
+extern struct StageMapHeader kStageMap5Act3Fg0;
+extern struct StageMapHeader kStageMap5Act3Fg1;
+extern struct StageMapHeader zone_5_act_3_bg0;
+extern struct StageMapHeader zone_5_act_3_bg1;
+extern struct StageMapHeader zone_5_act_4_fg0;
+extern struct StageMapHeader zone_5_act_4_fg1;
+extern struct StageMapHeader zone_5_act_4_bg0;
+extern struct StageMapHeader zone_5_act_4_bg1;
+extern struct StageMapHeader kStageMap5ActBossFg0;
+extern struct StageMapHeader kStageMap5ActBossFg1;
+extern struct StageMapHeader kStageMap5ActBossBg0;
+extern struct StageMapHeader zone_5_act_boss_bg1;
+extern struct StageMapHeader zone_5_act_bonus_capsule_fg0;
+extern struct StageMapHeader zone_5_act_bonus_capsule_fg1;
+extern struct StageMapHeader zone_5_act_bonus_capsule_bg0;
+extern struct StageMapHeader zone_5_act_bonus_capsule_bg1;
+extern struct StageMapHeader kStageMap5ActBonusEnemyFg0;
+extern struct StageMapHeader kStageMap5ActBonusEnemyFg1;
+extern struct StageMapHeader zone_5_act_bonus_enemy_bg0;
+extern struct StageMapHeader zone_5_act_bonus_enemy_bg1;
+extern struct StageMapHeader zone_6_act_dummy_fg0;
+extern struct StageMapHeader zone_6_act_dummy_fg1;
+extern struct StageMapHeader zone_6_act_dummy_bg0;
+extern struct StageMapHeader zone_6_act_dummy_bg1;
+extern struct StageMapHeader zone_6_act_special_fg0;
+extern struct StageMapHeader zone_6_act_special_fg1;
+extern struct StageMapHeader zone_6_act_special_bg0;
+extern struct StageMapHeader zone_6_act_special_bg1;
+extern struct StageMapHeader kStageMap6ActHubFg0;
+extern struct StageMapHeader kStageMap6ActHubFg1;
+extern struct StageMapHeader kStageMap6ActHubBg0;
+extern struct StageMapHeader zone_6_act_hub_bg1;
+extern struct StageMapHeader kStageMap6Act1Fg0;
+extern struct StageMapHeader kStageMap6Act1Fg1;
+extern struct StageMapHeader kStageMap6Act1Bg0;
+extern struct StageMapHeader kStageMap6Act1Bg1;
+extern struct StageMapHeader kStageMap6Act2Fg0;
+extern struct StageMapHeader kStageMap6Act2Fg1;
+extern struct StageMapHeader zone_6_act_2_bg0;
+extern struct StageMapHeader zone_6_act_2_bg1;
+extern struct StageMapHeader kStageMap6Act3Fg0;
+extern struct StageMapHeader kStageMap6Act3Fg1;
+extern struct StageMapHeader zone_6_act_3_bg0;
+extern struct StageMapHeader zone_6_act_3_bg1;
+extern struct StageMapHeader zone_6_act_4_fg0;
+extern struct StageMapHeader zone_6_act_4_fg1;
+extern struct StageMapHeader zone_6_act_4_bg0;
+extern struct StageMapHeader zone_6_act_4_bg1;
+extern struct StageMapHeader kStageMap6ActBossFg0;
+extern struct StageMapHeader kStageMap6ActBossFg1;
+extern struct StageMapHeader zone_6_act_boss_bg0;
+extern struct StageMapHeader zone_6_act_boss_bg1;
+extern struct StageMapHeader zone_6_act_bonus_capsule_fg0;
+extern struct StageMapHeader zone_6_act_bonus_capsule_fg1;
+extern struct StageMapHeader zone_6_act_bonus_capsule_bg0;
+extern struct StageMapHeader zone_6_act_bonus_capsule_bg1;
+extern struct StageMapHeader kStageMap6ActBonusEnemyFg0;
+extern struct StageMapHeader kStageMap6ActBonusEnemyFg1;
+extern struct StageMapHeader zone_6_act_bonus_enemy_bg0;
+extern struct StageMapHeader zone_6_act_bonus_enemy_bg1;
+extern struct StageMapHeader zone_7_act_dummy_fg0;
+extern struct StageMapHeader zone_7_act_dummy_fg1;
+extern struct StageMapHeader zone_7_act_dummy_bg0;
+extern struct StageMapHeader zone_7_act_dummy_bg1;
+extern struct StageMapHeader zone_7_act_special_fg0;
+extern struct StageMapHeader zone_7_act_special_fg1;
+extern struct StageMapHeader zone_7_act_special_bg0;
+extern struct StageMapHeader zone_7_act_special_bg1;
+extern struct StageMapHeader kStageMap7ActHubFg0;
+extern struct StageMapHeader kStageMap7ActHubFg1;
+extern struct StageMapHeader kStageMap7ActHubBg0;
+extern struct StageMapHeader zone_7_act_hub_bg1;
+extern struct StageMapHeader kStageMap7Act1Fg0;
+extern struct StageMapHeader kStageMap7Act1Fg1;
+extern struct StageMapHeader kStageMap7Act1Bg0;
+extern struct StageMapHeader zone_7_act_1_bg1;
+extern struct StageMapHeader kStageMap7Act2Fg0;
+extern struct StageMapHeader kStageMap7Act2Fg1;
+extern struct StageMapHeader zone_7_act_2_bg0;
+extern struct StageMapHeader zone_7_act_2_bg1;
+extern struct StageMapHeader kStageMap7Act3Fg0;
+extern struct StageMapHeader kStageMap7Act3Fg1;
+extern struct StageMapHeader zone_7_act_3_bg0;
+extern struct StageMapHeader zone_7_act_3_bg1;
+extern struct StageMapHeader zone_7_act_4_fg0;
+extern struct StageMapHeader zone_7_act_4_fg1;
+extern struct StageMapHeader zone_7_act_4_bg0;
+extern struct StageMapHeader zone_7_act_4_bg1;
+extern struct StageMapHeader kStageMap7ActBossFg0;
+extern struct StageMapHeader kStageMap7ActBossFg1;
+extern struct StageMapHeader kStageMap7ActBossBg0;
+extern struct StageMapHeader kStageMap7ActBossBg1;
+extern struct StageMapHeader zone_7_act_bonus_capsule_fg0;
+extern struct StageMapHeader zone_7_act_bonus_capsule_fg1;
+extern struct StageMapHeader zone_7_act_bonus_capsule_bg0;
+extern struct StageMapHeader zone_7_act_bonus_capsule_bg1;
+extern struct StageMapHeader kStageMap7ActBonusEnemyFg0;
+extern struct StageMapHeader kStageMap7ActBonusEnemyFg1;
+extern struct StageMapHeader zone_7_act_bonus_enemy_bg0;
+extern struct StageMapHeader zone_7_act_bonus_enemy_bg1;
+extern struct StageMapHeader zone_final_act_dummy_fg0;
+extern struct StageMapHeader zone_final_act_dummy_fg1;
+extern struct StageMapHeader zone_final_act_dummy_bg0;
+extern struct StageMapHeader zone_final_act_dummy_bg1;
+extern struct StageMapHeader kStageMapFinalActAltarEmeraldFg0;
+extern struct StageMapHeader kStageMapFinalActAltarEmeraldFg1;
+extern struct StageMapHeader kStageMapFinalActAltarEmeraldBg0;
+extern struct StageMapHeader zone_final_act_altar_emerald_bg1;
+extern struct StageMapHeader kStageMapFinalActNonaggressionFg0;
+extern struct StageMapHeader kStageMapFinalActNonaggressionFg1;
+extern struct StageMapHeader kStageMapFinalActNonaggressionBg0;
+extern struct StageMapHeader kStageMapFinalActNonaggressionBg1;
+extern struct StageMapHeader kTilemapTitleScreenBg0;
+extern struct StageMapHeader kTilemapUnreferenced293;
+extern struct StageMapHeader kTilemapUnreferenced294;
+extern struct StageMapHeader kTilemapUnreferenced295;
+extern struct StageMapHeader kTilemapUnreferenced296;
+extern struct StageMapHeader kTilemapUnreferenced297;
+extern struct StageMapHeader kTilemapUnreferenced298;
+extern struct StageMapHeader kTilemapOpeningBg1A;
+extern struct StageMapHeader kTilemapOpeningBg2A;
+extern struct StageMapHeader kTilemapOpeningBg2B;
+extern struct StageMapHeader kTilemapOpeningBg1B;
+extern struct StageMapHeader kTilemapOpeningBg0A;
+extern struct StageMapHeader kTilemapOpeningBg2C;
+extern struct StageMapHeader kMasterEmeraldAltar;
+extern struct StageMapHeader altar_emerald_bg_copy;
+extern struct StageMapHeader kTilemapCreditsBgA;
+extern struct StageMapHeader kTilemapUnreferenced308;
+extern struct StageMapHeader kTilemapUnreferenced309;
+extern struct StageMapHeader kTilemapUnreferenced310;
+extern struct StageMapHeader kTilemapUnreferenced311;
+extern struct StageMapHeader kTilemapUnreferenced312;
+extern struct StageMapHeader kTilemapUnreferenced313;
+extern struct StageMapHeader kTilemapUnreferenced314;
+extern struct StageMapHeader kTilemapUnreferenced315;
+extern struct StageMapHeader kTilemapUnreferenced316;
+extern struct StageMapHeader kTilemapUnreferenced317;
+extern struct StageMapHeader kTilemapUnreferenced318;
+extern struct StageMapHeader kTilemapUnreferenced319;
+extern struct StageMapHeader kTilemapCreditsBgB;
+extern struct StageMapHeader kTilemapUnreferenced321;
+extern struct StageMapHeader kTilemapUnreferenced322;
+extern struct StageMapHeader kTilemapUnreferenced323;
+extern struct StageMapHeader kTilemapUnreferenced324;
+extern struct StageMapHeader kTilemapUnreferenced325;
+extern struct StageMapHeader kTilemapUnreferenced326;
+extern struct StageMapHeader kTilemapUnreferenced327;
+extern struct StageMapHeader kTilemapUnreferenced328;
+extern struct StageMapHeader kTilemapUnreferenced329;
+extern struct StageMapHeader kTilemapUnreferenced330;
+extern struct StageMapHeader kTilemapUnreferenced331;
+extern struct StageMapHeader kTilemapUnreferenced332;
+extern struct StageMapHeader kTilemapUnreferenced333;
+extern struct StageMapHeader kTilemapUnreferenced334;
+extern struct StageMapHeader kTilemapUnreferenced335;
+extern struct StageMapHeader kTilemapUnreferenced336;
+extern struct StageMapHeader kTilemapUnreferenced337;
+extern struct StageMapHeader kTilemapUnreferenced338;
+extern struct StageMapHeader kTilemapUnreferenced339;
+extern struct StageMapHeader kTilemapUnreferenced340;
+extern struct StageMapHeader kTilemapUnreferenced341;
+extern struct StageMapHeader kTilemapCreditsBg1C;
+extern struct StageMapHeader kTilemapMainMenuBg0;
+extern struct StageMapHeader kTilemapMainMenuBg1;
+extern struct StageMapHeader kTilemapUnreferenced345;
+extern struct StageMapHeader kTilemapUnreferenced346;
+extern struct StageMapHeader kTilemapUnreferenced347;
+extern struct StageMapHeader kTilemapUnreferenced348;
+extern struct StageMapHeader kTilemapOptionsBg0;
+extern struct StageMapHeader kTilemapOptionsBg1;
+extern struct StageMapHeader kTilemapRecordScreenBg0;
+extern struct StageMapHeader kTilemapNameEntryBg1;
+extern struct StageMapHeader kTilemapTimeRecordBg0;
+extern struct StageMapHeader kTilemapTimeRecordBg1;
+extern struct StageMapHeader kTilemapTimeRecordBg2;
+extern struct StageMapHeader kTilemapVsRecordBg2;
+extern struct StageMapHeader kTilemapOptionsBg1Alt;
+extern struct StageMapHeader kTilemapOptionsBg2;
+extern struct StageMapHeader kTilemapTxtCharselectBackdrop;
+extern struct StageMapHeader kTilemapAffCharselectNameSonic;
+extern struct StageMapHeader kTilemapAffCharselectNameCream;
+extern struct StageMapHeader kTilemapAffCharselectNameTails;
+extern struct StageMapHeader kTilemapAffCharselectNameKnuckles;
+extern struct StageMapHeader kTilemapAffCharselectNameAmy;
+extern struct StageMapHeader kTilemapTxtCharselectNameSonic;
+extern struct StageMapHeader kTilemapTxtCharselectNameCream;
+extern struct StageMapHeader kTilemapTxtCharselectNameTails;
+extern struct StageMapHeader kTilemapTxtCharselectNameKnuckles;
+extern struct StageMapHeader kTilemapTxtCharselectNameAmy;
+extern struct StageMapHeader kTilemapAffCharselectOk;
+extern struct StageMapHeader kTilemapAffCharselectQmarks;
+extern struct StageMapHeader kTilemapCharselectNameQuestionMarks;
+extern struct StageMapHeader kTilemapMultiVsBackdrop;
+extern struct StageMapHeader kTilemapTimeRecordDetailBg;
+extern struct StageMapHeader kTilemapUnreferenced375;
+extern struct StageMapHeader kTilemapUnreferenced376;
+extern struct StageMapHeader kTilemapUnreferenced377;
+extern struct StageMapHeader kTilemapUnreferenced378;
+extern struct StageMapHeader kTilemapUnreferenced379;
+extern struct StageMapHeader kTilemapUnreferenced380;
+extern struct StageMapHeader kTilemapUnreferenced381;
+extern struct StageMapHeader kTilemapUnreferenced382;
+extern struct StageMapHeader kTilemapUnreferenced383;
+extern struct StageMapHeader kTilemapUnreferenced384;
+extern struct StageMapHeader kTilemapUnreferenced385;
+extern struct StageMapHeader kTilemapUnreferenced386;
+extern struct StageMapHeader kTilemapUnreferenced387;
+extern struct StageMapHeader kTilemapUnreferenced388;
+extern struct StageMapHeader kTilemapUnreferenced389;
+extern struct StageMapHeader kTilemapUnreferenced390;
+extern struct StageMapHeader kTilemapUnreferenced391;
+extern struct StageMapHeader kTilemapUnreferenced392;
+extern struct StageMapHeader kTilemapMultiConnectionPending;
+extern struct StageMapHeader kTilemapMultiConnectionError;
+extern struct StageMapHeader kTilemapMultiConnectionSuccess;
+extern struct StageMapHeader kTilemapMultiSinglePakTransferMaster;
+extern struct StageMapHeader kNotificationPleaseWaitJp;
+extern struct StageMapHeader kNotificationPleaseWaitEn;
+extern struct StageMapHeader kNotificationPleaseWaitDe;
+extern struct StageMapHeader kNotificationPleaseWaitFr;
+extern struct StageMapHeader kNotificationPleaseWaitEs;
+extern struct StageMapHeader kNotificationPleaseWaitIt;
+extern struct StageMapHeader kNotificationUnlockedKnucklesJp;
+extern struct StageMapHeader kNotificationUnlockedKnucklesEn;
+extern struct StageMapHeader kNotificationUnlockedKnucklesDe;
+extern struct StageMapHeader kNotificationUnlockedKnucklesFr;
+extern struct StageMapHeader kNotificationUnlockedKnucklesEs;
+extern struct StageMapHeader kNotificationUnlockedKnucklesIt;
+extern struct StageMapHeader kNotificationUnlockedCreamJp;
+extern struct StageMapHeader kNotificationUnlockedCreamEn;
+extern struct StageMapHeader kNotificationUnlockedCreamDe;
+extern struct StageMapHeader kNotificationUnlockedCreamFr;
+extern struct StageMapHeader kNotificationUnlockedCreamEs;
+extern struct StageMapHeader kNotificationUnlockedCreamIt;
+extern struct StageMapHeader kNotificationUnlockedAmyJp;
+extern struct StageMapHeader kNotificationUnlockedAmyEn;
+extern struct StageMapHeader kNotificationUnlockedAmyDe;
+extern struct StageMapHeader kNotificationUnlockedAmyFr;
+extern struct StageMapHeader kNotificationUnlockedAmyEs;
+extern struct StageMapHeader kNotificationUnlockedAmyIt;
+extern struct StageMapHeader kTilemapUnreferenced421;
+extern struct StageMapHeader kTilemapStageIntroBg;
+extern struct StageMapHeader kTilemapOpeningBg1C;
+extern struct StageMapHeader kTilemapOpeningBg2D;
+extern struct StageMapHeader kTilemapOpeningBg0B;
+extern struct StageMapHeader kTilemapOpeningBg0C;
+extern struct StageMapHeader kTilemapSpecialStageBg1;
+extern struct StageMapHeader kTilemapUnreferenced428;
+extern struct StageMapHeader kTilemapUnreferenced429;
+extern struct StageMapHeader kTilemapUnreferenced430;
+extern struct StageMapHeader kTilemapUnreferenced431;
+extern struct StageMapHeader kTilemapUnreferenced432;
+extern struct StageMapHeader kTilemapUnreferenced433;
+extern struct StageMapHeader kTilemapSpecialStageZone1Bg;
+extern struct StageMapHeader kTilemapSpecialStageZone2Bg;
+extern struct StageMapHeader kTilemapSpecialStageZone3Bg;
+extern struct StageMapHeader kTilemapSpecialStageZone4Bg;
+extern struct StageMapHeader kTilemapSpecialStageZone5Bg;
+extern struct StageMapHeader kTilemapSpecialStageZone6Bg;
+extern struct StageMapHeader kTilemapSpecialStageZone7Bg;
+extern struct StageMapHeader kTilemapChaoPlaygroundLang0;
+extern struct StageMapHeader kTilemapChaoPlaygroundLang1;
+extern struct StageMapHeader kTilemapChaoPlaygroundLang2;
+extern struct StageMapHeader kTilemapChaoPlaygroundLang3;
+extern struct StageMapHeader kTilemapChaoPlaygroundLang4;
+extern struct StageMapHeader kTilemapChaoPlaygroundLang5;
+extern struct StageMapHeader kNotificationChaoMapJp;
+extern struct StageMapHeader kNotificationChaoMapEn;
+extern struct StageMapHeader kNotificationChaoMapDe;
+extern struct StageMapHeader kNotificationChaoMapFr;
+extern struct StageMapHeader kNotificationChaoMapEs;
+extern struct StageMapHeader kNotificationChaoMapIt;
+extern struct StageMapHeader kTilemapChaoMapList;
+extern struct StageMapHeader kTilemapChaoMapBg;
+extern struct StageMapHeader kInstructionsBonusCapsuleJp;
+extern struct StageMapHeader kInstructionsBonusCapsuleEn;
+extern struct StageMapHeader kInstructionsBonusCapsuleDe;
+extern struct StageMapHeader kInstructionsBonusCapsuleFr;
+extern struct StageMapHeader kInstructionsBonusCapsuleEs;
+extern struct StageMapHeader kInstructionsBonusCapsuleIt;
+extern struct StageMapHeader kInstructionsBonusEnemiesJp;
+extern struct StageMapHeader kInstructionsBonusEnemiesEn;
+extern struct StageMapHeader kInstructionsBonusEnemiesDe;
+extern struct StageMapHeader kInstructionsBonusEnemiesFr;
+extern struct StageMapHeader kInstructionsBonusEnemiesEs;
+extern struct StageMapHeader kInstructionsBonusEnemiesIt;
+extern struct StageMapHeader kHyperEggrobo;
+extern struct StageMapHeader unknown_laser_beam;
 
-const Tilemap *const gTilemaps[] = {
+const TilemapAsset *const kTilemapRegistry[] = {
     [0] = NULL,
     [1] = NULL,
     [2] = NULL,
     [3] = NULL,
-    [4] = (Tilemap * const)&zone_1_act_special_fg0,
-    [5] = (Tilemap * const)&zone_1_act_special_fg1,
-    [6] = &zone_1_act_special_bg0,
+    [4] = (TilemapAsset * const)&kStageMap1ActSpecialFg0,
+    [5] = (TilemapAsset * const)&kStageMap1ActSpecialFg1,
+    [6] = &kStageMap1ActSpecialBg0,
     [7] = NULL,
-    [8] = (Tilemap * const)&zone_1_act_hub_fg0,
-    [9] = (Tilemap * const)&zone_1_act_hub_fg1,
-    [10] = (Tilemap * const)&zone_1_act_hub_bg0,
+    [8] = (TilemapAsset * const)&kStageMap1ActHubFg0,
+    [9] = (TilemapAsset * const)&kStageMap1ActHubFg1,
+    [10] = (TilemapAsset * const)&kStageMap1ActHubBg0,
     [11] = NULL,
-    [12] = (Tilemap * const)&zone_1_act_1_fg0,
-    [13] = (Tilemap * const)&zone_1_act_1_fg1,
-    [14] = (Tilemap * const)&zone_1_act_1_bg0,
-    [15] = (Tilemap * const)&zone_1_act_1_bg1,
-    [16] = (Tilemap * const)&zone_1_act_2_fg0,
-    [17] = (Tilemap * const)&zone_1_act_2_fg1,
-    [18] = (Tilemap * const)&zone_1_act_1_bg0,
-    [19] = (Tilemap * const)&zone_1_act_1_bg1,
-    [20] = (Tilemap * const)&zone_1_act_3_fg0,
-    [21] = (Tilemap * const)&zone_1_act_3_fg1,
-    [22] = (Tilemap * const)&zone_1_act_1_bg0,
-    [23] = (Tilemap * const)&zone_1_act_1_bg1,
+    [12] = (TilemapAsset * const)&kStageMap1Act1Fg0,
+    [13] = (TilemapAsset * const)&kStageMap1Act1Fg1,
+    [14] = (TilemapAsset * const)&kStageMap1Act1Bg0,
+    [15] = (TilemapAsset * const)&kStageMap1Act1Bg1,
+    [16] = (TilemapAsset * const)&kStageMap1Act2Fg0,
+    [17] = (TilemapAsset * const)&kStageMap1Act2Fg1,
+    [18] = (TilemapAsset * const)&kStageMap1Act1Bg0,
+    [19] = (TilemapAsset * const)&kStageMap1Act1Bg1,
+    [20] = (TilemapAsset * const)&kStageMap1Act3Fg0,
+    [21] = (TilemapAsset * const)&kStageMap1Act3Fg1,
+    [22] = (TilemapAsset * const)&kStageMap1Act1Bg0,
+    [23] = (TilemapAsset * const)&kStageMap1Act1Bg1,
     [24] = NULL,
     [25] = NULL,
     [26] = NULL,
     [27] = NULL,
-    [28] = (Tilemap * const)&zone_1_act_boss_fg0,
-    [29] = (Tilemap * const)&zone_1_act_boss_fg1,
-    [30] = (Tilemap * const)&zone_1_act_1_bg0,
+    [28] = (TilemapAsset * const)&kStageMap1ActBossFg0,
+    [29] = (TilemapAsset * const)&kStageMap1ActBossFg1,
+    [30] = (TilemapAsset * const)&kStageMap1Act1Bg0,
     [31] = NULL,
-    [32] = (Tilemap * const)&zone_1_act_bonus_capsule_fg0,
-    [33] = (Tilemap * const)&zone_1_act_bonus_capsule_fg1,
-    [34] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [32] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg0,
+    [33] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg1,
+    [34] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [35] = NULL,
-    [36] = (Tilemap * const)&zone_1_act_bonus_enemy_fg0,
-    [37] = (Tilemap * const)&zone_1_act_bonus_enemy_fg1,
-    [38] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [36] = (TilemapAsset * const)&kStageMap1ActBonusEnemyFg0,
+    [37] = (TilemapAsset * const)&kStageMap1ActBonusEnemyFg1,
+    [38] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [39] = NULL,
     [40] = NULL,
     [41] = NULL,
     [42] = NULL,
     [43] = NULL,
-    [44] = (Tilemap * const)&zone_2_act_special_fg0,
-    [45] = (Tilemap * const)&zone_2_act_special_fg1,
-    [46] = (Tilemap * const)&zone_2_act_special_bg0,
+    [44] = (TilemapAsset * const)&kStageMap2ActSpecialFg0,
+    [45] = (TilemapAsset * const)&kStageMap2ActSpecialFg1,
+    [46] = (TilemapAsset * const)&kStageMap2ActSpecialBg0,
     [47] = NULL,
-    [48] = (Tilemap * const)&zone_2_act_hub_fg0,
-    [49] = (Tilemap * const)&zone_2_act_hub_fg1,
-    [50] = (Tilemap * const)&zone_2_act_hub_bg0,
+    [48] = (TilemapAsset * const)&kStageMap2ActHubFg0,
+    [49] = (TilemapAsset * const)&kStageMap2ActHubFg1,
+    [50] = (TilemapAsset * const)&kStageMap2ActHubBg0,
     [51] = NULL,
-    [52] = (Tilemap * const)&zone_2_act_1_fg0,
-    [53] = (Tilemap * const)&zone_2_act_1_fg1,
-    [54] = (Tilemap * const)&zone_2_act_1_bg0,
-    [55] = (Tilemap * const)&zone_2_act_1_bg1,
-    [56] = (Tilemap * const)&zone_2_act_2_fg0,
-    [57] = (Tilemap * const)&zone_2_act_2_fg1,
-    [58] = (Tilemap * const)&zone_2_act_1_bg0,
-    [59] = (Tilemap * const)&zone_2_act_1_bg1,
-    [60] = (Tilemap * const)&zone_2_act_3_fg0,
-    [61] = (Tilemap * const)&zone_2_act_3_fg1,
-    [62] = (Tilemap * const)&zone_2_act_1_bg0,
-    [63] = (Tilemap * const)&zone_2_act_1_bg1,
+    [52] = (TilemapAsset * const)&kStageMap2Act1Fg0,
+    [53] = (TilemapAsset * const)&kStageMap2Act1Fg1,
+    [54] = (TilemapAsset * const)&kStageMap2Act1Bg0,
+    [55] = (TilemapAsset * const)&kStageMap2Act1Bg1,
+    [56] = (TilemapAsset * const)&kStageMap2Act2Fg0,
+    [57] = (TilemapAsset * const)&kStageMap2Act2Fg1,
+    [58] = (TilemapAsset * const)&kStageMap2Act1Bg0,
+    [59] = (TilemapAsset * const)&kStageMap2Act1Bg1,
+    [60] = (TilemapAsset * const)&kStageMap2Act3Fg0,
+    [61] = (TilemapAsset * const)&kStageMap2Act3Fg1,
+    [62] = (TilemapAsset * const)&kStageMap2Act1Bg0,
+    [63] = (TilemapAsset * const)&kStageMap2Act1Bg1,
     [64] = NULL,
     [65] = NULL,
     [66] = NULL,
     [67] = NULL,
-    [68] = (Tilemap * const)&zone_2_act_boss_fg0,
-    [69] = (Tilemap * const)&zone_2_act_boss_fg1,
-    [70] = (Tilemap * const)&zone_2_act_1_bg0,
+    [68] = (TilemapAsset * const)&kStageMap2ActBossFg0,
+    [69] = (TilemapAsset * const)&kStageMap2ActBossFg1,
+    [70] = (TilemapAsset * const)&kStageMap2Act1Bg0,
     [71] = NULL,
-    [72] = (Tilemap * const)&zone_1_act_bonus_capsule_fg0,
-    [73] = (Tilemap * const)&zone_1_act_bonus_capsule_fg1,
-    [74] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [72] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg0,
+    [73] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg1,
+    [74] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [75] = NULL,
-    [76] = (Tilemap * const)&zone_2_act_bonus_enemy_fg0,
-    [77] = (Tilemap * const)&zone_2_act_bonus_enemy_fg1,
-    [78] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [76] = (TilemapAsset * const)&kStageMap2ActBonusEnemyFg0,
+    [77] = (TilemapAsset * const)&kStageMap2ActBonusEnemyFg1,
+    [78] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [79] = NULL,
     [80] = NULL,
     [81] = NULL,
@@ -562,37 +562,37 @@ const Tilemap *const gTilemaps[] = {
     [85] = NULL,
     [86] = NULL,
     [87] = NULL,
-    [88] = (Tilemap * const)&zone_3_act_hub_fg0,
-    [89] = (Tilemap * const)&zone_3_act_hub_fg1,
-    [90] = (Tilemap * const)&zone_3_act_hub_bg0,
+    [88] = (TilemapAsset * const)&kStageMap3ActHubFg0,
+    [89] = (TilemapAsset * const)&kStageMap3ActHubFg1,
+    [90] = (TilemapAsset * const)&kStageMap3ActHubBg0,
     [91] = NULL,
-    [92] = (Tilemap * const)&zone_3_act_1_fg0,
-    [93] = (Tilemap * const)&zone_3_act_1_fg1,
-    [94] = (Tilemap * const)&zone_3_act_1_bg0,
-    [95] = (Tilemap * const)&zone_3_act_1_bg1,
-    [96] = (Tilemap * const)&zone_3_act_2_fg0,
-    [97] = (Tilemap * const)&zone_3_act_2_fg1,
-    [98] = (Tilemap * const)&zone_3_act_1_bg0,
-    [99] = (Tilemap * const)&zone_3_act_1_bg1,
-    [100] = (Tilemap * const)&zone_3_act_3_fg0,
-    [101] = (Tilemap * const)&zone_3_act_3_fg1,
-    [102] = (Tilemap * const)&zone_3_act_1_bg0,
-    [103] = (Tilemap * const)&zone_3_act_1_bg1,
+    [92] = (TilemapAsset * const)&kStageMap3Act1Fg0,
+    [93] = (TilemapAsset * const)&kStageMap3Act1Fg1,
+    [94] = (TilemapAsset * const)&kStageMap3Act1Bg0,
+    [95] = (TilemapAsset * const)&kStageMap3Act1Bg1,
+    [96] = (TilemapAsset * const)&kStageMap3Act2Fg0,
+    [97] = (TilemapAsset * const)&kStageMap3Act2Fg1,
+    [98] = (TilemapAsset * const)&kStageMap3Act1Bg0,
+    [99] = (TilemapAsset * const)&kStageMap3Act1Bg1,
+    [100] = (TilemapAsset * const)&kStageMap3Act3Fg0,
+    [101] = (TilemapAsset * const)&kStageMap3Act3Fg1,
+    [102] = (TilemapAsset * const)&kStageMap3Act1Bg0,
+    [103] = (TilemapAsset * const)&kStageMap3Act1Bg1,
     [104] = NULL,
     [105] = NULL,
     [106] = NULL,
     [107] = NULL,
-    [108] = (Tilemap * const)&zone_3_act_boss_fg0,
-    [109] = (Tilemap * const)&zone_3_act_boss_fg1,
-    [110] = (Tilemap * const)&zone_3_act_1_bg0,
+    [108] = (TilemapAsset * const)&kStageMap3ActBossFg0,
+    [109] = (TilemapAsset * const)&kStageMap3ActBossFg1,
+    [110] = (TilemapAsset * const)&kStageMap3Act1Bg0,
     [111] = NULL,
-    [112] = (Tilemap * const)&zone_1_act_bonus_capsule_fg0,
-    [113] = (Tilemap * const)&zone_1_act_bonus_capsule_fg1,
-    [114] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [112] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg0,
+    [113] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg1,
+    [114] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [115] = NULL,
-    [116] = (Tilemap * const)&zone_3_act_bonus_enemy_fg0,
-    [117] = (Tilemap * const)&zone_3_act_bonus_enemy_fg1,
-    [118] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [116] = (TilemapAsset * const)&kStageMap3ActBonusEnemyFg0,
+    [117] = (TilemapAsset * const)&kStageMap3ActBonusEnemyFg1,
+    [118] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [119] = NULL,
     [120] = NULL,
     [121] = NULL,
@@ -602,37 +602,37 @@ const Tilemap *const gTilemaps[] = {
     [125] = NULL,
     [126] = NULL,
     [127] = NULL,
-    [128] = (Tilemap * const)&zone_4_act_hub_fg0,
-    [129] = (Tilemap * const)&zone_4_act_hub_fg1,
-    [130] = (Tilemap * const)&zone_4_act_hub_bg0,
+    [128] = (TilemapAsset * const)&kStageMap4ActHubFg0,
+    [129] = (TilemapAsset * const)&kStageMap4ActHubFg1,
+    [130] = (TilemapAsset * const)&kStageMap4ActHubBg0,
     [131] = NULL,
-    [132] = (Tilemap * const)&zone_4_act_1_fg0,
-    [133] = (Tilemap * const)&zone_4_act_1_fg1,
-    [134] = (Tilemap * const)&zone_4_act_1_bg0,
-    [135] = (Tilemap * const)&zone_4_act_1_bg1,
-    [136] = (Tilemap * const)&zone_4_act_2_fg0,
-    [137] = (Tilemap * const)&zone_4_act_2_fg1,
-    [138] = (Tilemap * const)&zone_4_act_1_bg0,
-    [139] = (Tilemap * const)&zone_4_act_1_bg1,
-    [140] = (Tilemap * const)&zone_4_act_3_fg0,
-    [141] = (Tilemap * const)&zone_4_act_3_fg1,
-    [142] = (Tilemap * const)&zone_4_act_1_bg0,
-    [143] = (Tilemap * const)&zone_4_act_1_bg1,
+    [132] = (TilemapAsset * const)&kStageMap4Act1Fg0,
+    [133] = (TilemapAsset * const)&kStageMap4Act1Fg1,
+    [134] = (TilemapAsset * const)&kStageMap4Act1Bg0,
+    [135] = (TilemapAsset * const)&kStageMap4Act1Bg1,
+    [136] = (TilemapAsset * const)&kStageMap4Act2Fg0,
+    [137] = (TilemapAsset * const)&kStageMap4Act2Fg1,
+    [138] = (TilemapAsset * const)&kStageMap4Act1Bg0,
+    [139] = (TilemapAsset * const)&kStageMap4Act1Bg1,
+    [140] = (TilemapAsset * const)&kStageMap4Act3Fg0,
+    [141] = (TilemapAsset * const)&kStageMap4Act3Fg1,
+    [142] = (TilemapAsset * const)&kStageMap4Act1Bg0,
+    [143] = (TilemapAsset * const)&kStageMap4Act1Bg1,
     [144] = NULL,
     [145] = NULL,
     [146] = NULL,
     [147] = NULL,
-    [148] = (Tilemap * const)&zone_4_act_boss_fg0,
-    [149] = (Tilemap * const)&zone_4_act_boss_fg1,
-    [150] = (Tilemap * const)&zone_4_act_1_bg0,
+    [148] = (TilemapAsset * const)&kStageMap4ActBossFg0,
+    [149] = (TilemapAsset * const)&kStageMap4ActBossFg1,
+    [150] = (TilemapAsset * const)&kStageMap4Act1Bg0,
     [151] = NULL,
-    [152] = (Tilemap * const)&zone_1_act_bonus_capsule_fg0,
-    [153] = (Tilemap * const)&zone_1_act_bonus_capsule_fg1,
-    [154] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [152] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg0,
+    [153] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg1,
+    [154] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [155] = NULL,
-    [156] = (Tilemap * const)&zone_4_act_bonus_enemy_fg0,
-    [157] = (Tilemap * const)&zone_4_act_bonus_enemy_fg1,
-    [158] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [156] = (TilemapAsset * const)&kStageMap4ActBonusEnemyFg0,
+    [157] = (TilemapAsset * const)&kStageMap4ActBonusEnemyFg1,
+    [158] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [159] = NULL,
     [160] = NULL,
     [161] = NULL,
@@ -642,37 +642,37 @@ const Tilemap *const gTilemaps[] = {
     [165] = NULL,
     [166] = NULL,
     [167] = NULL,
-    [168] = (Tilemap * const)&zone_5_act_hub_fg0,
-    [169] = (Tilemap * const)&zone_5_act_hub_fg1,
-    [170] = (Tilemap * const)&zone_5_act_hub_bg0,
+    [168] = (TilemapAsset * const)&kStageMap5ActHubFg0,
+    [169] = (TilemapAsset * const)&kStageMap5ActHubFg1,
+    [170] = (TilemapAsset * const)&kStageMap5ActHubBg0,
     [171] = NULL,
-    [172] = (Tilemap * const)&zone_5_act_1_fg0,
-    [173] = (Tilemap * const)&zone_5_act_1_fg1,
-    [174] = (Tilemap * const)&zone_5_act_1_bg0,
-    [175] = (Tilemap * const)&zone_5_act_1_bg1,
-    [176] = (Tilemap * const)&zone_5_act_2_fg0,
-    [177] = (Tilemap * const)&zone_5_act_2_fg1,
-    [178] = (Tilemap * const)&zone_5_act_1_bg0,
-    [179] = (Tilemap * const)&zone_5_act_1_bg1,
-    [180] = (Tilemap * const)&zone_5_act_3_fg0,
-    [181] = (Tilemap * const)&zone_5_act_3_fg1,
-    [182] = (Tilemap * const)&zone_5_act_1_bg0,
-    [183] = (Tilemap * const)&zone_5_act_1_bg1,
+    [172] = (TilemapAsset * const)&kStageMap5Act1Fg0,
+    [173] = (TilemapAsset * const)&kStageMap5Act1Fg1,
+    [174] = (TilemapAsset * const)&kStageMap5Act1Bg0,
+    [175] = (TilemapAsset * const)&kStageMap5Act1Bg1,
+    [176] = (TilemapAsset * const)&kStageMap5Act2Fg0,
+    [177] = (TilemapAsset * const)&kStageMap5Act2Fg1,
+    [178] = (TilemapAsset * const)&kStageMap5Act1Bg0,
+    [179] = (TilemapAsset * const)&kStageMap5Act1Bg1,
+    [180] = (TilemapAsset * const)&kStageMap5Act3Fg0,
+    [181] = (TilemapAsset * const)&kStageMap5Act3Fg1,
+    [182] = (TilemapAsset * const)&kStageMap5Act1Bg0,
+    [183] = (TilemapAsset * const)&kStageMap5Act1Bg1,
     [184] = NULL,
     [185] = NULL,
     [186] = NULL,
     [187] = NULL,
-    [188] = (Tilemap * const)&zone_5_act_boss_fg0,
-    [189] = (Tilemap * const)&zone_5_act_boss_fg1,
-    [190] = (Tilemap * const)&zone_5_act_boss_bg0,
+    [188] = (TilemapAsset * const)&kStageMap5ActBossFg0,
+    [189] = (TilemapAsset * const)&kStageMap5ActBossFg1,
+    [190] = (TilemapAsset * const)&kStageMap5ActBossBg0,
     [191] = NULL,
-    [192] = (Tilemap * const)&zone_1_act_bonus_capsule_fg0,
-    [193] = (Tilemap * const)&zone_1_act_bonus_capsule_fg1,
-    [194] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [192] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg0,
+    [193] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg1,
+    [194] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [195] = NULL,
-    [196] = (Tilemap * const)&zone_5_act_bonus_enemy_fg0,
-    [197] = (Tilemap * const)&zone_5_act_bonus_enemy_fg1,
-    [198] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [196] = (TilemapAsset * const)&kStageMap5ActBonusEnemyFg0,
+    [197] = (TilemapAsset * const)&kStageMap5ActBonusEnemyFg1,
+    [198] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [199] = NULL,
     [200] = NULL,
     [201] = NULL,
@@ -682,37 +682,37 @@ const Tilemap *const gTilemaps[] = {
     [205] = NULL,
     [206] = NULL,
     [207] = NULL,
-    [208] = (Tilemap * const)&zone_6_act_hub_fg0,
-    [209] = (Tilemap * const)&zone_6_act_hub_fg1,
-    [210] = (Tilemap * const)&zone_6_act_hub_bg0,
+    [208] = (TilemapAsset * const)&kStageMap6ActHubFg0,
+    [209] = (TilemapAsset * const)&kStageMap6ActHubFg1,
+    [210] = (TilemapAsset * const)&kStageMap6ActHubBg0,
     [211] = NULL,
-    [212] = (Tilemap * const)&zone_6_act_1_fg0,
-    [213] = (Tilemap * const)&zone_6_act_1_fg1,
-    [214] = (Tilemap * const)&zone_6_act_1_bg0,
-    [215] = (Tilemap * const)&zone_6_act_1_bg1,
-    [216] = (Tilemap * const)&zone_6_act_2_fg0,
-    [217] = (Tilemap * const)&zone_6_act_2_fg1,
-    [218] = (Tilemap * const)&zone_6_act_1_bg0,
-    [219] = (Tilemap * const)&zone_6_act_1_bg1,
-    [220] = (Tilemap * const)&zone_6_act_3_fg0,
-    [221] = (Tilemap * const)&zone_6_act_3_fg1,
-    [222] = (Tilemap * const)&zone_6_act_1_bg0,
-    [223] = (Tilemap * const)&zone_6_act_1_bg1,
+    [212] = (TilemapAsset * const)&kStageMap6Act1Fg0,
+    [213] = (TilemapAsset * const)&kStageMap6Act1Fg1,
+    [214] = (TilemapAsset * const)&kStageMap6Act1Bg0,
+    [215] = (TilemapAsset * const)&kStageMap6Act1Bg1,
+    [216] = (TilemapAsset * const)&kStageMap6Act2Fg0,
+    [217] = (TilemapAsset * const)&kStageMap6Act2Fg1,
+    [218] = (TilemapAsset * const)&kStageMap6Act1Bg0,
+    [219] = (TilemapAsset * const)&kStageMap6Act1Bg1,
+    [220] = (TilemapAsset * const)&kStageMap6Act3Fg0,
+    [221] = (TilemapAsset * const)&kStageMap6Act3Fg1,
+    [222] = (TilemapAsset * const)&kStageMap6Act1Bg0,
+    [223] = (TilemapAsset * const)&kStageMap6Act1Bg1,
     [224] = NULL,
     [225] = NULL,
     [226] = NULL,
     [227] = NULL,
-    [228] = (Tilemap * const)&zone_6_act_boss_fg0,
-    [229] = (Tilemap * const)&zone_6_act_boss_fg1,
-    [230] = (Tilemap * const)&zone_6_act_1_bg0,
+    [228] = (TilemapAsset * const)&kStageMap6ActBossFg0,
+    [229] = (TilemapAsset * const)&kStageMap6ActBossFg1,
+    [230] = (TilemapAsset * const)&kStageMap6Act1Bg0,
     [231] = NULL,
-    [232] = (Tilemap * const)&zone_1_act_bonus_capsule_fg0,
-    [233] = (Tilemap * const)&zone_1_act_bonus_capsule_fg1,
-    [234] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [232] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg0,
+    [233] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg1,
+    [234] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [235] = NULL,
-    [236] = (Tilemap * const)&zone_6_act_bonus_enemy_fg0,
-    [237] = (Tilemap * const)&zone_6_act_bonus_enemy_fg1,
-    [238] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [236] = (TilemapAsset * const)&kStageMap6ActBonusEnemyFg0,
+    [237] = (TilemapAsset * const)&kStageMap6ActBonusEnemyFg1,
+    [238] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [239] = NULL,
     [240] = NULL,
     [241] = NULL,
@@ -722,225 +722,225 @@ const Tilemap *const gTilemaps[] = {
     [245] = NULL,
     [246] = NULL,
     [247] = NULL,
-    [248] = (Tilemap * const)&zone_7_act_hub_fg0,
-    [249] = (Tilemap * const)&zone_7_act_hub_fg1,
-    [250] = (Tilemap * const)&zone_7_act_hub_bg0,
+    [248] = (TilemapAsset * const)&kStageMap7ActHubFg0,
+    [249] = (TilemapAsset * const)&kStageMap7ActHubFg1,
+    [250] = (TilemapAsset * const)&kStageMap7ActHubBg0,
     [251] = NULL,
-    [252] = (Tilemap * const)&zone_7_act_1_fg0,
-    [253] = (Tilemap * const)&zone_7_act_1_fg1,
-    [254] = (Tilemap * const)&zone_7_act_1_bg0,
-    [255] = (Tilemap * const)&zone_7_act_boss_bg0,
-    [256] = (Tilemap * const)&zone_7_act_2_fg0,
-    [257] = (Tilemap * const)&zone_7_act_2_fg1,
-    [258] = (Tilemap * const)&zone_7_act_1_bg0,
-    [259] = (Tilemap * const)&zone_7_act_boss_bg0,
-    [260] = (Tilemap * const)&zone_7_act_3_fg0,
-    [261] = (Tilemap * const)&zone_7_act_3_fg1,
-    [262] = (Tilemap * const)&zone_7_act_1_bg0,
-    [263] = (Tilemap * const)&zone_7_act_boss_bg0,
+    [252] = (TilemapAsset * const)&kStageMap7Act1Fg0,
+    [253] = (TilemapAsset * const)&kStageMap7Act1Fg1,
+    [254] = (TilemapAsset * const)&kStageMap7Act1Bg0,
+    [255] = (TilemapAsset * const)&kStageMap7ActBossBg0,
+    [256] = (TilemapAsset * const)&kStageMap7Act2Fg0,
+    [257] = (TilemapAsset * const)&kStageMap7Act2Fg1,
+    [258] = (TilemapAsset * const)&kStageMap7Act1Bg0,
+    [259] = (TilemapAsset * const)&kStageMap7ActBossBg0,
+    [260] = (TilemapAsset * const)&kStageMap7Act3Fg0,
+    [261] = (TilemapAsset * const)&kStageMap7Act3Fg1,
+    [262] = (TilemapAsset * const)&kStageMap7Act1Bg0,
+    [263] = (TilemapAsset * const)&kStageMap7ActBossBg0,
     [264] = NULL,
     [265] = NULL,
     [266] = NULL,
     [267] = NULL,
-    [268] = (Tilemap * const)&zone_7_act_boss_fg0,
-    [269] = (Tilemap * const)&zone_7_act_boss_fg1,
-    [270] = (Tilemap * const)&zone_7_act_1_bg0,
-    [271] = (Tilemap * const)&zone_7_act_boss_bg1,
-    [272] = (Tilemap * const)&zone_1_act_bonus_capsule_fg0,
-    [273] = (Tilemap * const)&zone_1_act_bonus_capsule_fg1,
-    [274] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [268] = (TilemapAsset * const)&kStageMap7ActBossFg0,
+    [269] = (TilemapAsset * const)&kStageMap7ActBossFg1,
+    [270] = (TilemapAsset * const)&kStageMap7Act1Bg0,
+    [271] = (TilemapAsset * const)&kStageMap7ActBossBg1,
+    [272] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg0,
+    [273] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleFg1,
+    [274] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [275] = NULL,
-    [276] = (Tilemap * const)&zone_7_act_bonus_enemy_fg0,
-    [277] = (Tilemap * const)&zone_7_act_bonus_enemy_fg1,
-    [278] = (Tilemap * const)&zone_1_act_bonus_capsule_bg0,
+    [276] = (TilemapAsset * const)&kStageMap7ActBonusEnemyFg0,
+    [277] = (TilemapAsset * const)&kStageMap7ActBonusEnemyFg1,
+    [278] = (TilemapAsset * const)&kStageMap1ActBonusCapsuleBg0,
     [279] = NULL,
     [280] = NULL,
     [281] = NULL,
     [282] = NULL,
     [283] = NULL,
-    [284] = (Tilemap * const)&zone_final_act_altar_emerald_fg0,
-    [285] = (Tilemap * const)&zone_final_act_altar_emerald_fg1,
-    [286] = (Tilemap * const)&zone_final_act_altar_emerald_bg0,
+    [284] = (TilemapAsset * const)&kStageMapFinalActAltarEmeraldFg0,
+    [285] = (TilemapAsset * const)&kStageMapFinalActAltarEmeraldFg1,
+    [286] = (TilemapAsset * const)&kStageMapFinalActAltarEmeraldBg0,
     [287] = NULL,
-    [288] = (Tilemap * const)&zone_final_act_nonaggression_fg0,
-    [289] = (Tilemap * const)&zone_final_act_nonaggression_fg1,
-    [290] = (Tilemap * const)&zone_final_act_nonaggression_bg0,
-    [291] = (Tilemap * const)&zone_final_act_nonaggression_bg1,
-    [TM_UNKNOWN_292] = (Tilemap * const)&unknown_292,
-    [TM_UNKNOWN_293] = (Tilemap * const)&unknown_293,
-    [TM_UNKNOWN_294] = (Tilemap * const)&unknown_294,
-    [TM_UNKNOWN_295] = (Tilemap * const)&unknown_295,
-    [TM_UNKNOWN_296] = (Tilemap * const)&unknown_296,
-    [TM_UNKNOWN_297] = (Tilemap * const)&unknown_297,
-    [TM_UNKNOWN_298] = (Tilemap * const)&unknown_298,
-    [TM_UNKNOWN_299] = (Tilemap * const)&unknown_299,
-    [TM_UNKNOWN_300] = (Tilemap * const)&unknown_300,
-    [TM_UNKNOWN_301] = (Tilemap * const)&unknown_301,
-    [TM_UNKNOWN_302] = (Tilemap * const)&unknown_302,
-    [TM_UNKNOWN_303] = (Tilemap * const)&unknown_303,
-    [TM_UNKNOWN_304] = (Tilemap * const)&unknown_304,
-    [TM_MASTER_EMERALD_ALTAR] = (Tilemap * const)&master_emerald_altar,
-    [TM_ALTAR_EMERALD_BG_COPY] = (Tilemap * const)&zone_final_act_altar_emerald_bg0,
-    [TM_UNKNOWN_307] = (Tilemap * const)&unknown_307,
-    [TM_UNKNOWN_308] = (Tilemap * const)&unknown_308,
-    [TM_UNKNOWN_309] = (Tilemap * const)&unknown_309,
-    [TM_UNKNOWN_310] = (Tilemap * const)&unknown_310,
-    [TM_UNKNOWN_311] = (Tilemap * const)&unknown_311,
-    [TM_UNKNOWN_312] = (Tilemap * const)&unknown_312,
-    [TM_UNKNOWN_313] = (Tilemap * const)&unknown_313,
-    [TM_UNKNOWN_314] = (Tilemap * const)&unknown_314,
-    [TM_UNKNOWN_315] = (Tilemap * const)&unknown_315,
-    [TM_UNKNOWN_316] = (Tilemap * const)&unknown_316,
-    [TM_UNKNOWN_317] = (Tilemap * const)&unknown_317,
-    [TM_UNKNOWN_318] = (Tilemap * const)&unknown_318,
-    [TM_UNKNOWN_319] = (Tilemap * const)&unknown_319,
-    [TM_UNKNOWN_320] = (Tilemap * const)&unknown_320,
-    [TM_UNKNOWN_321] = (Tilemap * const)&unknown_321,
-    [TM_UNKNOWN_322] = (Tilemap * const)&unknown_322,
-    [TM_UNKNOWN_323] = (Tilemap * const)&unknown_323,
-    [TM_UNKNOWN_324] = (Tilemap * const)&unknown_324,
-    [TM_UNKNOWN_325] = (Tilemap * const)&unknown_325,
-    [TM_UNKNOWN_326] = (Tilemap * const)&unknown_326,
-    [TM_UNKNOWN_327] = (Tilemap * const)&unknown_327,
-    [TM_UNKNOWN_328] = (Tilemap * const)&unknown_328,
-    [TM_UNKNOWN_329] = (Tilemap * const)&unknown_329,
-    [TM_UNKNOWN_330] = (Tilemap * const)&unknown_330,
-    [TM_UNKNOWN_331] = (Tilemap * const)&unknown_331,
-    [TM_UNKNOWN_332] = (Tilemap * const)&unknown_332,
-    [TM_UNKNOWN_333] = (Tilemap * const)&unknown_333,
-    [TM_UNKNOWN_334] = (Tilemap * const)&unknown_334,
-    [TM_UNKNOWN_335] = (Tilemap * const)&unknown_335,
-    [TM_UNKNOWN_336] = (Tilemap * const)&unknown_336,
-    [TM_UNKNOWN_337] = (Tilemap * const)&unknown_337,
-    [TM_UNKNOWN_338] = (Tilemap * const)&unknown_338,
-    [TM_UNKNOWN_339] = (Tilemap * const)&unknown_339,
-    [TM_UNKNOWN_340] = (Tilemap * const)&unknown_340,
-    [TM_UNKNOWN_341] = (Tilemap * const)&unknown_341,
-    [TM_UNKNOWN_342] = (Tilemap * const)&unknown_342,
-    [TM_UNKNOWN_343] = (Tilemap * const)&unknown_343,
-    [TM_UNKNOWN_344] = (Tilemap * const)&unknown_344,
-    [TM_UNKNOWN_345] = (Tilemap * const)&unknown_345,
-    [TM_UNKNOWN_346] = (Tilemap * const)&unknown_346,
-    [TM_UNKNOWN_347] = (Tilemap * const)&unknown_347,
-    [TM_UNKNOWN_348] = (Tilemap * const)&unknown_348,
-    [TM_UNKNOWN_349] = (Tilemap * const)&unknown_349,
-    [TM_UNKNOWN_350] = (Tilemap * const)&unknown_350,
-    [TM_UNKNOWN_351] = (Tilemap * const)&unknown_351,
-    [TM_UNKNOWN_352] = (Tilemap * const)&unknown_352,
-    [TM_UNKNOWN_353] = (Tilemap * const)&unknown_353,
-    [TM_UNKNOWN_354] = (Tilemap * const)&unknown_354,
-    [TM_UNKNOWN_355] = (Tilemap * const)&unknown_355,
-    [TM_UNKNOWN_356] = (Tilemap * const)&unknown_356,
-    [TM_UNKNOWN_357] = (Tilemap * const)&unknown_357,
-    [TM_UNKNOWN_358] = (Tilemap * const)&unknown_358,
-    [TM_TXT_CHARSELECT_BACKDROP] = (Tilemap * const)&unknown_359,
-    [TM_AFF_CHARSELECT_NAME_SONIC] = (Tilemap * const)&unknown_360,
-    [TM_AFF_CHARSELECT_NAME_CREAM] = (Tilemap * const)&unknown_361,
-    [TM_AFF_CHARSELECT_NAME_TAILS] = (Tilemap * const)&unknown_362,
-    [TM_AFF_CHARSELECT_NAME_KNUCKLES] = (Tilemap * const)&unknown_363,
-    [TM_AFF_CHARSELECT_NAME_AMY] = (Tilemap * const)&unknown_364,
-    [TM_TXT_CHARSELECT_NAME_SONIC   ] = (Tilemap * const)&unknown_365,
-    [TM_TXT_CHARSELECT_NAME_CREAM   ] = (Tilemap * const)&unknown_366,
-    [TM_TXT_CHARSELECT_NAME_TAILS   ] = (Tilemap * const)&unknown_367,
-    [TM_TXT_CHARSELECT_NAME_KNUCKLES] = (Tilemap * const)&unknown_368,
-    [TM_TXT_CHARSELECT_NAME_AMY     ] = (Tilemap * const)&unknown_369,
-    [TM_AFF_CHARSELECT_OK] = (Tilemap * const)&unknown_370,
-    [TM_AFF_CHARSELECT_QMARKS] = (Tilemap * const)&unknown_371,
-    [TM_CHARSELECT_NAME_QUESTION_MARKS] = (Tilemap * const)&unknown_372,
-    [TM_MULTI_VS_BACKDROP       ] = (Tilemap * const)&unknown_373,
-    [TM_UNKNOWN_374] = (Tilemap * const)&unknown_374,
-    [TM_UNKNOWN_375] = (Tilemap * const)&unknown_375,
-    [TM_UNKNOWN_376] = (Tilemap * const)&unknown_376,
-    [TM_UNKNOWN_377] = (Tilemap * const)&unknown_377,
-    [TM_UNKNOWN_378] = (Tilemap * const)&unknown_378,
-    [TM_UNKNOWN_379] = (Tilemap * const)&unknown_379,
-    [TM_UNKNOWN_380] = (Tilemap * const)&unknown_380,
-    [TM_UNKNOWN_381] = (Tilemap * const)&unknown_381,
-    [TM_UNKNOWN_382] = (Tilemap * const)&unknown_382,
-    [TM_UNKNOWN_383] = (Tilemap * const)&unknown_383,
-    [TM_UNKNOWN_384] = (Tilemap * const)&unknown_384,
-    [TM_UNKNOWN_385] = (Tilemap * const)&unknown_385,
-    [TM_UNKNOWN_386] = (Tilemap * const)&unknown_386,
-    [TM_UNKNOWN_387] = (Tilemap * const)&unknown_387,
-    [TM_UNKNOWN_388] = (Tilemap * const)&unknown_388,
-    [TM_UNKNOWN_389] = (Tilemap * const)&unknown_389,
-    [TM_UNKNOWN_390] = (Tilemap * const)&unknown_390,
-    [TM_UNKNOWN_391] = (Tilemap * const)&unknown_391,
-    [TM_UNKNOWN_392] = (Tilemap * const)&unknown_392,
-    [TM_MULTI_CONNECTION_PENDING          ] = (Tilemap * const)&unknown_393,
-    [TM_MULTI_CONNECTION_ERROR            ] = (Tilemap * const)&unknown_394,
-    [TM_MULTI_CONNECTION_SUCCESS          ] = (Tilemap * const)&unknown_395,
-    [TM_MULTI_SINGLE_PAK_TRANSFER_MASTER  ] = (Tilemap * const)&unknown_396,
-    [TM_NOTIFICATION_PLEASE_WAIT_JP] = (Tilemap * const)&notification_please_wait_jp,
-    [TM_NOTIFICATION_PLEASE_WAIT_EN] = (Tilemap * const)&notification_please_wait_en,
-    [TM_NOTIFICATION_PLEASE_WAIT_DE] = (Tilemap * const)&notification_please_wait_de,
-    [TM_NOTIFICATION_PLEASE_WAIT_FR] = (Tilemap * const)&notification_please_wait_fr,
-    [TM_NOTIFICATION_PLEASE_WAIT_ES] = (Tilemap * const)&notification_please_wait_es,
-    [TM_NOTIFICATION_PLEASE_WAIT_IT] = (Tilemap * const)&notification_please_wait_it,
-    [TM_NOTIFICATION_UNLOCKED_KNUCKLES_JP] = (Tilemap * const)&notification_unlocked_knuckles_jp,
-    [TM_NOTIFICATION_UNLOCKED_KNUCKLES_EN] = (Tilemap * const)&notification_unlocked_knuckles_en,
-    [TM_NOTIFICATION_UNLOCKED_KNUCKLES_DE] = (Tilemap * const)&notification_unlocked_knuckles_de,
-    [TM_NOTIFICATION_UNLOCKED_KNUCKLES_FR] = (Tilemap * const)&notification_unlocked_knuckles_fr,
-    [TM_NOTIFICATION_UNLOCKED_KNUCKLES_ES] = (Tilemap * const)&notification_unlocked_knuckles_es,
-    [TM_NOTIFICATION_UNLOCKED_KNUCKLES_IT] = (Tilemap * const)&notification_unlocked_knuckles_it,
-    [TM_NOTIFICATION_UNLOCKED_CREAM_JP] = (Tilemap * const)&notification_unlocked_cream_jp,
-    [TM_NOTIFICATION_UNLOCKED_CREAM_EN] = (Tilemap * const)&notification_unlocked_cream_en,
-    [TM_NOTIFICATION_UNLOCKED_CREAM_DE] = (Tilemap * const)&notification_unlocked_cream_de,
-    [TM_NOTIFICATION_UNLOCKED_CREAM_FR] = (Tilemap * const)&notification_unlocked_cream_fr,
-    [TM_NOTIFICATION_UNLOCKED_CREAM_ES] = (Tilemap * const)&notification_unlocked_cream_es,
-    [TM_NOTIFICATION_UNLOCKED_CREAM_IT] = (Tilemap * const)&notification_unlocked_cream_it,
-    [TM_NOTIFICATION_UNLOCKED_AMY_JP] = (Tilemap * const)&notification_unlocked_amy_jp,
-    [TM_NOTIFICATION_UNLOCKED_AMY_EN] = (Tilemap * const)&notification_unlocked_amy_en,
-    [TM_NOTIFICATION_UNLOCKED_AMY_DE] = (Tilemap * const)&notification_unlocked_amy_de,
-    [TM_NOTIFICATION_UNLOCKED_AMY_FR] = (Tilemap * const)&notification_unlocked_amy_fr,
-    [TM_NOTIFICATION_UNLOCKED_AMY_ES] = (Tilemap * const)&notification_unlocked_amy_es,
-    [TM_NOTIFICATION_UNLOCKED_AMY_IT] = (Tilemap * const)&notification_unlocked_amy_it,
-    [TM_UNKNOWN_421] = (Tilemap * const)&unknown_421,
-    [TM_UNKNOWN_422] = (Tilemap * const)&unknown_422,
-    [TM_UNKNOWN_423] = (Tilemap * const)&unknown_423,
-    [TM_UNKNOWN_424] = (Tilemap * const)&unknown_424,
-    [TM_UNKNOWN_425] = (Tilemap * const)&unknown_425,
-    [TM_UNKNOWN_426] = (Tilemap * const)&unknown_426,
-    [TM_UNKNOWN_427] = (Tilemap * const)&unknown_427,
-    [TM_UNKNOWN_428] = (Tilemap * const)&unknown_428,
-    [TM_UNKNOWN_429] = (Tilemap * const)&unknown_429,
-    [TM_UNKNOWN_430] = (Tilemap * const)&unknown_430,
-    [TM_UNKNOWN_431] = (Tilemap * const)&unknown_431,
-    [TM_UNKNOWN_432] = (Tilemap * const)&unknown_432,
-    [TM_UNKNOWN_433] = (Tilemap * const)&unknown_433,
-    [TM_UNKNOWN_434] = (Tilemap * const)&unknown_434,
-    [TM_UNKNOWN_435] = (Tilemap * const)&unknown_435,
-    [TM_UNKNOWN_436] = (Tilemap * const)&unknown_436,
-    [TM_UNKNOWN_437] = (Tilemap * const)&unknown_437,
-    [TM_UNKNOWN_438] = (Tilemap * const)&unknown_438,
-    [TM_UNKNOWN_439] = (Tilemap * const)&unknown_439,
-    [TM_UNKNOWN_440] = (Tilemap * const)&unknown_440,
-    [TM_UNKNOWN_441] = (Tilemap * const)&unknown_441,
-    [TM_UNKNOWN_442] = (Tilemap * const)&unknown_442,
-    [TM_UNKNOWN_443] = (Tilemap * const)&unknown_443,
-    [TM_UNKNOWN_444] = (Tilemap * const)&unknown_444,
-    [TM_UNKNOWN_445] = (Tilemap * const)&unknown_445,
-    [TM_UNKNOWN_446] = (Tilemap * const)&unknown_446,
-    [TM_NOTIFICATION_CHAO_MAP_JP] = (Tilemap * const)&notification_chao_map_jp,
-    [TM_NOTIFICATION_CHAO_MAP_EN] = (Tilemap * const)&notification_chao_map_en,
-    [TM_NOTIFICATION_CHAO_MAP_DE] = (Tilemap * const)&notification_chao_map_de,
-    [TM_NOTIFICATION_CHAO_MAP_FR] = (Tilemap * const)&notification_chao_map_fr,
-    [TM_NOTIFICATION_CHAO_MAP_ES] = (Tilemap * const)&notification_chao_map_es,
-    [TM_NOTIFICATION_CHAO_MAP_IT] = (Tilemap * const)&notification_chao_map_it,
-    [TM_CHAO_MAP_LIST] = (Tilemap * const)&unknown_453,
-    [TM_CHAO_MAP_BG] = (Tilemap * const)&unknown_454,
-    [TM_INSTRUCTIONS_BONUS_CAPSULE_JP] = (Tilemap * const)&instructions_bonus_capsule_jp,
-    [TM_INSTRUCTIONS_BONUS_CAPSULE_EN] = (Tilemap * const)&instructions_bonus_capsule_en,
-    [TM_INSTRUCTIONS_BONUS_CAPSULE_DE] = (Tilemap * const)&instructions_bonus_capsule_de,
-    [TM_INSTRUCTIONS_BONUS_CAPSULE_FR] = (Tilemap * const)&instructions_bonus_capsule_fr,
-    [TM_INSTRUCTIONS_BONUS_CAPSULE_ES] = (Tilemap * const)&instructions_bonus_capsule_es,
-    [TM_INSTRUCTIONS_BONUS_CAPSULE_IT] = (Tilemap * const)&instructions_bonus_capsule_it,
-    [TM_INSTRUCTIONS_BONUS_ENEMIES_JP] = (Tilemap * const)&instructions_bonus_enemies_jp,
-    [TM_INSTRUCTIONS_BONUS_ENEMIES_EN] = (Tilemap * const)&instructions_bonus_enemies_en,
-    [TM_INSTRUCTIONS_BONUS_ENEMIES_DE] = (Tilemap * const)&instructions_bonus_enemies_de,
-    [TM_INSTRUCTIONS_BONUS_ENEMIES_FR] = (Tilemap * const)&instructions_bonus_enemies_fr,
-    [TM_INSTRUCTIONS_BONUS_ENEMIES_ES] = (Tilemap * const)&instructions_bonus_enemies_es,
-    [TM_INSTRUCTIONS_BONUS_ENEMIES_IT] = (Tilemap * const)&instructions_bonus_enemies_it,
-    [TM_HYPER_EGGROBO] = (Tilemap * const)&hyper_eggrobo,
-    [TM_EXTRA_BOSS_LASER] = (Tilemap * const)&zone_final_act_nonaggression_bg1,
+    [288] = (TilemapAsset * const)&kStageMapFinalActNonaggressionFg0,
+    [289] = (TilemapAsset * const)&kStageMapFinalActNonaggressionFg1,
+    [290] = (TilemapAsset * const)&kStageMapFinalActNonaggressionBg0,
+    [291] = (TilemapAsset * const)&kStageMapFinalActNonaggressionBg1,
+    [TILEMAP_TITLE_SCREEN_BG0] = (TilemapAsset * const)&kTilemapTitleScreenBg0,
+    [TILEMAP_UNREFERENCED_293] = (TilemapAsset * const)&kTilemapUnreferenced293,
+    [TILEMAP_UNREFERENCED_294] = (TilemapAsset * const)&kTilemapUnreferenced294,
+    [TILEMAP_UNREFERENCED_295] = (TilemapAsset * const)&kTilemapUnreferenced295,
+    [TILEMAP_UNREFERENCED_296] = (TilemapAsset * const)&kTilemapUnreferenced296,
+    [TILEMAP_UNREFERENCED_297] = (TilemapAsset * const)&kTilemapUnreferenced297,
+    [TILEMAP_UNREFERENCED_298] = (TilemapAsset * const)&kTilemapUnreferenced298,
+    [TILEMAP_OPENING_BG1_A] = (TilemapAsset * const)&kTilemapOpeningBg1A,
+    [TILEMAP_OPENING_BG2_A] = (TilemapAsset * const)&kTilemapOpeningBg2A,
+    [TILEMAP_OPENING_BG2_B] = (TilemapAsset * const)&kTilemapOpeningBg2B,
+    [TILEMAP_OPENING_BG1_B] = (TilemapAsset * const)&kTilemapOpeningBg1B,
+    [TILEMAP_OPENING_BG0_A] = (TilemapAsset * const)&kTilemapOpeningBg0A,
+    [TILEMAP_OPENING_BG2_C] = (TilemapAsset * const)&kTilemapOpeningBg2C,
+    [TILEMAP_MASTER_EMERALD_ALTAR] = (TilemapAsset * const)&kMasterEmeraldAltar,
+    [TILEMAP_ALTAR_EMERALD_BG_COPY] = (TilemapAsset * const)&kStageMapFinalActAltarEmeraldBg0,
+    [TILEMAP_CREDITS_BG_A] = (TilemapAsset * const)&kTilemapCreditsBgA,
+    [TILEMAP_UNREFERENCED_308] = (TilemapAsset * const)&kTilemapUnreferenced308,
+    [TILEMAP_UNREFERENCED_309] = (TilemapAsset * const)&kTilemapUnreferenced309,
+    [TILEMAP_UNREFERENCED_310] = (TilemapAsset * const)&kTilemapUnreferenced310,
+    [TILEMAP_UNREFERENCED_311] = (TilemapAsset * const)&kTilemapUnreferenced311,
+    [TILEMAP_UNREFERENCED_312] = (TilemapAsset * const)&kTilemapUnreferenced312,
+    [TILEMAP_UNREFERENCED_313] = (TilemapAsset * const)&kTilemapUnreferenced313,
+    [TILEMAP_UNREFERENCED_314] = (TilemapAsset * const)&kTilemapUnreferenced314,
+    [TILEMAP_UNREFERENCED_315] = (TilemapAsset * const)&kTilemapUnreferenced315,
+    [TILEMAP_UNREFERENCED_316] = (TilemapAsset * const)&kTilemapUnreferenced316,
+    [TILEMAP_UNREFERENCED_317] = (TilemapAsset * const)&kTilemapUnreferenced317,
+    [TILEMAP_UNREFERENCED_318] = (TilemapAsset * const)&kTilemapUnreferenced318,
+    [TILEMAP_UNREFERENCED_319] = (TilemapAsset * const)&kTilemapUnreferenced319,
+    [TILEMAP_CREDITS_BG_B] = (TilemapAsset * const)&kTilemapCreditsBgB,
+    [TILEMAP_UNREFERENCED_321] = (TilemapAsset * const)&kTilemapUnreferenced321,
+    [TILEMAP_UNREFERENCED_322] = (TilemapAsset * const)&kTilemapUnreferenced322,
+    [TILEMAP_UNREFERENCED_323] = (TilemapAsset * const)&kTilemapUnreferenced323,
+    [TILEMAP_UNREFERENCED_324] = (TilemapAsset * const)&kTilemapUnreferenced324,
+    [TILEMAP_UNREFERENCED_325] = (TilemapAsset * const)&kTilemapUnreferenced325,
+    [TILEMAP_UNREFERENCED_326] = (TilemapAsset * const)&kTilemapUnreferenced326,
+    [TILEMAP_UNREFERENCED_327] = (TilemapAsset * const)&kTilemapUnreferenced327,
+    [TILEMAP_UNREFERENCED_328] = (TilemapAsset * const)&kTilemapUnreferenced328,
+    [TILEMAP_UNREFERENCED_329] = (TilemapAsset * const)&kTilemapUnreferenced329,
+    [TILEMAP_UNREFERENCED_330] = (TilemapAsset * const)&kTilemapUnreferenced330,
+    [TILEMAP_UNREFERENCED_331] = (TilemapAsset * const)&kTilemapUnreferenced331,
+    [TILEMAP_UNREFERENCED_332] = (TilemapAsset * const)&kTilemapUnreferenced332,
+    [TILEMAP_UNREFERENCED_333] = (TilemapAsset * const)&kTilemapUnreferenced333,
+    [TILEMAP_UNREFERENCED_334] = (TilemapAsset * const)&kTilemapUnreferenced334,
+    [TILEMAP_UNREFERENCED_335] = (TilemapAsset * const)&kTilemapUnreferenced335,
+    [TILEMAP_UNREFERENCED_336] = (TilemapAsset * const)&kTilemapUnreferenced336,
+    [TILEMAP_UNREFERENCED_337] = (TilemapAsset * const)&kTilemapUnreferenced337,
+    [TILEMAP_UNREFERENCED_338] = (TilemapAsset * const)&kTilemapUnreferenced338,
+    [TILEMAP_UNREFERENCED_339] = (TilemapAsset * const)&kTilemapUnreferenced339,
+    [TILEMAP_UNREFERENCED_340] = (TilemapAsset * const)&kTilemapUnreferenced340,
+    [TILEMAP_UNREFERENCED_341] = (TilemapAsset * const)&kTilemapUnreferenced341,
+    [TILEMAP_CREDITS_BG1_C] = (TilemapAsset * const)&kTilemapCreditsBg1C,
+    [TILEMAP_MAIN_MENU_BG0] = (TilemapAsset * const)&kTilemapMainMenuBg0,
+    [TILEMAP_MAIN_MENU_BG1] = (TilemapAsset * const)&kTilemapMainMenuBg1,
+    [TILEMAP_UNREFERENCED_345] = (TilemapAsset * const)&kTilemapUnreferenced345,
+    [TILEMAP_UNREFERENCED_346] = (TilemapAsset * const)&kTilemapUnreferenced346,
+    [TILEMAP_UNREFERENCED_347] = (TilemapAsset * const)&kTilemapUnreferenced347,
+    [TILEMAP_UNREFERENCED_348] = (TilemapAsset * const)&kTilemapUnreferenced348,
+    [TILEMAP_OPTIONS_BG0] = (TilemapAsset * const)&kTilemapOptionsBg0,
+    [TILEMAP_OPTIONS_BG1] = (TilemapAsset * const)&kTilemapOptionsBg1,
+    [TILEMAP_RECORD_SCREEN_BG0] = (TilemapAsset * const)&kTilemapRecordScreenBg0,
+    [TILEMAP_NAME_ENTRY_BG1] = (TilemapAsset * const)&kTilemapNameEntryBg1,
+    [TILEMAP_TIME_RECORD_BG0] = (TilemapAsset * const)&kTilemapTimeRecordBg0,
+    [TILEMAP_TIME_RECORD_BG1] = (TilemapAsset * const)&kTilemapTimeRecordBg1,
+    [TILEMAP_TIME_RECORD_BG2] = (TilemapAsset * const)&kTilemapTimeRecordBg2,
+    [TILEMAP_VS_RECORD_BG2] = (TilemapAsset * const)&kTilemapVsRecordBg2,
+    [TILEMAP_OPTIONS_BG1_ALT] = (TilemapAsset * const)&kTilemapOptionsBg1Alt,
+    [TILEMAP_OPTIONS_BG2] = (TilemapAsset * const)&kTilemapOptionsBg2,
+    [TILEMAP_TXT_CHARSELECT_BACKDROP] = (TilemapAsset * const)&kTilemapTxtCharselectBackdrop,
+    [TILEMAP_AFF_CHARSELECT_NAME_SONIC] = (TilemapAsset * const)&kTilemapAffCharselectNameSonic,
+    [TILEMAP_AFF_CHARSELECT_NAME_CREAM] = (TilemapAsset * const)&kTilemapAffCharselectNameCream,
+    [TILEMAP_AFF_CHARSELECT_NAME_TAILS] = (TilemapAsset * const)&kTilemapAffCharselectNameTails,
+    [TILEMAP_AFF_CHARSELECT_NAME_KNUCKLES] = (TilemapAsset * const)&kTilemapAffCharselectNameKnuckles,
+    [TILEMAP_AFF_CHARSELECT_NAME_AMY] = (TilemapAsset * const)&kTilemapAffCharselectNameAmy,
+    [TILEMAP_TXT_CHARSELECT_NAME_SONIC   ] = (TilemapAsset * const)&kTilemapTxtCharselectNameSonic,
+    [TILEMAP_TXT_CHARSELECT_NAME_CREAM   ] = (TilemapAsset * const)&kTilemapTxtCharselectNameCream,
+    [TILEMAP_TXT_CHARSELECT_NAME_TAILS   ] = (TilemapAsset * const)&kTilemapTxtCharselectNameTails,
+    [TILEMAP_TXT_CHARSELECT_NAME_KNUCKLES] = (TilemapAsset * const)&kTilemapTxtCharselectNameKnuckles,
+    [TILEMAP_TXT_CHARSELECT_NAME_AMY     ] = (TilemapAsset * const)&kTilemapTxtCharselectNameAmy,
+    [TILEMAP_AFF_CHARSELECT_OK] = (TilemapAsset * const)&kTilemapAffCharselectOk,
+    [TILEMAP_AFF_CHARSELECT_QMARKS] = (TilemapAsset * const)&kTilemapAffCharselectQmarks,
+    [TILEMAP_CHARSELECT_NAME_QUESTION_MARKS] = (TilemapAsset * const)&kTilemapCharselectNameQuestionMarks,
+    [TILEMAP_MULTI_VS_BACKDROP       ] = (TilemapAsset * const)&kTilemapMultiVsBackdrop,
+    [TILEMAP_TIME_RECORD_DETAIL_BG] = (TilemapAsset * const)&kTilemapTimeRecordDetailBg,
+    [TILEMAP_UNREFERENCED_375] = (TilemapAsset * const)&kTilemapUnreferenced375,
+    [TILEMAP_UNREFERENCED_376] = (TilemapAsset * const)&kTilemapUnreferenced376,
+    [TILEMAP_UNREFERENCED_377] = (TilemapAsset * const)&kTilemapUnreferenced377,
+    [TILEMAP_UNREFERENCED_378] = (TilemapAsset * const)&kTilemapUnreferenced378,
+    [TILEMAP_UNREFERENCED_379] = (TilemapAsset * const)&kTilemapUnreferenced379,
+    [TILEMAP_UNREFERENCED_380] = (TilemapAsset * const)&kTilemapUnreferenced380,
+    [TILEMAP_UNREFERENCED_381] = (TilemapAsset * const)&kTilemapUnreferenced381,
+    [TILEMAP_UNREFERENCED_382] = (TilemapAsset * const)&kTilemapUnreferenced382,
+    [TILEMAP_UNREFERENCED_383] = (TilemapAsset * const)&kTilemapUnreferenced383,
+    [TILEMAP_UNREFERENCED_384] = (TilemapAsset * const)&kTilemapUnreferenced384,
+    [TILEMAP_UNREFERENCED_385] = (TilemapAsset * const)&kTilemapUnreferenced385,
+    [TILEMAP_UNREFERENCED_386] = (TilemapAsset * const)&kTilemapUnreferenced386,
+    [TILEMAP_UNREFERENCED_387] = (TilemapAsset * const)&kTilemapUnreferenced387,
+    [TILEMAP_UNREFERENCED_388] = (TilemapAsset * const)&kTilemapUnreferenced388,
+    [TILEMAP_UNREFERENCED_389] = (TilemapAsset * const)&kTilemapUnreferenced389,
+    [TILEMAP_UNREFERENCED_390] = (TilemapAsset * const)&kTilemapUnreferenced390,
+    [TILEMAP_UNREFERENCED_391] = (TilemapAsset * const)&kTilemapUnreferenced391,
+    [TILEMAP_UNREFERENCED_392] = (TilemapAsset * const)&kTilemapUnreferenced392,
+    [TILEMAP_MULTI_CONNECTION_PENDING          ] = (TilemapAsset * const)&kTilemapMultiConnectionPending,
+    [TILEMAP_MULTI_CONNECTION_ERROR            ] = (TilemapAsset * const)&kTilemapMultiConnectionError,
+    [TILEMAP_MULTI_CONNECTION_SUCCESS          ] = (TilemapAsset * const)&kTilemapMultiConnectionSuccess,
+    [TILEMAP_MULTI_SINGLE_PAK_TRANSFER_MASTER  ] = (TilemapAsset * const)&kTilemapMultiSinglePakTransferMaster,
+    [TILEMAP_NOTIFICATION_PLEASE_WAIT_JP] = (TilemapAsset * const)&kNotificationPleaseWaitJp,
+    [TILEMAP_NOTIFICATION_PLEASE_WAIT_EN] = (TilemapAsset * const)&kNotificationPleaseWaitEn,
+    [TILEMAP_NOTIFICATION_PLEASE_WAIT_DE] = (TilemapAsset * const)&kNotificationPleaseWaitDe,
+    [TILEMAP_NOTIFICATION_PLEASE_WAIT_FR] = (TilemapAsset * const)&kNotificationPleaseWaitFr,
+    [TILEMAP_NOTIFICATION_PLEASE_WAIT_ES] = (TilemapAsset * const)&kNotificationPleaseWaitEs,
+    [TILEMAP_NOTIFICATION_PLEASE_WAIT_IT] = (TilemapAsset * const)&kNotificationPleaseWaitIt,
+    [TILEMAP_NOTIFICATION_UNLOCKED_KNUCKLES_JP] = (TilemapAsset * const)&kNotificationUnlockedKnucklesJp,
+    [TILEMAP_NOTIFICATION_UNLOCKED_KNUCKLES_EN] = (TilemapAsset * const)&kNotificationUnlockedKnucklesEn,
+    [TILEMAP_NOTIFICATION_UNLOCKED_KNUCKLES_DE] = (TilemapAsset * const)&kNotificationUnlockedKnucklesDe,
+    [TILEMAP_NOTIFICATION_UNLOCKED_KNUCKLES_FR] = (TilemapAsset * const)&kNotificationUnlockedKnucklesFr,
+    [TILEMAP_NOTIFICATION_UNLOCKED_KNUCKLES_ES] = (TilemapAsset * const)&kNotificationUnlockedKnucklesEs,
+    [TILEMAP_NOTIFICATION_UNLOCKED_KNUCKLES_IT] = (TilemapAsset * const)&kNotificationUnlockedKnucklesIt,
+    [TILEMAP_NOTIFICATION_UNLOCKED_CREAM_JP] = (TilemapAsset * const)&kNotificationUnlockedCreamJp,
+    [TILEMAP_NOTIFICATION_UNLOCKED_CREAM_EN] = (TilemapAsset * const)&kNotificationUnlockedCreamEn,
+    [TILEMAP_NOTIFICATION_UNLOCKED_CREAM_DE] = (TilemapAsset * const)&kNotificationUnlockedCreamDe,
+    [TILEMAP_NOTIFICATION_UNLOCKED_CREAM_FR] = (TilemapAsset * const)&kNotificationUnlockedCreamFr,
+    [TILEMAP_NOTIFICATION_UNLOCKED_CREAM_ES] = (TilemapAsset * const)&kNotificationUnlockedCreamEs,
+    [TILEMAP_NOTIFICATION_UNLOCKED_CREAM_IT] = (TilemapAsset * const)&kNotificationUnlockedCreamIt,
+    [TILEMAP_NOTIFICATION_UNLOCKED_AMY_JP] = (TilemapAsset * const)&kNotificationUnlockedAmyJp,
+    [TILEMAP_NOTIFICATION_UNLOCKED_AMY_EN] = (TilemapAsset * const)&kNotificationUnlockedAmyEn,
+    [TILEMAP_NOTIFICATION_UNLOCKED_AMY_DE] = (TilemapAsset * const)&kNotificationUnlockedAmyDe,
+    [TILEMAP_NOTIFICATION_UNLOCKED_AMY_FR] = (TilemapAsset * const)&kNotificationUnlockedAmyFr,
+    [TILEMAP_NOTIFICATION_UNLOCKED_AMY_ES] = (TilemapAsset * const)&kNotificationUnlockedAmyEs,
+    [TILEMAP_NOTIFICATION_UNLOCKED_AMY_IT] = (TilemapAsset * const)&kNotificationUnlockedAmyIt,
+    [TILEMAP_UNREFERENCED_421] = (TilemapAsset * const)&kTilemapUnreferenced421,
+    [TILEMAP_STAGE_INTRO_BG] = (TilemapAsset * const)&kTilemapStageIntroBg,
+    [TILEMAP_OPENING_BG1_C] = (TilemapAsset * const)&kTilemapOpeningBg1C,
+    [TILEMAP_OPENING_BG2_D] = (TilemapAsset * const)&kTilemapOpeningBg2D,
+    [TILEMAP_OPENING_BG0_B] = (TilemapAsset * const)&kTilemapOpeningBg0B,
+    [TILEMAP_OPENING_BG0_C] = (TilemapAsset * const)&kTilemapOpeningBg0C,
+    [TILEMAP_SPECIAL_STAGE_BG1] = (TilemapAsset * const)&kTilemapSpecialStageBg1,
+    [TILEMAP_UNREFERENCED_428] = (TilemapAsset * const)&kTilemapUnreferenced428,
+    [TILEMAP_UNREFERENCED_429] = (TilemapAsset * const)&kTilemapUnreferenced429,
+    [TILEMAP_UNREFERENCED_430] = (TilemapAsset * const)&kTilemapUnreferenced430,
+    [TILEMAP_UNREFERENCED_431] = (TilemapAsset * const)&kTilemapUnreferenced431,
+    [TILEMAP_UNREFERENCED_432] = (TilemapAsset * const)&kTilemapUnreferenced432,
+    [TILEMAP_UNREFERENCED_433] = (TilemapAsset * const)&kTilemapUnreferenced433,
+    [TILEMAP_SPECIAL_STAGE_ZONE_1_BG] = (TilemapAsset * const)&kTilemapSpecialStageZone1Bg,
+    [TILEMAP_SPECIAL_STAGE_ZONE_2_BG] = (TilemapAsset * const)&kTilemapSpecialStageZone2Bg,
+    [TILEMAP_SPECIAL_STAGE_ZONE_3_BG] = (TilemapAsset * const)&kTilemapSpecialStageZone3Bg,
+    [TILEMAP_SPECIAL_STAGE_ZONE_4_BG] = (TilemapAsset * const)&kTilemapSpecialStageZone4Bg,
+    [TILEMAP_SPECIAL_STAGE_ZONE_5_BG] = (TilemapAsset * const)&kTilemapSpecialStageZone5Bg,
+    [TILEMAP_SPECIAL_STAGE_ZONE_6_BG] = (TilemapAsset * const)&kTilemapSpecialStageZone6Bg,
+    [TILEMAP_SPECIAL_STAGE_ZONE_7_BG] = (TilemapAsset * const)&kTilemapSpecialStageZone7Bg,
+    [TILEMAP_CHAO_PLAYGROUND_LANG_0] = (TilemapAsset * const)&kTilemapChaoPlaygroundLang0,
+    [TILEMAP_CHAO_PLAYGROUND_LANG_1] = (TilemapAsset * const)&kTilemapChaoPlaygroundLang1,
+    [TILEMAP_CHAO_PLAYGROUND_LANG_2] = (TilemapAsset * const)&kTilemapChaoPlaygroundLang2,
+    [TILEMAP_CHAO_PLAYGROUND_LANG_3] = (TilemapAsset * const)&kTilemapChaoPlaygroundLang3,
+    [TILEMAP_CHAO_PLAYGROUND_LANG_4] = (TilemapAsset * const)&kTilemapChaoPlaygroundLang4,
+    [TILEMAP_CHAO_PLAYGROUND_LANG_5] = (TilemapAsset * const)&kTilemapChaoPlaygroundLang5,
+    [TILEMAP_NOTIFICATION_CHAO_MAP_JP] = (TilemapAsset * const)&kNotificationChaoMapJp,
+    [TILEMAP_NOTIFICATION_CHAO_MAP_EN] = (TilemapAsset * const)&kNotificationChaoMapEn,
+    [TILEMAP_NOTIFICATION_CHAO_MAP_DE] = (TilemapAsset * const)&kNotificationChaoMapDe,
+    [TILEMAP_NOTIFICATION_CHAO_MAP_FR] = (TilemapAsset * const)&kNotificationChaoMapFr,
+    [TILEMAP_NOTIFICATION_CHAO_MAP_ES] = (TilemapAsset * const)&kNotificationChaoMapEs,
+    [TILEMAP_NOTIFICATION_CHAO_MAP_IT] = (TilemapAsset * const)&kNotificationChaoMapIt,
+    [TILEMAP_CHAO_MAP_LIST] = (TilemapAsset * const)&kTilemapChaoMapList,
+    [TILEMAP_CHAO_MAP_BG] = (TilemapAsset * const)&kTilemapChaoMapBg,
+    [TILEMAP_INSTRUCTIONS_BONUS_CAPSULE_JP] = (TilemapAsset * const)&kInstructionsBonusCapsuleJp,
+    [TILEMAP_INSTRUCTIONS_BONUS_CAPSULE_EN] = (TilemapAsset * const)&kInstructionsBonusCapsuleEn,
+    [TILEMAP_INSTRUCTIONS_BONUS_CAPSULE_DE] = (TilemapAsset * const)&kInstructionsBonusCapsuleDe,
+    [TILEMAP_INSTRUCTIONS_BONUS_CAPSULE_FR] = (TilemapAsset * const)&kInstructionsBonusCapsuleFr,
+    [TILEMAP_INSTRUCTIONS_BONUS_CAPSULE_ES] = (TilemapAsset * const)&kInstructionsBonusCapsuleEs,
+    [TILEMAP_INSTRUCTIONS_BONUS_CAPSULE_IT] = (TilemapAsset * const)&kInstructionsBonusCapsuleIt,
+    [TILEMAP_INSTRUCTIONS_BONUS_ENEMIES_JP] = (TilemapAsset * const)&kInstructionsBonusEnemiesJp,
+    [TILEMAP_INSTRUCTIONS_BONUS_ENEMIES_EN] = (TilemapAsset * const)&kInstructionsBonusEnemiesEn,
+    [TILEMAP_INSTRUCTIONS_BONUS_ENEMIES_DE] = (TilemapAsset * const)&kInstructionsBonusEnemiesDe,
+    [TILEMAP_INSTRUCTIONS_BONUS_ENEMIES_FR] = (TilemapAsset * const)&kInstructionsBonusEnemiesFr,
+    [TILEMAP_INSTRUCTIONS_BONUS_ENEMIES_ES] = (TilemapAsset * const)&kInstructionsBonusEnemiesEs,
+    [TILEMAP_INSTRUCTIONS_BONUS_ENEMIES_IT] = (TilemapAsset * const)&kInstructionsBonusEnemiesIt,
+    [TILEMAP_HYPER_EGGROBO] = (TilemapAsset * const)&kHyperEggrobo,
+    [TILEMAP_EXTRA_BOSS_LASER] = (TilemapAsset * const)&kStageMapFinalActNonaggressionBg1,
 };

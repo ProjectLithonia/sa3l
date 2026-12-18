@@ -312,7 +312,7 @@ void Clear64byte(void *x)
 void SoundInit(struct SoundMixerState *soundInfo)
 {
     soundInfo->lockStatus = 0;
-#if !USE_NEW_DMA
+#if !USE_HOST_DMA_PATH
     if (REG_DMA1CNT & (DMA_REPEAT << 16))
         REG_DMA1CNT = ((DMA_ENABLE | DMA_START_NOW | DMA_32BIT | DMA_SRC_INC | DMA_DEST_FIXED) << 16) | 4;
     if (REG_DMA2CNT & (DMA_REPEAT << 16))

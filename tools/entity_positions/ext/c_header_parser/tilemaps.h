@@ -1,10 +1,10 @@
-#ifndef GUARD_TILEMAPS
-#define GUARD_TILEMAPS
+#ifndef INC_CONSTANTS_TILEMAPS_H
+#define INC_CONSTANTS_TILEMAPS_H
 
 // NOTE: * 0-92 are MapHeaders
 //       *   93 == NULL
-#define TM_LEVEL_METATILES_0(level) (((level)*3) + 0)
-#define TM_LEVEL_METATILES_1(level) (((level)*3) + 1)
+#define TILEMAP_LEVEL_METATILES_0(level) (((level)*3) + 0)
+#define TILEMAP_LEVEL_METATILES_1(level) (((level)*3) + 1)
 #define TM_LEVEL_BG(level)          (((level)*3) + 2)
 
 #define TM_SA1_TITLE_LOGO 94
@@ -303,6 +303,6 @@
 #define TM_CUTSCENE_VANILLA_KIDNAPPED_FULL_MAP_COPY   378
 #define TM_CUTSCENE_VANILLA_KIDNAPPED_SUPER_SONIC_ART 379
 #define TM_REGULAR_FINAL_BOSS_BUILDING_BG             380
-#define TM_COUNT                                      381
+#define TILEMAP_COUNT                                      381
 
-#endif // GUARD_TILEMAPS
+#endif // INC_CONSTANTS_TILEMAPS_H

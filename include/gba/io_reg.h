@@ -115,7 +115,7 @@ extern unsigned char REG_BASE[IO_SIZE];
 #define REG_OFFSET_FIFO_B      REG_OFFSET_SOUND + 0x44
 
 #define REG_OFFSET_DMA         REG_OFFSET_SOUND + 0x50
-#if !USE_NEW_DMA
+#if !USE_HOST_DMA_PATH
 #define REG_OFFSET_DMA0SAD     REG_OFFSET_DMA
 #define REG_OFFSET_DMA0DAD     0xb4
 #define REG_OFFSET_DMA0CNT     0xb8

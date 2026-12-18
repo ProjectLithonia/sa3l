@@ -1,6 +1,6 @@
 #include "global.h"
 #include "core.h"
-#include "code_0_1.h"
+#include "stage_entry.h"
 #include "malloc_vram.h"
 #include "lib/m4a/m4a.h"
 #include "game/chao.h"
@@ -10,384 +10,384 @@
 #include "constants/tilemaps.h"
 
 typedef struct {
-    u8 unk0;
-    u8 unk1;
-    u8 unk2;
-    s16 unk4;
-    s16 unk6;
-} ChaoMapPos;
+    u8 hasChao;
+    u8 markerIndex;
+    u8 yOffset;
+    s16 x;
+    s16 y;
+} ChaoMapMarker;
 
 typedef struct {
-    /* 0x000 */ s16 unk0;
-    /* 0x002 */ s16 unk2;
-    /* 0x004 */ s16 unk4;
-    /* 0x006 */ s16 unk6;
-    /* 0x008 */ Background bg8;
-    /* 0x048 */ Background bg48;
-    /* 0x088 */ Background bg88;
-    /* 0x0C8 */ Sprite spritesC8[6];
-    /* 0x1B8 */ Vec2_16 positions1B8[40];
-    /* 0x258 */ ChaoMapPos positions[7 * 10];
-    /* 0x488 */ Sprite sprites488[7];
-} ChaoMap; /* 0x5A0 */
+    /* 0x000 */ s16 currentRow;
+    /* 0x002 */ s16 targetRow;
+    /* 0x004 */ s16 scrollY;
+    /* 0x006 */ s16 targetScrollY;
+    /* 0x008 */ BgLayerState bgTitleText;
+    /* 0x048 */ BgLayerState bgMapLand;
+    /* 0x088 */ BgLayerState bgMapSea;
+    /* 0x0C8 */ SpriteInstance sprZonePins[6];
+    /* 0x1B8 */ PointS16 pinOffsets[40];
+    /* 0x258 */ ChaoMapMarker positions[7 * 10];
+    /* 0x488 */ SpriteInstance sprChaoMarkers[7];
+} ChaoMapScreen; /* 0x5A0 */
 
-void sub_802304C(ChaoMap *chaomap);
-void ChaoMap_InitSprites(ChaoMap *chaomap);
-void ChaoMap_DestroySprites(void);
-void sub_8023354(void);
-void Task_80233C8(void);
-void sub_8023440(void);
-void Task_ChaoMap(void);
+void ChaoMap_InitBackgrounds(ChaoMapScreen *chaomap);
+void ChaoMap_SetupSprites(ChaoMapScreen *chaomap);
+void ChaoMap_ReleaseSprites(void);
+void ChaoMap_HandleScrollInput(void);
+void ChaoMap_TaskScroll(void);
+void ChaoMap_DrawSprites(void);
+void ChaoMap_TaskBrowse(void);
 
 extern u16 gTilemapIdsChaoMap[6];
 extern u8 gUnknown_080CEECC[10];
-extern u8 gUnknown_080D0410[NUM_COURSE_ZONES][10][2];
-extern const u16 sChaoIATilesInfo[6][2];
+extern u8 kChaoPlaygroundPlacement[COURSE_ZONE_COUNT][10][2];
+extern const u16 kChaoPoseAnims[6][2];
 
-void sub_802304C(ChaoMap *chaomap)
+void ChaoMap_InitBackgrounds(ChaoMapScreen *chaomap)
 {
     u16 notificationTilemapIndices[6]
-        = { [JAPANESE] = TM_NOTIFICATION_CHAO_MAP_JP, [ENGLISH] = TM_NOTIFICATION_CHAO_MAP_EN, [GERMAN] = TM_NOTIFICATION_CHAO_MAP_DE,
-            [FRENCH] = TM_NOTIFICATION_CHAO_MAP_FR,   [SPANISH] = TM_NOTIFICATION_CHAO_MAP_ES, [ITALIAN] = TM_NOTIFICATION_CHAO_MAP_IT };
-    Background *bg;
+        = { [LANG_JA] = TILEMAP_NOTIFICATION_CHAO_MAP_JP, [LANG_EN] = TILEMAP_NOTIFICATION_CHAO_MAP_EN, [LANG_DE] = TILEMAP_NOTIFICATION_CHAO_MAP_DE,
+            [LANG_FR] = TILEMAP_NOTIFICATION_CHAO_MAP_FR,   [LANG_ES] = TILEMAP_NOTIFICATION_CHAO_MAP_ES, [LANG_IT] = TILEMAP_NOTIFICATION_CHAO_MAP_IT };
+    BgLayerState *bg;
 
-    gDispCnt = DISPCNT_OBJ_ON | DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
-    gBgCntRegs[0] = BGCNT_CHARBASE(0) | BGCNT_SCREENBASE(7) | BGCNT_16COLOR | BGCNT_TXT256x256 | BGCNT_PRIORITY(0);
-    gBgCntRegs[1] = BGCNT_CHARBASE(1) | BGCNT_SCREENBASE(14) | BGCNT_16COLOR | BGCNT_TXT256x512 | BGCNT_PRIORITY(2);
-    gBgCntRegs[2] = BGCNT_CHARBASE(2) | BGCNT_SCREENBASE(23) | BGCNT_16COLOR | BGCNT_TXT256x512 | BGCNT_PRIORITY(3);
-    gBgScrollRegs[0][0] = 0;
-    gBgScrollRegs[0][1] = 0;
-    gBgScrollRegs[1][0] = 0;
-    gBgScrollRegs[1][1] = 0;
-    gBgScrollRegs[2][0] = 0;
-    gBgScrollRegs[2][1] = 0;
+    gDisplayControl = DISPCNT_OBJ_ON | DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
+    gBgControlRegs[0] = BGCNT_CHARBASE(0) | BGCNT_SCREENBASE(7) | BGCNT_16COLOR | BGCNT_TXT256x256 | BGCNT_PRIORITY(0);
+    gBgControlRegs[1] = BGCNT_CHARBASE(1) | BGCNT_SCREENBASE(14) | BGCNT_16COLOR | BGCNT_TXT256x512 | BGCNT_PRIORITY(2);
+    gBgControlRegs[2] = BGCNT_CHARBASE(2) | BGCNT_SCREENBASE(23) | BGCNT_16COLOR | BGCNT_TXT256x512 | BGCNT_PRIORITY(3);
+    gBgScrollShadow[0][0] = 0;
+    gBgScrollShadow[0][1] = 0;
+    gBgScrollShadow[1][0] = 0;
+    gBgScrollShadow[1][1] = 0;
+    gBgScrollShadow[2][0] = 0;
+    gBgScrollShadow[2][1] = 0;
 
-    bg = &chaomap->bg8;
-    bg->graphics.dest = BG_CHAR_ADDR(0);
-    bg->graphics.anim = 0;
-    bg->layoutVram = BG_SCREEN_ADDR(7);
-    bg->unk18 = 0;
-    bg->unk1A = 0;
-    bg->tilemapId = notificationTilemapIndices[gStageData.language];
-    bg->unk1E = 0;
-    bg->unk20 = 0;
-    bg->unk22 = 0;
-    bg->unk24 = 0;
-    bg->targetTilesX = 32;
-    bg->targetTilesY = 32;
+    bg = &chaomap->bgTitleText;
+    bg->tileGfx.dstAddr = BG_CHAR_ADDR(0);
+    bg->tileGfx.animId = 0;
+    bg->vramMap = BG_SCREEN_ADDR(7);
+    bg->reserved18 = 0;
+    bg->reserved1A = 0;
+    bg->mapAssetId = notificationTilemapIndices[gStageData.language];
+    bg->srcTileX = 0;
+    bg->srcTileY = 0;
+    bg->destTileX = 0;
+    bg->destTileY = 0;
+    bg->viewTilesX = 32;
+    bg->viewTilesY = 32;
     bg->paletteOffset = 0;
-    bg->animFrameCounter = 0;
-    bg->animDelayCounter = 0;
+    bg->animFrameIdx = 0;
+    bg->animTicksLeft = 0;
     bg->flags = 0;
     bg->scrollX = 0;
     bg->scrollY = 0;
-    DrawBackground(bg);
+    BgLayer_RenderTilemap(bg);
 
-    bg = &chaomap->bg48;
-    bg->graphics.dest = BG_CHAR_ADDR(1);
-    bg->graphics.anim = 0;
-    bg->layoutVram = BG_SCREEN_ADDR(14);
-    bg->unk18 = 0;
-    bg->unk1A = 0;
-    bg->tilemapId = TM_CHAO_MAP_LIST;
-    bg->unk1E = 0;
-    bg->unk20 = 0;
-    bg->unk22 = 0;
-    bg->unk24 = 0;
-    bg->targetTilesX = 32;
-    bg->targetTilesY = 64;
+    bg = &chaomap->bgMapLand;
+    bg->tileGfx.dstAddr = BG_CHAR_ADDR(1);
+    bg->tileGfx.animId = 0;
+    bg->vramMap = BG_SCREEN_ADDR(14);
+    bg->reserved18 = 0;
+    bg->reserved1A = 0;
+    bg->mapAssetId = TILEMAP_CHAO_MAP_LIST;
+    bg->srcTileX = 0;
+    bg->srcTileY = 0;
+    bg->destTileX = 0;
+    bg->destTileY = 0;
+    bg->viewTilesX = 32;
+    bg->viewTilesY = 64;
     bg->paletteOffset = 0;
-    bg->animFrameCounter = 0;
-    bg->animDelayCounter = 0;
+    bg->animFrameIdx = 0;
+    bg->animTicksLeft = 0;
     bg->flags = 1;
     bg->scrollX = 0;
     bg->scrollY = 0;
-    DrawBackground(bg);
+    BgLayer_RenderTilemap(bg);
 
-    bg = &chaomap->bg88;
-    bg->graphics.dest = BG_CHAR_ADDR(2);
-    bg->graphics.anim = 0;
-    bg->layoutVram = BG_SCREEN_ADDR(23);
-    bg->unk18 = 0;
-    bg->unk1A = 0;
-    bg->tilemapId = TM_CHAO_MAP_BG;
-    bg->unk1E = 0;
-    bg->unk20 = 0;
-    bg->unk22 = 0;
-    bg->unk24 = 0;
-    bg->targetTilesX = 32;
-    bg->targetTilesY = 32;
+    bg = &chaomap->bgMapSea;
+    bg->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+    bg->tileGfx.animId = 0;
+    bg->vramMap = BG_SCREEN_ADDR(23);
+    bg->reserved18 = 0;
+    bg->reserved1A = 0;
+    bg->mapAssetId = TILEMAP_CHAO_MAP_BG;
+    bg->srcTileX = 0;
+    bg->srcTileY = 0;
+    bg->destTileX = 0;
+    bg->destTileY = 0;
+    bg->viewTilesX = 32;
+    bg->viewTilesY = 32;
     bg->paletteOffset = 0;
-    bg->animFrameCounter = 0;
-    bg->animDelayCounter = 0;
+    bg->animFrameIdx = 0;
+    bg->animTicksLeft = 0;
     bg->flags = 2;
     bg->scrollX = 0;
     bg->scrollY = 0;
-    DrawBackground(bg);
+    BgLayer_RenderTilemap(bg);
 }
 
-void ChaoMap_InitSprites(ChaoMap *chaomap)
+void ChaoMap_SetupSprites(ChaoMapScreen *chaomap)
 {
     u8 chaoIds[10] = { 0, 2, 4, 6, 8, 1, 3, 5, 7, 9 };
-    s32 sp10;
-    s32 sp14;
-    s32 var_r1;
-    s16 var_r0_2;
+    s32 baseX;
+    s32 baseY;
+    s32 yOffset;
+    s16 column;
     s16 i;
     s16 zone;
-    Sprite *s;
-    Sprite *s2;
-    ChaoMapPos *pos;
+    SpriteInstance *s;
+    SpriteInstance *s2;
+    ChaoMapMarker *pos;
 
     // TODO: If possible, match without this two-step declaration of s!
-    s2 = &chaomap->spritesC8[0];
+    s2 = &chaomap->sprZonePins[0];
     for (i = 0; i < 6; i++, s2 = ++s) {
         s = s2;
-        s->tiles = VramMalloc(0x10);
+        s->tiles = VramHeap_Acquire(0x10);
         s->frameFlags = 0x2000;
-        s->anim = sChaoIATilesInfo[i][0];
+        s->animId = kChaoPoseAnims[i][0];
         s->x = 0;
         s->y = 0;
-        s->oamFlags = (s16)(i << 6);
-        s->qAnimDelay = 0;
-        s->prevAnim = -1;
-        s->variant = sChaoIATilesInfo[i][1];
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
-#ifndef BUG_FIX
-        // BUG: No space is reserved for a 2nd hitbox because chaomap->spritesC8 is type Sprite, not Sprite2!
-        s->hitboxes[1].index = -1;
+        s->oamOrderBits = (s16)(i << 6);
+        s->qFrameTimer = 0;
+        s->lastAnimId = -1;
+        s->variant = kChaoPoseAnims[i][1];
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
+#ifndef APPLY_ORIGINAL_BUGFIXES
+        // BUG: No space is reserved for a 2nd hitbox because chaomap->spritesC8 is type SpriteInstance, not SpriteInstanceHb2!
+        s->hitboxSlots[1].index = -1;
 #endif
     }
 
     pos = chaomap->positions;
     for (i = 0; i < 10; i++, pos++) {
         if (i < 5) {
-            sp10 = 0x38;
-            sp14 = 0x10;
-            var_r0_2 = i;
+            baseX = 0x38;
+            baseY = 0x10;
+            column = i;
         } else {
-            sp10 = 0x4A;
-            sp14 = 0x20;
-            var_r0_2 = i - 5;
+            baseX = 0x4A;
+            baseY = 0x20;
+            column = i - 5;
         }
 
-        for (zone = 0; zone < NUM_COURSE_ZONES; zone++) {
-            if (GetChaoFlag(zone, chaoIds[i])) {
+        for (zone = 0; zone < COURSE_ZONE_COUNT; zone++) {
+            if (SaveGame_IsChaoCollected(zone, chaoIds[i])) {
                 s32 val;
                 s32 val2;
-                pos[zone * 10].unk0 = 1;
+                pos[zone * 10].hasChao = 1;
 
-                pos[zone * 10].unk1 = val = gUnknown_080D0410[zone][i][0];
+                pos[zone * 10].markerIndex = val = kChaoPlaygroundPlacement[zone][i][0];
                 if (val > 2U) {
-                    var_r1 = 8;
+                    yOffset = 8;
                 } else {
-                    var_r1 = 0;
+                    yOffset = 0;
                 }
-                pos[zone * 10].unk2 = var_r1;
-                pos[zone * 10].unk4 = sp10 + var_r0_2 * 32;
+                pos[zone * 10].yOffset = yOffset;
+                pos[zone * 10].x = baseX + column * 32;
                 val2 = zone * 48;
                 val2 += 32;
-                pos[zone * 10].unk6 = sp14 + (val2);
+                pos[zone * 10].y = baseY + (val2);
             } else {
-                pos[zone * 10].unk0 = 0;
+                pos[zone * 10].hasChao = 0;
             }
         }
     }
 
     for (i = 0; i < 7; i++) {
-        s = &chaomap->sprites488[i];
-        s->tiles = VramMalloc(20);
+        s = &chaomap->sprChaoMarkers[i];
+        s->tiles = VramHeap_Acquire(20);
         s->frameFlags = 0x1000;
-        s->anim = ANIM_CHAOS_EMERALD_BIG;
+        s->animId = ANIMATION_CHAOS_EMERALD_BIG;
         s->x = 120;
         s->y = 0;
-        s->oamFlags = 0;
-        s->qAnimDelay = 0;
-        s->prevAnim = 0xFFFF;
+        s->oamOrderBits = 0;
+        s->qFrameTimer = 0;
+        s->lastAnimId = 0xFFFF;
         s->variant = (u8)i;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = i + 1;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = i + 1;
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 }
 
-void sub_8023354(void)
+void ChaoMap_HandleScrollInput(void)
 {
-    ChaoMap *chaomap = TASK_DATA(gCurTask);
+    ChaoMapScreen *chaomap = TASK_PAYLOAD(gRunningTask);
 
-    if ((DPAD_UP & gInput) && (chaomap->unk0 > 0)) {
-        chaomap->unk0 = --chaomap->unk2;
+    if ((DPAD_UP & gHeldKeys) && (chaomap->currentRow > 0)) {
+        chaomap->currentRow = --chaomap->targetRow;
     }
 
-    if ((DPAD_DOWN & gInput) && (chaomap->unk0 < 5)) {
-        chaomap->unk2++;
+    if ((DPAD_DOWN & gHeldKeys) && (chaomap->currentRow < 5)) {
+        chaomap->targetRow++;
     }
 
-    chaomap->unk6 = (chaomap->unk2 * 0x30);
-    if (chaomap->unk6 > 0xD4) {
-        chaomap->unk6 = 0xD4;
+    chaomap->targetScrollY = (chaomap->targetRow * 0x30);
+    if (chaomap->targetScrollY > 0xD4) {
+        chaomap->targetScrollY = 0xD4;
     }
 
-    gCurTask->main = Task_80233C8;
+    gRunningTask->entryFn = ChaoMap_TaskScroll;
 }
 
-void Task_80233C8(void)
+void ChaoMap_TaskScroll(void)
 {
-    ChaoMap *chaomap = TASK_DATA(gCurTask);
+    ChaoMapScreen *chaomap = TASK_PAYLOAD(gRunningTask);
 
-    if (chaomap->unk6 < chaomap->unk4) {
-        chaomap->unk4 -= 4;
-        if (chaomap->unk6 > chaomap->unk4) {
-            chaomap->unk4 = chaomap->unk6;
+    if (chaomap->targetScrollY < chaomap->scrollY) {
+        chaomap->scrollY -= 4;
+        if (chaomap->targetScrollY > chaomap->scrollY) {
+            chaomap->scrollY = chaomap->targetScrollY;
         }
-    } else if (chaomap->unk6 > chaomap->unk4) {
-        chaomap->unk4 += 4;
-        if (chaomap->unk6 < chaomap->unk4) {
-            chaomap->unk4 = chaomap->unk6;
+    } else if (chaomap->targetScrollY > chaomap->scrollY) {
+        chaomap->scrollY += 4;
+        if (chaomap->targetScrollY < chaomap->scrollY) {
+            chaomap->scrollY = chaomap->targetScrollY;
         }
     }
 
-    gBgScrollRegs[1][1] = chaomap->unk4;
-    sub_8023440();
+    gBgScrollShadow[1][1] = chaomap->scrollY;
+    ChaoMap_DrawSprites();
 
-    if (chaomap->unk6 == chaomap->unk4) {
-        chaomap->unk0 = chaomap->unk2;
-        gCurTask->main = Task_ChaoMap;
+    if (chaomap->targetScrollY == chaomap->scrollY) {
+        chaomap->currentRow = chaomap->targetRow;
+        gRunningTask->entryFn = ChaoMap_TaskBrowse;
     }
 }
 
-void sub_8023440(void)
+void ChaoMap_DrawSprites(void)
 {
-    Sprite *sprites;
-    Sprite *s;
-    s16 var_r4;
-    s16 var_r2;
-    s16 var_r3;
-    s16 var_sb;
-    s16 var_r1;
-    s16 var_r8;
-    Vec2_16 *var_r6;
-    Vec2_16 *var_sl;
-    ChaoMapPos *temp_r2;
-    ChaoMap *chaomap = TASK_DATA(gCurTask);
+    SpriteInstance *sprites;
+    SpriteInstance *s;
+    s16 firstIndex;
+    s16 endIndex;
+    s16 posIndex;
+    s16 spriteIdx;
+    s16 rowClamped;
+    s16 matchCount;
+    PointS16 *extraCursor;
+    PointS16 *extraStart;
+    ChaoMapMarker *pos;
+    ChaoMapScreen *chaomap = TASK_PAYLOAD(gRunningTask);
 #ifndef NON_MATCHING
     // TODO: Fake-match
     s32 tmp;
 
-    var_r1 = (chaomap->unk0 > 4) ? 4 : chaomap->unk0;
+    rowClamped = (chaomap->currentRow > 4) ? 4 : chaomap->currentRow;
     {
-        register s32 r0 asm("r0") = (u16)var_r1 << 16;
-        asm("" : "+r"(r0));
-        tmp = r0 >> 16;
+        register s32 shiftedRow asm("r0") = (u16)rowClamped << 16;
+        asm("" : "+r"(shiftedRow));
+        tmp = shiftedRow >> 16;
     }
 
-    var_r4 = tmp * 10;
+    firstIndex = tmp * 10;
     {
-        register s32 r0 asm("r0") = (s32)var_r2;
-        asm("" : : "r"(r0));
+        register s32 shiftedRow asm("r0") = (s32)endIndex;
+        asm("" : : "r"(shiftedRow));
     }
-    var_r2 = (tmp + 4) * 10;
+    endIndex = (tmp + 4) * 10;
 #else
-    var_r1 = (chaomap->unk0 > 4) ? 4 : chaomap->unk0;
+    rowClamped = (chaomap->currentRow > 4) ? 4 : chaomap->currentRow;
 
-    var_r4 = var_r1 * 10;
-    var_r2 = (var_r1 + 4) * 10;
+    firstIndex = rowClamped * 10;
+    endIndex = (rowClamped + 4) * 10;
 #endif
 
-    if (var_r2 > 70) {
-        var_r2 = 70;
+    if (endIndex > 70) {
+        endIndex = 70;
     }
-    sprites = chaomap->spritesC8;
-    var_sl = chaomap->positions1B8;
+    sprites = chaomap->sprZonePins;
+    extraStart = chaomap->pinOffsets;
 
-    for (var_sb = 0; var_sb < 6; var_sb++, sprites++) {
+    for (spriteIdx = 0; spriteIdx < 6; spriteIdx++, sprites++) {
         s = sprites;
-        var_r8 = 0;
-        var_r6 = var_sl;
-        var_r3 = var_r4;
+        matchCount = 0;
+        extraCursor = extraStart;
+        posIndex = firstIndex;
 
-        while (var_r3 < var_r2) {
-            temp_r2 = &chaomap->positions[var_r3];
-            if ((temp_r2->unk0 != 0) && (temp_r2->unk1 == var_sb)) {
-                if (var_r8 == 0) {
-                    s->x = temp_r2->unk4;
-                    s->y = (temp_r2->unk6 + temp_r2->unk2) - chaomap->unk4;
+        while (posIndex < endIndex) {
+            pos = &chaomap->positions[posIndex];
+            if ((pos->hasChao != 0) && (pos->markerIndex == spriteIdx)) {
+                if (matchCount == 0) {
+                    s->x = pos->x;
+                    s->y = (pos->y + pos->yOffset) - chaomap->scrollY;
                 } else {
-                    var_r6->x = temp_r2->unk4;
-                    var_r6->y = (temp_r2->unk6 + temp_r2->unk2) - chaomap->unk4;
-                    var_r6++;
+                    extraCursor->x = pos->x;
+                    extraCursor->y = (pos->y + pos->yOffset) - chaomap->scrollY;
+                    extraCursor++;
                 }
-                var_r8++;
+                matchCount++;
             }
-            var_r3++;
+            posIndex++;
         }
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
 
-        if (var_r8 != 0) {
-            DisplaySprite(s);
+        if (matchCount != 0) {
+            SpriteDraw_Emit(s);
         }
-        if (var_r8 > 1) {
-            DisplaySprites(s, (Vec2_16 *)var_sl, (u16)(u8)(var_r8 - 1));
-            var_sl = var_r6;
+        if (matchCount > 1) {
+            SpriteDraw_EmitAtOffsets(s, (PointS16 *)extraStart, (u16)(u8)(matchCount - 1));
+            extraStart = extraCursor;
         }
     }
 
-    for (var_sb = 0; var_sb < 7; var_sb++) {
-        if (GetBit(LOADED_SAVE->collectedEmeralds, var_sb)) {
-            s = &chaomap->sprites488[var_sb];
-            s->y = (var_sb * 0x30) - ((u16)chaomap->unk4 - 0x38);
-            DisplaySprite(s);
+    for (spriteIdx = 0; spriteIdx < 7; spriteIdx++) {
+        if (BIT_EXTRACT(ACTIVE_SAVE_PTR->emeraldMask, spriteIdx)) {
+            s = &chaomap->sprChaoMarkers[spriteIdx];
+            s->y = (spriteIdx * 0x30) - ((u16)chaomap->scrollY - 0x38);
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void ChaoMap_DestroySprites(void)
+void ChaoMap_ReleaseSprites(void)
 {
-    ChaoMap *chaomap = TASK_DATA(gCurTask);
-    Sprite *s = chaomap->spritesC8;
+    ChaoMapScreen *chaomap = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = chaomap->sprZonePins;
     s16 i;
 
     for (i = 0; i < 6; i++, s++) {
         if (s->tiles) {
-            VramFree(s->tiles);
+            VramHeap_Release(s->tiles);
         }
     }
 
     for (i = 0; i < 7; i++) {
-        VramFree(chaomap->sprites488[i].tiles);
+        VramHeap_Release(chaomap->sprChaoMarkers[i].tiles);
     }
 
-    WarpToMap(LEVEL_INDEX(ZONE_2, ACT_CHAO_PLAYGROUND), 1);
+    StageEntry_WarpToLevel(LEVEL_ID_OF(ZONE_INDEX_1, ACT_SLOT_CHAO_GARDEN), 1);
 }
 
-void CreateChaoMap(void)
+void ChaoMap_Create(void)
 {
-    ChaoMap *temp_r4 = TASK_DATA(TaskCreate(Task_ChaoMap, sizeof(ChaoMap), 0x100U, 0U, NULL));
-    sub_802304C(temp_r4);
-    ChaoMap_InitSprites(temp_r4);
+    ChaoMapScreen *chaoMap = TASK_PAYLOAD(Tasks_Spawn(ChaoMap_TaskBrowse, sizeof(ChaoMapScreen), 0x100U, 0U, NULL));
+    ChaoMap_InitBackgrounds(chaoMap);
+    ChaoMap_SetupSprites(chaoMap);
     MPlayStop(&gMPlayInfo_SE1);
     MPlayStop(&gMPlayInfo_SE2);
     MPlayStop(&gMPlayInfo_SE3);
-    temp_r4->unk0 = 0;
-    temp_r4->unk2 = 0;
-    temp_r4->unk4 = 0;
-    temp_r4->unk6 = 0;
+    chaoMap->currentRow = 0;
+    chaoMap->targetRow = 0;
+    chaoMap->scrollY = 0;
+    chaoMap->targetScrollY = 0;
 }
 
-void Task_ChaoMap(void)
+void ChaoMap_TaskBrowse(void)
 {
-    if (DPAD_VERTICAL & gInput) {
-        sub_8023354();
+    if (DPAD_VERTICAL & gHeldKeys) {
+        ChaoMap_HandleScrollInput();
     }
 
-    if (SELECT_BUTTON & gPressedKeys) {
-        ChaoMap_DestroySprites();
+    if (SELECT_BUTTON & gKeysDown) {
+        ChaoMap_ReleaseSprites();
         return;
     }
-    sub_8023440();
+    ChaoMap_DrawSprites();
 }

@@ -8,91 +8,91 @@ FILE_HEADER = (
 )
 
 BOSSES_0_ENTRIES = [
-    ('gUnknown_080D56DC', 0x000D56DC, 0x14),
-    ('gUnknown_080D56F0', 0x000D56F0, 0x34),
-    ('gUnknown_080D5724', 0x000D5724, 0x8),
-    ('gUnknown_080D572C', 0x000D572C, 0x10),
-    ('gUnknown_080D573C', 0x000D573C, 0x10),
-    ('gUnknown_080D574C', 0x000D574C, 0x10),
-    ('gUnknown_080D575C', 0x000D575C, 0x24),
-    ('gUnknown_080D5780', 0x000D5780, 0x40),
-    ('gUnknown_080D57C0', 0x000D57C0, 0x5),
-    ('gUnknown_080D57C5', 0x000D57C5, 0x7),
+    ('kGemerlDashSpeeds', 0x000D56DC, 0x14),
+    ('kGemerlJumpParams', 0x000D56F0, 0x34),
+    ('kGemerlZone2AttackStates', 0x000D5724, 0x8),
+    ('kGemerlZone4AttackStates', 0x000D572C, 0x10),
+    ('kGemerlZone6AttackStates', 0x000D573C, 0x10),
+    ('kGemerlFinalAttackStates', 0x000D574C, 0x10),
+    ('kBoss1GroundPlateAnims', 0x000D575C, 0x24),
+    ('kBoss2SpriteAnims', 0x000D5780, 0x40),
+    ('kBoss2BounceSpeeds', 0x000D57C0, 0x5),
+    ('kBoss2ExplosionDelays', 0x000D57C5, 0x7),
 ]
 
 BOSSES_1_A = [
-    ('gUnknown_080D58CC', 0x000D58CC, 0x14),
-    ('gUnknown_080D58E0', 0x000D58E0, 0x14),
-    ('sBoss7AnimsCockpit', 0x000D58F4, 0x10),
-    ('gUnknown_080D5904', 0x000D5904, 0x28),
-    ('gUnknown_080D592C', 0x000D592C, 0x14),
-    ('gUnknown_080D5940', 0x000D5940, 0x14),
-    ('gUnknown_080D5954', 0x000D5954, 0x24),
-    ('gUnknown_080D5978', 0x000D5978, 0x20),
-    ('gUnknown_080D5998', 0x000D5998, 0x54),
-    ('gUnknown_080D59EC', 0x000D59EC, 0x10),
-    ('gUnknown_080D59FC', 0x000D59FC, 0x18),
-    ('gUnknown_080D5A14', 0x000D5A14, 0x30),
-    ('gUnknown_080D5A44', 0x000D5A44, 0x20),
-    ('gUnknown_080D5A64', 0x000D5A64, 0x8),
-    ('gUnknown_080D5A6C', 0x000D5A6C, 0x78),
-    ('gUnknown_080D5AE4', 0x000D5AE4, 0x4),
-    ('gUnknown_080D5AE8', 0x000D5AE8, 0xE),
-    ('gUnknown_080D5AF6', 0x000D5AF6, 0xA),
+    ('kBoss5AttackDelay', 0x000D58CC, 0x14),
+    ('kBoss6BallLaunchDelays', 0x000D58E0, 0x14),
+    ('kBoss7CockpitAnimChoices', 0x000D58F4, 0x10),
+    ('kBoss7AnimsEggman', 0x000D5904, 0x28),
+    ('kBoss7AnimsGemerl', 0x000D592C, 0x14),
+    ('kBoss7AttackIntervals', 0x000D5940, 0x14),
+    ('kBoss7SwingSpeeds', 0x000D5954, 0x24),
+    ('kBoss7AttackChances', 0x000D5978, 0x20),
+    ('kBoss7ChainImpulses', 0x000D5998, 0x54),
+    ('kBoss7TubePositions', 0x000D59EC, 0x10),
+    ('kBoss7ExplosionTiles', 0x000D59FC, 0x18),
+    ('kBoss7ShardTiles', 0x000D5A14, 0x30),
+    ('kBoss7SmokeTiles', 0x000D5A44, 0x20),
+    ('kBoss7BurstAngles', 0x000D5A64, 0x8),
+    ('kBossParticleKinds', 0x000D5A6C, 0x78),
+    ('kEggmanEscapeUnitScale', 0x000D5AE4, 0x4),
+    ('kEggmanEscapeExitX', 0x000D5AE8, 0xE),
+    ('kBossCommonPartnerRect', 0x000D5AF6, 0xA),
 ]
 
 BOSSES_1_B = [
-    ('gUnknown_080D5B78', 0x000D5B78, 0x10),
-    ('gUnknown_080D5B88', 0x000D5B88, 0x28),
-    ('gUnknown_080D5BB0', 0x000D5BB0, 0x28),
-    ('gUnknown_080D5BD8', 0x000D5BD8, 0x14),
-    ('gUnknown_080D5BEC', 0x000D5BEC, 0x1C),
+    ('kGemerlExplosionOffsets', 0x000D5B78, 0x10),
+    ('kGemerlDropColumnX', 0x000D5B88, 0x28),
+    ('kGemerlRiseOffsetX', 0x000D5BB0, 0x28),
+    ('kGemerlSweepSpeeds', 0x000D5BD8, 0x14),
+    ('kGemerlAccelTable', 0x000D5BEC, 0x1C),
 ]
 
 BOSSES_1_C = [
-    ('gUnknown_080D5C50', 0x000D5C50, 0x14),
-    ('gUnknown_080D5C64', 0x000D5C64, 0xC),
-    ('gUnknown_080D5C70', 0x000D5C70, 0x8),
-    ('gUnknown_080D5C78', 0x000D5C78, 0x8),
-    ('gUnknown_080D5C80', 0x000D5C80, 0x20),
-    ('gUnknown_080D5CA0', 0x000D5CA0, 0x4),
-    ('gUnknown_080D5CA4', 0x000D5CA4, 0x4),
-    ('sBossExtraAnimsChaosEmeralds', 0x000D5CA8, 0x2C),
-    ('gUnknown_080D5CD4', 0x000D5CD4, 0x38),
+    ('kBossFinalOrbSpeeds', 0x000D5C50, 0x14),
+    ('kBossFinalUnusedThresholdTable5C64', 0x000D5C64, 0xC),
+    ('kBossFinalHandPauseFrames', 0x000D5C70, 0x8),
+    ('kBossFinalHandPunchOrder', 0x000D5C78, 0x8),
+    ('kBossFinalBodyShakeOffsets', 0x000D5C80, 0x20),
+    ('kBossFinalAttackOrder', 0x000D5CA0, 0x4),
+    ('kBossFinalOrbCollideStart', 0x000D5CA4, 0x4),
+    ('kBossFinalEmeraldSpriteParams', 0x000D5CA8, 0x2C),
+    ('kBossFinalEmeraldLaunchVel', 0x000D5CD4, 0x38),
 ]
 
 BOSSES_1_D = [
-    ('gUnknown_080D5D18', 0x000D5D18, 0x8),
-    ('gUnknown_080D5D20', 0x000D5D20, 0x10),
-    ('gUnknown_080D5D30', 0x000D5D30, 0x20),
-    ('gUnknown_080D5D50', 0x000D5D50, 0x14),
-    ('gUnknown_080D5D64', 0x000D5D64, 0x80),
-    ('gUnknown_080D5DE4', 0x000D5DE4, 0x80),
-    ('gUnknown_080D5E64', 0x000D5E64, 0x20),
-    ('gUnknown_080D5E84', 0x000D5E84, 0x140),
-    ('gUnknown_080D5FC4', 0x000D5FC4, 0x150),
+    ('kBossExtraAttackPattern', 0x000D5D18, 0x8),
+    ('kBossExtraSpinSteps', 0x000D5D20, 0x10),
+    ('kBossExtraBeamAngles', 0x000D5D30, 0x20),
+    ('kBossExtraMissileDelays', 0x000D5D50, 0x14),
+    ('kBossExtraArmNodeOffsetX', 0x000D5D64, 0x80),
+    ('kBossExtraArmNodeOffsetY', 0x000D5DE4, 0x80),
+    ('kBossExtraArmRestOffsets', 0x000D5E64, 0x20),
+    ('kBossExtraBeamWindowRows', 0x000D5E84, 0x140),
+    ('kBossExtraBeamSlopes', 0x000D5FC4, 0x150),
 ]
 
 DATA_X_ENTRIES = [
-    ('gUnknown_080DC4B4', 0x000DC4B4, 0xCB0),
-    ('gUnknown_080DD164', 0x000DD164, 0xD90),
-    ('gUnknown_080DDEF4', 0x000DDEF4, 0xEE0),
-    ('gUnknown_080DEDD4', 0x000DEDD4, 0xE90),
-    ('gUnknown_080DFC64', 0x000DFC64, 0x1130),
-    ('gUnknown_080E0D94', 0x000E0D94, 0x1070),
-    ('gUnknown_080E1E04', 0x000E1E04, 0x1270),
+    ('kSpecialStageObjectTableSlot0', 0x000DC4B4, 0xCB0),
+    ('kSpecialStageObjectTableSlot1', 0x000DD164, 0xD90),
+    ('kSpecialStageObjectTableSlot2', 0x000DDEF4, 0xEE0),
+    ('kSpecialStageObjectTableSlot3', 0x000DEDD4, 0xE90),
+    ('kSpecialStageObjectTableSlot4', 0x000DFC64, 0x1130),
+    ('kSpecialStageObjectTableSlot5', 0x000E0D94, 0x1070),
+    ('kSpecialStageObjectTableSlot6', 0x000E1E04, 0x1270),
 ]
 
 BOSS7_STATE_FUNCS = [
-    ("sub_807AA04", "sub_807AA80", 3),
-    ("sub_807AB0C", "sub_807B52C", 10),
-    ("sub_807B59C", "sub_807ABB8", 5),
-    ("sub_807AC48", "sub_807AD88", 10),
-    ("sub_807AE3C", "sub_807AFBC", 6),
-    ("sub_807B064", "sub_807B10C", 4),
-    ("sub_807B1E4", "sub_807B280", 7),
-    ("sub_807B1E4", "sub_807B280", 7),
-    ("sub_807B368", "sub_807B498", 6),
+    ("GemerlAttack_MoveRiseToTop", "GemerlAttack_MoveDropFromTop", 3),
+    ("GemerlAttack_MoveRiseOffscreen", "GemerlAttack_MoveAccelerateHeading", 10),
+    ("GemerlAttack_MoveRiseFast", "GemerlAttack_MoveLob", 5),
+    ("GemerlAttack_MoveLoopAround", "GemerlAttack_MoveSweepAcross", 10),
+    ("GemerlAttack_MoveBounceAndAim", "GemerlAttack_MoveAccelerateForward", 6),
+    ("GemerlAttack_MoveRiseToLine", "GemerlAttack_MoveBounceOffEdges", 4),
+    ("GemerlAttack_MoveSpinInPlace", "GemerlAttack_MoveHomeTimed", 7),
+    ("GemerlAttack_MoveSpinInPlace", "GemerlAttack_MoveHomeTimed", 7),
+    ("GemerlAttack_MoveSpiralOut", "GemerlAttack_MoveCurveTimed", 6),
     (None, None, -1),
 ]
 
@@ -111,8 +111,8 @@ def extract_data_bosses(rom: bytes) -> str:
     parts.append("\n".join(f"extern void {f}(void);" for f in funcs))
     parts.append(
         "struct Boss7StateEntry {\n"
-        "    VoidFn fn0;\n"
-        "    VoidFn fn1;\n"
+        "    NoArgCallback fn0;\n"
+        "    NoArgCallback fn1;\n"
         "    s8 unk8;\n"
         "};"
     )
@@ -120,7 +120,7 @@ def extract_data_bosses(rom: bytes) -> str:
     for i, (sym, off, sz) in enumerate(BOSSES_1_A):
         parts.append(format_u8_array(sym, rom[off : off + sz], align=4 if i == 0 else None))
 
-    tbl_lines = ["const struct Boss7StateEntry gUnknown_080D5B00[10] __attribute__((aligned(4))) = {"]
+    tbl_lines = ["const struct Boss7StateEntry kGemerlAttackBehaviors[10] __attribute__((aligned(4))) = {"]
     for f0, f1, val in BOSS7_STATE_FUNCS:
         a = f0 if f0 else "NULL"
         b = f1 if f1 else "NULL"
@@ -129,18 +129,18 @@ def extract_data_bosses(rom: bytes) -> str:
     parts.append("\n".join(tbl_lines))
 
     for sym, off, sz in BOSSES_1_B:
-        parts.append(format_u8_array(sym, rom[off : off + sz], align=4 if sym == "gUnknown_080D5B78" else None))
+        parts.append(format_u8_array(sym, rom[off : off + sz], align=4 if sym == "kGemerlExplosionOffsets" else None))
 
     # Inline tables 0x000D5C08 .. 0x000D5C50
-    parts.append(format_u16_array("sBossFinalAnimsHandsLeft", rom[0x000D5C08:0x000D5C20], align=2))
-    parts.append(format_u16_array("sBossFinalAnimsHandsRight", rom[0x000D5C20:0x000D5C38], align=2))
-    parts.append(format_u16_array("gUnknown_080D5C38", rom[0x000D5C38:0x000D5C48], align=2))
-    parts.append(format_u8_array("gUnknown_080D5C48", rom[0x000D5C48:0x000D5C50]))
+    parts.append(format_u16_array("kBossFinalLeftHandAnimPairs", rom[0x000D5C08:0x000D5C20], align=2))
+    parts.append(format_u16_array("kBossFinalRightHandAnimPairs", rom[0x000D5C20:0x000D5C38], align=2))
+    parts.append(format_u16_array("kBossFinalEggmanAnims", rom[0x000D5C38:0x000D5C48], align=2))
+    parts.append(format_u8_array("kBossFinalDefeatDelays", rom[0x000D5C48:0x000D5C50]))
 
     for sym, off, sz in BOSSES_1_C:
         parts.append(format_u8_array(sym, rom[off : off + sz]))
 
-    parts.append(format_u16_array("gAnimPatternBossExtraElectricSpark", rom[0x000D5D0C:0x000D5D18], align=2))
+    parts.append(format_u16_array("kBossExtraSparkAnimPairs", rom[0x000D5D0C:0x000D5D18], align=2))
 
     for sym, off, sz in BOSSES_1_D:
         parts.append(format_u8_array(sym, rom[off : off + sz]))
@@ -152,10 +152,10 @@ def extract_data_x(rom: bytes) -> str:
     parts = [FILE_HEADER]
     for i, (sym, off, sz) in enumerate(DATA_X_ENTRIES):
         parts.append(format_u8_array(sym, rom[off : off + sz], align=4 if i == 0 else None))
-    parts.append(format_u16_array("gUnknown_080E3074", rom[0x000E3074:0x000E309C], align=2))
-    parts.append(format_u16_array("gUnknown_080E309C", rom[0x000E309C:0x000E30DC], align=2))
-    parts.append(format_u16_array("gUnknown_080E30DC", rom[0x000E30DC:0x000E30F4], align=2))
-    parts.append(format_u16_array("gUnknown_080E30F4", rom[0x000E30F4:0x000E310C], align=2))
+    parts.append(format_u16_array("kSpecialStageResultEmeraldTiles", rom[0x000E3074:0x000E309C], align=2))
+    parts.append(format_u16_array("kSpecialStageResultEmeraldSprites", rom[0x000E309C:0x000E30DC], align=2))
+    parts.append(format_u16_array("kSpecialStageResultOrbitXInit", rom[0x000E30DC:0x000E30F4], align=2))
+    parts.append(format_u16_array("kSpecialStageResultOrbitYInit", rom[0x000E30F4:0x000E310C], align=2))
     return "\n\n".join(parts) + "\n"
 
 

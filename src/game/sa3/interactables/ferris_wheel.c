@@ -17,150 +17,150 @@
 #include "constants/songs.h"
 #include "constants/zones.h"
 
-#define NUM_SEGMENTS 8
+#define FERRIS_WHEEL_CAR_COUNT 8
 
 typedef struct {
-    /* 0x00 */ s16 screenX0;
-    /* 0x02 */ s16 screenY0;
-    /* 0x04 */ s16 screenX1;
-    /* 0x06 */ s16 screenY1;
-    /* 0x08 */ s16 unk8;
-} Ball;
+    /* 0x00 */ s16 carOffsetX;
+    /* 0x02 */ s16 carOffsetY;
+    /* 0x04 */ s16 riderOffsetX;
+    /* 0x06 */ s16 riderOffsetY;
+    /* 0x08 */ s16 angle;
+} FerrisWheelCar;
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Sprite s2;
-    /* 0x5C */ Ball balls[NUM_SEGMENTS];
-    /* 0xBC */ u16 unkBC;
-    /* 0xBE */ u16 unkBE;
-    /* 0xC0 */ s8 unkC0[NUM_SINGLE_PLAYER_CHARS];
-    /* 0xC2 */ u8 unkC2[NUM_SINGLE_PLAYER_CHARS];
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ SpriteInstance carSprite;
+    /* 0x5C */ FerrisWheelCar cars[FERRIS_WHEEL_CAR_COUNT];
+    /* 0xBC */ u16 rotatesForward;
+    /* 0xBE */ u16 angle;
+    /* 0xC0 */ s8 hangingCarIndex[SOLO_TEAM_SIZE];
+    /* 0xC2 */ u8 regrabCooldown[SOLO_TEAM_SIZE];
     /* 0xC4 */ s32 worldX;
     /* 0xC8 */ s32 worldY;
     /* 0xCC */ void *tiles;
-} FerrisWheel; /* size: 0xD0 */
+} FerrisWheelEntity; /* size: 0xD0 */
 
-void Task_FerrisWheel(void);
-void sub_8046E20(FerrisWheel *);
-void sub_8046EC0(void);
-void TaskDestructor_FerrisWheel(struct Task *t);
+void FerrisWheel_TaskRotate(void);
+void FerrisWheel_InitSprites(FerrisWheelEntity *);
+void FerrisWheel_DisplayCars(void);
+void FerrisWheel_OnDestroy(struct TaskNode *t);
 
-void CreateEntity_FerrisWheel(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void FerrisWheel_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_FerrisWheel, sizeof(FerrisWheel), 0x2100, 0, TaskDestructor_FerrisWheel);
-    FerrisWheel *wheel = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(FerrisWheel_TaskRotate, sizeof(FerrisWheelEntity), 0x2100, 0, FerrisWheel_OnDestroy);
+    FerrisWheelEntity *wheel = TASK_PAYLOAD(t);
 
     wheel->base.regionX = regionX;
     wheel->base.regionY = regionY;
-    wheel->base.me = me;
-    wheel->base.meX = me->x;
+    wheel->base.placement = me;
+    wheel->base.savedPlacementX = me->x;
     wheel->base.id = id;
 
-    wheel->unkBC = me->d.uData[4] & 0x1;
-    wheel->unkBE = 0;
-    wheel->unkC2[0] = 0;
-    wheel->unkC2[1] = 0;
-    wheel->unkC0[0] = 0xFF;
-    wheel->unkC0[1] = 0xFF;
+    wheel->rotatesForward = me->params.rawParams[4] & 0x1;
+    wheel->angle = 0;
+    wheel->regrabCooldown[0] = 0;
+    wheel->regrabCooldown[1] = 0;
+    wheel->hangingCarIndex[0] = 0xFF;
+    wheel->hangingCarIndex[1] = 0xFF;
 
-    wheel->worldX = TO_WORLD_POS(me->x, regionX);
-    wheel->worldY = TO_WORLD_POS(me->y, regionY);
+    wheel->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    wheel->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    sub_8046E20(wheel);
+    FerrisWheel_InitSprites(wheel);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_FerrisWheel(void)
+void FerrisWheel_TaskRotate(void)
 {
-    FerrisWheel *wheel = TASK_DATA(gCurTask);
-    Sprite *s2 = &wheel->s2;
-    Ball *ball;
-    s32 r6;
-    u32 sp0C;
+    FerrisWheelEntity *wheel = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s2 = &wheel->carSprite;
+    FerrisWheelCar *ball;
+    s32 ballAngle;
+    u32 cooldown;
     s16 j, i;
 
-    if (wheel->unkBC != 0) {
-        wheel->unkBE += 6;
+    if (wheel->rotatesForward != 0) {
+        wheel->angle += 6;
     } else {
-        wheel->unkBE -= 6;
+        wheel->angle -= 6;
     }
-    wheel->unkBE &= ONE_CYCLE;
-    r6 = wheel->unkBE;
+    wheel->angle &= TRIG_INDEX_MASK;
+    ballAngle = wheel->angle;
 
-    for (i = 0; i < (s32)ARRAY_COUNT(wheel->balls); i++) {
+    for (i = 0; i < (s32)ARRAY_COUNT(wheel->cars); i++) {
         s16 sinX, sinY;
         s32 mask;
 
-        ball = &wheel->balls[i];
+        ball = &wheel->cars[i];
 
-        sinX = SIN(r6) >> 8;
-        sinY = COS(r6) >> 8;
-        mask = SIN_PERIOD - 1;
+        sinX = SIN(ballAngle) >> 8;
+        sinY = COS(ballAngle) >> 8;
+        mask = TRIG_STEPS_PER_TURN - 1;
 
-        ball->screenX0 = (sinX * 17) >> 4;
-        ball->screenY0 = (sinY * 17) >> 4;
-        ball->screenX1 = (sinX * 5) >> 2;
-        ball->screenY1 = (sinY * 5) >> 2;
-        r6 += 0x80;
-        r6 = (r6 & mask);
-        ball->unk8 = r6;
+        ball->carOffsetX = (sinX * 17) >> 4;
+        ball->carOffsetY = (sinY * 17) >> 4;
+        ball->riderOffsetX = (sinX * 5) >> 2;
+        ball->riderOffsetY = (sinY * 5) >> 2;
+        ballAngle += 0x80;
+        ballAngle = (ballAngle & mask);
+        ball->angle = ballAngle;
     }
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
+        if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
             // _08046C30
 
-            if (wheel->unkC2[i] > 0) {
-                wheel->unkC2[i]--;
+            if (wheel->regrabCooldown[i] > 0) {
+                wheel->regrabCooldown[i]--;
             }
 
-            sp0C = wheel->unkC2[i];
+            cooldown = wheel->regrabCooldown[i];
 
-            if ((p->moveState & MOVESTATE_1000000) || (p->callback == Player_800D944)) {
-                wheel->unkC0[i] = 0xFF;
-                p->moveState &= ~(MOVESTATE_20000000 | MOVESTATE_10000000);
+            if ((p->moveState & MOVE_FLAG_TAG_SUMMONED) || (p->stateFn == PlayerState_GoalVictoryPose)) {
+                wheel->hangingCarIndex[i] = 0xFF;
+                p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_OBJECT_CONTROLLED);
                 continue;
             }
 
-            if (sub_802C0D4(p) || (p->callback == Player_8008A8C) || (p->callback == Player_800ED80)) {
+            if (EntitiesManager_IsPlayerIntangible(p) || (p->stateFn == PlayerMp_StateTeleportAwaitSync) || (p->stateFn == PlayerMp_StateTeleportCountdown)) {
                 continue;
             }
             // _08046C9A
 
-            if ((p->callback == Player_800E5CC) && (wheel->unkC0[i] != -1)) {
-                if (p->keyInput2 & gStageData.buttonConfig.jump) {
-                    wheel->unkC2[i] = 30;
-                    wheel->unkC0[i] = -1;
-                    sub_8003DF0(SE_JUMP);
-                    Player_800D880(p);
-                    p->moveState &= ~MOVESTATE_10000000;
+            if ((p->stateFn == PlayerGimmick_StateFerrisWheelHang) && (wheel->hangingCarIndex[i] != -1)) {
+                if (p->newKeys & gStageData.padLayout.keyJump) {
+                    wheel->regrabCooldown[i] = 30;
+                    wheel->hangingCarIndex[i] = -1;
+                    StageAudio_PlaySong(SFX_JUMP);
+                    Player_ClearTransientState(p);
+                    p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
 
                     p->qSpeedGround = -Q(8);
 
-                    if (wheel->unkBC > 0) {
-                        NEGATE(p->qSpeedGround);
+                    if (wheel->rotatesForward > 0) {
+                        FLIP_SIGN(p->qSpeedGround);
                     }
 
-                    Player_801479C(p);
-                    p->unk26 = 0;
-                    SetPlayerCallback(p, Player_800DB30);
+                    Player_GroundSpeedToVelocity(p);
+                    p->rotation = 0;
+                    PlayerState_AssignHandler(p, Player_EnterSpinFall);
                     continue;
                 } else {
                     // _08046D24
-                    // Player has not jumped off
-                    s32 r0;
+                    // PlayerActor has not jumped off
+                    s32 hangAngle;
 
-                    ball = &wheel->balls[wheel->unkC0[i]];
-                    r0 = CLAMP_SIN_PERIOD(-(903 + ball->unk8));
-                    p->charFlags.anim0 = 140;
-                    p->unk26 = r0 >> 2;
+                    ball = &wheel->cars[wheel->hangingCarIndex[i]];
+                    hangAngle = TRIG_WRAP_ANGLE(-(903 + ball->angle));
+                    p->identityBits.animState = PAS_FERRIS_WHEEL_HANG;
+                    p->rotation = hangAngle >> 2;
 
-                    p->qWorldX = Q(wheel->worldX + ball->screenX1);
-                    p->qWorldY = Q(wheel->worldY + ball->screenY1);
+                    p->qWorldX = Q(wheel->worldX + ball->riderOffsetX);
+                    p->qWorldY = Q(wheel->worldY + ball->riderOffsetY);
                     p->qSpeedAirX = 0;
                     p->qSpeedAirY = 0;
                     p->qSpeedGround = 0;
@@ -168,117 +168,117 @@ void Task_FerrisWheel(void)
             }
             // _08046D76
 
-            for (j = 0; j < (s32)ARRAY_COUNT(wheel->balls); j++) {
+            for (j = 0; j < (s32)ARRAY_COUNT(wheel->cars); j++) {
                 s32 worldX, worldY;
-                ball = &wheel->balls[j];
+                ball = &wheel->cars[j];
 
-                worldX = wheel->worldX + ball->screenX1;
-                worldY = wheel->worldY + ball->screenY1;
+                worldX = wheel->worldX + ball->riderOffsetX;
+                worldY = wheel->worldY + ball->riderOffsetY;
 
-                if ((p->callback != Player_800E5CC) && !sp0C) {
-                    if (sub_8020700(s2, worldX, worldY, 0, p, 0)) {
-                        Player_800BA78(p);
-                        wheel->unkC0[i] = j;
+                if ((p->stateFn != PlayerGimmick_StateFerrisWheelHang) && !cooldown) {
+                    if (Player_HitboxOverlapsSprite(s2, worldX, worldY, 0, p, 0)) {
+                        PlayerGimmick_HangFromFerrisWheel(p);
+                        wheel->hangingCarIndex[i] = j;
                     }
                 }
             }
         }
     }
 
-    sub_8046EC0();
+    FerrisWheel_DisplayCars();
 }
 
-void sub_8046E20(FerrisWheel *wheel)
+void FerrisWheel_InitSprites(FerrisWheelEntity *wheel)
 {
-    Sprite *s, *s2;
+    SpriteInstance *s, *s2;
 
-    wheel->tiles = VramMalloc(MAX_TILES_VARIANT(ANIM_FERRIS_WHEEL, 0) + MAX_TILES_VARIANT(ANIM_FERRIS_WHEEL, 1));
+    wheel->tiles = VramHeap_Acquire(ANIM_TILE_BUDGET_VARIANT(ANIMATION_FERRIS_WHEEL, 0) + ANIM_TILE_BUDGET_VARIANT(ANIMATION_FERRIS_WHEEL, 1));
 
     s = &wheel->s;
     s->tiles = wheel->tiles;
-    s->anim = ANIM_FERRIS_WHEEL;
+    s->animId = ANIMATION_FERRIS_WHEEL;
     s->variant = 1;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 
-    s2 = &wheel->s2;
-    s2->tiles = wheel->tiles + MAX_TILES_VARIANT(ANIM_FERRIS_WHEEL, 0) * TILE_SIZE_4BPP;
-    s2->anim = ANIM_FERRIS_WHEEL;
+    s2 = &wheel->carSprite;
+    s2->tiles = wheel->tiles + ANIM_TILE_BUDGET_VARIANT(ANIMATION_FERRIS_WHEEL, 0) * TILE_SIZE_4BPP;
+    s2->animId = ANIMATION_FERRIS_WHEEL;
     s2->variant = 0;
-    s2->oamFlags = SPRITE_OAM_ORDER(24);
-    s2->animCursor = 0;
-    s2->qAnimDelay = Q(0);
-    s2->prevVariant = -1;
-    s2->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s2->palId = 0;
-    s2->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s2->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s2);
+    s2->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s2->scriptPos = 0;
+    s2->qFrameTimer = Q(0);
+    s2->lastVariantId = -1;
+    s2->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s2->paletteSlot = 0;
+    s2->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s2->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s2);
 }
 
-void sub_8046EC0(void)
+void FerrisWheel_DisplayCars(void)
 {
     // 'me' goes onto the stack, so for matching we have to split decls.
-    MapEntity *me;
-    bool32 sp04 = FALSE;
-    FerrisWheel *wheel = TASK_DATA(gCurTask);
+    EntityPlacement *me;
+    bool32 anyCarVisible = FALSE;
+    FerrisWheelEntity *wheel = TASK_PAYLOAD(gRunningTask);
 
-    me = wheel->base.me;
+    me = wheel->base.placement;
     {
-        s16 centerX = wheel->worldX - gCamera.x;
-        s16 centerY = wheel->worldY - gCamera.y;
-        Sprite *s = &wheel->s;
-        Sprite *s2 = &wheel->s2;
+        s16 centerX = wheel->worldX - gCameraState.x;
+        s16 centerY = wheel->worldY - gCameraState.y;
+        SpriteInstance *s = &wheel->s;
+        SpriteInstance *s2 = &wheel->carSprite;
         s16 i;
 
-        for (i = 0; i < (s32)ARRAY_COUNT(wheel->balls); i++) {
-            Ball *ball = &wheel->balls[i];
+        for (i = 0; i < (s32)ARRAY_COUNT(wheel->cars); i++) {
+            FerrisWheelCar *ball = &wheel->cars[i];
 
-            s2->x = centerX + ball->screenX1;
-            s2->y = centerY + ball->screenY1;
+            s2->x = centerX + ball->riderOffsetX;
+            s2->y = centerY + ball->riderOffsetY;
 
-            if (IsScreenPtActive128px(s2->x, s2->y) == TRUE) {
-                // BUG(Jace): DisplaySprite calls are done in the wrong order.
+            if (EntitiesManager_IsScreenPosInWideMargin(s2->x, s2->y) == TRUE) {
+                // BUG(Jace): SpriteDraw_Emit calls are done in the wrong order.
                 //            This leads to one segment of balls not getting
                 //            updated correctly. All others get their position
                 //            from the previous iteration
-#ifndef BUG_FIX
-                DisplaySprite(s);
+#ifndef APPLY_ORIGINAL_BUGFIXES
+                SpriteDraw_Emit(s);
 
-                s->x = centerX + ball->screenX0;
-                s->y = centerY + ball->screenY0;
-                DisplaySprite(s2);
+                s->x = centerX + ball->carOffsetX;
+                s->y = centerY + ball->carOffsetY;
+                SpriteDraw_Emit(s2);
 #else
-                DisplaySprite(s2);
+                SpriteDraw_Emit(s2);
 
-                // Fixed by calling DisplaySprite() with 's' immediately
+                // Fixed by calling SpriteDraw_Emit() with 's' immediately
                 // after setting position of 's'.
-                s->x = centerX + ball->screenX0;
-                s->y = centerY + ball->screenY0;
-                DisplaySprite(s);
+                s->x = centerX + ball->carOffsetX;
+                s->y = centerY + ball->carOffsetY;
+                SpriteDraw_Emit(s);
 #endif
 
-                sp04 = TRUE;
+                anyCarVisible = TRUE;
             }
         }
 
-        if (((wheel->unkC0[0] == -1) && (wheel->unkC0[1] == -1)) && !sp04) {
-            SET_MAP_ENTITY_NOT_INITIALIZED(me, wheel->base.meX);
-            TaskDestroy(gCurTask);
+        if (((wheel->hangingCarIndex[0] == -1) && (wheel->hangingCarIndex[1] == -1)) && !anyCarVisible) {
+            MARK_PLACEMENT_PENDING(me, wheel->base.savedPlacementX);
+            Tasks_Kill(gRunningTask);
             return;
         }
     }
 }
 
-void TaskDestructor_FerrisWheel(struct Task *t)
+void FerrisWheel_OnDestroy(struct TaskNode *t)
 {
-    FerrisWheel *wheel = TASK_DATA(t);
-    VramFree(wheel->tiles);
+    FerrisWheelEntity *wheel = TASK_PAYLOAD(t);
+    VramHeap_Release(wheel->tiles);
 }

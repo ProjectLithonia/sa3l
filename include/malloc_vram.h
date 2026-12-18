@@ -1,10 +1,10 @@
-#ifndef GUARD_MALLOC_VRAM_H
-#define GUARD_MALLOC_VRAM_H
+#ifndef INC_MALLOC_VRAM_H
+#define INC_MALLOC_VRAM_H
 
 #include "global.h"
 
-void *VramMalloc(u32);
-void VramResetHeapState(void);
-void VramFree(void *);
+void *VramHeap_Acquire(u32);
+void VramHeap_ClearAll(void);
+void VramHeap_Release(void *);
 
-#endif // GUARD_MALLOC_VRAM_H
+#endif // INC_MALLOC_VRAM_H

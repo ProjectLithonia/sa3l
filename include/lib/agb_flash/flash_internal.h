@@ -1,7 +1,7 @@
 #ifndef GUARD_GBA_FLASH_INTERNAL_H
 #define GUARD_GBA_FLASH_INTERNAL_H
 
-#if (GAME == GAME_SA1)
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
 // It seems like the launch SDK had a way different
 // version of this library than later ones, so we use this
 // to make it match.

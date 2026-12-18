@@ -17,84 +17,84 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ u8 kind;
-} Spikes;
+} SpikesEntity;
 
-void Task_Spikes7(void);
-void Task_Spikes_4_6(void);
-void sub_8030DEC(void);
-void sub_8030D30(s16 kind, Sprite *s);
-void sub_8030EC8(s16 kind, Sprite *s);
-void sub_8030F70(void);
-void TaskDestructor_Spikes(struct Task *t);
+void Spikes_TaskHurtPlayers(void);
+void Spikes_TaskHiding(void);
+void Spikes_DisplayOrDestroy(void);
+void Spikes_InitSprite(s16 kind, SpriteInstance *s);
+void Spikes_InitHidingSprite(s16 kind, SpriteInstance *s);
+void Spikes_UpdateHidingSprite(void);
+void Spikes_OnDestroy(struct TaskNode *t);
 
-void CreateSpikes(u8 kind, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Spikes_CreateWithKind(u8 kind, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t;
-    Spikes *spikes;
-    Sprite *s;
+    struct TaskNode *t;
+    SpikesEntity *spikes;
+    SpriteInstance *s;
 
-    if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
         if (kind < 4) {
-            t = TaskCreate(Task_Spikes7, sizeof(Spikes), 0x2100, 0, TaskDestructor_Spikes);
+            t = Tasks_Spawn(Spikes_TaskHurtPlayers, sizeof(SpikesEntity), 0x2100, 0, Spikes_OnDestroy);
         } else {
-            t = TaskCreate(Task_Spikes_4_6, sizeof(Spikes), 0x2100, 0, TaskDestructor_Spikes);
+            t = Tasks_Spawn(Spikes_TaskHiding, sizeof(SpikesEntity), 0x2100, 0, Spikes_OnDestroy);
         }
     } else {
-        t = TaskCreate(Task_Spikes7, sizeof(Spikes), 0x2100, 0, TaskDestructor_Spikes);
+        t = Tasks_Spawn(Spikes_TaskHurtPlayers, sizeof(SpikesEntity), 0x2100, 0, Spikes_OnDestroy);
     }
 
-    spikes = TASK_DATA(t);
+    spikes = TASK_PAYLOAD(t);
     s = &spikes->s;
 
     spikes->base.regionX = regionX;
     spikes->base.regionY = regionY;
-    spikes->base.me = me;
-    spikes->base.meX = me->x;
+    spikes->base.placement = me;
+    spikes->base.savedPlacementX = me->x;
     spikes->base.id = id;
     spikes->kind = kind;
 
-    // NOTE: Sprite pos set to World pos, instead of screen pos
-    s->x = TO_WORLD_POS(me->x, regionX);
-    s->y = TO_WORLD_POS(me->y, regionY);
+    // NOTE: SpriteInstance pos set to World pos, instead of screen pos
+    s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+    s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
         if (kind < 4) {
-            sub_8030D30(spikes->kind, s);
+            Spikes_InitSprite(spikes->kind, s);
         } else {
-            sub_8030EC8(spikes->kind, s);
+            Spikes_InitHidingSprite(spikes->kind, s);
         }
     } else {
-        sub_8030D30(spikes->kind, s);
+        Spikes_InitSprite(spikes->kind, s);
     }
 }
 
-void Task_Spikes7(void)
+void Spikes_TaskHurtPlayers(void)
 {
-    Spikes *spikes = TASK_DATA(gCurTask);
-    Sprite *s = &spikes->s;
-    MapEntity *me = spikes->base.me;
+    SpikesEntity *spikes = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spikes->s;
+    EntityPlacement *me = spikes->base.placement;
     s16 worldX, worldY;
     u32 mask;
     s16 i;
     u8 kind = spikes->kind;
 
-    worldX = TO_WORLD_POS(spikes->base.meX, spikes->base.regionX);
-    worldY = TO_WORLD_POS(me->y, spikes->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(spikes->base.savedPlacementX, spikes->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, spikes->base.regionY);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
         u32 res;
         s32 res2;
 
-        if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) && !sub_802C0D4(p)) {
+        if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) && !EntitiesManager_IsPlayerIntangible(p)) {
             switch (kind) {
                 case 0: {
-                    if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                         mask = 0x20000;
                     } else {
                         mask = 0x10000;
@@ -103,7 +103,7 @@ void Task_Spikes7(void)
 
                 case 1: {
 
-                    if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                         mask = 0x10000;
                     } else {
                         mask = 0x20000;
@@ -118,35 +118,35 @@ void Task_Spikes7(void)
                     mask = 0x40000;
                 } break;
 
-#ifdef BUG_FIX
+#ifdef APPLY_ORIGINAL_BUGFIXES
                 default: {
                     mask = 0;
                 } break;
 #endif
             }
 
-            res = sub_8020950(s, worldX, worldY, p, 0);
+            res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
             if (res) {
                 if (res & mask) {
                     if ((mask)&0x30000) {
-                        s->hitboxes[0].b.left++;
-                        s->hitboxes[0].b.right--;
+                        s->hitboxSlots[0].bounds.xMin++;
+                        s->hitboxSlots[0].bounds.xMax--;
 
-                        res2 = sub_8020950(s, worldX, worldY, p, 0);
+                        res2 = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
-                        s->hitboxes[0].b.left--;
-                        s->hitboxes[0].b.right++;
+                        s->hitboxSlots[0].bounds.xMin--;
+                        s->hitboxSlots[0].bounds.xMax++;
 
                     } else {
                         res2 = res;
                     }
 
                     if (res2 & mask) {
-                        if ((p->framesInvulnerable == 0) && p->framesInvincible == 0) {
-                            if (!sub_802C080(p)) {
-                                Player_8014550(p);
-                                Player_PlaySong(p, SE_SPIKES);
+                        if ((p->hurtGraceFrames == 0) && p->starPowerFrames == 0) {
+                            if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                                Player_TakeDamage(p);
+                                PlayerSfx_Start(p, SFX_SPIKES);
                             }
                         } else {
                             p->qWorldY += Q_8_8(res2);
@@ -160,18 +160,18 @@ void Task_Spikes7(void)
                     p->qSpeedGround = 0;
                     p->qWorldX += (s16)(res & 0xFF00);
 
-                    if ((res & 0x40000) && (p->keyInput & DPAD_LEFT)) {
+                    if ((res & 0x40000) && (p->heldKeys & DPAD_LEFT)) {
                         p->qWorldX -= Q(1);
-                        p->moveState |= MOVESTATE_40;
-                    } else if ((res & 0x80000) && (p->keyInput & DPAD_RIGHT)) {
+                        p->moveState |= MOVE_FLAG_PUSHING;
+                    } else if ((res & 0x80000) && (p->heldKeys & DPAD_RIGHT)) {
                         p->qWorldX += Q(1);
-                        p->moveState |= MOVESTATE_40;
+                        p->moveState |= MOVE_FLAG_PUSHING;
                     }
                 } else if (!(res & mask)) {
                     p->qWorldY += Q_8_8(res);
 
                     if (res & 0x20000) {
-                        if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                             p->qWorldY -= Q(1);
                         } else {
                             p->qWorldY += Q(1);
@@ -183,34 +183,34 @@ void Task_Spikes7(void)
         }
     }
 
-    sub_8030DEC();
+    Spikes_DisplayOrDestroy();
 }
 
-void Task_Spikes_4_6(void)
+void Spikes_TaskHiding(void)
 {
-    Spikes *spikes = TASK_DATA(gCurTask);
-    Sprite *s = &spikes->s;
-    MapEntity *me = spikes->base.me;
+    SpikesEntity *spikes = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spikes->s;
+    EntityPlacement *me = spikes->base.placement;
     s16 worldX, worldY;
     u8 kind = spikes->kind;
     u16 timer = gStageData.timer % 128u;
-    Player *p;
+    PlayerActor *p;
     u32 mask;
-    u16 sp14;
+    u16 phaseTime;
     s16 i;
 
-    sub_8030F70();
+    Spikes_UpdateHidingSprite();
 
-    worldX = TO_WORLD_POS(spikes->base.meX, spikes->base.regionX);
-    worldY = TO_WORLD_POS(me->y, spikes->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(spikes->base.savedPlacementX, spikes->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, spikes->base.regionY);
 
     if ((u16)(timer - 64) >= 60u) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V0(i); // r6
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-                p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                p->moveState |= MOVESTATE_IN_AIR;
-                p->sprColliding = NULL;
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_A(i); // r6
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+                p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+                p->moveState |= MOVE_FLAG_IN_AIR;
+                p->touchedSprite = NULL;
             }
         }
 
@@ -227,32 +227,32 @@ void Task_Spikes_4_6(void)
         } break;
     }
 
-    for (i = 0, sp14 = timer - 60; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (i = 0, phaseTime = timer - 60; i < SOLO_TEAM_SIZE; i++) {
         u32 res;
-        if ((CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) && (i != 0)) {
+        if ((ACTIVE_PLAY_MODE == PLAY_MODE_MP_ONE_CART) && (i != 0)) {
             continue;
         }
 
-        p = GET_SP_PLAYER_V0(i);
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) && !sub_802C0D4(p)) {
-            res = sub_8020950(s, worldX, worldY, p, 0);
+        if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) && !EntitiesManager_IsPlayerIntangible(p)) {
+            res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
             if (res) {
-                if (((res & mask)) || (sp14 < 5)) {
-                    s->hitboxes[0].b.left++;
-                    s->hitboxes[0].b.right--;
+                if (((res & mask)) || (phaseTime < 5)) {
+                    s->hitboxSlots[0].bounds.xMin++;
+                    s->hitboxSlots[0].bounds.xMax--;
 
-                    res = sub_8020950(s, worldX, worldY, p, 0);
+                    res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
-                    s->hitboxes[0].b.left--;
-                    s->hitboxes[0].b.right++;
+                    s->hitboxSlots[0].bounds.xMin--;
+                    s->hitboxSlots[0].bounds.xMax++;
 
-                    if ((res & mask) || (res && (sp14 < 5))) {
-                        if ((p->framesInvulnerable == 0) && p->framesInvincible == 0) {
-                            if (!sub_802C080(p)) {
-                                Player_8014550(p);
-                                Player_PlaySong(p, SE_SPIKES);
+                    if ((res & mask) || (res && (phaseTime < 5))) {
+                        if ((p->hurtGraceFrames == 0) && p->starPowerFrames == 0) {
+                            if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                                Player_TakeDamage(p);
+                                PlayerSfx_Start(p, SFX_SPIKES);
                             }
                         } else {
                             p->qWorldY += Q_8_8(res);
@@ -261,18 +261,18 @@ void Task_Spikes_4_6(void)
                     }
                 }
 
-                if (!sub_802C0D4(p)) {
-                    if (sp14 < 5) {
+                if (!EntitiesManager_IsPlayerIntangible(p)) {
+                    if (phaseTime < 5) {
                         if ((mask != 0x20000)) {
-                            if (!(p->moveState & MOVESTATE_COLLIDING_ENT)) {
-                                p->moveState &= ~MOVESTATE_IN_AIR;
-                                p->moveState |= MOVESTATE_COLLIDING_ENT;
-                                p->sprColliding = s;
+                            if (!(p->moveState & MOVE_FLAG_ON_ENTITY)) {
+                                p->moveState &= ~MOVE_FLAG_IN_AIR;
+                                p->moveState |= MOVE_FLAG_ON_ENTITY;
+                                p->touchedSprite = s;
                             }
-                            p->qWorldY = Q(gCamera.y + s->y + s->hitboxes[0].b.top - p->spriteOffsetY);
+                            p->qWorldY = Q(gCameraState.y + s->y + s->hitboxSlots[0].bounds.yMin - p->spriteOffsetY);
                             p->qSpeedAirY = 0;
                         } else {
-                            p->qWorldY = Q(gCamera.y + s->y + s->hitboxes[0].b.bottom + p->spriteOffsetY);
+                            p->qWorldY = Q(gCameraState.y + s->y + s->hitboxSlots[0].bounds.yMax + p->spriteOffsetY);
                             p->qSpeedAirY = 0;
                         }
                     } else if (res & 0xC0000) {
@@ -280,18 +280,18 @@ void Task_Spikes_4_6(void)
                         p->qSpeedGround = 0;
                         p->qWorldX += (s16)(res & 0xFF00);
 
-                        if ((res & 0x40000) && (p->keyInput & DPAD_LEFT)) {
+                        if ((res & 0x40000) && (p->heldKeys & DPAD_LEFT)) {
                             p->qWorldX -= Q(1);
-                            p->moveState |= MOVESTATE_40;
-                        } else if ((res & 0x80000) && (p->keyInput & DPAD_RIGHT)) {
+                            p->moveState |= MOVE_FLAG_PUSHING;
+                        } else if ((res & 0x80000) && (p->heldKeys & DPAD_RIGHT)) {
                             p->qWorldX += Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
                     } else {
                         p->qWorldY += Q_8_8(res);
 
-                        if (!(res & 0x20000) || (p->moveState & MOVESTATE_GRAVITY_SWITCHED)) {
-                            if (!(res & 0x10000) || !(p->moveState & MOVESTATE_GRAVITY_SWITCHED)) {
+                        if (!(res & 0x20000) || (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) {
+                            if (!(res & 0x10000) || !(p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) {
                                 continue;
                             }
                         }
@@ -304,88 +304,88 @@ void Task_Spikes_4_6(void)
     }
 }
 
-void sub_8030D30(s16 kind, Sprite *s)
+void Spikes_InitSprite(s16 kind, SpriteInstance *s)
 {
     u32 mask = 0;
-    s->tiles = ALLOC_TILES(ANIM_SPIKES);
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SPIKES);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
         if (kind < 2) {
-            s->anim = (gStageData.zone == ZONE_4) ? ANIM_SPIKES_4 : ANIM_SPIKES;
+            s->animId = (gStageData.zone == ZONE_INDEX_3) ? ANIMATION_SPIKES_4 : ANIMATION_SPIKES;
             s->variant = 0;
         } else {
-            s->anim = (gStageData.zone == ZONE_4) ? ANIM_SPIKES_4 : ANIM_SPIKES;
+            s->animId = (gStageData.zone == ZONE_INDEX_3) ? ANIMATION_SPIKES_4 : ANIMATION_SPIKES;
             s->variant = 3;
         }
     } else {
-        s->anim = ANIM_SPIKES;
+        s->animId = ANIMATION_SPIKES;
         s->variant = 0;
-        mask = SPRITE_FLAG(MOSAIC, 1);
+        mask = FRAME_BIT_FIELD(MOSAIC, 1);
     }
 
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1) | mask;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1) | mask;
 
     if ((kind & 0x3) == 1) {
-        SPRITE_FLAG_SET(s, Y_FLIP);
+        FRAME_BIT_RAISE(s, Y_FLIP);
     }
 
     if (kind == 2) {
-        SPRITE_FLAG_SET(s, X_FLIP);
+        FRAME_BIT_RAISE(s, X_FLIP);
     }
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void sub_8030DEC(void)
+void Spikes_DisplayOrDestroy(void)
 {
-    Spikes *spikes = TASK_DATA(gCurTask);
-    Sprite *s = &spikes->s;
-    MapEntity *me = spikes->base.me;
+    SpikesEntity *spikes = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spikes->s;
+    EntityPlacement *me = spikes->base.placement;
     s16 worldX, worldY;
     s16 i;
 
-    worldX = TO_WORLD_POS(spikes->base.meX, spikes->base.regionX);
-    worldY = TO_WORLD_POS(me->y, spikes->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(spikes->base.savedPlacementX, spikes->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, spikes->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
-            ResolvePlayerSpriteCollision(s, p);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, spikes->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, spikes->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8030EC8(s16 kind, Sprite *s)
+void Spikes_InitHidingSprite(s16 kind, SpriteInstance *s)
 {
     u32 timer = gStageData.timer % 128u;
     u32 mask;
 
-    s->tiles = ALLOC_TILES(ANIM_SPIKES);
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SPIKES);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    s->anim = (gStageData.zone == ZONE_4) ? ANIM_SPIKES_4 : ANIM_SPIKES;
+    s->animId = (gStageData.zone == ZONE_INDEX_3) ? ANIMATION_SPIKES_4 : ANIMATION_SPIKES;
 
     if (timer < 62) {
         s->variant = 1;
@@ -399,73 +399,73 @@ void sub_8030EC8(s16 kind, Sprite *s)
         s->variant = 1;
     }
 
-    mask = SPRITE_FLAG(PRIORITY, 1);
+    mask = FRAME_BIT_FIELD(PRIORITY, 1);
     s->frameFlags = mask;
 
     if ((kind & 0x1) == 1) {
-        s->frameFlags = SPRITE_FLAG(Y_FLIP, 1) | mask;
+        s->frameFlags = FRAME_BIT_FIELD(Y_FLIP, 1) | mask;
     }
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void sub_8030F70(void)
+void Spikes_UpdateHidingSprite(void)
 {
-    Spikes *spikes = TASK_DATA(gCurTask);
-    Sprite *s = &spikes->s;
-    MapEntity *me = spikes->base.me;
+    SpikesEntity *spikes = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spikes->s;
+    EntityPlacement *me = spikes->base.placement;
     s16 worldX, worldY;
     s16 i;
 
-    worldX = TO_WORLD_POS(spikes->base.meX, spikes->base.regionX);
-    worldY = TO_WORLD_POS(me->y, spikes->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(spikes->base.savedPlacementX, spikes->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, spikes->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, spikes->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, spikes->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
     if (spikes->kind >= 4) {
         u32 timer = gStageData.timer % 128u;
         if (timer < 60) {
             s->variant = 1;
-            s->hitboxes[0].index = -1;
-            UpdateSpriteAnimation(s);
+            s->hitboxSlots[0].index = -1;
+            SpriteAnim_Step(s);
             return;
         } else if ((timer == 60) || (timer == 126)) {
             s->variant = 1;
-            s->hitboxes[0].index = -1;
+            s->hitboxSlots[0].index = -1;
         } else if ((timer == 62) || (timer == 124)) {
             s->variant = 2;
-            s->hitboxes[0].index = -1;
+            s->hitboxSlots[0].index = -1;
         } else if ((timer == 64)) {
             s->variant = 0;
-            s->hitboxes[0].index = -1;
+            s->hitboxSlots[0].index = -1;
         }
     }
 
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void CreateEntity_Spikes_Up(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateSpikes(0, me, regionX, regionY, id); }
+void Spikes_CreateUp(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Spikes_CreateWithKind(0, me, regionX, regionY, id); }
 
-void CreateEntity_Spikes_Down(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateSpikes(1, me, regionX, regionY, id); }
+void Spikes_CreateDown(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Spikes_CreateWithKind(1, me, regionX, regionY, id); }
 
-void CreateEntity_Spikes_Left(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateSpikes(2, me, regionX, regionY, id); }
+void Spikes_CreateLeft(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Spikes_CreateWithKind(2, me, regionX, regionY, id); }
 
-void CreateEntity_Spikes_Right(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateSpikes(3, me, regionX, regionY, id); }
+void Spikes_CreateRight(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Spikes_CreateWithKind(3, me, regionX, regionY, id); }
 
-void CreateEntity_Spikes_HidingUp(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateSpikes(4, me, regionX, regionY, id); }
+void Spikes_CreateHidingUp(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Spikes_CreateWithKind(4, me, regionX, regionY, id); }
 
-void CreateEntity_Spikes_HidingDown(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateSpikes(5, me, regionX, regionY, id); }
+void Spikes_CreateHidingDown(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Spikes_CreateWithKind(5, me, regionX, regionY, id); }
 
-void TaskDestructor_Spikes(struct Task *t)
+void Spikes_OnDestroy(struct TaskNode *t)
 {
-    Spikes *spikes = TASK_DATA(t);
-    VramFree(spikes->s.tiles);
+    SpikesEntity *spikes = TASK_PAYLOAD(t);
+    VramHeap_Release(spikes->s.tiles);
 }

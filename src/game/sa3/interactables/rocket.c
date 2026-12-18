@@ -20,51 +20,51 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase5 base;
-    /* 0x0C */ u16 unkC;
+    /* 0x00 */ EntitySpawnRefRocket base;
+    /* 0x0C */ u16 explosionTimer;
     /* 0x10 */ s32 qWorldX;
     /* 0x14 */ s32 qWorldY;
     /* 0x18 */ s16 worldX;
     /* 0x1A */ s16 worldY;
     /* 0x1C */ s32 qTop;
-    /* 0x20 */ Vec2_16 qStarSpeeds[16];
-    /* 0x60 */ Vec2_32 qStarWorldPos[16];
-    /* 0xE0 */ Player *players[NUM_SINGLE_PLAYER_CHARS];
-    /* 0xE8 */ Sprite sprites[4];
-} Rocket; /* 0x188 */
+    /* 0x20 */ PointS16 qSparkVel[16];
+    /* 0x60 */ PointS32 qSparkPos[16];
+    /* 0xE0 */ PlayerActor *riders[SOLO_TEAM_SIZE];
+    /* 0xE8 */ SpriteInstance sprites[4];
+} RocketEntity; /* 0x188 */
 
 enum {
-    STARPART_OFFX = 0,
-    STARPART_OFFY = 1,
-    STARPART_VELX = 2,
-    STARPART_VELY = 3,
+    STAR_FIELD_OFFSET_X = 0,
+    STAR_FIELD_OFFSET_Y = 1,
+    STAR_FIELD_VEL_X = 2,
+    STAR_FIELD_VEL_Y = 3,
 
-    STARPART_COUNT
+    STAR_FIELD_COUNT
 } EStarParticle;
 
 typedef enum {
-    SPTI_PATTERN = 0,
-    SPTI_NUM_TILES = 1,
+    STAR_TILE_COL_VARIANT = 0,
+    STAR_TILE_COL_SIZE = 1,
 
-    SPTI_COUNT
-} EStarParticleTileInfo;
+    STAR_TILE_COLUMN_COUNT
+} StarTileColumn;
 
-void Task_RocketMain(void);
-void Task_8045F48(void);
-void Task_UpdateStarParticles(void);
-void TaskDestructor_RocketMain(struct Task *t);
-void sub_8046358(Rocket *rocket);
-void sub_8046438(Rocket *rocket);
+void Rocket_TaskAwaitRiders(void);
+void Rocket_TaskAscend(void);
+void Rocket_TaskBurstStars(void);
+void Rocket_OnDestroy(struct TaskNode *t);
+void Rocket_UpdateStarParticles(RocketEntity *rocket);
+void Rocket_DisplayRocket(RocketEntity *rocket);
 
-void CreateEntity_Rocket(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Rocket_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     // TODO(Jace): Maybe this can be matched as struct arrays, but I wasn't successful with that.
-    u8 tileInfo[4][SPTI_COUNT] = { { 0, MAX_TILES_VARIANT(ANIM_ROCKET, 0) },
-                                   { 1, MAX_TILES_VARIANT(ANIM_ROCKET, 1) },
-                                   { 2, MAX_TILES_VARIANT(ANIM_ROCKET, 2) },
-                                   { 3, MAX_TILES_VARIANT(ANIM_ROCKET, 3) } };
-    s16 qStar[16][STARPART_COUNT] = {
-        // STARPART_OFFX, STARPART_OFFY, STARPART_VELX, STARPART_VELY
+    u8 tileInfo[4][STAR_TILE_COLUMN_COUNT] = { { 0, ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 0) },
+                                   { 1, ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 1) },
+                                   { 2, ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 2) },
+                                   { 3, ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 3) } };
+    s16 qStar[16][STAR_FIELD_COUNT] = {
+        // STAR_FIELD_OFFSET_X, STAR_FIELD_OFFSET_Y, STAR_FIELD_VEL_X, STAR_FIELD_VEL_Y
         { +Q(2.00), +Q(16.0), +Q(1.000), -Q(1.750) }, //
         { +Q(4.00), +Q(4.00), -Q(1.125), +Q(2.000) }, //
         { +Q(10.0), +Q(10.0), +Q(1.250), +Q(1.750) }, //
@@ -82,130 +82,130 @@ void CreateEntity_Rocket(MapEntity *me, u16 regionX, u16 regionY, u8 id)
         { -Q(12.0), -Q(16.0), +Q(2.750), +Q(1.750) }, //
         { -Q(10.0), -Q(18.0), -Q(2.875), -Q(2.6875) }, //
     };
-    struct Task *t = TaskCreate(Task_RocketMain, sizeof(Rocket), 0x2100, 0, TaskDestructor_RocketMain);
-    Rocket *rocket = TASK_DATA(t);
-    Player *p;
+    struct TaskNode *t = Tasks_Spawn(Rocket_TaskAwaitRiders, sizeof(RocketEntity), 0x2100, 0, Rocket_OnDestroy);
+    RocketEntity *rocket = TASK_PAYLOAD(t);
+    PlayerActor *p;
     void *tiles;
     u8 i;
 
     rocket->base.regionX = regionX;
     rocket->base.regionY = regionY;
-    rocket->base.me = me;
-    rocket->base.meX = me->x;
+    rocket->base.placement = me;
+    rocket->base.savedPlacementX = me->x;
     rocket->base.id = id;
 
-    rocket->worldX = TO_WORLD_POS(me->x, regionX);
-    rocket->worldY = TO_WORLD_POS(me->y, regionY);
+    rocket->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    rocket->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
     rocket->qWorldX = Q(rocket->worldX);
     rocket->qWorldY = Q(rocket->worldY);
-    rocket->players[PLAYER_1] = p = GET_SP_PLAYER_V0(PLAYER_1);
-    rocket->players[PLAYER_2] = GET_SP_PLAYER_V0(PLAYER_2);
+    rocket->riders[PLAYER_SLOT_A] = p = PLAYER_FROM_SLOT_A(PLAYER_SLOT_A);
+    rocket->riders[PLAYER_SLOT_B] = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
 
-    rocket->base.unkA = 0;
-    rocket->qTop = rocket->qWorldY + Q(me->d.sData[1] * TILE_WIDTH);
+    rocket->base.riderFlags = 0;
+    rocket->qTop = rocket->qWorldY + Q(me->params.signedParams[1] * TILE_WIDTH);
 
     for (i = 0; i < ARRAY_COUNT(qStar); i++) {
-        rocket->qStarWorldPos[i].x = qStar[i][STARPART_OFFX] + rocket->qWorldX;
-        rocket->qStarWorldPos[i].y = qStar[i][STARPART_OFFY] + rocket->qTop;
-        rocket->qStarSpeeds[i].x = qStar[i][STARPART_VELX] >> 1;
-        rocket->qStarSpeeds[i].y = qStar[i][STARPART_VELY] >> 1;
+        rocket->qSparkPos[i].x = qStar[i][STAR_FIELD_OFFSET_X] + rocket->qWorldX;
+        rocket->qSparkPos[i].y = qStar[i][STAR_FIELD_OFFSET_Y] + rocket->qTop;
+        rocket->qSparkVel[i].x = qStar[i][STAR_FIELD_VEL_X] >> 1;
+        rocket->qSparkVel[i].y = qStar[i][STAR_FIELD_VEL_Y] >> 1;
     }
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    tiles = VramMalloc(tileInfo[0][SPTI_NUM_TILES]);
+    tiles = VramHeap_Acquire(tileInfo[0][STAR_TILE_COL_SIZE]);
 
     for (i = 0; i < 4; i++) {
-        Sprite *s = &rocket->sprites[i];
+        SpriteInstance *s = &rocket->sprites[i];
 
         s->tiles = tiles;
-        s->anim = ANIM_ROCKET;
-        s->variant = tileInfo[i][SPTI_PATTERN];
+        s->animId = ANIMATION_ROCKET;
+        s->variant = tileInfo[i][STAR_TILE_COL_VARIANT];
 
-        s->oamFlags = (i == 0) ? (SPRITE_FLAG(X_FLIP, 1) | SPRITE_FLAG(MOSAIC, 1)) : SPRITE_FLAG_MASK_MOSAIC;
-        s->animCursor = 0;
-        s->qAnimDelay = Q(0);
-        s->prevVariant = -1;
-        s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-        s->palId = 0;
-        s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+        s->oamOrderBits = (i == 0) ? (FRAME_BIT_FIELD(X_FLIP, 1) | FRAME_BIT_FIELD(MOSAIC, 1)) : FRAME_BIT_MASK_MOSAIC;
+        s->scriptPos = 0;
+        s->qFrameTimer = Q(0);
+        s->lastVariantId = -1;
+        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
         if (i == 0) {
-            s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+            s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
         } else {
             s->frameFlags = 0;
         }
 
         if (i != 0) {
-            tiles += tileInfo[i][SPTI_NUM_TILES] * TILE_SIZE_4BPP;
+            tiles += tileInfo[i][STAR_TILE_COL_SIZE] * TILE_SIZE_4BPP;
         } else {
-            UpdateSpriteAnimation(s);
+            SpriteAnim_Step(s);
         }
     }
 }
 
-void Task_RocketMain(void)
+void Rocket_TaskAwaitRiders(void)
 {
-    Rocket *rocket = TASK_DATA(gCurTask);
-    MapEntity *me = rocket->base.me;
-    Player *p;
-    Sprite *s = &rocket->sprites[0];
+    RocketEntity *rocket = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = rocket->base.placement;
+    PlayerActor *p;
+    SpriteInstance *s = &rocket->sprites[0];
     s32 worldPos = *(s32 *)&rocket->worldX;
     u8 i;
 
-    rocket->base.unkA = 0;
+    rocket->base.riderFlags = 0;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = rocket->players[i];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = rocket->riders[i];
 
-        if (!(p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) && (p->callback != Player_801D73C)
-            && (p->moveState & MOVESTATE_IN_AIR)) {
-            if (sub_8020700(s, (s16)worldPos, (s16)(worldPos >> 16), 0, p, 0)) {
-                sub_8016F28(p);
-                Player_800BE60(p);
-                p->moveState |= MOVESTATE_COLLIDING_ENT;
-                p->sprColliding = s;
-                rocket->base.unkA |= (1 << (i * 2));
+        if (!(p->moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_DEAD)) && (p->stateFn != PlayerTag_StateKnucklesSpinCharge)
+            && (p->moveState & MOVE_FLAG_IN_AIR)) {
+            if (Player_HitboxOverlapsSprite(s, (s16)worldPos, (s16)(worldPos >> 16), 0, p, 0)) {
+                PlayerTag_AbortCharge(p);
+                PlayerGimmick_GrabRocketHandle(p);
+                p->moveState |= MOVE_FLAG_ON_ENTITY;
+                p->touchedSprite = s;
+                rocket->base.riderFlags |= (1 << (i * 2));
             }
         }
     }
 
-    if (rocket->base.unkA) {
-        sub_8003DF0(SE_ROCKET_ACCELERATING);
-        gCurTask->main = Task_8045F48;
+    if (rocket->base.riderFlags) {
+        StageAudio_PlaySong(SFX_ROCKET_ACCELERATING);
+        gRunningTask->entryFn = Rocket_TaskAscend;
     }
 
-    if (!sub_802C140((s16)worldPos, (s16)(worldPos >> 16), (s16)worldPos - gCamera.x, (s16)(worldPos >> 16) - gCamera.y)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = rocket->players[i];
+    if (!EntitiesManager_IsWorldOrScreenPtActive((s16)worldPos, (s16)(worldPos >> 16), (s16)worldPos - gCameraState.x, (s16)(worldPos >> 16) - gCameraState.y)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = rocket->riders[i];
 
-            if ((rocket->base.unkA >> (i * 2)) & 1) {
-                Player_8009E8C(p);
+            if ((rocket->base.riderFlags >> (i * 2)) & 1) {
+                PlayerGimmick_StartSpringRise(p);
 
-                p->moveState &= ~MOVESTATE_10000000;
+                p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
                 p->qSpeedAirY = -Q(4);
                 p->qSpeedAirX = Q(0);
             }
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, rocket->base.meX);
-        sub_8003E28(SE_ROCKET_ACCELERATING);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, rocket->base.savedPlacementX);
+        StageAudio_StopSong(SFX_ROCKET_ACCELERATING);
+        Tasks_Kill(gRunningTask);
     } else {
-        sub_8046438(rocket);
+        Rocket_DisplayRocket(rocket);
     }
 }
 
-void Task_8045F48(void)
+void Rocket_TaskAscend(void)
 {
-    Rocket *rocket = TASK_DATA(gCurTask);
-    MapEntity *me = rocket->base.me;
-    Sprite *s = &rocket->sprites[0];
+    RocketEntity *rocket = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = rocket->base.placement;
+    SpriteInstance *s = &rocket->sprites[0];
     s32 qWorldX = rocket->qWorldX;
     s32 qWorldY = rocket->qWorldY;
     s32 worldPos = *(s32 *)&rocket->worldX;
     u8 i;
-    Player *p;
+    PlayerActor *p;
 
     qWorldY -= Q(6);
     rocket->qWorldX = qWorldX;
@@ -218,66 +218,66 @@ void Task_8045F48(void)
         i = 0;
         asm("" :: "r"(keep_r4));
     }
-    for (; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (; i < SOLO_TEAM_SIZE; i++) {
 #else
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
 #endif
         s32 mask;
-        p = rocket->players[i];
+        p = rocket->riders[i];
 
-        if (p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) {
-            rocket->base.unkA = (rocket->base.unkA & ~(1 << (i * 2))) | (2 << (i * 2));
+        if (p->moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_DEAD)) {
+            rocket->base.riderFlags = (rocket->base.riderFlags & ~(1 << (i * 2))) | (2 << (i * 2));
         }
 
-        mask = rocket->base.unkA & (3 << (i * 2));
+        mask = rocket->base.riderFlags & (3 << (i * 2));
         if (mask == 0) {
             u32 moveState = p->moveState;
-            if (moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) {
+            if (moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_DEAD)) {
                 continue;
             }
-            if (!(moveState & MOVESTATE_IN_AIR)) {
+            if (!(moveState & MOVE_FLAG_IN_AIR)) {
                 continue;
             }
             if (p->qSpeedAirY <= 0) {
                 continue;
             }
-            if (sub_8020700(s, I(qWorldX), I(qWorldY), 0, p, mask)) {
-                sub_8016F28(p);
-                Player_800BE60(p);
-                p->moveState |= MOVESTATE_COLLIDING_ENT;
-                p->sprColliding = s;
-                rocket->base.unkA |= (1 << (i * 2));
+            if (Player_HitboxOverlapsSprite(s, I(qWorldX), I(qWorldY), 0, p, mask)) {
+                PlayerTag_AbortCharge(p);
+                PlayerGimmick_GrabRocketHandle(p);
+                p->moveState |= MOVE_FLAG_ON_ENTITY;
+                p->touchedSprite = s;
+                rocket->base.riderFlags |= (1 << (i * 2));
             }
         } else {
             s32 bit = (1 << (i * 2));
-            if (mask == (rocket->base.unkA & bit)) {
+            if (mask == (rocket->base.riderFlags & bit)) {
                 p->qWorldY -= Q(6);
-                if (!(p->moveState & MOVESTATE_COLLIDING_ENT) || (p->sprColliding != s)) {
-                    rocket->base.unkA = (rocket->base.unkA & ~bit) | (2 << (i * 2));
+                if (!(p->moveState & MOVE_FLAG_ON_ENTITY) || (p->touchedSprite != s)) {
+                    rocket->base.riderFlags = (rocket->base.riderFlags & ~bit) | (2 << (i * 2));
                 }
 
-                if ((p->callback == Player_800D944) || (p->callback != Player_800EB58)) {
-                    p->moveState &= ~(MOVESTATE_10000000 | MOVESTATE_COLLIDING_ENT);
-                    p->sprColliding = NULL;
-                    rocket->base.unkA = (rocket->base.unkA & ~(1 << (i * 2))) | (2 << (i * 2));
-                } else if (p->keyInput2 & gStageData.buttonConfig.jump) {
-                    rocket->base.unkA = (rocket->base.unkA & ~(1 << (i * 2))) | (2 << (i * 2));
-                    p->moveState &= ~(MOVESTATE_10000000 | MOVESTATE_COLLIDING_ENT | MOVESTATE_8);
-                    p->sprColliding = NULL;
+                if ((p->stateFn == PlayerState_GoalVictoryPose) || (p->stateFn != PlayerState_HeldByObject)) {
+                    p->moveState &= ~(MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_ON_ENTITY);
+                    p->touchedSprite = NULL;
+                    rocket->base.riderFlags = (rocket->base.riderFlags & ~(1 << (i * 2))) | (2 << (i * 2));
+                } else if (p->newKeys & gStageData.padLayout.keyJump) {
+                    rocket->base.riderFlags = (rocket->base.riderFlags & ~(1 << (i * 2))) | (2 << (i * 2));
+                    p->moveState &= ~(MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_ON_ENTITY | MOVE_FLAG_NO_AIR_CONTROL);
+                    p->touchedSprite = NULL;
                     p->qSpeedAirY = 0;
 #ifndef NON_MATCHING // TODO: Fake-match
                     asm("" ::: "r0");
 #endif
                     p->qSpeedAirX = 0;
 
-                    if (p->unkC & 0x40) {
-                        SetPlayerCallback(p, Player_8006250);
+                    if (p->teamAbilities & 0x40) {
+                        PlayerState_AssignHandler(p, Player_EnterSpinJump);
                     } else {
-                        SetPlayerCallback(p, Player_8006310);
+                        PlayerState_AssignHandler(p, Player_EnterUncurledJump);
                     }
                 } else {
                     p->qWorldY = rocket->qWorldY + Q(39);
-                    if (!(p->moveState & MOVESTATE_FACING_LEFT)) {
+                    if (!(p->moveState & MOVE_FLAG_FACING_LEFT)) {
                         p->qWorldX = rocket->qWorldX - Q(4);
                     } else {
                         p->qWorldX = rocket->qWorldX + Q(4);
@@ -306,91 +306,91 @@ void Task_8045F48(void)
         s32 worldY = worldPos >> 16;
 
         if (qWorldY < qTop) {
-            for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-                p = rocket->players[i];
-                if ((rocket->base.unkA >> (i * 2)) & 1) {
-                    Player_8009E8C(p);
-                    p->moveState &= ~MOVESTATE_10000000;
-                    p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                    p->sprColliding = NULL;
+            for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+                p = rocket->riders[i];
+                if ((rocket->base.riderFlags >> (i * 2)) & 1) {
+                    PlayerGimmick_StartSpringRise(p);
+                    p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
+                    p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+                    p->touchedSprite = NULL;
                     p->qSpeedAirY = -Q(4);
                     p->qSpeedAirX = 0;
                 }
             }
 
-            rocket->unkC = TIME(0, 1.5);
-            gCurTask->main = Task_UpdateStarParticles;
-            sub_8003E28(SE_ROCKET_ACCELERATING);
-            sub_8003DF0(SE_ROCKET_EXPLODING);
+            rocket->explosionTimer = DURATION_FRAMES(0, 1.5);
+            gRunningTask->entryFn = Rocket_TaskBurstStars;
+            StageAudio_StopSong(SFX_ROCKET_ACCELERATING);
+            StageAudio_PlaySong(SFX_ROCKET_EXPLODING);
         }
 
-        if (!sub_802C140(worldX >> 16, (s16)worldY, I(qWorldX) - gCamera.x, I(qWorldY) - gCamera.y)) {
-            for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-                p = rocket->players[i];
-                if ((rocket->base.unkA >> (i * 2)) & 1) {
-                    Player_8009E8C(p);
-                    p->moveState &= ~MOVESTATE_10000000;
-                    p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                    p->sprColliding = NULL;
+        if (!EntitiesManager_IsWorldOrScreenPtActive(worldX >> 16, (s16)worldY, I(qWorldX) - gCameraState.x, I(qWorldY) - gCameraState.y)) {
+            for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+                p = rocket->riders[i];
+                if ((rocket->base.riderFlags >> (i * 2)) & 1) {
+                    PlayerGimmick_StartSpringRise(p);
+                    p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
+                    p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+                    p->touchedSprite = NULL;
                     p->qSpeedAirY = -Q(4);
                     p->qSpeedAirX = 0;
                 }
             }
 
-            SET_MAP_ENTITY_NOT_INITIALIZED(me, rocket->base.meX);
-            TaskDestroy(gCurTask);
-            sub_8003E28(SE_ROCKET_ACCELERATING);
+            MARK_PLACEMENT_PENDING(me, rocket->base.savedPlacementX);
+            Tasks_Kill(gRunningTask);
+            StageAudio_StopSong(SFX_ROCKET_ACCELERATING);
         } else {
-            sub_8046438(rocket);
+            Rocket_DisplayRocket(rocket);
         }
     }
 }
 
-void Task_UpdateStarParticles(void)
+void Rocket_TaskBurstStars(void)
 {
-    Rocket *rocket = TASK_DATA(gCurTask);
-    MapEntity *me = rocket->base.me;
+    RocketEntity *rocket = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = rocket->base.placement;
     u8 arr[0x10] = { 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1, 2, 3, 1 };
     u8 i;
-    Vec2_32 *qPoint;
+    PointS32 *qPoint;
 
-    if (--rocket->unkC == 0) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, rocket->base.meX);
-        TaskDestroy(gCurTask);
+    if (--rocket->explosionTimer == 0) {
+        MARK_PLACEMENT_PENDING(me, rocket->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        sub_8046358(rocket);
+        Rocket_UpdateStarParticles(rocket);
 
-        if ((rocket->unkC < TIME(0, 0.5)) && (rocket->unkC & 0x2)) {
+        if ((rocket->explosionTimer < DURATION_FRAMES(0, 0.5)) && (rocket->explosionTimer & 0x2)) {
             return;
         }
 
-        UpdateSpriteAnimation(&rocket->sprites[1]);
-        UpdateSpriteAnimation(&rocket->sprites[2]);
-        UpdateSpriteAnimation(&rocket->sprites[3]);
+        SpriteAnim_Step(&rocket->sprites[1]);
+        SpriteAnim_Step(&rocket->sprites[2]);
+        SpriteAnim_Step(&rocket->sprites[3]);
 
-        for (i = 0, qPoint = &rocket->qStarWorldPos[0]; i < (s32)ARRAY_COUNT(arr); i++) {
-            Sprite *s = &rocket->sprites[arr[i]];
-            s->x = I(qPoint->x) - gCamera.x;
-            s->y = I(qPoint->y) - gCamera.y;
+        for (i = 0, qPoint = &rocket->qSparkPos[0]; i < (s32)ARRAY_COUNT(arr); i++) {
+            SpriteInstance *s = &rocket->sprites[arr[i]];
+            s->x = I(qPoint->x) - gCameraState.x;
+            s->y = I(qPoint->y) - gCameraState.y;
             qPoint++;
-            DisplaySprite(s);
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void sub_8046358(Rocket *rocket)
+void Rocket_UpdateStarParticles(RocketEntity *rocket)
 {
-    Vec2_32 *qStarPoint = &rocket->qStarWorldPos[0];
-    Vec2_16 *qStarSpeeds = &rocket->qStarSpeeds[0];
+    PointS32 *qStarPoint = &rocket->qSparkPos[0];
+    PointS16 *qStarSpeeds = &rocket->qSparkVel[0];
     u8 i;
 
-    if (rocket->unkC >= 26) {
-        s16 theta = rocket->unkC - 26;
+    if (rocket->explosionTimer >= 26) {
+        s16 theta = rocket->explosionTimer - 26;
 
-        s16 v = Q(0.25) - (COS_24_8(theta * 4) >> 2);
-        v = Q(0.25) - (COS_24_8(v * 4) >> 2);
-        v = Q(0.25) - (COS_24_8(v * 4) >> 2);
+        s16 v = Q(0.25) - (COS_AS_Q8(theta * 4) >> 2);
+        v = Q(0.25) - (COS_AS_Q8(v * 4) >> 2);
+        v = Q(0.25) - (COS_AS_Q8(v * 4) >> 2);
         v = Q(0.375) - (((COS(v * 4)) * 3) >> 9);
 
         if (v < 10) {
@@ -415,17 +415,17 @@ void sub_8046358(Rocket *rocket)
     }
 }
 
-void sub_8046438(Rocket *rocket)
+void Rocket_DisplayRocket(RocketEntity *rocket)
 {
-    Sprite *s = &rocket->sprites[0];
-    s->x = I(rocket->qWorldX) - gCamera.x;
-    s->y = I(rocket->qWorldY) - gCamera.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteInstance *s = &rocket->sprites[0];
+    s->x = I(rocket->qWorldX) - gCameraState.x;
+    s->y = I(rocket->qWorldY) - gCameraState.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_RocketMain(struct Task *t)
+void Rocket_OnDestroy(struct TaskNode *t)
 {
-    Rocket *rocket = TASK_DATA(t);
-    VramFree(rocket->sprites[0].tiles);
+    RocketEntity *rocket = TASK_PAYLOAD(t);
+    VramHeap_Release(rocket->sprites[0].tiles);
 }

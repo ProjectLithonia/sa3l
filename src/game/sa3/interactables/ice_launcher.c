@@ -15,103 +15,103 @@
 #include "constants/move_states.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ u8 filler34[0x8];
-    /* 0x3C */ u16 unk3C;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ u8 pad34[0x8];
+    /* 0x3C */ u16 firingTimer;
     /* 0x3E */ s16 worldX;
     /* 0x40 */ s16 worldY;
-    /* 0x42 */ u8 unk42;
-} IceLauncher; /* 0x44 */
+    /* 0x42 */ u8 direction;
+} IceLauncherEntity; /* 0x44 */
 
-// Shivers that spawn once the player collides with the ground after being shot out by the IceLauncher
+// Shivers that spawn once the player collides with the ground after being shot out by the IceLauncherEntity
 typedef struct {
     /* 0x00 */ s32 qWorldX;
     /* 0x04 */ s32 qWorldY;
-    /* 0x08 */ s16 unk8;
-    /* 0x0A */ s16 unkA;
-    /* 0x0C */ u16 unkC;
-    /* 0x0E */ u8 unkE;
-    /* 0x0F */ u8 unkF;
-    /* 0x10 */ Sprite s;
-} IceShiver; /* 0x38 */
+    /* 0x08 */ s16 qVelX;
+    /* 0x0A */ s16 qVelY;
+    /* 0x0C */ u16 qGravity;
+    /* 0x0E */ u8 framesLeft;
+    /* 0x0F */ u8 pad0F;
+    /* 0x10 */ SpriteInstance s;
+} IceShiverShard; /* 0x38 */
 
-void Task_IceLauncher(void);
-void sub_804B168(void);
-void TaskDestructor_IceLauncher(struct Task *t);
-void TaskDestructor_IceShiver(struct Task *t);
-void sub_804B0F8(Sprite *s, s16 param1);
+void IceLauncher_TaskFire(void);
+void IceLauncher_DisplayOrDestroy(void);
+void IceLauncher_OnDestroy(struct TaskNode *t);
+void IceShiver_OnDestroy(struct TaskNode *t);
+void IceLauncher_InitSprite(SpriteInstance *s, s16 direction);
 
-void CreateEntity_IceLauncher(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void IceLauncher_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_IceLauncher, sizeof(IceLauncher), 0x2100, 0, TaskDestructor_IceLauncher);
-    IceLauncher *launcher = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(IceLauncher_TaskFire, sizeof(IceLauncherEntity), 0x2100, 0, IceLauncher_OnDestroy);
+    IceLauncherEntity *launcher = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     launcher->base.regionX = regionX;
     launcher->base.regionY = regionY;
-    launcher->base.me = me;
-    launcher->base.meX = me->x;
+    launcher->base.placement = me;
+    launcher->base.savedPlacementX = me->x;
     launcher->base.id = id;
-    launcher->unk3C = 0;
-    launcher->worldX = TO_WORLD_POS(me->x, regionX);
-    launcher->worldY = TO_WORLD_POS(me->y, regionY);
-    launcher->unk42 = me->d.uData[4] & 0x3;
+    launcher->firingTimer = 0;
+    launcher->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    launcher->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
+    launcher->direction = me->params.rawParams[4] & 0x3;
 
     s = &launcher->s;
-    s->x = launcher->worldX - gCamera.x;
-    s->y = launcher->worldY - gCamera.y;
+    s->x = launcher->worldX - gCameraState.x;
+    s->y = launcher->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
-    sub_804B0F8(s, launcher->unk42);
+    MARK_PLACEMENT_SPAWNED(me);
+    IceLauncher_InitSprite(s, launcher->direction);
 }
 
-void Task_IceLauncher(void)
+void IceLauncher_TaskFire(void)
 {
-    IceLauncher *launcher = TASK_DATA(gCurTask);
-    Sprite *s = &launcher->s;
+    IceLauncherEntity *launcher = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &launcher->s;
     s16 worldX = launcher->worldX;
     s16 worldY = launcher->worldY;
     s16 i;
     u32 res;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C080(p)) {
-            if ((p->callback == Player_800B920) || (p->callback == Player_800DEC4)) {
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+            if ((p->stateFn == PlayerGimmick_StateIceLauncherLoad) || (p->stateFn == PlayerGimmick_StateIceLauncherFlight)) {
                 continue;
             }
 
-            res = sub_8020700(s, worldX, worldY, 1, p, 0);
+            res = Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0);
             if (res) {
-                launcher->unk3C = 30;
+                launcher->firingTimer = 30;
 
-                p->qUnk70 = Q(launcher->worldX) | launcher->unk42;
-                p->qUnk74 = Q(launcher->worldY);
+                p->qAnchorX = Q(launcher->worldX) | launcher->direction;
+                p->qAnchorY = Q(launcher->worldY);
 
-                SetPlayerCallback(p, Player_IceLauncherLaunch);
-                sub_8016F28(p);
+                PlayerState_AssignHandler(p, PlayerIceLauncher_EnterLaunch);
+                PlayerTag_AbortCharge(p);
                 continue;
             }
         }
 
-        if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-            if (!sub_802C0D4(p)) {
-                res = sub_8020950(s, worldX, worldY, p, 0);
+        if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
-                if ((p->callback == Player_CollideGroundAfterIceLauncher) && res) {
-                    p->qUnk70 = Q(launcher->worldX) | launcher->unk42;
-                    p->qUnk74 = Q(launcher->worldY);
+                if ((p->stateFn == PlayerIceLauncher_ResolveLanding) && res) {
+                    p->qAnchorX = Q(launcher->worldX) | launcher->direction;
+                    p->qAnchorY = Q(launcher->worldY);
 
-                    SetPlayerCallback(p, Player_IceLauncherLaunch);
+                    PlayerState_AssignHandler(p, PlayerIceLauncher_EnterLaunch);
                 } else {
                     if (res & 0x10000) {
                         p->qWorldY += Q_8_8(res);
                     } else if (res & 0x20000) {
                         p->qWorldY += Q_8_8(res);
 
-                        if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                             p->qWorldY -= Q(1.0);
                         } else {
                             p->qWorldY += Q(1.0);
@@ -131,149 +131,149 @@ void Task_IceLauncher(void)
         }
     }
 
-    sub_804B168();
+    IceLauncher_DisplayOrDestroy();
 }
 
-void sub_804B0F8(Sprite *s, s16 param1)
+void IceLauncher_InitSprite(SpriteInstance *s, s16 direction)
 {
     u32 xFlipBit = 0;
-    s->tiles = ALLOC_TILES(ANIM_ICE_LAUNCHER);
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ICE_LAUNCHER);
 
-    if (param1 == 0) {
-        s->anim = ANIM_ICE_LAUNCHER;
+    if (direction == 0) {
+        s->animId = ANIMATION_ICE_LAUNCHER;
         s->variant = 0;
     } else {
-        s->anim = ANIM_ICE_LAUNCHER;
+        s->animId = ANIMATION_ICE_LAUNCHER;
         s->variant = 2;
 
-        if (param1 == 1) {
-            xFlipBit = SPRITE_FLAG(X_FLIP, 1);
+        if (direction == 1) {
+            xFlipBit = FRAME_BIT_FIELD(X_FLIP, 1);
         }
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->hitboxes[1].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = xFlipBit | SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->hitboxSlots[1].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = xFlipBit | FRAME_BIT_FIELD(PRIORITY, 1);
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void sub_804B168(void)
+void IceLauncher_DisplayOrDestroy(void)
 {
-    IceLauncher *launcher = TASK_DATA(gCurTask);
-    Sprite *s = &launcher->s;
-    MapEntity *me = launcher->base.me;
+    IceLauncherEntity *launcher = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &launcher->s;
+    EntityPlacement *me = launcher->base.placement;
     s16 worldX, worldY;
 
     worldX = launcher->worldX;
     worldY = launcher->worldY;
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, launcher->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, launcher->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (launcher->unk3C > 0) {
-        launcher->unk3C--;
+    if (launcher->firingTimer > 0) {
+        launcher->firingTimer--;
 
-        if (launcher->unk42 == 0) {
+        if (launcher->direction == 0) {
             s->variant = 1;
         } else {
             s->variant = 3;
         }
     } else {
-        if (launcher->unk42 != 0) {
+        if (launcher->direction != 0) {
             s->variant = 2;
         } else {
             s->variant = 0;
         }
     }
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (!launcher->unk42) {
-        SPRITE_FLAG_SET(s, X_FLIP);
-        DisplaySprite(s);
+    if (!launcher->direction) {
+        FRAME_BIT_RAISE(s, X_FLIP);
+        SpriteDraw_Emit(s);
 
-        SPRITE_FLAG_CLEAR(s, X_FLIP);
+        FRAME_BIT_LOWER(s, X_FLIP);
     }
 
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void Task_IceShiver(void)
+void IceShiver_TaskFlyOut(void)
 {
-    IceShiver *shiver = TASK_DATA(gCurTask);
-    Sprite *s = &shiver->s;
+    IceShiverShard *shiver = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &shiver->s;
 
-    if (--shiver->unkE == 0) {
-        TaskDestroy(gCurTask);
+    if (--shiver->framesLeft == 0) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    shiver->qWorldX += shiver->unk8;
-    shiver->unkA += shiver->unkC;
-    shiver->qWorldY += shiver->unkA;
+    shiver->qWorldX += shiver->qVelX;
+    shiver->qVelY += shiver->qGravity;
+    shiver->qWorldY += shiver->qVelY;
 
-    s->x = I(shiver->qWorldX) - gCamera.x;
-    s->y = I(shiver->qWorldY) - gCamera.y;
+    s->x = I(shiver->qWorldX) - gCameraState.x;
+    s->y = I(shiver->qWorldY) - gCameraState.y;
 
-    if (shiver->unkE & 0x1) {
-        DisplaySprite(s);
+    if (shiver->framesLeft & 0x1) {
+        SpriteDraw_Emit(s);
     }
 }
 
-void CreateIceShiver(s16 param0, s16 param1, s16 param2, u16 param3, u8 param4)
+void IceShiver_Spawn(s16 worldX, s16 worldY, s16 speed, u16 angle, u8 framesLeft)
 {
-    struct Task *t;
-    IceShiver *ice;
-    Sprite *s;
+    struct TaskNode *t;
+    IceShiverShard *ice;
+    SpriteInstance *s;
     u8 array[6] = { 0x40, 0x05, 0x00, 0x00, 0x04, 0x00 };
 
-    t = TaskCreate(Task_IceShiver, sizeof(IceShiver), 0x2100, 0, TaskDestructor_IceShiver);
-    ice = TASK_DATA(t);
+    t = Tasks_Spawn(IceShiver_TaskFlyOut, sizeof(IceShiverShard), 0x2100, 0, IceShiver_OnDestroy);
+    ice = TASK_PAYLOAD(t);
     s = &ice->s;
 
-    ice->unkE = param4;
-    ice->unkC = 32;
+    ice->framesLeft = framesLeft;
+    ice->qGravity = 32;
 
-    ice->unk8 = ((COS(param3 & ONE_CYCLE) * param2) >> 14);
-    ice->unkA = ((SIN(param3 & ONE_CYCLE) * param2) >> 14);
+    ice->qVelX = ((COS(angle & TRIG_INDEX_MASK) * speed) >> 14);
+    ice->qVelY = ((SIN(angle & TRIG_INDEX_MASK) * speed) >> 14);
 
-    s->tiles = ALLOC_TILES(ANIM_ICE_SHIVER);
-    s->anim = ANIM_ICE_SHIVER;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ICE_SHIVER);
+    s->animId = ANIMATION_ICE_SHIVER;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(8);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(8);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
     s->frameFlags = 0;
 
-    ice->qWorldX = Q(param0);
-    ice->qWorldY = Q(param1);
-    UpdateSpriteAnimation(s);
+    ice->qWorldX = Q(worldX);
+    ice->qWorldY = Q(worldY);
+    SpriteAnim_Step(s);
 }
 
-static const u8 unused[] = { 0x00, 0x00, 0x48, 0x60, 0x78, 0x90, 0xA8, 0xC0, 0xC0, 0xC0 }; // TODO: probably from a different module
+static const u8 kIceLauncherStepLevels[] = { 0x00, 0x00, 0x48, 0x60, 0x78, 0x90, 0xA8, 0xC0, 0xC0, 0xC0 }; // TODO: probably from a different module
 
-void TaskDestructor_IceLauncher(struct Task *t)
+void IceLauncher_OnDestroy(struct TaskNode *t)
 {
-    IceLauncher *ice = TASK_DATA(t);
-    VramFree(ice->s.tiles);
+    IceLauncherEntity *ice = TASK_PAYLOAD(t);
+    VramHeap_Release(ice->s.tiles);
 }
 
-void TaskDestructor_IceShiver(struct Task *t)
+void IceShiver_OnDestroy(struct TaskNode *t)
 {
-    IceShiver *ice = TASK_DATA(t);
-    VramFree(ice->s.tiles);
+    IceShiverShard *ice = TASK_PAYLOAD(t);
+    VramHeap_Release(ice->s.tiles);
 }

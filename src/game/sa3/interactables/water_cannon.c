@@ -1,19 +1,19 @@
 /*
- * Entity-Name: Water Cannon
+ * Entity-Name: WaterEffectState Cannon
  *
- * Description: Player enters from the top and gets shot upwards.
+ * Description: PlayerActor enters from the top and gets shot upwards.
  *              The graphics for this IA later get reused in Sonic Rush,
- *              where after being launched the Player hooks onto a paraglider.
+ *              where after being launched the PlayerActor hooks onto a paraglider.
  *
  * Entity-Type: Interactable
- * Graphics:    ANIM_WATER_CANNON (910), ANIM_WATER_CANNON_SPLASH (934)
+ * Graphics:    ANIMATION_WATER_CANNON (910), ANIMATION_WATER_CANNON_SPLASH (934)
  * Locations:   Ocean Base (Overworld)  (WIP)
  */
 
 #include "global.h"
 #include "malloc_vram.h"
 #include "task.h"
-#include "game/game_over.h" // sub_8003DF0
+#include "game/game_over.h" // StageAudio_PlaySong
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/player.h"
@@ -27,105 +27,105 @@
 
 // TODO: Rename, this is not the "Ice Launcher" I thought it was!
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Hitbox reserved34[2];
-    /* 0x44 */ Sprite s2;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ HitboxSlot reserved34[2];
+    /* 0x44 */ SpriteInstance splashSprite;
     /* 0x6C */ void *tiles;
     /* 0x70 */ s16 worldX;
     /* 0x72 */ s16 worldY;
-    /* 0x74 */ s8 unk74;
-    /* 0x75 */ s8 unk75;
-} WaterCannon; /* size: 0x78 */
+    /* 0x74 */ s8 splashDelay;
+    /* 0x75 */ s8 queuedSplashDelay;
+} WaterJet; /* size: 0x78 */
 
-void Task_WaterCannon(void);
-void TaskDestructor_WaterCannon(struct Task *);
-void sub_803F188(WaterCannon *);
-void sub_803F1D4(void);
+void WaterCannon_TaskPulse(void);
+void WaterCannon_OnDestroy(struct TaskNode *);
+void WaterCannon_InitSprites(WaterJet *);
+void WaterCannon_Draw(void);
 
-static inline void InitWaterEffectSprite_inline(WaterCannon *cannon)
+static inline void WaterCannon_InitSplashSpriteInline(WaterJet *cannon)
 {
-    Sprite *s = &cannon->s2;
-    s->tiles = cannon->tiles + MAX_TILES(ANIM_WATER_CANNON) * TILE_SIZE_4BPP;
-    s->anim = ANIM_WATER_CANNON_SPLASH;
+    SpriteInstance *s = &cannon->splashSprite;
+    s->tiles = cannon->tiles + ANIM_TILE_BUDGET(ANIMATION_WATER_CANNON) * TILE_SIZE_4BPP;
+    s->animId = ANIMATION_WATER_CANNON_SPLASH;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 }
 
-void CreateEntity_WaterCannon(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void WaterCannon_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_WaterCannon, sizeof(WaterCannon), 0x2100, 0, TaskDestructor_WaterCannon);
-    WaterCannon *cannon = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(WaterCannon_TaskPulse, sizeof(WaterJet), 0x2100, 0, WaterCannon_OnDestroy);
+    WaterJet *cannon = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     cannon->base.regionX = regionX;
     cannon->base.regionY = regionY;
-    cannon->base.me = me;
-    cannon->base.meX = me->x;
+    cannon->base.placement = me;
+    cannon->base.savedPlacementX = me->x;
     cannon->base.id = id;
     cannon->tiles = NULL;
-    cannon->worldX = TO_WORLD_POS(me->x, regionX);
-    cannon->worldY = TO_WORLD_POS(me->y, regionY);
-    cannon->unk74 = -1;
-    cannon->unk75 = -1;
+    cannon->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    cannon->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
+    cannon->splashDelay = -1;
+    cannon->queuedSplashDelay = -1;
 
     s = &cannon->s;
-    s->x = cannon->worldX - gCamera.x;
-    s->y = cannon->worldY - gCamera.y;
+    s->x = cannon->worldX - gCameraState.x;
+    s->y = cannon->worldY - gCameraState.y;
 
-    s = &cannon->s2;
-    s->x = cannon->worldX - gCamera.x;
-    s->y = cannon->worldY - gCamera.y;
+    s = &cannon->splashSprite;
+    s->x = cannon->worldX - gCameraState.x;
+    s->y = cannon->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_803F188(cannon);
+    WaterCannon_InitSprites(cannon);
 }
 
-void Task_WaterCannon(void)
+void WaterCannon_TaskPulse(void)
 {
-    WaterCannon *cannon = TASK_DATA(gCurTask);
-    Sprite *s = &cannon->s;
-    Player *p;
+    WaterJet *cannon = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cannon->s;
+    PlayerActor *p;
     s16 worldX, worldY;
     s16 i;
 
     worldX = cannon->worldX;
     worldY = cannon->worldY;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if (((p->callback != Player_800AB48) && (p->callback != Player_800E67C)) && (p->callback != Player_800E6CC)) {
-            if (!sub_802C080(p) && sub_8020700(s, worldX, worldY, 2, p, 0)) {
-                p->qUnk70 = Q(worldX);
-                p->qUnk74 = Q(worldY);
-                SetPlayerCallback(p, Player_800AAC0);
-                sub_8016F28(p);
+        if (((p->stateFn != PlayerGimmick_StateWaterCannonLoad) && (p->stateFn != Player_EnterCurledBounce)) && (p->stateFn != PlayerState_CurledBounce)) {
+            if (!EntitiesManager_IsPlayerOutOfLocalPlay(p) && Player_HitboxOverlapsSprite(s, worldX, worldY, 2, p, 0)) {
+                p->qAnchorX = Q(worldX);
+                p->qAnchorY = Q(worldY);
+                PlayerState_AssignHandler(p, PlayerGimmick_EnterWaterCannon);
+                PlayerTag_AbortCharge(p);
 
-                if (cannon->unk74 == -1) {
-                    cannon->unk74 = 62;
-                } else if (cannon->unk75 == -1) {
-                    cannon->unk75 = 62;
+                if (cannon->splashDelay == -1) {
+                    cannon->splashDelay = 62;
+                } else if (cannon->queuedSplashDelay == -1) {
+                    cannon->queuedSplashDelay = 62;
                 }
             } else {
-                if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-                    if (!sub_802C0D4(p)) {
-                        u32 res = sub_8020950(s, worldX, worldY, p, 0);
+                if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+                    if (!EntitiesManager_IsPlayerIntangible(p)) {
+                        u32 res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
                         if (res) {
                             if (res & 0x10000) {
                                 p->qWorldY += Q_8_8(res);
                             } else if (res & 0x20000) {
                                 p->qWorldY += Q_8_8(res);
 
-                                if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                                     p->qWorldY -= Q(1);
                                 } else {
                                     p->qWorldY += Q(1);
@@ -145,127 +145,127 @@ void Task_WaterCannon(void)
         }
     }
 
-    sub_803F1D4();
+    WaterCannon_Draw();
 }
 
-void sub_803F188(WaterCannon *cannon)
+void WaterCannon_InitSprites(WaterJet *cannon)
 {
-    Sprite *s;
+    SpriteInstance *s;
     void *tiles;
 
-    tiles = VramMalloc(MAX_TILES(ANIM_WATER_CANNON) + MAX_TILES(ANIM_WATER_CANNON_SPLASH));
+    tiles = VramHeap_Acquire(ANIM_TILE_BUDGET(ANIMATION_WATER_CANNON) + ANIM_TILE_BUDGET(ANIMATION_WATER_CANNON_SPLASH));
     cannon->tiles = tiles;
 
     s = &cannon->s;
     s->tiles = tiles;
-    s->anim = ANIM_WATER_CANNON;
+    s->animId = ANIMATION_WATER_CANNON;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->hitboxes[1].index = HITBOX_STATE_INACTIVE;
-    s->hitboxes[2].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->hitboxSlots[1].index = HITBOX_SLOT_EMPTY;
+    s->hitboxSlots[2].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void sub_803F1D4(void)
+void WaterCannon_Draw(void)
 {
-    WaterCannon *cannon = TASK_DATA(gCurTask);
-    Sprite *s = &cannon->s;
-    Sprite *sprEffect;
-    SpriteBase *base = &cannon->base;
-    MapEntity *me = base->me;
+    WaterJet *cannon = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cannon->s;
+    SpriteInstance *sprEffect;
+    EntitySpawnRef *base = &cannon->base;
+    EntityPlacement *me = base->placement;
     s16 worldX, worldY;
     u8 i;
 
-    worldX = TO_WORLD_POS(base->meX, base->regionX);
-    worldY = TO_WORLD_POS(me->y, base->regionY);
+    worldX = WORLD_FROM_REGION_TILE(base->savedPlacementX, base->regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, base->regionY);
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, base->meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, base->savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
 #ifndef NON_MATCHING
     // NOTE: This doesn't need to be a loop, but sure...
     for (i = 0; i < 2; i++) {
         if (i != 0) {
-            SPRITE_FLAG_SET(s, X_FLIP);
-            DisplaySprite(s);
+            FRAME_BIT_RAISE(s, X_FLIP);
+            SpriteDraw_Emit(s);
         } else {
-            SPRITE_FLAG_CLEAR(s, X_FLIP);
-            DisplaySprite(s);
+            FRAME_BIT_LOWER(s, X_FLIP);
+            SpriteDraw_Emit(s);
         }
     }
 #else
-    SPRITE_FLAG_CLEAR(s, X_FLIP);
-    DisplaySprite(s);
+    FRAME_BIT_LOWER(s, X_FLIP);
+    SpriteDraw_Emit(s);
 
-    SPRITE_FLAG_SET(s, X_FLIP);
-    DisplaySprite(s);
+    FRAME_BIT_RAISE(s, X_FLIP);
+    SpriteDraw_Emit(s);
 #endif
 
-    if ((cannon->unk74 > 0) && (--cannon->unk74 == 0)) {
+    if ((cannon->splashDelay > 0) && (--cannon->splashDelay == 0)) {
         /* Setup water effect sprite and play sound */
 
-        sub_8003DF0(SE_WATER_CANNON);
+        StageAudio_PlaySong(SFX_WATER_CANNON);
 
-        InitWaterEffectSprite_inline(cannon);
+        WaterCannon_InitSplashSpriteInline(cannon);
     }
 
-    if (cannon->unk75 >= 0) {
-        cannon->unk75--;
+    if (cannon->queuedSplashDelay >= 0) {
+        cannon->queuedSplashDelay--;
     }
 
-    if (cannon->unk74 == 0) {
-        s = &cannon->s2;
+    if (cannon->splashDelay == 0) {
+        s = &cannon->splashSprite;
 
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y - ANIM_WATER_CANNON_HEIGHT;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y - ANIMATION_WATER_CANNON_HEIGHT;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
 
-        if (SPRITE_FLAG_GET(s, ANIM_OVER)) {
-            if (cannon->unk75 > 0) {
-                cannon->unk74 = cannon->unk75;
-                cannon->unk75 = -1;
+        if (FRAME_BIT_GET(s, ANIM_OVER)) {
+            if (cannon->queuedSplashDelay > 0) {
+                cannon->splashDelay = cannon->queuedSplashDelay;
+                cannon->queuedSplashDelay = -1;
             } else {
-                cannon->unk74 = -1;
+                cannon->splashDelay = -1;
             }
         }
     }
 }
 
-void TaskDestructor_WaterCannon(struct Task *t)
+void WaterCannon_OnDestroy(struct TaskNode *t)
 {
-    WaterCannon *cannon = TASK_DATA(t);
-    VramFree(cannon->tiles);
+    WaterJet *cannon = TASK_PAYLOAD(t);
+    VramHeap_Release(cannon->tiles);
 }
 
-void InitWaterEffectSprite(WaterCannon *cannon)
+void WaterCannon_InitSplashSprite(WaterJet *cannon)
 {
-    Sprite *s = &cannon->s2;
-    s->tiles = cannon->tiles + MAX_TILES(ANIM_WATER_CANNON) * TILE_SIZE_4BPP;
-    s->anim = ANIM_WATER_CANNON_SPLASH;
+    SpriteInstance *s = &cannon->splashSprite;
+    s->tiles = cannon->tiles + ANIM_TILE_BUDGET(ANIMATION_WATER_CANNON) * TILE_SIZE_4BPP;
+    s->animId = ANIMATION_WATER_CANNON_SPLASH;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 }

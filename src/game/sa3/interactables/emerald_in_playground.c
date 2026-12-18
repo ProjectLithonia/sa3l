@@ -10,85 +10,85 @@
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ s16 worldX;
     /* 0x36 */ s16 worldY;
-} PlaygroundEmerald;
+} EmeraldInPlaygroundEntity;
 
-void sub_804F65C(void);
-void Task_EmeraldInPlaygroundMain(void);
-void TaskDestructor_EmeraldInPlayground(struct Task *t);
-void sub_804F6F0(PlaygroundEmerald *emerald);
+void EmeraldInPlayground_RenderOrDespawn(void);
+void EmeraldInPlayground_TaskDisplay(void);
+void EmeraldInPlayground_OnDestroy(struct TaskNode *t);
+void EmeraldInPlayground_InitSprite(EmeraldInPlaygroundEntity *emerald);
 
-void CreateEntity_EmeraldInPlayground(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void EmeraldInPlayground_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    bool32 wasCollected = GetBit(LOADED_SAVE->collectedEmeralds, gStageData.zone);
+    bool32 wasCollected = BIT_EXTRACT(ACTIVE_SAVE_PTR->emeraldMask, gStageData.zone);
 
     if (wasCollected) {
-        struct Task *t = TaskCreate(Task_EmeraldInPlaygroundMain, sizeof(PlaygroundEmerald), 0x2100, 0, TaskDestructor_EmeraldInPlayground);
-        PlaygroundEmerald *emerald = TASK_DATA(t);
-        Sprite *s;
+        struct TaskNode *t = Tasks_Spawn(EmeraldInPlayground_TaskDisplay, sizeof(EmeraldInPlaygroundEntity), 0x2100, 0, EmeraldInPlayground_OnDestroy);
+        EmeraldInPlaygroundEntity *emerald = TASK_PAYLOAD(t);
+        SpriteInstance *s;
 
         emerald->base.regionX = regionX;
         emerald->base.regionY = regionY;
-        emerald->base.me = me;
-        emerald->base.meX = me->x;
+        emerald->base.placement = me;
+        emerald->base.savedPlacementX = me->x;
         emerald->base.id = id;
-        emerald->worldX = TO_WORLD_POS(me->x, regionX);
-        emerald->worldY = TO_WORLD_POS(me->y, regionY);
+        emerald->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+        emerald->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
         s = &emerald->s;
-        s->x = emerald->worldX - gCamera.x;
-        s->y = emerald->worldY - gCamera.y;
+        s->x = emerald->worldX - gCameraState.x;
+        s->y = emerald->worldY - gCameraState.y;
 
-        SET_MAP_ENTITY_INITIALIZED(me);
-        sub_804F6F0(emerald);
+        MARK_PLACEMENT_SPAWNED(me);
+        EmeraldInPlayground_InitSprite(emerald);
     }
 }
 
-void sub_804F65C(void)
+void EmeraldInPlayground_RenderOrDespawn(void)
 {
-    PlaygroundEmerald *emerald = TASK_DATA(gCurTask);
-    Sprite *s = &emerald->s;
-    MapEntity *me = emerald->base.me;
+    EmeraldInPlaygroundEntity *emerald = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &emerald->s;
+    EntityPlacement *me = emerald->base.placement;
     s32 worldX, worldY;
 
     worldX = emerald->worldX;
     worldY = emerald->worldY;
-    if (!IsWorldPtActive(worldX, worldY)) {
-        me->x = emerald->base.meX;
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        me->x = emerald->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_EmeraldInPlayground(struct Task *t)
+void EmeraldInPlayground_OnDestroy(struct TaskNode *t)
 {
-    PlaygroundEmerald *emerald = TASK_DATA(t);
-    VramFree(emerald->s.tiles);
+    EmeraldInPlaygroundEntity *emerald = TASK_PAYLOAD(t);
+    VramHeap_Release(emerald->s.tiles);
 }
 
-void Task_EmeraldInPlaygroundMain(void) { sub_804F65C(); }
+void EmeraldInPlayground_TaskDisplay(void) { EmeraldInPlayground_RenderOrDespawn(); }
 
-void sub_804F6F0(PlaygroundEmerald *emerald)
+void EmeraldInPlayground_InitSprite(EmeraldInPlaygroundEntity *emerald)
 {
-    Sprite *s = &emerald->s;
-    s->tiles = ALLOC_TILES(ANIM_CHAOMAP_EMERALD);
-    s->anim = ANIM_CHAOMAP_EMERALD;
+    SpriteInstance *s = &emerald->s;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_CHAOMAP_EMERALD);
+    s->animId = ANIMATION_CHAOMAP_EMERALD;
     s->variant = gStageData.zone;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }

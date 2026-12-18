@@ -23,7 +23,7 @@
 #include "platform/shared/input.h"
 #include "platform/shared/rom_loader.h"
 
-#if ENABLE_AUDIO
+#if BUILD_WITH_AUDIO
 #include "platform/shared/audio/cgb_audio.h"
 #endif
 
@@ -31,7 +31,7 @@
 #define TILE_WIDTH 8
 #endif
 
-extern IntrFunc gIntrTable[16];
+extern IrqHandler gIrqVectorTable[16];
 
 #if 0
 extern u16 INTR_CHECK;
@@ -51,7 +51,7 @@ extern uint8_t VRAM[VRAM_SIZE];
 extern uint8_t OAM[OAM_SIZE];
 extern uint8_t FLASH_BASE[FLASH_ROM_SIZE_1M * SECTORS_PER_BANK];
 ALIGNED(256) uint16_t gameImage[DISPLAY_WIDTH * DISPLAY_HEIGHT];
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
 #define VRAM_VIEW_WIDTH  (32 * TILE_WIDTH)
 #define VRAM_VIEW_HEIGHT (((VRAM_SIZE / TILE_SIZE_4BPP) / 32) * TILE_WIDTH)
 uint16_t vramBuffer[VRAM_VIEW_WIDTH * VRAM_VIEW_HEIGHT];
@@ -77,7 +77,7 @@ struct bgPriority {
 SDL_Window *sdlWindow;
 SDL_Renderer *sdlRenderer;
 SDL_Texture *sdlTexture;
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
 SDL_Window *vramWindow;
 SDL_Renderer *vramRenderer;
 SDL_Texture *vramTexture;
@@ -101,7 +101,7 @@ double accumulator = 0.0;
 
 static FILE *sSaveFile = NULL;
 
-extern void AgbMain(void);
+extern void Boot_RunEntry(void);
 void DoSoftReset(void) {};
 
 void ProcessSDLEvents(void);
@@ -155,14 +155,14 @@ int main(int argc, char **argv)
 
     ReadSaveFile("sa1.sav");
 
-    // Prevent the multiplayer screen from being drawn ( see core.c:EngineInit() )
+    // Prevent the multiplayer screen from being drawn ( see core.c:Core_BootEngine() )
     REG_RCNT = 0x8000;
     REG_KEYINPUT = KEYS_MASK ^ Platform_GetKeyInput();
 
     if (headless) {
         // Required or it makes an infinite loop
         cgb_audio_init(48000);
-        AgbMain();
+        Boot_RunEntry();
         RomLoader_Shutdown();
         return 1;
     }
@@ -173,7 +173,7 @@ int main(int argc, char **argv)
     }
 
 #ifdef TITLE_BAR
-    const char *title = STR(TITLE_BAR);
+    const char *title = STRINGIFY(TITLE_BAR);
 #else
     const char *title = "SAT-R sa2";
 #endif
@@ -185,7 +185,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
     int mainWindowX;
     int mainWindowWidth;
     SDL_GetWindowPosition(sdlWindow, &mainWindowX, NULL);
@@ -207,7 +207,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
     vramRenderer = SDL_CreateRenderer(vramWindow, -1, SDL_RENDERER_PRESENTVSYNC);
     if (vramRenderer == NULL) {
         fprintf(stderr, "VRAM Renderer could not be created! SDL_Error: %s\n", SDL_GetError());
@@ -219,7 +219,7 @@ int main(int argc, char **argv)
     SDL_RenderClear(sdlRenderer);
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     SDL_RenderSetLogicalSize(sdlRenderer, DISPLAY_WIDTH, DISPLAY_HEIGHT);
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
     SDL_SetRenderDrawColor(vramRenderer, 0, 0, 0, 255);
     SDL_RenderClear(vramRenderer);
     SDL_RenderSetLogicalSize(vramRenderer, vramWindowWidth, vramWindowHeight);
@@ -231,7 +231,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
     vramTexture = SDL_CreateTexture(vramRenderer, SDL_PIXELFORMAT_ABGR1555, SDL_TEXTUREACCESS_STREAMING, vramWindowWidth, vramWindowHeight);
     if (vramTexture == NULL) {
         fprintf(stderr, "Texture could not be created! SDL_Error: %s\n", SDL_GetError());
@@ -239,7 +239,7 @@ int main(int argc, char **argv)
     }
 #endif
 
-#if ENABLE_AUDIO
+#if BUILD_WITH_AUDIO
     SDL_AudioSpec want;
 
     SDL_memset(&want, 0, sizeof(want)); /* or SDL_zero(want) */
@@ -259,10 +259,10 @@ int main(int argc, char **argv)
 #endif
 
     VDraw(sdlTexture);
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
     VramDraw(vramTexture);
 #endif
-    AgbMain();
+    Boot_RunEntry();
 
     RomLoader_Shutdown();
     return 0;
@@ -275,13 +275,13 @@ bool newFrameRequested = FALSE;
 // the loop via a return
 void VBlankIntrWait(void)
 {
-    // ((struct MultiSioPacket *)gMultiSioArea.nextSendBufp)
+    // ((struct MultiSioPacket *)gLinkSioState.nextSendBufp)
 #define HANDLE_VBLANK_INTRS()                                                                                                              \
     ({                                                                                                                                     \
         REG_DISPSTAT |= INTR_FLAG_VBLANK;                                                                                                  \
         RunDMAs(DMA_VBLANK);                                                                                                               \
         if (REG_DISPSTAT & DISPSTAT_VBLANK_INTR)                                                                                           \
-            gIntrTable[INTR_INDEX_VBLANK]();                                                                                               \
+            gIrqVectorTable[INTR_INDEX_VBLANK]();                                                                                               \
         REG_DISPSTAT &= ~INTR_FLAG_VBLANK;                                                                                                 \
     })
 
@@ -343,7 +343,7 @@ void VBlankIntrWait(void)
         SDL_RenderClear(sdlRenderer);
         SDL_RenderCopy(sdlRenderer, sdlTexture, NULL, NULL);
 
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
         VramDraw(vramTexture);
         SDL_RenderClear(vramRenderer);
         SDL_RenderCopy(vramRenderer, vramTexture, NULL, NULL);
@@ -354,7 +354,7 @@ void VBlankIntrWait(void)
         }
 
         SDL_RenderPresent(sdlRenderer);
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
         SDL_RenderPresent(vramRenderer);
 #endif
     }
@@ -1033,7 +1033,7 @@ static void RenderBGScanline(int bgNum, uint16_t control, uint16_t hoffs, uint16
         unsigned int tileNum = entry & 0x3FF;
         unsigned int paletteNum = (entry >> 12) & 0xF;
 
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
         vramPalIdBuffer[tileNum] = paletteNum;
 #endif
 
@@ -1381,7 +1381,7 @@ static bool winCheckHorizontalBounds(u16 left, u16 right, u16 xpos)
         return (xpos >= left && xpos < right);
 }
 
-extern const u8 gOamShapesSizes[12][2];
+extern const u8 kSpriteOamShapeDims[12][2];
 
 // Parts of this code heavily borrowed from NanoboyAdvance.
 static void DrawOamSprites(struct scanlineData *scanline, uint16_t vcount, bool windowsEnabled)
@@ -1416,8 +1416,8 @@ static void DrawOamSprites(struct scanlineData *scanline, uint16_t vcount, bool 
         }
 
         s32 index = (oam->split.shape << 2) | oam->split.size;
-        width = gOamShapesSizes[index][0];
-        height = gOamShapesSizes[index][1];
+        width = kSpriteOamShapeDims[index][0];
+        height = kSpriteOamShapeDims[index][1];
 
         int rect_width = width;
         int rect_height = height;
@@ -1531,7 +1531,7 @@ static void DrawOamSprites(struct scanlineData *scanline, uint16_t vcount, bool 
                     else
                         pixel &= 0xF;
                     palette += oam->split.paletteNum * 16;
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
                     vramPalIdBuffer[0x800 + (tileDataIndex / 32)] = 16 + oam->split.paletteNum;
 #endif
                 } else {
@@ -1790,7 +1790,7 @@ static void DrawFrame(uint16_t *pixels)
         if (((REG_DISPSTAT >> 8) & 0xFF) == REG_VCOUNT) {
             REG_DISPSTAT |= INTR_FLAG_VCOUNT;
             if (REG_DISPSTAT & DISPSTAT_VCOUNT_INTR)
-                gIntrTable[INTR_INDEX_VCOUNT]();
+                gIrqVectorTable[INTR_INDEX_VCOUNT]();
         }
 
         // Render the backdrop color before the each individual scanline.
@@ -1803,7 +1803,7 @@ static void DrawFrame(uint16_t *pixels)
         RunDMAs(DMA_HBLANK);
 
         if (REG_DISPSTAT & DISPSTAT_HBLANK_INTR)
-            gIntrTable[INTR_INDEX_HBLANK]();
+            gIrqVectorTable[INTR_INDEX_HBLANK]();
 
         REG_DISPSTAT &= ~INTR_FLAG_HBLANK;
         REG_DISPSTAT &= ~INTR_FLAG_VCOUNT;
@@ -1818,7 +1818,7 @@ static void DrawFrame(uint16_t *pixels)
     }
 }
 
-#if ENABLE_VRAM_VIEW
+#if BUILD_WITH_VRAM_VIEWER
 void DrawVramView(Uint16 *buffer)
 {
     for (int y = 0; y < VRAM_VIEW_HEIGHT / TILE_WIDTH; y++) {

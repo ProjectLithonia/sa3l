@@ -1,196 +1,196 @@
-#ifndef GUARD_SA3_BOSS_EXTRA_H
-#define GUARD_SA3_BOSS_EXTRA_H
+#ifndef INC_GAME_SA3_BOSSES_BOSS_EXTRA_H
+#define INC_GAME_SA3_BOSSES_BOSS_EXTRA_H
 
-#include "game/shared/stage/player.h" // Player
+#include "game/shared/stage/player.h" // PlayerActor
 
 typedef enum {
-    NAP_SONIC,
-    NAP_EGGMAN,
+    EXTRABOSS_ROLE_SONIC,
+    EXTRABOSS_ROLE_EGGMAN,
 
-    NAP_COUNT
-} ENonAggressionPlayers;
-
-typedef struct {
-    /* 0x00 */ s32 qWorldX;
-    /* 0x04 */ s32 qWorldY;
-    /* 0x08 */ s32 unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ s16 unk10;
-    /* 0x14 */ u16 unk12;
-    /* 0x14 */ u16 unk14;
-    /* 0x16 */ u8 unk16;
-} UltimateGemerlSub10C; /* 0x18 */
+    EXTRABOSS_ROLE_TOTAL
+} BossExtraRole;
 
 typedef struct {
     /* 0x00 */ s32 qWorldX;
     /* 0x04 */ s32 qWorldY;
-    /* 0x08 */ u8 filler8[0x8];
-    /* 0x10 */ s16 unk10;
-} UltimateGemerlSub16C; /* 0x14 */
+    /* 0x08 */ s32 extendSpeed;
+    /* 0x0C */ s32 pad0C;
+    /* 0x10 */ s16 timer;
+    /* 0x14 */ u16 state;
+    /* 0x14 */ u16 angle;
+    /* 0x16 */ u8 reachDir;
+} BossExtraClawState; /* 0x18 */
+
+typedef struct {
+    /* 0x00 */ s32 qWorldX;
+    /* 0x04 */ s32 qWorldY;
+    /* 0x08 */ u8 pad08[0x8];
+    /* 0x10 */ s16 isVisible;
+} BossExtraArmNode; /* 0x14 */
 
 typedef struct {
     /* 0x000 */ u8 lives;
-    /* 0x001 */ u8 unk1[3];
-    /* 0x004 */ s16 unk4;
-    /* 0x008 */ s16 ringCountdownDelay;
-    /* 0x008 */ u16 unk8;
-    /* 0x00A */ u8 unkA;
-    /* 0x00B */ u8 unkB;
-    /* 0x00C */ u8 unkC;
-    /* 0x00D */ u8 unkD;
-    /* 0x00E */ u8 unkE;
-    /* 0x00F */ u8 unkF;
-    /* 0x010 */ s16 unk10;
-    /* 0x012 */ u16 unk12;
-    /* 0x014 */ s16 unk14;
-    /* 0x016 */ u8 unk16;
-    /* 0x017 */ u8 unk17;
-    /* 0x018 */ s32 unk18;
-    /* 0x01C */ u8 *vram1C;
-    /* 0x020 */ u8 *vram20;
-    /* 0x024 */ u8 *vram24;
-    /* 0x028 */ Player *players[NAP_COUNT]; // 0 : Sonic, 1 : Eggman
-    /* 0x030 */ Task *taskCutscene; // -> (AltarEmeraldCutsceneEggmanEscape *)
-    /* 0x060 */ u32 unk34;
-    /* 0x030 */ u8 filler38[0x4];
-    /* 0x030 */ Rect8 unk3C;
-    /* 0x030 */ u8 filler40[0x8];
-    /* 0x048 */ s32 unk48;
-    /* 0x04C */ s32 unk4C;
-    /* 0x050 */ u8 filler50[0x8];
-    /* 0x050 */ u8 filler58[0x2];
-    /* 0x060 */ u16 unk5A;
-    /* 0x030 */ u8 filler5C[0x2];
-    /* 0x060 */ u8 unk5E;
-    /* 0x060 */ u8 unk5F;
-    /* 0x060 */ u8 filler60[0x8];
-    /* 0x060 */ u8 filler68[0x4];
-    /* 0x06C */ u8 *vram6C; // TODO: Is this memory unused? (If so, don't alloc/free, or repurpose it)
-    /* 0x072 */ u8 unk70;
-    /* 0x072 */ u8 unk71;
-    /* 0x072 */ s16 unk72;
-    /* 0x074 */ Sprite spr74;
-    /* 0x09C */ s32 qUnk9C;
-    /* 0x09C */ s32 qUnkA0;
-    /* 0x0A4 */ s32 unkA4;
-    /* 0x0A8 */ s32 unkA8;
-    /* 0x0AC */ u8 fillerAC[0x4];
-    /* 0x0B0 */ s32 qUnkB0;
-    /* 0x0B4 */ s32 qUnkB4;
+    /* 0x001 */ u8 actionState[3];
+    /* 0x004 */ s16 timer;
+    /* 0x008 */ s16 ringTickFrames;
+    /* 0x008 */ u16 step;
+    /* 0x00A */ u8 attackCursor;
+    /* 0x00B */ u8 pad0B;
+    /* 0x00C */ u8 armLayoutApplied;
+    /* 0x00D */ u8 armLayout;
+    /* 0x00E */ u8 breakIndex;
+    /* 0x00F */ u8 sparkVisible;
+    /* 0x010 */ s16 hitTimer;
+    /* 0x012 */ u16 hitPhase;
+    /* 0x014 */ s16 damageCooldown;
+    /* 0x016 */ u8 pad16;
+    /* 0x017 */ u8 wrapSmoothTimer;
+    /* 0x018 */ s32 camOffsetX;
+    /* 0x01C */ u8 *tilePoolMissileFlipped;
+    /* 0x020 */ u8 *tilePoolMissile;
+    /* 0x024 */ u8 *tilePoolBlast;
+    /* 0x028 */ PlayerActor *duoPlayers[EXTRABOSS_ROLE_TOTAL]; // 0 : Sonic, 1 : Eggman
+    /* 0x030 */ TaskNode *escapeSceneTask; // -> (EggmanEscapeScene *)
+    /* 0x060 */ u32 beamHitFlags;
+    /* 0x030 */ u8 pad38[0x4];
+    /* 0x030 */ HitRect8 beamHitRect;
+    /* 0x030 */ u8 pad40[0x8];
+    /* 0x048 */ s32 beamHitCenterX;
+    /* 0x04C */ s32 beamHitCenterY;
+    /* 0x050 */ u8 pad50[0x8];
+    /* 0x050 */ u8 reserved58[0x2];
+    /* 0x060 */ u16 weakPointFrames;
+    /* 0x030 */ u8 pad5C[0x2];
+    /* 0x060 */ u8 pad5E;
+    /* 0x060 */ u8 deathStage;
+    /* 0x060 */ u8 pad60[0x8];
+    /* 0x060 */ u8 reserved68[0x4];
+    /* 0x06C */ u8 *tilePoolSpare; // TODO: Is this memory unused? (If so, don't alloc/free, or repurpose it)
+    /* 0x072 */ u8 partnerCanAttack;
+    /* 0x072 */ u8 pad71;
+    /* 0x072 */ s16 reserved72;
+    /* 0x074 */ SpriteInstance sprEggmanSide;
+    /* 0x09C */ s32 qWorldX;
+    /* 0x09C */ s32 qWorldY;
+    /* 0x0A4 */ s32 qMoveVelX;
+    /* 0x0A8 */ s32 qMoveVelY;
+    /* 0x0AC */ u8 padAC[0x4];
+    /* 0x0B0 */ s32 qOffsetX;
+    /* 0x0B4 */ s32 qOffsetY;
     /* 0x0B8 */ u16 rotation;
-    /* 0x0BA */ u8 unkBA;
-    /* 0x0BB */ u8 unkBB;
-    /* 0x0B4 */ u8 unkBC[7];
-    /* 0x0C3 */ u8 unkC3;
-    /* 0x0C4 */ u8 unkC4[7];
-    /* 0x0CC */ u16 unkCC;
-    /* 0x0CE */ u16 unkCE;
-    /* 0x0D0 */ s32 unkD0[3];
-    /* 0x0DC */ u8 fillerDC[0x4];
-    /* 0x0E0 */ u16 unkE0;
-    /* 0x0B2 */ u8 unkE2;
-    /* 0x0B3 */ u8 unkE3;
-    /* 0x0E4 */ s32 unkE4[2];
-    /* 0x0BC */ u8 unkEC;
-    /* 0x0BD */ u8 unkED;
-    /* 0x0BE */ u8 unkEE;
-    /* 0x0BF */ u8 unkEF;
-    /* 0x0F0 */ u16 unkF0;
-    /* 0x0F2 */ u16 unkF2;
-    /* 0x0F4 */ s32 qUnkF4;
-    /* 0x0F8 */ s32 qUnkF8;
-    /* 0x0F8 */ s32 unkFC;
-    /* 0x100 */ s32 unk100;
-    /* 0x104 */ s32 unk104;
-    /* 0x108 */ u8 unk108;
-    /* 0x10C */ UltimateGemerlSub10C strc10C[4];
-    /* 0x16C */ UltimateGemerlSub16C strc16C[4][6];
-    /* 0x34C */ u8 filler34C[0x40];
-    /* 0x38C */ Sprite spr38C;
-    /* 0x3B4 */ Sprite spr3B4[4];
-    /* 0x454 */ Sprite spr454[4][6];
-    /* 0x814 */ Sprite spr814;
-    /* 0x83C */ SpriteTransform tf83C;
-    /* 0x848 */ SpriteTransform tf848[4];
-} UltimateGemerl; /* 0x878 */
+    /* 0x0BA */ u8 reservedBA;
+    /* 0x0BB */ u8 armNodesActive;
+    /* 0x0B4 */ u8 armNodeReach[7];
+    /* 0x0C3 */ u8 padC3;
+    /* 0x0C4 */ u8 clawReach[7];
+    /* 0x0CC */ u16 aimAngle;
+    /* 0x0CE */ u16 beamAngle;
+    /* 0x0D0 */ s32 armLength[3];
+    /* 0x0DC */ u8 padDC[0x4];
+    /* 0x0E0 */ u16 orbitAngle;
+    /* 0x0B2 */ u8 attackSide;
+    /* 0x0B3 */ u8 activeClaw;
+    /* 0x0E4 */ s32 armCurl[2];
+    /* 0x0BC */ u8 padEC;
+    /* 0x0BD */ u8 motionMode;
+    /* 0x0BE */ u8 motionDone;
+    /* 0x0BF */ u8 bodyAnimState;
+    /* 0x0F0 */ u16 bodyAnimTimer;
+    /* 0x0F2 */ u16 attackRandomBits;
+    /* 0x0F4 */ s32 qAnchorX;
+    /* 0x0F8 */ s32 qAnchorY;
+    /* 0x0F8 */ s32 orbitRadius;
+    /* 0x100 */ s32 qSpinAngle;
+    /* 0x104 */ s32 qSpinProgress;
+    /* 0x108 */ u8 displayMode;
+    /* 0x10C */ BossExtraClawState clawStates[4];
+    /* 0x16C */ BossExtraArmNode armNodes[4][6];
+    /* 0x34C */ u8 pad34C[0x40];
+    /* 0x38C */ SpriteInstance sprCore;
+    /* 0x3B4 */ SpriteInstance sprClaws[4];
+    /* 0x454 */ SpriteInstance sprArmLinks[4][6];
+    /* 0x814 */ SpriteInstance sprSparkFx;
+    /* 0x83C */ SpriteAffineParams tfCore;
+    /* 0x848 */ SpriteAffineParams tfClaws[4];
+} BossExtraFight; /* 0x878 */
 
 typedef struct {
     /* 0x00 */ s32 qWorldX;
     /* 0x04 */ s32 qWorldY;
-    /* 0x08 */ s32 unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ u16 unk10;
-    /* 0x12 */ u16 unk12;
+    /* 0x08 */ s32 qTargetY;
+    /* 0x0C */ s32 qVelY;
+    /* 0x10 */ u16 timer;
+    /* 0x12 */ u16 state;
     /* 0x14 */ u16 rotation;
-    /* 0x16 */ u8 unk16;
-    /* 0x17 */ u8 unk17;
-    /* 0x18 */ Sprite spr18;
-    /* 0x40 */ SpriteTransform tf40;
-    /* 0x4C */ UltimateGemerl *boss;
-} UltimateGemerlMissile;
+    /* 0x16 */ u8 clawIndex;
+    /* 0x17 */ u8 pad17;
+    /* 0x18 */ SpriteInstance sprWarhead;
+    /* 0x40 */ SpriteAffineParams tfWarhead;
+    /* 0x4C */ BossExtraFight *boss;
+} BossExtraMissile;
 
 typedef struct {
     /* 0x00 */ s32 qWorldX;
     /* 0x04 */ s32 qWorldY;
-    /* 0x04 */ s16 unk8;
-    /* 0x04 */ s16 unkA;
-    /* 0x04 */ s16 unkC;
-    /* 0x04 */ u8 unkE;
-    /* 0x10 */ Sprite s;
-} UltimateGemerlExplosion; /* 0x38 */
+    /* 0x04 */ s16 qVelX;
+    /* 0x04 */ s16 qVelY;
+    /* 0x04 */ s16 qAccelY;
+    /* 0x04 */ u8 framesLeft;
+    /* 0x10 */ SpriteInstance s;
+} BossExtraBlast; /* 0x38 */
 
 // TODO: This probably can be used globally, there are other places with a struct like this.
 typedef struct {
-    AnimId anim;
-    u16 pattern;
-} AnimPattern;
+    AnimIndex animId;
+    u16 variantIndex;
+} BossAnimChoice;
 
-// -> (AltarEmeraldCutsceneEggmanEscape *)
-void CreateUltimateGemerlForCutscene(Task *taskCutscene);
+// -> (EggmanEscapeScene *)
+void BossExtra_CreateForCutscene(TaskNode *taskCutscene);
 
 // TODO: These are all temporarily in the header.
 //       Move back into boss_extra.c once no longer needed by M2C.
-void CreateUltimateGemerlBoss(void);
-void TaskDestructor_878_8081D64(Task *t);
-void Task_878_8081E74(void);
-void sub_878_8081EFC(UltimateGemerl *boss);
-void sub_878_8081FBC(UltimateGemerl *boss);
-void sub_878_808211C(UltimateGemerl *boss);
-void sub_878_8082388(UltimateGemerl *boss);
-void sub_878_8082428(UltimateGemerl *boss);
-void sub_878_80824F4(UltimateGemerl *boss);
-void sub_878_8082794(UltimateGemerl *boss);
-void sub_878_8082A4C(UltimateGemerl *boss);
-void sub_878_8082D08(UltimateGemerl *boss);
-s32 sub_878_8082E2C(UltimateGemerl *boss, u8 param1);
-void sub_878_8083A44(UltimateGemerl *boss, u8 param1);
-void sub_8086FF8(UltimateGemerl *boss, u8 param1);
-void sub_878_8083BE4(UltimateGemerl *boss);
-void sub_878_8083F8C(UltimateGemerl *boss);
-void sub_878_808439C(UltimateGemerl *boss);
-void sub_878_808491C(UltimateGemerl *boss);
-void sub_878_8084B2C(UltimateGemerl *boss);
-void sub_878_8084BEC(UltimateGemerl *boss);
-void sub_878_8084C50(UltimateGemerl *boss);
-void sub_878_8084EB4(UltimateGemerl *boss);
-void sub_878_80851FC(UltimateGemerl *boss, u8 param1);
-void sub_878_80853D8(UltimateGemerl *boss);
-void sub_878_8085458(UltimateGemerl *boss);
-void sub_878_80854B8(UltimateGemerl *boss, u8 param1);
-void sub_8085588(u8 *param0, s16 param1);
-void sub_8085618(s16 param0, s16 param1, s16 param2); // TODO: Smae type as sub_808587C?
-void unused_80856DC(s16 param0, s16 param1, s16 param2); // TODO: Smae type as sub_808587C?
-void sub_808587C(s16 param0, s16 param1, u16 param2);
-void sub_878_80862D8(UltimateGemerl *boss);
-void TaskDestructor_878_8086ED8(Task *t);
-void Task_878_8086F08(void);
-void Task_878_8086F48(void);
-void Task_878_8086FA4(void);
-void Task_878_CallDestroy(void);
-void Task_Missile_8086B94(void);
-void sub_8087044(UltimateGemerl *boss, u8 param1);
-void sub_808706C(UltimateGemerl *boss, u8 param1);
-void sub_878_80870B0(UltimateGemerl *boss);
-u8 sub_80871CC(UltimateGemerl *boss, Player *p);
+void BossExtra_Create(void);
+void BossExtra_OnDestroy(TaskNode *t);
+void BossExtra_TaskWaitStart(void);
+void BossExtra_UpdateRingDrain(BossExtraFight *boss);
+void BossExtra_InitBody(BossExtraFight *boss);
+void BossExtra_UpdateBodyMotion(BossExtraFight *boss);
+void BossExtra_DisplayBody(BossExtraFight *boss);
+void BossExtra_UpdateBodyAnim(BossExtraFight *boss);
+void BossExtra_InitArms(BossExtraFight *boss);
+void BossExtra_DisplayArms(BossExtraFight *boss);
+void BossExtra_InitArmsForCutscene(BossExtraFight *boss);
+void BossExtra_DisplayArmsForCutscene(BossExtraFight *boss);
+s32 BossExtra_LayoutArms(BossExtraFight *boss, u8 param1);
+void BossExtra_AimArmAtPlayer(BossExtraFight *boss, u8 param1);
+void BossExtra_SetMotionMode(BossExtraFight *boss, u8 param1);
+void BossExtra_ActionArmBeam(BossExtraFight *boss);
+void BossExtra_ActionMissiles(BossExtraFight *boss);
+void BossExtra_ActionElectricArc(BossExtraFight *boss);
+void BossExtra_ActionSpin(BossExtraFight *boss);
+void BossExtra_ActionDefeated(BossExtraFight *boss);
+void BossExtra_ActionIdleAfterPlayerDeath(BossExtraFight *boss);
+void BossExtra_ActionCutscene(BossExtraFight *boss);
+void BossExtra_UpdateHitState(BossExtraFight *boss);
+void BossExtra_BreakArms(BossExtraFight *boss, u8 param1);
+void BossExtra_InitPartnerSprite(BossExtraFight *boss);
+void BossExtra_BeginDefeat(BossExtraFight *boss);
+void BossExtra_ApplyHitEvent(BossExtraFight *boss, u8 param1);
+void BossExtra_HandleNetMessage(u8 *param0, s16 param1);
+void BossExtra_FillBeamBand(s16 param0, s16 param1, s16 param2); // TODO: Smae type as BossExtra_DrawBeamWindow?
+void BossExtra_FillCircleWindowUnused(s16 param0, s16 param1, s16 param2); // TODO: Smae type as BossExtra_DrawBeamWindow?
+void BossExtra_DrawBeamWindow(s16 param0, s16 param1, u16 param2);
+void BossExtra_CheckPlayerCollisions(BossExtraFight *boss);
+void BossExtraCutscene_OnDestroy(TaskNode *t);
+void BossExtra_TaskStartFight(void);
+void BossExtra_TaskFight(void);
+void BossExtra_TaskCutscene(void);
+void BossExtra_TaskDestroySelf(void);
+void BossExtraMissile_TaskFly(void);
+void BossExtra_SetSparkAnim(BossExtraFight *boss, u8 param1);
+void BossExtra_SetClawVariant(BossExtraFight *boss, u8 param1);
+void BossExtra_PickNextAttack(BossExtraFight *boss);
+u8 BossExtra_CheckClawHit(BossExtraFight *boss, PlayerActor *p);
 
-#endif // GUARD_SA3_BOSS_EXTRA_H
+#endif // INC_GAME_SA3_BOSSES_BOSS_EXTRA_H

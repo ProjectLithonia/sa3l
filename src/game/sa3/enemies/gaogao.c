@@ -3,7 +3,7 @@
 #include "sprite.h"
 #include "task.h"
 #include "game/shared/stage/camera.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/player.h"
@@ -11,42 +11,42 @@
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
-extern TileInfo2 gUnknown_080D1F5C[2];
+extern TileLoadEntryAnimFirst kGaoGaoSprites[2];
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ s8 unk6;
-    /* 0x07 */ s8 unk7;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ s8 lastFloorDist;
+    /* 0x07 */ s8 direction;
     /* 0x08 */ u16 region[2];
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ Vec2_32 qPos;
-    /* 0x1C */ s32 unk1C;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ Sprite s;
-    /* 0x4C */ u8 filler4C[0x4];
-    /* 0x50 */ u16 unk50[2]; // TODO: type
-} GaoGao; /* size: 0x54 */
+    /* 0x0C */ s32 qSpawnX;
+    /* 0x10 */ s32 qSpawnY;
+    /* 0x14 */ PointS32 qPos;
+    /* 0x1C */ s32 qLeft;
+    /* 0x20 */ s32 qRight;
+    /* 0x24 */ SpriteInstance s;
+    /* 0x4C */ u8 reserved4C[0x4];
+    /* 0x50 */ u16 reserved50[2]; // TODO: type
+} GaoGaoBadnik; /* size: 0x54 */
 
-void Task_GaoGao(void);
-void TaskDestructor_GaoGao(struct Task *t);
+void GaoGao_TaskPatrol(void);
+void GaoGao_OnDestroy(struct TaskNode *t);
 
-void sub_805DF94(GaoGao *);
-void Task_805E0AC(void);
-void sub_805E144(GaoGao *);
-AnimCmdResult sub_805E17C(GaoGao *);
-bool32 sub_805E1F0(GaoGao *);
+void GaoGao_InitSprite(GaoGaoBadnik *);
+void GaoGao_TaskTurnAround(void);
+void GaoGao_StepPatrol(GaoGaoBadnik *);
+AnimStepResult GaoGao_UpdateSprite(GaoGaoBadnik *);
+bool32 GaoGao_CheckDefeatOrOffscreen(GaoGaoBadnik *);
 
-void CreateEntity_GaoGao(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GaoGao_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_GaoGao, sizeof(GaoGao), 0x2100, 0, TaskDestructor_GaoGao);
-    GaoGao *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(GaoGao_TaskPatrol, sizeof(GaoGaoBadnik), 0x2100, 0, GaoGao_OnDestroy);
+    GaoGaoBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -56,176 +56,176 @@ void CreateEntity_GaoGao(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->unkC = qX;
-    enemy->unk10 = qY;
-    enemy->unk1C = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->unk20 = enemy->unk1C + Q(me->d.uData[2] * TILE_WIDTH);
+    enemy->qSpawnX = qX;
+    enemy->qSpawnY = qY;
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    if (me->d.uData[4] & 0x8) {
-        enemy->unk7 = -1;
+    if (me->params.rawParams[4] & 0x8) {
+        enemy->direction = -1;
     } else {
-        enemy->unk7 = +1;
+        enemy->direction = +1;
     }
-    enemy->unk6 = 0;
+    enemy->lastFloorDist = 0;
 
-    CpuFill16(0, &enemy->unk50, sizeof(enemy->unk50));
+    CpuFill16(0, &enemy->reserved50, sizeof(enemy->reserved50));
 
-    sub_805DF94(enemy);
+    GaoGao_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_805DF94(GaoGao *enemy)
+void GaoGao_InitSprite(GaoGaoBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_GAOGAO);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_GAOGAO);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1F5C[0].anim;
-    s->variant = gUnknown_080D1F5C[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kGaoGaoSprites[0].animId;
+    s->variant = kGaoGaoSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    if (enemy->unk7 < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+    if (enemy->direction < 0) {
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_GaoGao(void)
+void GaoGao_TaskPatrol(void)
 {
-    GaoGao *enemy = TASK_DATA(gCurTask);
+    GaoGaoBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805CD70(&enemy->qPos, NULL, enemy->region, &enemy->unk6);
+    Badnik_SnapToFloor(&enemy->qPos, NULL, enemy->region, &enemy->lastFloorDist);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_805E144(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        GaoGao_StepPatrol(enemy);
     }
 
-    if (sub_805E1F0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (GaoGao_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_805E17C(enemy);
+    GaoGao_UpdateSprite(enemy);
 
-    if ((enemy->qPos.x <= enemy->unk1C) || (enemy->qPos.x >= enemy->unk20)) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1F5C[1].anim;
-        s->variant = gUnknown_080D1F5C[1].variant;
-        gCurTask->main = Task_805E0AC;
+    if ((enemy->qPos.x <= enemy->qLeft) || (enemy->qPos.x >= enemy->qRight)) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kGaoGaoSprites[1].animId;
+        s->variant = kGaoGaoSprites[1].variant;
+        gRunningTask->entryFn = GaoGao_TaskTurnAround;
     }
 }
 
-void Task_805E0AC(void)
+void GaoGao_TaskTurnAround(void)
 {
-    GaoGao *enemy = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes = sub_805E17C(enemy);
+    GaoGaoBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes = GaoGao_UpdateSprite(enemy);
 
-    if (sub_805E1F0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (GaoGao_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4) && (acmdRes == ACMD_RESULT__ENDED)) {
-        Sprite *s = &enemy->s;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN) && (acmdRes == ANIM_STEP_FINISHED)) {
+        SpriteInstance *s = &enemy->s;
 
-        if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
-            s->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
-            enemy->unk7 = +1;
+        if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
+            s->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
+            enemy->direction = +1;
         } else {
-            s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
-            enemy->unk7 = -1;
+            s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
+            enemy->direction = -1;
         }
 
-        s->anim = gUnknown_080D1F5C[0].anim;
-        s->variant = gUnknown_080D1F5C[0].variant;
+        s->animId = kGaoGaoSprites[0].animId;
+        s->variant = kGaoGaoSprites[0].variant;
 
-        gCurTask->main = Task_GaoGao;
+        gRunningTask->entryFn = GaoGao_TaskPatrol;
     }
 }
 
-void sub_805E144(GaoGao *enemy)
+void GaoGao_StepPatrol(GaoGaoBadnik *enemy)
 {
-    if (enemy->s.frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
-        if (enemy->qPos.x <= enemy->unk20) {
+    if (enemy->s.frameFlags & FRAME_BIT_MASK_X_FLIP) {
+        if (enemy->qPos.x <= enemy->qRight) {
             enemy->qPos.x += Q(0.25);
 
-            if (enemy->qPos.x > enemy->unk20) {
-                enemy->qPos.x = enemy->unk20;
+            if (enemy->qPos.x > enemy->qRight) {
+                enemy->qPos.x = enemy->qRight;
             }
         }
     } else {
-        if (enemy->qPos.x >= enemy->unk1C) {
+        if (enemy->qPos.x >= enemy->qLeft) {
             enemy->qPos.x -= Q(0.25);
 
-            if (enemy->qPos.x < enemy->unk1C) {
-                enemy->qPos.x = enemy->unk1C;
+            if (enemy->qPos.x < enemy->qLeft) {
+                enemy->qPos.x = enemy->qLeft;
             }
         }
     }
 }
 
-AnimCmdResult sub_805E17C(GaoGao *enemy)
+AnimStepResult GaoGao_UpdateSprite(GaoGaoBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_805E1C0(GaoGao *enemy, EnemyUnknownStruc0 *param1)
+bool32 GaoGao_CheckPlayerHit(GaoGaoBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C890(param1, enemy->unk7);
+    return Badnik_HandleShieldedPlayerContact(ctx, enemy->direction);
 }
 
-bool32 sub_805E1F0(GaoGao *enemy)
+bool32 GaoGao_CheckDefeatOrOffscreen(GaoGaoBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_805E1C0(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->unkC;
-    unk.posY = enemy->unk10;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = GaoGao_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qSpawnX;
+    ctx.posY = enemy->qSpawnY;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_GaoGao(struct Task *t)
+void GaoGao_OnDestroy(struct TaskNode *t)
 {
-    GaoGao *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    GaoGaoBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }

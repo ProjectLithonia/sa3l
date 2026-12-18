@@ -7,56 +7,56 @@
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/player.h"
 #include "game/shared/stage/terrain_collision.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
-    /* 0x04 */ u8 unk4;
-    /* 0x05 */ u8 unk5;
+    /* 0x00 */ EntityPlacement *mapEntry;
+    /* 0x04 */ u8 hitWall;
+    /* 0x05 */ u8 hasRolled;
     /* 0x06 */ u8 id;
-    /* 0x07 */ u8 meX;
-    /* 0x08 */ bool8 unk8;
-    /* 0x09 */ u8 unk9;
+    /* 0x07 */ u8 savedEntryX;
+    /* 0x08 */ bool8 isCurled;
+    /* 0x09 */ u8 groundDist;
     /* 0x0A */ s8 direction;
     /* 0x0C */ u16 region[2];
     /* 0x10 */ u16 rotation;
     /* 0x12 */ s16 timer;
     /* 0x14 */ s32 speed;
-    /* 0x18 */ s32 unk18;
-    /* 0x1C */ Vec2_32 qUnk1C;
-    /* 0x24 */ Vec2_32 qPos;
-    /* 0x2C */ SpriteTransform transform;
-    /* 0x38 */ Sprite s;
-    /* 0x60 */ Hitbox reserved;
-} Marun; /* size: 0x68 */
+    /* 0x18 */ s32 qFallSpeed;
+    /* 0x1C */ PointS32 qSpawn;
+    /* 0x24 */ PointS32 qPos;
+    /* 0x2C */ SpriteAffineParams tfRoll;
+    /* 0x38 */ SpriteInstance s;
+    /* 0x60 */ HitboxSlot reserved;
+} MarunBadnik; /* size: 0x68 */
 
-extern const TileInfo2 gUnknown_080D210C[];
+extern const TileLoadEntryAnimFirst kMarunSprites[];
 
-void InitSprite(Marun *enemy);
-bool32 sub_8063C98(Marun *enemy);
-bool32 sub_8063EDC(Marun *enemy, EnemyUnknownStruc0 *unk);
-void Task_8063858(void);
-bool32 sub_8063D38(Marun *enemy);
-AnimCmdResult sub_8063E5C(Marun *enemy);
-void sub_8063BB8(Marun *enemy);
-void Task_806394C(void);
-void Task_8063ADC(void);
-void TaskDestructor_Marun(struct Task *t);
-void Task_MarunInit(void);
+void Marun_InitSprite(MarunBadnik *enemy);
+bool32 Marun_IsPlayerAhead(MarunBadnik *enemy);
+bool32 Marun_CheckPlayerCollision(MarunBadnik *enemy, BadnikHitContext *collisionInfo);
+void Marun_TaskCurlUp(void);
+bool32 Marun_CheckDefeatOrDespawn(MarunBadnik *enemy);
+AnimStepResult Marun_UpdateSprite(MarunBadnik *enemy);
+void Marun_MoveRolling(MarunBadnik *enemy);
+void Marun_TaskRoll(void);
+void Marun_TaskUncurl(void);
+void Marun_OnDestroy(struct TaskNode *t);
+void Marun_TaskIdle(void);
 
-void CreateEntity_Marun(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Marun_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_MarunInit, sizeof(Marun), 0x2100, 0, TaskDestructor_Marun);
+    struct TaskNode *t = Tasks_Spawn(Marun_TaskIdle, sizeof(MarunBadnik), 0x2100, 0, Marun_OnDestroy);
 
-    Marun *enemy = TASK_DATA(t);
+    MarunBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->unk4 = 0;
+    enemy->hitWall = 0;
     enemy->id = id;
-    enemy->me = me;
-    enemy->meX = me->x;
-    enemy->unk8 = FALSE;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
+    enemy->isCurled = FALSE;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
 
@@ -65,180 +65,180 @@ void CreateEntity_Marun(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk1C.x = qX;
-    enemy->qUnk1C.y = qY;
+    enemy->qSpawn.x = qX;
+    enemy->qSpawn.y = qY;
 
     enemy->rotation = 0;
-    enemy->unk9 = 0;
+    enemy->groundDist = 0;
     enemy->speed = Q(2);
-    enemy->unk18 = 0;
+    enemy->qFallSpeed = 0;
     enemy->timer = 0;
-    enemy->unk5 = 0;
+    enemy->hasRolled = 0;
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    CpuFill16(0, &enemy->s.hitboxes[1].b.left, sizeof(enemy->s.hitboxes[1].b));
+    CpuFill16(0, &enemy->s.hitboxSlots[1].bounds.xMin, sizeof(enemy->s.hitboxSlots[1].bounds));
 
-    InitSprite(enemy);
+    Marun_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void InitSprite(Marun *enemy)
+void Marun_InitSprite(MarunBadnik *enemy)
 {
-    void *tiles = VramMalloc(0x11);
-    Sprite *s = &enemy->s;
-    SpriteTransform *transform = &enemy->transform;
+    void *tiles = VramHeap_Acquire(0x11);
+    SpriteInstance *s = &enemy->s;
+    SpriteAffineParams *transform = &enemy->tfRoll;
 
     s->tiles = tiles;
-    s->anim = gUnknown_080D210C[0].anim;
-    s->variant = gUnknown_080D210C[0].variant;
-    s->prevVariant = -1;
+    s->animId = kMarunSprites[0].animId;
+    s->variant = kMarunSprites[0].variant;
+    s->lastVariantId = -1;
 
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     if (enemy->direction < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    enemy->transform.rotation = 0;
+    enemy->tfRoll.rotation = 0;
     transform->x = s->x;
     transform->y = s->y;
     transform->qScaleX = Q(1);
     transform->qScaleY = Q(1);
 
-    TransformSprite(s, transform);
-    UpdateSpriteAnimation(s);
+    SpriteXform_Apply(s, transform);
+    SpriteAnim_Step(s);
 }
 
-void Task_MarunInit(void)
+void Marun_TaskIdle(void)
 {
-    Marun *enemy = TASK_DATA(gCurTask);
+    MarunBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, (s8 *)&enemy->unk9);
+    Badnik_SnapToFloor(&enemy->qPos, &enemy->qSpawn, enemy->region, (s8 *)&enemy->groundDist);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        bool32 result = sub_8063C98(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        bool32 result = Marun_IsPlayerAhead(enemy);
 
-        if ((result == TRUE) && ((enemy->unk4 == 0) && (enemy->unk5 == 0))) {
-            Sprite *sprite = &enemy->s;
+        if ((result == TRUE) && ((enemy->hitWall == 0) && (enemy->hasRolled == 0))) {
+            SpriteInstance *sprite = &enemy->s;
 
-            sprite->anim = gUnknown_080D210C[1].anim;
-            sprite->variant = gUnknown_080D210C[1].variant;
-            sprite->prevVariant = 0xFF;
+            sprite->animId = kMarunSprites[1].animId;
+            sprite->variant = kMarunSprites[1].variant;
+            sprite->lastVariantId = 0xFF;
 
-            CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(Rect8));
-            CpuFill16(0, &enemy->s.hitboxes[0].b, sizeof(Rect8));
+            CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(HitRect8));
+            CpuFill16(0, &enemy->s.hitboxSlots[0].bounds, sizeof(HitRect8));
 
-            UpdateSpriteAnimation(sprite);
+            SpriteAnim_Step(sprite);
 
-            enemy->unk8 = result;
-            gCurTask->main = Task_8063858;
+            enemy->isCurled = result;
+            gRunningTask->entryFn = Marun_TaskCurlUp;
             return;
         }
     }
 
-    if (sub_8063D38(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Marun_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_8063E5C(enemy);
+    Marun_UpdateSprite(enemy);
 }
 
-void Task_8063858(void)
+void Marun_TaskCurlUp(void)
 {
-    Marun *enemy = TASK_DATA(gCurTask);
+    MarunBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, (s8 *)&enemy->unk9);
+    Badnik_SnapToFloor(&enemy->qPos, &enemy->qSpawn, enemy->region, (s8 *)&enemy->groundDist);
 
-    if (gStageData.unk4 != 1 && gStageData.unk4 != 2 && gStageData.unk4 != 4 && sub_8063E5C(enemy) == 0) {
-        Sprite *sprite = &enemy->s;
-        sprite->anim = gUnknown_080D210C[2].anim;
-        sprite->variant = gUnknown_080D210C[2].variant;
-        sprite->prevVariant = 0xFF;
-        sprite->frameFlags |= SPRITE_FLAG(ROT_SCALE_ENABLE, 1) | SPRITE_FLAG(ROT_SCALE_DOUBLE_SIZE, 1) | SPRITE_FLAG(ROT_SCALE, 10);
+    if (gStageData.stageState != STAGE_STATE_INTRO && gStageData.stageState != STAGE_STATE_WAIT_START && gStageData.stageState != STAGE_STATE_FROZEN && Marun_UpdateSprite(enemy) == 0) {
+        SpriteInstance *sprite = &enemy->s;
+        sprite->animId = kMarunSprites[2].animId;
+        sprite->variant = kMarunSprites[2].variant;
+        sprite->lastVariantId = 0xFF;
+        sprite->frameFlags |= FRAME_BIT_FIELD(ROT_SCALE_ENABLE, 1) | FRAME_BIT_FIELD(ROT_SCALE_DOUBLE_SIZE, 1) | FRAME_BIT_FIELD(ROT_SCALE, 10);
 
         enemy->qPos.x -= Q(16);
 
-        CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(Rect8));
-        CpuFill16(0, &enemy->s.hitboxes[0].b, sizeof(Rect8));
+        CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(HitRect8));
+        CpuFill16(0, &enemy->s.hitboxSlots[0].bounds, sizeof(HitRect8));
 
-        UpdateSpriteAnimation(sprite);
+        SpriteAnim_Step(sprite);
 
-        gCurTask->main = Task_806394C;
-    } else if (sub_8063D38(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+        gRunningTask->entryFn = Marun_TaskRoll;
+    } else if (Marun_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void Task_806394C(void)
+void Marun_TaskRoll(void)
 {
-    Marun *enemy = TASK_DATA(gCurTask);
+    MarunBadnik *enemy = TASK_PAYLOAD(gRunningTask);
     s8 res = 0;
     s32 x, y;
-    s32 r1;
-    s32 r0;
+    s32 unusedSlot1;
+    s32 unusedSlot0;
 
-    sub_8063BB8(enemy);
+    Marun_MoveRolling(enemy);
 
     x = I(enemy->qPos.x);
     y = I(enemy->qPos.y);
 
-    x = TO_WORLD_POS_RAW(x, enemy->region[0]);
-    y = TO_WORLD_POS_RAW(y, enemy->region[1]);
+    x = WORLD_FROM_REGION_PX(x, enemy->region[0]);
+    y = WORLD_FROM_REGION_PX(y, enemy->region[1]);
 
     if (enemy->direction > 0) {
-        res = sa2__sub_801F07C(x, y - 8, 1, -8, 0, sa2__sub_801ED24);
+        res = Terrain_MeasureTileDistanceAngle(x, y - 8, 1, -8, 0, Terrain_ProbeTileAngleAlongX);
 
         if (res < 0) {
             enemy->qPos.x -= Q(res);
             enemy->qPos.x += Q(8);
 
-            enemy->unk4 = 1;
+            enemy->hitWall = 1;
             enemy->speed = 0;
         }
     } else {
-        res = sa2__sub_801F07C(x + 8, y - 8, 1, 8, 0, sa2__sub_801ED24);
+        res = Terrain_MeasureTileDistanceAngle(x + 8, y - 8, 1, 8, 0, Terrain_ProbeTileAngleAlongX);
 
         if (res < 0) {
             enemy->qPos.x += Q(res);
             enemy->qPos.x -= Q(8);
 
-            enemy->unk4 = 1;
+            enemy->hitWall = 1;
             enemy->speed = 0;
         }
     }
 
-    if ((gStageData.unk4 != 1 && gStageData.unk4 != 2 && gStageData.unk4 != 4)) {
-        if (++enemy->timer > TIME(0, 6) || res < 0) {
-            Sprite *s = &enemy->s;
+    if ((gStageData.stageState != STAGE_STATE_INTRO && gStageData.stageState != STAGE_STATE_WAIT_START && gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if (++enemy->timer > DURATION_FRAMES(0, 6) || res < 0) {
+            SpriteInstance *s = &enemy->s;
 
-            s->anim = gUnknown_080D210C[3].anim;
-            s->variant = gUnknown_080D210C[3].variant;
-            s->prevVariant = 0xFF;
+            s->animId = kMarunSprites[3].animId;
+            s->variant = kMarunSprites[3].variant;
+            s->lastVariantId = 0xFF;
 
-            CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(Rect8));
-            CpuFill16(0, &enemy->s.hitboxes[0].b, sizeof(Rect8));
+            CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(HitRect8));
+            CpuFill16(0, &enemy->s.hitboxSlots[0].bounds, sizeof(HitRect8));
 
-            s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+            s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
             if (enemy->direction < 0) {
-                SPRITE_FLAG_SET(s, X_FLIP);
+                FRAME_BIT_RAISE(s, X_FLIP);
             }
 
             if (enemy->direction > 0) {
@@ -247,59 +247,59 @@ void Task_806394C(void)
                 enemy->qPos.x += Q(13);
             }
 
-            UpdateSpriteAnimation(s);
+            SpriteAnim_Step(s);
 
             enemy->rotation = 0;
             enemy->timer = 0;
             enemy->speed = Q(2);
-            enemy->unk18 = 0;
-            enemy->unk8 = FALSE;
-            enemy->unk5 = 1;
+            enemy->qFallSpeed = 0;
+            enemy->isCurled = FALSE;
+            enemy->hasRolled = 1;
 
-            gCurTask->main = Task_8063ADC;
+            gRunningTask->entryFn = Marun_TaskUncurl;
             return;
         }
     }
 
-    if (sub_8063D38(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Marun_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
     } else {
-        sub_8063E5C(enemy);
+        Marun_UpdateSprite(enemy);
     }
 }
 
-void Task_8063ADC(void)
+void Marun_TaskUncurl(void)
 {
-    Marun *enemy = TASK_DATA(gCurTask);
+    MarunBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    if (enemy->unk4 == 0) {
-        sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, (s8 *)&enemy->unk9);
+    if (enemy->hitWall == 0) {
+        Badnik_SnapToFloor(&enemy->qPos, &enemy->qSpawn, enemy->region, (s8 *)&enemy->groundDist);
     }
 
-    if (sub_8063E5C(enemy) == 0) {
-        Sprite *s = &enemy->s;
+    if (Marun_UpdateSprite(enemy) == 0) {
+        SpriteInstance *s = &enemy->s;
 
-        s->anim = gUnknown_080D210C[0].anim;
-        s->variant = gUnknown_080D210C[0].variant;
-        s->prevVariant = 0xFF;
+        s->animId = kMarunSprites[0].animId;
+        s->variant = kMarunSprites[0].variant;
+        s->lastVariantId = 0xFF;
 
-        CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(Rect8));
-        CpuFill16(0, &enemy->s.hitboxes[0].b, sizeof(Rect8));
+        CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(HitRect8));
+        CpuFill16(0, &enemy->s.hitboxSlots[0].bounds, sizeof(HitRect8));
 
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
 
         enemy->rotation = 0;
         enemy->timer = 0;
         enemy->speed = Q(2);
-        enemy->unk18 = 0;
+        enemy->qFallSpeed = 0;
 
-        gCurTask->main = Task_MarunInit;
-    } else if (sub_8063D38(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+        gRunningTask->entryFn = Marun_TaskIdle;
+    } else if (Marun_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void sub_8063BB8(Marun *enemy)
+void Marun_MoveRolling(MarunBadnik *enemy)
 {
     s32 screenX;
     s32 screenY;
@@ -316,25 +316,25 @@ void sub_8063BB8(Marun *enemy)
     screenX = I(enemy->qPos.x);
     screenY = I(enemy->qPos.y);
 
-    screenX = TO_WORLD_POS_RAW(screenX, enemy->region[0]);
-    screenY = TO_WORLD_POS_RAW(screenY, enemy->region[1]);
+    screenX = WORLD_FROM_REGION_PX(screenX, enemy->region[0]);
+    screenY = WORLD_FROM_REGION_PX(screenY, enemy->region[1]);
 
-    if ((res = sa2__sub_801F07C(screenY, screenX, 1, 8, NULL, sa2__sub_801EE64) <= 0 ? 0 : 1)) {
+    if ((res = Terrain_MeasureTileDistanceAngle(screenY, screenX, 1, 8, NULL, Terrain_ProbeTileAngleAlongY) <= 0 ? 0 : 1)) {
         enemy->qPos.y += Q(res);
 
         screenX = I(enemy->qPos.x);
         screenY = I(enemy->qPos.y);
 
-        screenX = TO_WORLD_POS_RAW(screenX, enemy->region[0]);
-        screenY = TO_WORLD_POS_RAW(screenY, enemy->region[1]);
+        screenX = WORLD_FROM_REGION_PX(screenX, enemy->region[0]);
+        screenY = WORLD_FROM_REGION_PX(screenY, enemy->region[1]);
 
-        if (sa2__sub_801F07C(screenY, screenX, 1, 8, NULL, sa2__sub_801EE64) > 0) {
-            enemy->qPos.y += enemy->unk18;
-            enemy->unk18 += 0x20;
+        if (Terrain_MeasureTileDistanceAngle(screenY, screenX, 1, 8, NULL, Terrain_ProbeTileAngleAlongY) > 0) {
+            enemy->qPos.y += enemy->qFallSpeed;
+            enemy->qFallSpeed += 0x20;
         }
     } else {
-        enemy->unk18 = 0;
-        sub_805CD70(&enemy->qPos, &enemy->qUnk1C, enemy->region, (s8 *)&enemy->unk9);
+        enemy->qFallSpeed = 0;
+        Badnik_SnapToFloor(&enemy->qPos, &enemy->qSpawn, enemy->region, (s8 *)&enemy->groundDist);
     }
 
     if (enemy->speed > 0) {
@@ -344,31 +344,31 @@ void sub_8063BB8(Marun *enemy)
     }
 }
 
-bool32 sub_8063C98(Marun *enemy)
+bool32 Marun_IsPlayerAhead(MarunBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
+    SpriteInstance *s = &enemy->s;
     s32 worldX;
     s32 worldY;
     u8 i;
 
     worldX = I(enemy->qPos.x);
     worldY = I(enemy->qPos.y);
-    worldX = (TO_WORLD_POS_RAW(worldX, enemy->region[0]));
-    worldY = (TO_WORLD_POS_RAW(worldY, enemy->region[1]));
+    worldX = (WORLD_FROM_REGION_PX(worldX, enemy->region[0]));
+    worldY = (WORLD_FROM_REGION_PX(worldY, enemy->region[1]));
 
     for (i = 0; i < 2; i++) {
-        Player *p = EUC_GetPlayer(i);
+        PlayerActor *p = Badnik_GetPlayer(i);
         if (!p) {
             break;
         }
 
-        if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
+        if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
             if (I(p->qWorldX) - worldX > 0 && (I(p->qWorldX) - worldX) < DISPLAY_CENTER_Y
                 && (I(p->qWorldY) < worldY + DISPLAY_CENTER_Y && I(p->qWorldY) > worldY - 0x10)) {
                 return TRUE;
             }
 
-            if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
+            if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
                 continue;
             }
         }
@@ -382,77 +382,77 @@ bool32 sub_8063C98(Marun *enemy)
     return FALSE;
 }
 
-bool32 sub_8063D38(Marun *enemy)
+bool32 Marun_CheckDefeatOrDespawn(MarunBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext collisionInfo;
     bool32 result;
 
-    if (enemy->unk8 != TRUE) {
-        enemy->s.hitboxes[0].b.left -= 16;
-        enemy->s.hitboxes[0].b.top -= 16;
-        enemy->s.hitboxes[0].b.right -= 16;
-        enemy->s.hitboxes[0].b.bottom -= 16;
+    if (enemy->isCurled != TRUE) {
+        enemy->s.hitboxSlots[0].bounds.xMin -= 16;
+        enemy->s.hitboxSlots[0].bounds.yMin -= 16;
+        enemy->s.hitboxSlots[0].bounds.xMax -= 16;
+        enemy->s.hitboxSlots[0].bounds.yMax -= 16;
 
-        enemy->s.hitboxes[1].b.left -= 16;
-        enemy->s.hitboxes[1].b.top -= 16;
-        enemy->s.hitboxes[1].b.right -= 16;
-        enemy->s.hitboxes[1].b.bottom -= 16;
+        enemy->s.hitboxSlots[1].bounds.xMin -= 16;
+        enemy->s.hitboxSlots[1].bounds.yMin -= 16;
+        enemy->s.hitboxSlots[1].bounds.xMax -= 16;
+        enemy->s.hitboxSlots[1].bounds.yMax -= 16;
     }
 
-    if (enemy->unk8 == TRUE) {
-        enemy->s.hitboxes[0].b.left = -4;
-        enemy->s.hitboxes[0].b.top = -4;
-        enemy->s.hitboxes[0].b.right = +4;
-        enemy->s.hitboxes[0].b.bottom = +4;
+    if (enemy->isCurled == TRUE) {
+        enemy->s.hitboxSlots[0].bounds.xMin = -4;
+        enemy->s.hitboxSlots[0].bounds.yMin = -4;
+        enemy->s.hitboxSlots[0].bounds.xMax = +4;
+        enemy->s.hitboxSlots[0].bounds.yMax = +4;
     }
 
-    unk.unk4 = sub_8063EDC(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnk1C.x;
-    unk.posY = enemy->qUnk1C.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    *(u8 *)((char *)&unk + 8) = enemy->meX;
+    collisionInfo.defeated = Marun_CheckPlayerCollision(enemy, &collisionInfo);
+    collisionInfo.spr = &enemy->s;
+    collisionInfo.posX = enemy->qSpawn.x;
+    collisionInfo.posY = enemy->qSpawn.y;
+    collisionInfo.regionX = enemy->region[0];
+    collisionInfo.regionY = enemy->region[1];
+    collisionInfo.mapEntity = enemy->mapEntry;
+    *(u8 *)((char *)&collisionInfo + 8) = enemy->savedEntryX;
 
-    result = sub_805C280(&unk);
+    result = Badnik_CheckDefeatOrDespawn(&collisionInfo);
 
-    if (enemy->unk8 != TRUE) {
-        enemy->s.hitboxes[0].b.left += 16;
-        enemy->s.hitboxes[0].b.top += 16;
-        enemy->s.hitboxes[0].b.right += 16;
-        enemy->s.hitboxes[0].b.bottom += 16;
+    if (enemy->isCurled != TRUE) {
+        enemy->s.hitboxSlots[0].bounds.xMin += 16;
+        enemy->s.hitboxSlots[0].bounds.yMin += 16;
+        enemy->s.hitboxSlots[0].bounds.xMax += 16;
+        enemy->s.hitboxSlots[0].bounds.yMax += 16;
 
-        enemy->s.hitboxes[1].b.left += 16;
-        enemy->s.hitboxes[1].b.top += 16;
-        enemy->s.hitboxes[1].b.right += 16;
-        enemy->s.hitboxes[1].b.bottom += 16;
+        enemy->s.hitboxSlots[1].bounds.xMin += 16;
+        enemy->s.hitboxSlots[1].bounds.yMin += 16;
+        enemy->s.hitboxSlots[1].bounds.xMax += 16;
+        enemy->s.hitboxSlots[1].bounds.yMax += 16;
     }
 
-    if (enemy->unk8 == TRUE) {
-        enemy->s.hitboxes[0].b.left = 0;
-        enemy->s.hitboxes[0].b.top = 0;
-        enemy->s.hitboxes[0].b.right = 0;
-        enemy->s.hitboxes[0].b.bottom = 0;
+    if (enemy->isCurled == TRUE) {
+        enemy->s.hitboxSlots[0].bounds.xMin = 0;
+        enemy->s.hitboxSlots[0].bounds.yMin = 0;
+        enemy->s.hitboxSlots[0].bounds.xMax = 0;
+        enemy->s.hitboxSlots[0].bounds.yMax = 0;
     }
 
     return result;
 }
 
-AnimCmdResult sub_8063E5C(Marun *enemy)
+AnimStepResult Marun_UpdateSprite(MarunBadnik *enemy)
 {
-    AnimCmdResult result;
-    Sprite *s = &enemy->s;
-    SpriteTransform *transform = &enemy->transform;
+    AnimStepResult result;
+    SpriteInstance *s = &enemy->s;
+    SpriteAffineParams *transform = &enemy->tfRoll;
     s32 screenX, screenY;
 
-    screenX = I(enemy->qPos.x) + (enemy->region[0] * CAM_REGION_WIDTH);
-    s->x = screenX - gCamera.x;
+    screenX = I(enemy->qPos.x) + (enemy->region[0] * STAGE_REGION_PX);
+    s->x = screenX - gCameraState.x;
 
-    screenY = I(enemy->qPos.y) + (enemy->region[1] * CAM_REGION_WIDTH);
-    s->y = screenY - gCamera.y;
+    screenY = I(enemy->qPos.y) + (enemy->region[1] * STAGE_REGION_PX);
+    s->y = screenY - gCameraState.y;
 
-    if (s->anim == gUnknown_080D210C[2].anim && s->variant == gUnknown_080D210C[2].variant) {
+    if (s->animId == kMarunSprites[2].animId && s->variant == kMarunSprites[2].variant) {
         s->y -= 0xB;
     } else {
         s->y += 6;
@@ -462,33 +462,33 @@ AnimCmdResult sub_8063E5C(Marun *enemy)
     transform->x = s->x;
     transform->y = s->y;
 
-    TransformSprite(s, transform);
-    result = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteXform_Apply(s, transform);
+    result = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return result;
 }
 
-bool32 sub_8063EDC(Marun *enemy, EnemyUnknownStruc0 *unk)
+bool32 Marun_CheckPlayerCollision(MarunBadnik *enemy, BadnikHitContext *collisionInfo)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    unk->me = NULL;
-    unk->meX = 0;
-    unk->unk4 = 0;
+    collisionInfo->mapEntity = NULL;
+    collisionInfo->mapEntityX = 0;
+    collisionInfo->defeated = 0;
 
     s = &enemy->s;
-    unk->spr = s;
-    unk->posX = enemy->qPos.x;
-    unk->posY = enemy->qPos.y;
-    unk->regionX = enemy->region[0];
-    unk->regionY = enemy->region[1];
+    collisionInfo->spr = s;
+    collisionInfo->posX = enemy->qPos.x;
+    collisionInfo->posY = enemy->qPos.y;
+    collisionInfo->regionX = enemy->region[0];
+    collisionInfo->regionY = enemy->region[1];
 
-    return sub_805C63C(unk);
+    return Badnik_HandlePlayerContact(collisionInfo);
 }
 
-void TaskDestructor_Marun(struct Task *t)
+void Marun_OnDestroy(struct TaskNode *t)
 {
-    Marun *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    MarunBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }

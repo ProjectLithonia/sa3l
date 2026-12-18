@@ -5,54 +5,54 @@
 #include "constants/zones.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/shared/stage/player.h"
 #include "game/sa3/stage/stage.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 reserved06;
     /* 0x07 */ s8 direction;
     /* 0x08 */ u16 region[2];
-    /* 0x0C */ s16 unkC;
-    /* 0x10 */ Vec2_32 qUnk10;
-    /* 0x18 */ Vec2_32 qUnk18;
-    /* 0x20 */ Vec2_32 qPos;
-    /* 0x28 */ u32 unk28;
-    /* 0x2C */ s32 upperBound;
-    /* 0x30 */ s32 lowerBound;
-    /* 0x38 */ Sprite s;
-    /* 0x60 */ Sprite s2;
-    /* 0x88 */ Hitbox reserved;
-} Kyacchaa; /* size: 0x8C */
+    /* 0x0C */ s16 holdCounter;
+    /* 0x10 */ PointS32 qTargetPos;
+    /* 0x18 */ PointS32 qAnchorPos;
+    /* 0x20 */ PointS32 qPos;
+    /* 0x28 */ u32 pad28;
+    /* 0x2C */ s32 qTopLimit;
+    /* 0x30 */ s32 qBottomLimit;
+    /* 0x38 */ SpriteInstance sprThread;
+    /* 0x60 */ SpriteInstance sprBody;
+    /* 0x88 */ HitboxSlot reserved;
+} KyacchaaBadnik; /* size: 0x8C */
 
-extern const TileInfo2 gUnknown_080D2198[];
+extern const TileLoadEntryAnimFirst kKyacchaaSprites[];
 
-void Task_Kyacchaa(void);
-void TaskDestructor_Kyacchaa(struct Task *t);
-void InitSprite_Kyacchaa(Kyacchaa *enemy);
-bool32 sub_8065C48(Kyacchaa *enemy);
-AnimCmdResult sub_8065CE0(Kyacchaa *enemy);
-bool32 sub_8065F5C(Kyacchaa *enemy);
-void Task_8065B0C(void);
-void sub_8065E48(void);
-void sub_8065EB0(Kyacchaa *enemy);
-bool32 sub_8065F10(Kyacchaa *enemy);
+void Kyacchaa_TaskPatrol(void);
+void Kyacchaa_OnDestroy(struct TaskNode *t);
+void Kyacchaa_InitSprites(KyacchaaBadnik *enemy);
+bool32 Kyacchaa_MoveToTarget(KyacchaaBadnik *enemy);
+AnimStepResult Kyacchaa_UpdateSprites(KyacchaaBadnik *enemy);
+bool32 Kyacchaa_CheckDefeatOrDespawn(KyacchaaBadnik *enemy);
+void Kyacchaa_TaskHoldAtTarget(void);
+void Kyacchaa_TaskClimbBack(void);
+void Kyacchaa_Patrol(KyacchaaBadnik *enemy);
+bool32 Kyacchaa_ClimbToAnchor(KyacchaaBadnik *enemy);
 
-void CreateEntity_Kyacchaa(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Kyacchaa_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Kyacchaa, sizeof(Kyacchaa), 0x2100, 0, TaskDestructor_Kyacchaa);
+    struct TaskNode *t = Tasks_Spawn(Kyacchaa_TaskPatrol, sizeof(KyacchaaBadnik), 0x2100, 0, Kyacchaa_OnDestroy);
 
-    Kyacchaa *enemy = TASK_DATA(t);
+    KyacchaaBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
 
-    enemy->unkC = 0;
+    enemy->holdCounter = 0;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
 
@@ -61,163 +61,163 @@ void CreateEntity_Kyacchaa(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk18.x = qX;
-    enemy->qUnk18.y = qY;
+    enemy->qAnchorPos.x = qX;
+    enemy->qAnchorPos.y = qY;
 
-    enemy->qUnk10.x = 0;
-    enemy->qUnk10.y = 0;
+    enemy->qTargetPos.x = 0;
+    enemy->qTargetPos.y = 0;
 
-    enemy->lowerBound = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->upperBound = enemy->lowerBound + Q(me->d.uData[2] * TILE_WIDTH);
+    enemy->qBottomLimit = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qTopLimit = enemy->qBottomLimit + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    enemy->unk6 = 0;
+    enemy->reserved06 = 0;
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    CpuFill16(0, &enemy->s2.hitboxes[1].b.left, sizeof(enemy->s2.hitboxes[1].b));
+    CpuFill16(0, &enemy->sprBody.hitboxSlots[1].bounds.xMin, sizeof(enemy->sprBody.hitboxSlots[1].bounds));
 
-    InitSprite_Kyacchaa(enemy);
+    Kyacchaa_InitSprites(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void InitSprite_Kyacchaa(Kyacchaa *enemy)
+void Kyacchaa_InitSprites(KyacchaaBadnik *enemy)
 {
-    void *tiles = VramMalloc(0x15);
-    Sprite *s;
+    void *tiles = VramHeap_Acquire(0x15);
+    SpriteInstance *s;
     void *secondaryTiles;
 
     // Initialize the second sprite (s2)
-    s = &enemy->s2;
+    s = &enemy->sprBody;
     s->tiles = tiles;
 
-    secondaryTiles = tiles + (gUnknown_080D2198[0].numTiles << 5);
+    secondaryTiles = tiles + (kKyacchaaSprites[0].tileCount << 5);
 
-    s->anim = gUnknown_080D2198[0].anim;
-    s->variant = gUnknown_080D2198[0].variant;
-    s->prevVariant = -1;
+    s->animId = kKyacchaaSprites[0].animId;
+    s->variant = kKyacchaaSprites[0].variant;
+    s->lastVariantId = -1;
 
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     // Initialize the first sprite (s)
-    s = &enemy->s;
+    s = &enemy->sprThread;
     s->tiles = secondaryTiles;
 
-    s->anim = gUnknown_080D2198[3].anim;
-    s->variant = gUnknown_080D2198[3].variant;
-    s->prevVariant = -1;
+    s->animId = kKyacchaaSprites[3].animId;
+    s->variant = kKyacchaaSprites[3].variant;
+    s->lastVariantId = -1;
 
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    s->oamFlags = SPRITE_OAM_ORDER(19);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void sub_8065A8C(void)
+void Kyacchaa_TaskDropToTarget(void)
 {
-    Kyacchaa *enemy = TASK_DATA(gCurTask);
+    KyacchaaBadnik *enemy = TASK_PAYLOAD(gRunningTask);
     bool32 checkResult = FALSE;
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        checkResult = sub_8065C48(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        checkResult = Kyacchaa_MoveToTarget(enemy);
     }
 
-    sub_8065CE0(enemy);
+    Kyacchaa_UpdateSprites(enemy);
 
-    if (sub_8065F5C(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Kyacchaa_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
     if (checkResult == TRUE) {
-        Sprite *s2 = &enemy->s2;
+        SpriteInstance *s2 = &enemy->sprBody;
 
-        s2->anim = gUnknown_080D2198[1].anim;
-        s2->variant = gUnknown_080D2198[1].variant;
-        s2->prevVariant = -1;
+        s2->animId = kKyacchaaSprites[1].animId;
+        s2->variant = kKyacchaaSprites[1].variant;
+        s2->lastVariantId = -1;
 
-        UpdateSpriteAnimation(s2);
+        SpriteAnim_Step(s2);
 
-        gCurTask->main = Task_8065B0C;
+        gRunningTask->entryFn = Kyacchaa_TaskHoldAtTarget;
     }
 }
 
-void Task_8065B0C(void)
+void Kyacchaa_TaskHoldAtTarget(void)
 {
-    Kyacchaa *enemy = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes = sub_8065CE0(enemy);
+    KyacchaaBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes = Kyacchaa_UpdateSprites(enemy);
 
-    if (sub_8065F5C(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Kyacchaa_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        if (acmdRes == ACMD_RESULT__ENDED) {
-            enemy->unkC++;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if (acmdRes == ANIM_STEP_FINISHED) {
+            enemy->holdCounter++;
 
-            if (enemy->unkC > 60) {
-                Sprite *s = &enemy->s2;
+            if (enemy->holdCounter > 60) {
+                SpriteInstance *s = &enemy->sprBody;
 
-                s->anim = gUnknown_080D2198[2].anim;
-                s->variant = gUnknown_080D2198[2].variant;
-                s->prevVariant = -1;
+                s->animId = kKyacchaaSprites[2].animId;
+                s->variant = kKyacchaaSprites[2].variant;
+                s->lastVariantId = -1;
 
-                UpdateSpriteAnimation(s);
-                enemy->unkC = 0;
+                SpriteAnim_Step(s);
+                enemy->holdCounter = 0;
 
-                gCurTask->main = sub_8065E48;
+                gRunningTask->entryFn = Kyacchaa_TaskClimbBack;
             }
         }
     }
 }
 
-bool32 sub_8065B90(Kyacchaa *enemy)
+bool32 Kyacchaa_FindPlayerBelow(KyacchaaBadnik *enemy)
 {
     s32 worldX, worldY;
     u8 i;
-    Player *p;
+    PlayerActor *p;
 
     worldX = I(enemy->qPos.x);
     worldY = I(enemy->qPos.y);
-    worldX = TO_WORLD_POS_RAW(worldX, enemy->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, enemy->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, enemy->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, enemy->region[1]);
 
     for (i = 0; i < 2; i++) {
-        p = EUC_GetPlayer(i);
+        p = Badnik_GetPlayer(i);
         if (!p) {
             break;
         }
 
         if (((p->qWorldX - Q(worldX) < Q(40) && p->qWorldX >= Q(worldX)) && (p->qWorldY - Q(worldY) < Q(80) && p->qWorldY >= Q(worldY)))
             || (Q(worldX) - p->qWorldX < Q(40) && Q(worldX) >= p->qWorldX && p->qWorldY - Q(worldY) < Q(80) && p->qWorldY >= Q(worldY))) {
-            enemy->qUnk10.x = p->qWorldX - (enemy->region[0] << 16);
-            enemy->qUnk10.y = p->qWorldY - (enemy->region[1] << 16);
+            enemy->qTargetPos.x = p->qWorldX - (enemy->region[0] << 16);
+            enemy->qTargetPos.y = p->qWorldY - (enemy->region[1] << 16);
             return TRUE;
         }
     }
@@ -225,43 +225,43 @@ bool32 sub_8065B90(Kyacchaa *enemy)
     return FALSE;
 }
 
-bool32 sub_8065C48(Kyacchaa *enemy)
+bool32 Kyacchaa_MoveToTarget(KyacchaaBadnik *enemy)
 {
     s32 qSpeed = Q(2);
 
-    if (enemy->qPos.x <= enemy->qUnk10.x) {
-        if (enemy->qPos.x != enemy->qUnk10.x) {
-            SPRITE_FLAG_SET(&enemy->s2, X_FLIP);
-            SPRITE_FLAG_SET(&enemy->s, X_FLIP);
+    if (enemy->qPos.x <= enemy->qTargetPos.x) {
+        if (enemy->qPos.x != enemy->qTargetPos.x) {
+            FRAME_BIT_RAISE(&enemy->sprBody, X_FLIP);
+            FRAME_BIT_RAISE(&enemy->sprThread, X_FLIP);
 
             enemy->qPos.x += qSpeed;
         }
 
-        if (enemy->qPos.x > enemy->qUnk10.x) {
-            enemy->qPos.x = enemy->qUnk10.x;
-        } else if (enemy->qPos.x > enemy->upperBound) {
-            enemy->qPos.x = enemy->upperBound;
+        if (enemy->qPos.x > enemy->qTargetPos.x) {
+            enemy->qPos.x = enemy->qTargetPos.x;
+        } else if (enemy->qPos.x > enemy->qTopLimit) {
+            enemy->qPos.x = enemy->qTopLimit;
         }
     } else {
-        SPRITE_FLAG_CLEAR(&enemy->s2, X_FLIP);
-        SPRITE_FLAG_CLEAR(&enemy->s, X_FLIP);
+        FRAME_BIT_LOWER(&enemy->sprBody, X_FLIP);
+        FRAME_BIT_LOWER(&enemy->sprThread, X_FLIP);
 
         enemy->qPos.x -= qSpeed;
 
-        if (enemy->qPos.x < enemy->qUnk10.x) {
-            enemy->qPos.x = enemy->qUnk10.x;
-        } else if (enemy->qPos.x < enemy->lowerBound) {
-            enemy->qPos.x = enemy->lowerBound;
+        if (enemy->qPos.x < enemy->qTargetPos.x) {
+            enemy->qPos.x = enemy->qTargetPos.x;
+        } else if (enemy->qPos.x < enemy->qBottomLimit) {
+            enemy->qPos.x = enemy->qBottomLimit;
         }
     }
 
-    if (enemy->qPos.x == enemy->qUnk10.x || enemy->qPos.x == enemy->upperBound || enemy->qPos.x == enemy->lowerBound) {
+    if (enemy->qPos.x == enemy->qTargetPos.x || enemy->qPos.x == enemy->qTopLimit || enemy->qPos.x == enemy->qBottomLimit) {
 
-        if (enemy->qPos.y <= enemy->qUnk10.y) {
+        if (enemy->qPos.y <= enemy->qTargetPos.y) {
             enemy->qPos.y += qSpeed;
 
-            if (enemy->qPos.y > enemy->qUnk10.y) {
-                enemy->qPos.y = enemy->qUnk10.y;
+            if (enemy->qPos.y > enemy->qTargetPos.y) {
+                enemy->qPos.y = enemy->qTargetPos.y;
                 return TRUE;
             }
         }
@@ -270,52 +270,52 @@ bool32 sub_8065C48(Kyacchaa *enemy)
     return FALSE;
 }
 
-AnimCmdResult sub_8065CE0(Kyacchaa *enemy)
+AnimStepResult Kyacchaa_UpdateSprites(KyacchaaBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
     s32 yPos;
 
     // Setup second sprite
-    Sprite *s = &enemy->s2;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->sprBody;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     // Setup first sprite
-    s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y - 19;
+    s = &enemy->sprThread;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y - 19;
 
     // Adjust x position based on sprite's horizontal flip flag
-    if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
+    if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
         s->x -= 1;
     } else {
         s->x += 1;
     }
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     // Draw additional sprites vertically above
     yPos = enemy->qPos.y + Q(7);
 
-    while (yPos > enemy->qUnk18.y) {
-        s = &enemy->s;
+    while (yPos > enemy->qAnchorPos.y) {
+        s = &enemy->sprThread;
 
-        s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-        s->y = TO_WORLD_POS_RAW(I(yPos), enemy->region[1]) - gCamera.y - 19;
+        s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+        s->y = WORLD_FROM_REGION_PX(I(yPos), enemy->region[1]) - gCameraState.y - 19;
 
         // Same x adjustment as the main sprite
-        if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
+        if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
             s->x -= 1;
         } else {
             s->x += 1;
         }
 
-        acmdRes = UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        acmdRes = SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
 
         yPos -= Q(8);
     }
@@ -323,50 +323,50 @@ AnimCmdResult sub_8065CE0(Kyacchaa *enemy)
     return acmdRes;
 }
 
-void Task_Kyacchaa(void)
+void Kyacchaa_TaskPatrol(void)
 {
-    Kyacchaa *enemy = TASK_DATA(gCurTask);
+    KyacchaaBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_8065CE0(enemy);
+    Kyacchaa_UpdateSprites(enemy);
 
-    if (sub_8065B90(enemy) == TRUE) {
-        gCurTask->main = sub_8065A8C;
+    if (Kyacchaa_FindPlayerBelow(enemy) == TRUE) {
+        gRunningTask->entryFn = Kyacchaa_TaskDropToTarget;
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_8065EB0(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Kyacchaa_Patrol(enemy);
     }
 
-    if (sub_8065F5C(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Kyacchaa_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void sub_8065E48(void)
+void Kyacchaa_TaskClimbBack(void)
 {
-    Kyacchaa *enemy = TASK_DATA(gCurTask);
+    KyacchaaBadnik *enemy = TASK_PAYLOAD(gRunningTask);
     bool32 transformToKyacchaa = FALSE;
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        transformToKyacchaa = sub_8065F10(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        transformToKyacchaa = Kyacchaa_ClimbToAnchor(enemy);
     }
 
-    sub_8065CE0(enemy);
+    Kyacchaa_UpdateSprites(enemy);
 
-    if (sub_8065F5C(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Kyacchaa_CheckDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
     } else if (transformToKyacchaa == TRUE) {
-        gCurTask->main = Task_Kyacchaa;
+        gRunningTask->entryFn = Kyacchaa_TaskPatrol;
     }
 }
 
-void sub_8065EB0(Kyacchaa *enemy)
+void Kyacchaa_Patrol(KyacchaaBadnik *enemy)
 {
-    u16 upperBound = enemy->upperBound;
-    u32 flags = enemy->s2.frameFlags;
+    u16 upperBound = enemy->qTopLimit;
+    u32 flags = enemy->sprBody.frameFlags;
 
-    if (flags & SPRITE_FLAG_MASK_X_FLIP) {
+    if (flags & FRAME_BIT_MASK_X_FLIP) {
         // Moving upward/right direction
         if (enemy->qPos.x <= upperBound) {
             enemy->qPos.x += Q(1);
@@ -374,13 +374,13 @@ void sub_8065EB0(Kyacchaa *enemy)
             if (enemy->qPos.x > upperBound) {
                 enemy->qPos.x = upperBound;
 
-                SPRITE_FLAG_CLEAR(&enemy->s2, X_FLIP);
-                SPRITE_FLAG_CLEAR(&enemy->s, X_FLIP);
+                FRAME_BIT_LOWER(&enemy->sprBody, X_FLIP);
+                FRAME_BIT_LOWER(&enemy->sprThread, X_FLIP);
             }
         }
     } else {
         // Moving downward/left direction
-        u16 lowerBound = enemy->lowerBound;
+        u16 lowerBound = enemy->qBottomLimit;
 
         if (enemy->qPos.x >= lowerBound) {
             enemy->qPos.x -= Q(1);
@@ -388,66 +388,66 @@ void sub_8065EB0(Kyacchaa *enemy)
             if (enemy->qPos.x < lowerBound) {
                 enemy->qPos.x = lowerBound;
 
-                SPRITE_FLAG_SET(&enemy->s2, X_FLIP);
-                SPRITE_FLAG_SET(&enemy->s, X_FLIP);
+                FRAME_BIT_RAISE(&enemy->sprBody, X_FLIP);
+                FRAME_BIT_RAISE(&enemy->sprThread, X_FLIP);
             }
         }
     }
 }
 
-bool32 sub_8065F10(Kyacchaa *enemy)
+bool32 Kyacchaa_ClimbToAnchor(KyacchaaBadnik *enemy)
 {
-    if (enemy->qPos.y < enemy->qUnk18.y) {
+    if (enemy->qPos.y < enemy->qAnchorPos.y) {
         return FALSE;
     }
 
     enemy->qPos.y -= Q(0.5);
 
-    if (enemy->qPos.y >= enemy->qUnk18.y) {
+    if (enemy->qPos.y >= enemy->qAnchorPos.y) {
         return FALSE;
     }
 
-    enemy->qPos.y = enemy->qUnk18.y;
+    enemy->qPos.y = enemy->qAnchorPos.y;
 
     return TRUE;
 }
 
-bool32 sub_8065F30(Kyacchaa *enemy, EnemyUnknownStruc0 *param1)
+bool32 Kyacchaa_CheckPlayerHit(KyacchaaBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
-    s = &enemy->s2;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    s = &enemy->sprBody;
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_8065F5C(Kyacchaa *enemy)
+bool32 Kyacchaa_CheckDefeatOrDespawn(KyacchaaBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_8065F30(enemy, &unk);
-    unk.spr = &enemy->s2;
-    unk.posX = enemy->qUnk18.x;
-    unk.posY = enemy->qUnk18.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Kyacchaa_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->sprBody;
+    ctx.posX = enemy->qAnchorPos.x;
+    ctx.posY = enemy->qAnchorPos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Kyacchaa(struct Task *t)
+void Kyacchaa_OnDestroy(struct TaskNode *t)
 {
-    Kyacchaa *enemy = TASK_DATA(t);
-    VramFree(enemy->s2.tiles);
+    KyacchaaBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->sprBody.tiles);
 }

@@ -17,125 +17,125 @@
 
 // TODO: Maybe rename "Platform Spring"?
 typedef struct {
-    /* 0x00 */ PlatformShared shared;
-    /* 0x2C */ Sprite s;
-    /* 0x54 */ Hitbox reserved;
-    /* 0x5C */ u8 data4_bits67;
-    /* 0x5D */ u8 data4_bit5;
-} SpringPlatform; /* 0x60 */
+    /* 0x00 */ PlatformMover common;
+    /* 0x2C */ SpriteInstance s;
+    /* 0x54 */ HitboxSlot reserved;
+    /* 0x5C */ u8 strengthTier;
+    /* 0x5D */ u8 yFlipped;
+} SpringPlatformEntity; /* 0x60 */
 
-void Task_SpringPlatform(void);
-static void InitSprite(Sprite *s, u16 param1);
-void TaskDestructor_SpringPlatform(struct Task *);
+void SpringPlatform_TaskMain(void);
+static void SpringPlatform_InitSprite(SpriteInstance *s, u16 yFlip);
+void SpringPlatform_OnDestroy(struct TaskNode *);
 
 // TODO: The constants used for 'kind' might be the same as used in 'spring'.
 //       Double-check, once springs are decompiled!
-void CreateEntity_SpringPlatform(u16 kind, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void SpringPlatform_Create(u16 kind, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_SpringPlatform, sizeof(SpringPlatform), 0x2100, 0, TaskDestructor_SpringPlatform);
-    SpringPlatform *spring = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(SpringPlatform_TaskMain, sizeof(SpringPlatformEntity), 0x2100, 0, SpringPlatform_OnDestroy);
+    SpringPlatformEntity *spring = TASK_PAYLOAD(t);
 #ifndef NON_MATCHING
     // only needed for matching
-    SpringPlatform *spring2 = TASK_DATA(t);
+    SpringPlatformEntity *spring2 = TASK_PAYLOAD(t);
 #endif
-    Sprite *s;
+    SpriteInstance *s;
     s32 qWorldX, qWorldY;
     s32 qLeft, qTop, qMiddleX, qMiddleY;
     s16 i;
 
-    spring->shared.base.regionX = regionX;
-    spring->shared.base.regionY = regionY;
-    spring->shared.base.me = me;
-    spring->shared.base.meX = me->x;
-    spring->shared.base.id = id;
-    spring->shared.qWorldX = qWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    spring->shared.qWorldY = qWorldY = Q(TO_WORLD_POS(me->y, regionY));
+    spring->common.base.regionX = regionX;
+    spring->common.base.regionY = regionY;
+    spring->common.base.placement = me;
+    spring->common.base.savedPlacementX = me->x;
+    spring->common.base.id = id;
+    spring->common.qWorldX = qWorldX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    spring->common.qWorldY = qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
 
-    spring->shared.somePosX = I(spring->shared.qWorldX);
-    spring->shared.somePosY = I(spring->shared.qWorldY);
-    spring->shared.unk28 = sub_804DC38(kind, I(spring->shared.qWorldX), I(spring->shared.qWorldY), me);
-    spring->shared.kind = kind;
+    spring->common.reserved24 = I(spring->common.qWorldX);
+    spring->common.reserved26 = I(spring->common.qWorldY);
+    spring->common.phase = PlatformShared_ComputePhase(kind, I(spring->common.qWorldX), I(spring->common.qWorldY), me);
+    spring->common.kind = kind;
 
-    qTop = qWorldY + Q(me->d.sData[1] * TILE_WIDTH);
-    qMiddleY = Q(me->d.uData[3] * (TILE_WIDTH / 2));
-    qLeft = qWorldX + Q(me->d.sData[0] * TILE_WIDTH);
-    qMiddleX = Q(me->d.uData[2] * (TILE_WIDTH / 2));
+    qTop = qWorldY + Q(me->params.signedParams[1] * TILE_WIDTH);
+    qMiddleY = Q(me->params.rawParams[3] * (TILE_WIDTH / 2));
+    qLeft = qWorldX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    qMiddleX = Q(me->params.rawParams[2] * (TILE_WIDTH / 2));
 
-    spring->shared.qHalfHeight = qMiddleY;
-    spring->shared.qHalfWidth = qMiddleX;
-    spring->shared.qMiddleX = qLeft + qMiddleX;
-    spring->shared.qMiddleY = qTop + qMiddleY;
+    spring->common.qExtentY = qMiddleY;
+    spring->common.qExtentX = qMiddleX;
+    spring->common.qCenterX = qLeft + qMiddleX;
+    spring->common.qCenterY = qTop + qMiddleY;
 
     for (i = 0; i < 5; i++) {
-        if (GetBit(me->d.uData[4], i))
+        if (BIT_EXTRACT(me->params.rawParams[4], i))
             break;
     }
 #ifndef NON_MATCHING
     // only needed for matching
-    spring2->shared.unk2A = i + 1;
+    spring2->common.speedMultiplier = i + 1;
 #else
-    spring->shared.unk2A = i + 1;
+    spring->common.speedMultiplier = i + 1;
 #endif
 
-    spring->data4_bits67 = (me->d.uData[4] >> 6);
-    spring->data4_bit5 = GetBit(me->d.uData[4], 5);
+    spring->strengthTier = (me->params.rawParams[4] >> 6);
+    spring->yFlipped = BIT_EXTRACT(me->params.rawParams[4], 5);
     s = &spring->s;
     s->x = I(qWorldX);
     s->y = I(qWorldY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprite(s, spring->data4_bit5);
+    SpringPlatform_InitSprite(s, spring->yFlipped);
 }
 
-void Task_SpringPlatform(void)
+void SpringPlatform_TaskMain(void)
 {
-    SpringPlatform *spring = TASK_DATA(gCurTask);
-    SpringPlatform *spring2 = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s;
-    MapEntity *me;
+    SpringPlatformEntity *spring = TASK_PAYLOAD(gRunningTask);
+    SpringPlatformEntity *spring2 = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->s;
+    EntityPlacement *me;
     s16 i;
-    bool32 r5;
+    bool32 hitByAttack;
     s32 worldX, worldY, someX, someY;
 
-    sub_804DD68(&spring->shared);
+    PlatformShared_UpdatePosition(&spring->common);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (sub_802C0D4(p)) {
+        if (EntitiesManager_IsPlayerIntangible(p)) {
             continue;
         }
 
-        r5 = FALSE;
+        hitByAttack = FALSE;
 
-        if ((p->charFlags.anim0 == 168) || (p->charFlags.anim0 == 184) || (p->charFlags.anim0 == 204)
-            || ((p->charFlags.anim0 == 213) && (p->charFlags.state1 == 1)) || (p->charFlags.anim0 == 230) || (p->charFlags.anim0 == 254)
-            || (p->charFlags.anim0 == 255) || (p->charFlags.anim0 == 258) || (p->charFlags.anim0 == 259) || (p->charFlags.anim0 == 260)
-            || (p->charFlags.anim0 == 256)) {
-            if (sub_8020700(s, I(spring->shared.qWorldX), I(spring->shared.qWorldY), 1, p, 1)) {
-                r5 = TRUE;
+        if ((p->identityBits.animState == PAS_SONIC_HAMMER_ATTACK) || (p->identityBits.animState == PAS_CREAM_HAMMER_ATTACK) || (p->identityBits.animState == PAS_TAILS_HAMMER_ATTACK)
+            || ((p->identityBits.animState == PAS_TAILS_ATTACK_FLY) && (p->identityBits.animPattern == 1)) || (p->identityBits.animState == PAS_KNUCKLES_HAMMER_ATTACK) || (p->identityBits.animState == PAS_AMY_HAMMER_ATTACK)
+            || (p->identityBits.animState == PAS_AMY_BIG_HAMMER_ATTACK) || (p->identityBits.animState == PAS_AMY_HAMMER_JUMP) || (p->identityBits.animState == PAS_AMY_AIR_HAMMER_SWING) || (p->identityBits.animState == PAS_AMY_AIR_HAMMER_BOUNCE)
+            || (p->identityBits.animState == PAS_AMY_TRICK_DOWN)) {
+            if (Player_HitboxOverlapsSprite(s, I(spring->common.qWorldX), I(spring->common.qWorldY), 1, p, 1)) {
+                hitByAttack = TRUE;
             }
         }
 
-        if (r5 || sub_8020700(s, I(spring->shared.qWorldX), I(spring->shared.qWorldY), 1, p, r5)) {
+        if (hitByAttack || Player_HitboxOverlapsSprite(s, I(spring->common.qWorldX), I(spring->common.qWorldY), 1, p, hitByAttack)) {
             if (s->variant == 0) {
-                SPRITE_FLAG_CLEAR(s, ANIM_OVER);
+                FRAME_BIT_LOWER(s, ANIM_OVER);
                 s->variant++;
             }
 
-            if (r5) {
-                SetPlayerCallback(p, Player_800EA74);
+            if (hitByAttack) {
+                PlayerState_AssignHandler(p, PlayerGimmick_EnterSpringLaunchBoosted);
             } else {
-                SetPlayerCallback(p, Player_800E9A4);
+                PlayerState_AssignHandler(p, PlayerGimmick_EnterSpringPlatformLaunch);
             }
 
-            p->unkA4 = ((spring2->data4_bit5 << 4) | (spring2->data4_bits67 & 0xF));
-            Player_PlaySong(p, 0x94);
+            p->gimmickArg = ((spring2->yFlipped << 4) | (spring2->strengthTier & 0xF));
+            PlayerSfx_Start(p, 0x94);
         } else {
-            u32 res = sub_8020874(s, I(spring->shared.qWorldX), I(spring->shared.qWorldY), 0, p, r5, 1);
+            u32 res = Player_GetSpriteHitboxContact(s, I(spring->common.qWorldX), I(spring->common.qWorldY), 0, p, hitByAttack, 1);
             if (res & 0x20000) {
-                if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                     p->qWorldY -= Q(4);
                     p->qWorldY += Q_8_8(res);
                 } else {
@@ -144,46 +144,46 @@ void Task_SpringPlatform(void)
                 }
                 p->qSpeedAirY = 0;
 
-                if ((p->charFlags.anim0 == 238) || (p->charFlags.anim0 == 239) || (p->charFlags.anim0 == 244)
-                    || (p->charFlags.anim0 == 245)) {
-                    Player_8012FE0(p);
-                    p->charFlags.anim0 = 24;
-                    Player_800DAF4(p);
+                if ((p->identityBits.animState == PAS_KNUCKLES_WALL_GRAB) || (p->identityBits.animState == PAS_KNUCKLES_WALL_CLIMB) || (p->identityBits.animState == PAS_KNUCKLES_WALL_SPIN_DASH)
+                    || (p->identityBits.animState == PAS_KNUCKLES_WALL_CLIMB_OVER)) {
+                    Player_SetStandingHitbox(p);
+                    p->identityBits.animState = PAS_FALL;
+                    Player_EnterFall(p);
                 }
             }
 
             if (res & 0xC0000) {
-                if ((p->moveState & (MOVESTATE_40000 | MOVESTATE_IN_AIR)) == MOVESTATE_40000) {
+                if ((p->moveState & (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR)) == MOVE_FLAG_SPECIAL_LOCOMOTION) {
 #ifndef NON_MATCHING
-                    register s32 r0 asm("r0");
-                    register s32 r1 asm("r1");
-                    register s32 r2 asm("r2");
+                    register s32 absDeltaX asm("r0");
+                    register s32 platformX asm("r1");
+                    register s32 deltaX asm("r2");
 #else
-                    s32 r0;
-                    s32 r1;
-                    s32 r2;
+                    s32 absDeltaX;
+                    s32 platformX;
+                    s32 deltaX;
 #endif
-                    r1 = I(spring->shared.qWorldX);
-                    r0 = I(p->qWorldX);
-                    r2 = r1 - r0;
-                    r0 = r2;
-                    if (r2 < 0)
-                        r0 = -r2;
+                    platformX = I(spring->common.qWorldX);
+                    absDeltaX = I(p->qWorldX);
+                    deltaX = platformX - absDeltaX;
+                    absDeltaX = deltaX;
+                    if (deltaX < 0)
+                        absDeltaX = -deltaX;
 
-                    if ((r0 < 13) && !sub_802C080(p)) {
-                        Player_HitWithoutRingsUpdate(p);
+                    if ((absDeltaX < 13) && !EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                        PlayerDeath_ApplyDeathState(p);
                     }
                 } else {
                     p->qWorldX += Q((s16)res >> 8);
                 }
 
-                if (sub_801246C(p) < 0) {
-                    if (!sub_802C080(p)) {
-                        Player_HitWithoutRingsUpdate(p);
+                if (Player_ProbeCrushLeftWall(p) < 0) {
+                    if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                        PlayerDeath_ApplyDeathState(p);
                     }
-                } else if (sub_8012550(p) < 0) {
-                    if (!sub_802C080(p)) {
-                        Player_HitWithoutRingsUpdate(p);
+                } else if (Player_ProbeCrushRightWall(p) < 0) {
+                    if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                        PlayerDeath_ApplyDeathState(p);
                     }
                 }
                 p->qSpeedAirX = 0;
@@ -191,67 +191,67 @@ void Task_SpringPlatform(void)
         }
     }
 
-    someX = spring->shared.qWorldX;
+    someX = spring->common.qWorldX;
     worldX = I(someX);
-    worldY = I(spring->shared.qWorldY);
-    someX = spring->shared.somePosX;
-    someY = spring->shared.somePosY;
-    me = spring->shared.base.me;
-    if (!sub_802C140(someX, someY, worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, spring->shared.base.meX);
-        TaskDestroy(gCurTask);
+    worldY = I(spring->common.qWorldY);
+    someX = spring->common.reserved24;
+    someY = spring->common.reserved26;
+    me = spring->common.base.placement;
+    if (!EntitiesManager_IsWorldOrScreenPtActive(someX, someY, worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, spring->common.base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    DrawPlatformShared(&spring->shared, s);
+    PlatformShared_Draw(&spring->common, s);
 
     // Switch back to idle animation
-    if ((s->variant == 1) && (s->frameFlags & SPRITE_FLAG_MASK_ANIM_OVER)) {
+    if ((s->variant == 1) && (s->frameFlags & FRAME_BIT_MASK_ANIM_OVER)) {
         s->variant = 0;
     }
 }
 
-static void InitSprite(Sprite *s, u16 param1)
+static void SpringPlatform_InitSprite(SpriteInstance *s, u16 yFlip)
 {
-    if (gStageData.zone == ZONE_4) {
-        s->tiles = ALLOC_TILES(ANIM_SPRING_PLATFORM_4);
-        s->anim = ANIM_SPRING_PLATFORM_4;
+    if (gStageData.zone == ZONE_INDEX_3) {
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SPRING_PLATFORM_4);
+        s->animId = ANIMATION_SPRING_PLATFORM_4;
         s->variant = 0;
     } else {
-        s->tiles = ALLOC_TILES(ANIM_SPRING_PLATFORM_6);
-        s->anim = ANIM_SPRING_PLATFORM_6;
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SPRING_PLATFORM_6);
+        s->animId = ANIMATION_SPRING_PLATFORM_6;
         s->variant = 0;
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->hitboxes[1].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->hitboxSlots[1].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    if (param1) {
-        SPRITE_FLAG_SET(s, Y_FLIP);
+    if (yFlip) {
+        FRAME_BIT_RAISE(s, Y_FLIP);
     }
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void CreateEntity_SpringPlatformA(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void SpringPlatform_CreateA(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_SpringPlatform(0, me, regionX, regionY, id);
+    SpringPlatform_Create(0, me, regionX, regionY, id);
 }
 
-void CreateEntity_SpringPlatformB(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void SpringPlatform_CreateB(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_SpringPlatform(3, me, regionX, regionY, id);
+    SpringPlatform_Create(3, me, regionX, regionY, id);
 }
 
-void TaskDestructor_SpringPlatform(struct Task *t)
+void SpringPlatform_OnDestroy(struct TaskNode *t)
 {
-    SpringPlatform *spring = TASK_DATA(t);
-    VramFree(spring->s.tiles);
+    SpringPlatformEntity *spring = TASK_PAYLOAD(t);
+    VramHeap_Release(spring->s.tiles);
 }

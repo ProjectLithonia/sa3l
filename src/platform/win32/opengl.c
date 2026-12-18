@@ -112,9 +112,9 @@ void OpenGL_OnInit()
     glGenTextures(2, &sTempTextureHandles[0]);
 }
 
-void OpenGL_DisplaySprite(Sprite *sprite, u8 oamPaletteNum)
+void OpenGL_DisplaySprite(SpriteInstance *sprite, u8 oamPaletteNum)
 {
-    const SpriteOffset *dims = sprite->dimensions;
+    const SpriteFrameInfo *dims = sprite->dimensions;
 
     if (dims != (void *)-1) {
         // Convert vertices screenspace -> unit space

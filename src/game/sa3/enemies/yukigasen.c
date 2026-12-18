@@ -1,233 +1,233 @@
 #include "global.h"
 #include "core.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/parameters/enemies.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/terrain_collision.h"
 #include "game/sa3/stage/stage.h"
 #include "malloc_vram.h"
 
-typedef struct Yukigasen {
-    /* 0x00 */ MapEntity *me;
+typedef struct YukigasenBadnik {
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
+    /* 0x05 */ u8 savedEntryX;
     /* 0x06 */ u8 cooldown;
-    /* 0x07 */ u8 unk7;
-    /* 0x08 */ s8 unk8;
+    /* 0x07 */ u8 idleLoops;
+    /* 0x08 */ s8 groundDist;
     /* 0x0A */ u16 region[2];
-    /* 0x0E */ u8 fillerE[0x2];
-    /* 0x10 */ Vec2_32 qSpawn;
-    /* 0x18 */ Vec2_32 qPos;
-    /* 0x20 */ Sprite2 s;
-} Yukigasen; /* 0x50 */
+    /* 0x0E */ u8 pad0E[0x2];
+    /* 0x10 */ PointS32 qSpawn;
+    /* 0x18 */ PointS32 qPos;
+    /* 0x20 */ SpriteInstanceHb2 s;
+} YukigasenBadnik; /* 0x50 */
 
-typedef struct YukigasYukigasenSnowballen {
-    /* 0x00 */ s8 unk0;
-    /* 0x01 */ s8 unk1;
-    /* 0x02 */ s8 unk2;
-    /* 0x03 */ s8 unk3;
-    /* 0x04 */ u16 unk4;
-    /* 0x06 */ u16 unk6;
-    /* 0x08 */ s16 unk8;
-    /* 0x0A */ s16 unkA;
-    /* 0x0C */ s16 unkC;
-    /* 0x0E */ u8 fillerE[0x2];
-    /* 0x10 */ Vec2_32 qWorldPos;
-    /* 0x18 */ Sprite2 s;
-} YukigasenSnowball; /* 0x48 */
+typedef struct YukigasenSnowShotTag {
+    /* 0x00 */ s8 reserved00;
+    /* 0x01 */ s8 dir;
+    /* 0x02 */ s8 baseVelY;
+    /* 0x03 */ s8 pad03;
+    /* 0x04 */ u16 regionX;
+    /* 0x06 */ u16 regionY;
+    /* 0x08 */ s16 reserved08;
+    /* 0x0A */ s16 qVelX;
+    /* 0x0C */ s16 qVelY;
+    /* 0x0E */ u8 pad0E[0x2];
+    /* 0x10 */ PointS32 qPos;
+    /* 0x18 */ SpriteInstanceHb2 s;
+} YukigasenSnowShot; /* 0x48 */
 
-extern const TileInfo2 gUnknown_080D2024[4];
-extern const TileInfo2 gUnknown_080D2034[4];
+extern const TileLoadEntryAnimFirst kYukigasenSprites[4];
+extern const TileLoadEntryAnimFirst kYukigasenSnowballSprites[4];
 
-void sub_806098C(Yukigasen *enemy, u8 param1);
-void Task_YukigasenMain(void);
-void Task_8060AC8(void);
-void sub_Snowball_8060B60(YukigasenSnowball *snowball);
-bool32 sub_8060C68(YukigasenSnowball *snowball);
-void sub_8060D0C(YukigasenSnowball *snowball);
-void sub_8060FE0(Yukigasen *enemy, s8 cooldown, MapEntity *me, u16 regionX, s32 regionY, s32 arg5);
-bool32 sub_8061054(Yukigasen *enemy);
-void TaskDestructor_Yukigasen(struct Task *t);
-void TaskDestructor_YukigasenSnowball(struct Task *t);
-void CreateYukigasenSnowball(s32 qWorldX, s32 qWorldY, u16 regionX, u16 regionY, s8 dir);
-void Task_Snowball_8061170(void);
-bool32 sub_8061090(Yukigasen *enemy, EnemyUnknownStruc0 *strc0);
-AnimCmdResult sub_80611A0(YukigasenSnowball *snowball);
+void Yukigasen_InitSprite(YukigasenBadnik *enemy, u8 facing);
+void Yukigasen_TaskThrow(void);
+void Yukigasen_TaskCooldown(void);
+void YukigasenSnowball_InitSprite(YukigasenSnowShot *snowball);
+bool32 YukigasenSnowball_CheckPlayerHit(YukigasenSnowShot *snowball);
+void YukigasenSnowball_Move(YukigasenSnowShot *snowball);
+void Yukigasen_InitState(YukigasenBadnik *enemy, s8 cooldown, EntityPlacement *me, u16 regionX, s32 regionY, s32 id);
+bool32 Yukigasen_CheckDefeatOrDespawn(YukigasenBadnik *enemy);
+void Yukigasen_OnDestroy(struct TaskNode *t);
+void YukigasenSnowball_OnDestroy(struct TaskNode *t);
+void YukigasenSnowball_Create(s32 qWorldX, s32 qWorldY, u16 regionX, u16 regionY, s8 dir);
+void YukigasenSnowball_TaskBurst(void);
+bool32 Yukigasen_CheckPlayerCollision(YukigasenBadnik *enemy, BadnikHitContext *collisionInfo);
+AnimStepResult YukigasenSnowball_UpdateSprite(YukigasenSnowShot *snowball);
 
-AnimCmdResult sub_8061010(Yukigasen *enemy);
+AnimStepResult Yukigasen_UpdateSprite(YukigasenBadnik *enemy);
 
-void sub_806098C(Yukigasen *enemy, u8 param1)
+void Yukigasen_InitSprite(YukigasenBadnik *enemy, u8 facing)
 {
-    u8 *tiles = VramMalloc(0x10U);
-    Sprite2 *s = &enemy->s;
+    u8 *tiles = VramHeap_Acquire(0x10U);
+    SpriteInstanceHb2 *s = &enemy->s;
 
     s->tiles = tiles;
-    s->anim = gUnknown_080D2024[0].anim;
-    s->variant = gUnknown_080D2024[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->animId = kYukigasenSprites[0].animId;
+    s->variant = kYukigasenSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
 
-    if (param1 == 2) {
+    if (facing == 2) {
         s->frameFlags |= 0x400;
         s->frameFlags |= 0x1000;
     }
 
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation((Sprite *)s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step((SpriteInstance *)s);
 }
 
-void Task_YukigasenMain(void)
+void Yukigasen_TaskThrow(void)
 {
-    AnimCmdResult temp_r2;
+    AnimStepResult acmdRes;
     s8 dir;
-    Yukigasen *enemy;
-    void *temp_r4;
-    Sprite2 *s;
+    YukigasenBadnik *enemy;
+    void *unusedPtr;
+    SpriteInstanceHb2 *s;
 
-    enemy = TASK_DATA(gCurTask);
+    enemy = TASK_PAYLOAD(gRunningTask);
     s = &enemy->s;
     s->frameFlags |= 0x40000;
-    sub_805CD70(&enemy->qPos, NULL, enemy->region, &enemy->unk8);
-    if (sub_8061054(enemy) == 1) {
-        TaskDestroy(gCurTask);
+    Badnik_SnapToFloor(&enemy->qPos, NULL, enemy->region, &enemy->groundDist);
+    if (Yukigasen_CheckDefeatOrDespawn(enemy) == 1) {
+        Tasks_Kill(gRunningTask);
         return;
     }
-    temp_r2 = sub_8061010(enemy);
-    if (((u8)(gStageData.unk4 - 1) > 1U) && (gStageData.unk4 != 4) && (temp_r2 == ACMD_RESULT__ENDED)) {
+    acmdRes = Yukigasen_UpdateSprite(enemy);
+    if (((u8)(gStageData.stageState - 1) > 1U) && (gStageData.stageState != STAGE_STATE_FROZEN) && (acmdRes == ANIM_STEP_FINISHED)) {
         if (enemy->s.frameFlags & 0x400) {
             dir = +1;
         } else {
             dir = -1;
         }
-        s->anim = (u16)gUnknown_080D2024[1].anim;
-        s->variant = (u8)gUnknown_080D2024[1].variant;
-        CreateYukigasenSnowball(enemy->qPos.x, enemy->qPos.y - Q(24), enemy->region[0], enemy->region[1], dir);
-        gCurTask->main = Task_8060AC8;
+        s->animId = (u16)kYukigasenSprites[1].animId;
+        s->variant = (u8)kYukigasenSprites[1].variant;
+        YukigasenSnowball_Create(enemy->qPos.x, enemy->qPos.y - Q(24), enemy->region[0], enemy->region[1], dir);
+        gRunningTask->entryFn = Yukigasen_TaskCooldown;
     }
 }
 
-void Task_8060AC8(void)
+void Yukigasen_TaskCooldown(void)
 {
-    AnimCmdResult temp_r2;
+    AnimStepResult acmdRes;
     s8 dir;
-    Yukigasen *enemy;
-    void *temp_r4;
-    Sprite2 *s;
+    YukigasenBadnik *enemy;
+    void *unusedPtr;
+    SpriteInstanceHb2 *s;
 
-    enemy = TASK_DATA(gCurTask);
+    enemy = TASK_PAYLOAD(gRunningTask);
     s = &enemy->s;
-    sub_805CD70(&enemy->qPos, NULL, enemy->region, &enemy->unk8);
+    Badnik_SnapToFloor(&enemy->qPos, NULL, enemy->region, &enemy->groundDist);
 
-    if (sub_8061054(enemy) == 1) {
-        TaskDestroy(gCurTask);
+    if (Yukigasen_CheckDefeatOrDespawn(enemy) == 1) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    temp_r2 = sub_8061010(enemy);
-    if (((u8)(gStageData.unk4 - 1) > 1U) && (gStageData.unk4 != 4)) {
-        if (temp_r2 == ACMD_RESULT__ENDED) {
-            enemy->unk7++;
+    acmdRes = Yukigasen_UpdateSprite(enemy);
+    if (((u8)(gStageData.stageState - 1) > 1U) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if (acmdRes == ANIM_STEP_FINISHED) {
+            enemy->idleLoops++;
         }
 
-        if (enemy->unk7 >= enemy->cooldown) {
-            Sprite2 *s = &enemy->s;
+        if (enemy->idleLoops >= enemy->cooldown) {
+            SpriteInstanceHb2 *s = &enemy->s;
             if (enemy->s.frameFlags & 0x400) {
                 dir = +1;
             } else {
                 dir = -1;
             }
-            s->anim = (u16)gUnknown_080D2024[0].anim;
-            s->variant = (u8)gUnknown_080D2024[0].variant;
-            enemy->unk7 = 0;
-            gCurTask->main = Task_YukigasenMain;
+            s->animId = (u16)kYukigasenSprites[0].animId;
+            s->variant = (u8)kYukigasenSprites[0].variant;
+            enemy->idleLoops = 0;
+            gRunningTask->entryFn = Yukigasen_TaskThrow;
         }
     }
 }
 
-void sub_Snowball_8060B60(YukigasenSnowball *snowball)
+void YukigasenSnowball_InitSprite(YukigasenSnowShot *snowball)
 {
-    u8 *tiles = VramMalloc(0x10U);
-    Sprite2 *s;
+    u8 *tiles = VramHeap_Acquire(0x10U);
+    SpriteInstanceHb2 *s;
 
     s = &snowball->s;
     s->tiles = tiles;
-    s->anim = gUnknown_080D2034[0].anim;
-    s->variant = gUnknown_080D2034[0].variant;
-    s->prevVariant = 0xFF;
-    s->x = I(snowball->qWorldPos.x) - gCamera.x;
-    s->y = I(snowball->qWorldPos.y) - gCamera.y;
-    s->oamFlags = 0x4C0;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->animId = kYukigasenSnowballSprites[0].animId;
+    s->variant = kYukigasenSnowballSprites[0].variant;
+    s->lastVariantId = 0xFF;
+    s->x = I(snowball->qPos.x) - gCameraState.x;
+    s->y = I(snowball->qPos.y) - gCameraState.y;
+    s->oamOrderBits = 0x4C0;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation((Sprite *)s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step((SpriteInstance *)s);
 }
 
-void Task_SnowballMain()
+void YukigasenSnowball_TaskFly()
 {
-    Sprite2 *s;
-    s32 var_r5;
+    SpriteInstanceHb2 *s;
+    s32 shouldBurst;
 
-    YukigasenSnowball *snowball = TASK_DATA(gCurTask);
+    YukigasenSnowShot *snowball = TASK_PAYLOAD(gRunningTask);
 
-    var_r5 = 0;
-    sub_80611A0(snowball);
-    if (((u32)(u8)(gStageData.unk4 - 1) > 1U) && (gStageData.unk4 != 4)) {
+    shouldBurst = 0;
+    YukigasenSnowball_UpdateSprite(snowball);
+    if (((u32)(u8)(gStageData.stageState - 1) > 1U) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
         s32 worldX, worldY;
 
-        sub_8060D0C(snowball);
-        if (sub_8060C68(snowball) == 1) {
-            var_r5 = 1;
+        YukigasenSnowball_Move(snowball);
+        if (YukigasenSnowball_CheckPlayerHit(snowball) == 1) {
+            shouldBurst = 1;
         }
 
-        worldX = I(snowball->qWorldPos.x);
-        worldY = I(snowball->qWorldPos.y);
-        worldX += (snowball->unk4 << 8);
-        worldY += (snowball->unk6 << 8);
-        if (sa2__sub_801F07C(worldY, worldX, 1, 8, NULL, sa2__sub_801EE64) < 0) {
-            var_r5 = 1;
+        worldX = I(snowball->qPos.x);
+        worldY = I(snowball->qPos.y);
+        worldX += (snowball->regionX << 8);
+        worldY += (snowball->regionY << 8);
+        if (Terrain_MeasureTileDistanceAngle(worldY, worldX, 1, 8, NULL, Terrain_ProbeTileAngleAlongY) < 0) {
+            shouldBurst = 1;
         }
-        if (var_r5 == 1) {
+        if (shouldBurst == 1) {
             s = &snowball->s;
-            s->anim = gUnknown_080D2034[1].anim;
-            s->variant = gUnknown_080D2034[1].variant;
+            s->animId = kYukigasenSnowballSprites[1].animId;
+            s->variant = kYukigasenSnowballSprites[1].variant;
             s->frameFlags = 0;
-            gCurTask->main = Task_Snowball_8061170;
+            gRunningTask->entryFn = YukigasenSnowball_TaskBurst;
         }
     }
 }
 
-u32 sub_8060C68(YukigasenSnowball *snowball)
+u32 YukigasenSnowball_CheckPlayerHit(YukigasenSnowShot *snowball)
 {
-    Sprite2 *s;
+    SpriteInstanceHb2 *s;
     u32 res;
     u8 i;
     s32 worldX, worldY;
-    Player *p = NULL;
+    PlayerActor *p = NULL;
 
-    worldX = I(snowball->qWorldPos.x);
-    worldY = I(snowball->qWorldPos.y);
-    worldX = TO_WORLD_POS_RAW(worldX, snowball->unk4);
-    worldY = TO_WORLD_POS_RAW(worldY, snowball->unk6);
+    worldX = I(snowball->qPos.x);
+    worldY = I(snowball->qPos.y);
+    worldX = WORLD_FROM_REGION_PX(worldX, snowball->regionX);
+    worldY = WORLD_FROM_REGION_PX(worldY, snowball->regionY);
     s = &snowball->s;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        res = sub_802C080(p);
-        if ((res == 0) && (sub_8020700((Sprite *)s, worldX, worldY, 1, p, (s16)res) != 0)) {
-            if (p->framesInvincible == 0) {
-                sub_8020CE0((Sprite *)s, worldX, worldY, 1U, p);
+        res = EntitiesManager_IsPlayerOutOfLocalPlay(p);
+        if ((res == 0) && (Player_HitboxOverlapsSprite((SpriteInstance *)s, worldX, worldY, 1, p, (s16)res) != 0)) {
+            if (p->starPowerFrames == 0) {
+                Player_HurtOnSpriteHitbox((SpriteInstance *)s, worldX, worldY, 1U, p);
             }
             return TRUE;
         }
@@ -236,180 +236,180 @@ u32 sub_8060C68(YukigasenSnowball *snowball)
     return FALSE;
 }
 
-void sub_8060D0C(YukigasenSnowball *snowball)
+void YukigasenSnowball_Move(YukigasenSnowShot *snowball)
 {
-    s16 var_r0;
+    s16 qBaseVelX;
     s16 dx, dy;
 
-    dy = (snowball->unk2 << 9);
+    dy = (snowball->baseVelY << 9);
 
-    if (snowball->unk1 > 0) {
-        var_r0 = (snowball->unk1 + 4) << 7;
+    if (snowball->dir > 0) {
+        qBaseVelX = (snowball->dir + 4) << 7;
     } else {
-        var_r0 = (snowball->unk1 - 4) << 7;
+        qBaseVelX = (snowball->dir - 4) << 7;
     }
 
-    snowball->unkC += 16;
-    dy += snowball->unkC;
-    if ((snowball->unk1 > 0)) {
-        dx = snowball->unkA;
+    snowball->qVelY += 16;
+    dy += snowball->qVelY;
+    if ((snowball->dir > 0)) {
+        dx = snowball->qVelX;
         if (dx > 0) {
-            snowball->unkA += snowball->unk1;
+            snowball->qVelX += snowball->dir;
         } else if (dx < 0) {
-            snowball->unkA += snowball->unk1;
+            snowball->qVelX += snowball->dir;
         }
     }
-    dx = var_r0 + snowball->unkA;
+    dx = qBaseVelX + snowball->qVelX;
 
-    snowball->qWorldPos.y += dy;
-    snowball->qWorldPos.x += dx >> 1;
+    snowball->qPos.y += dy;
+    snowball->qPos.x += dx >> 1;
 }
 
-void CreateEntity_Yukigasen_Right(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Yukigasen_CreateRight(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Yukigasen *enemy = TASK_DATA(TaskCreate(Task_YukigasenMain, sizeof(Yukigasen), 0x2100U, 0U, TaskDestructor_Yukigasen));
-    sub_8060FE0(enemy, YUKIGASEN_COOLDOWN_FAST, me, regionX, regionY, id);
-    CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(enemy->s.hitboxes[1].b));
-    sub_806098C(enemy, 2);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    YukigasenBadnik *enemy = TASK_PAYLOAD(Tasks_Spawn(Yukigasen_TaskThrow, sizeof(YukigasenBadnik), 0x2100U, 0U, Yukigasen_OnDestroy));
+    Yukigasen_InitState(enemy, YUKIGASEN_INITIAL_DELAY_SHORT, me, regionX, regionY, id);
+    CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
+    Yukigasen_InitSprite(enemy, 2);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Yukigasen_Left(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Yukigasen_CreateLeft(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Yukigasen *enemy = TASK_DATA(TaskCreate(Task_YukigasenMain, sizeof(Yukigasen), 0x2100U, 0U, TaskDestructor_Yukigasen));
-    sub_8060FE0(enemy, YUKIGASEN_COOLDOWN_FAST, me, regionX, regionY, id);
-    CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(enemy->s.hitboxes[1].b));
-    sub_806098C(enemy, 3);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    YukigasenBadnik *enemy = TASK_PAYLOAD(Tasks_Spawn(Yukigasen_TaskThrow, sizeof(YukigasenBadnik), 0x2100U, 0U, Yukigasen_OnDestroy));
+    Yukigasen_InitState(enemy, YUKIGASEN_INITIAL_DELAY_SHORT, me, regionX, regionY, id);
+    CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
+    Yukigasen_InitSprite(enemy, 3);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Yukigasen_Right_HighCooldown(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Yukigasen_CreateRightHighCooldown(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Yukigasen *enemy = TASK_DATA(TaskCreate(Task_YukigasenMain, sizeof(Yukigasen), 0x2100U, 0U, TaskDestructor_Yukigasen));
-    sub_8060FE0(enemy, YUKIGASEN_COOLDOWN_SLOW, me, regionX, regionY, id);
-    CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(enemy->s.hitboxes[1].b));
-    sub_806098C(enemy, 2);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    YukigasenBadnik *enemy = TASK_PAYLOAD(Tasks_Spawn(Yukigasen_TaskThrow, sizeof(YukigasenBadnik), 0x2100U, 0U, Yukigasen_OnDestroy));
+    Yukigasen_InitState(enemy, YUKIGASEN_INITIAL_DELAY_LONG, me, regionX, regionY, id);
+    CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
+    Yukigasen_InitSprite(enemy, 2);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Yukigasen_Left_HighCooldown(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Yukigasen_CreateLeftHighCooldown(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Yukigasen *enemy = TASK_DATA(TaskCreate(Task_YukigasenMain, sizeof(Yukigasen), 0x2100U, 0U, TaskDestructor_Yukigasen));
-    sub_8060FE0(enemy, YUKIGASEN_COOLDOWN_SLOW, me, regionX, regionY, id);
-    CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(enemy->s.hitboxes[1].b));
-    sub_806098C(enemy, 3);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    YukigasenBadnik *enemy = TASK_PAYLOAD(Tasks_Spawn(Yukigasen_TaskThrow, sizeof(YukigasenBadnik), 0x2100U, 0U, Yukigasen_OnDestroy));
+    Yukigasen_InitState(enemy, YUKIGASEN_INITIAL_DELAY_LONG, me, regionX, regionY, id);
+    CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
+    Yukigasen_InitSprite(enemy, 3);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_8060FE0(Yukigasen *enemy, s8 cooldown, MapEntity *me, u16 regionX, s32 regionY, s32 id)
+void Yukigasen_InitState(YukigasenBadnik *enemy, s8 cooldown, EntityPlacement *me, u16 regionX, s32 regionY, s32 id)
 {
     enemy->id = id;
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
     enemy->qPos.x = Q(me->x * TILE_WIDTH);
     enemy->qPos.y = Q(me->y * TILE_WIDTH);
     enemy->qSpawn.x = enemy->qPos.x;
     enemy->qSpawn.y = enemy->qPos.y;
-    enemy->unk8 = 0;
+    enemy->groundDist = 0;
     enemy->cooldown = cooldown;
-    enemy->unk7 = 0;
+    enemy->idleLoops = 0;
 }
 
-AnimCmdResult sub_8061010(Yukigasen *enemy)
+AnimStepResult Yukigasen_UpdateSprite(YukigasenBadnik *enemy)
 {
-    Sprite2 *s;
-    AnimCmdResult acmdRes;
+    SpriteInstanceHb2 *s;
+    AnimStepResult acmdRes;
 
     s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    acmdRes = UpdateSpriteAnimation((Sprite *)s);
-    DisplaySprite((Sprite *)s);
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    acmdRes = SpriteAnim_Step((SpriteInstance *)s);
+    SpriteDraw_Emit((SpriteInstance *)s);
     return acmdRes;
 }
 
-bool32 sub_8061054(Yukigasen *enemy)
+bool32 Yukigasen_CheckDefeatOrDespawn(YukigasenBadnik *enemy)
 {
-    EnemyUnknownStruc0 strc0;
-    strc0.unk4 = sub_8061090(enemy, &strc0);
-    strc0.spr = (Sprite *)&enemy->s;
-    strc0.posX = enemy->qSpawn.x;
-    strc0.posY = enemy->qSpawn.y;
-    strc0.regionX = enemy->region[0];
-    strc0.regionY = enemy->region[1];
-    strc0.me = enemy->me;
-    strc0.meX = enemy->meX;
-    return sub_805C280(&strc0);
+    BadnikHitContext collisionInfo;
+    collisionInfo.defeated = Yukigasen_CheckPlayerCollision(enemy, &collisionInfo);
+    collisionInfo.spr = (SpriteInstance *)&enemy->s;
+    collisionInfo.posX = enemy->qSpawn.x;
+    collisionInfo.posY = enemy->qSpawn.y;
+    collisionInfo.regionX = enemy->region[0];
+    collisionInfo.regionY = enemy->region[1];
+    collisionInfo.mapEntity = enemy->mapEntry;
+    collisionInfo.mapEntityX = enemy->savedEntryX;
+    return Badnik_CheckDefeatOrDespawn(&collisionInfo);
 }
 
-bool32 sub_8061090(Yukigasen *enemy, EnemyUnknownStruc0 *strc0)
+bool32 Yukigasen_CheckPlayerCollision(YukigasenBadnik *enemy, BadnikHitContext *collisionInfo)
 {
-    strc0->me = NULL;
-    strc0->meX = 0;
-    strc0->unk4 = 0;
-    strc0->spr = (Sprite *)&enemy->s;
-    strc0->posX = enemy->qPos.x;
-    strc0->posY = enemy->qPos.y;
-    strc0->regionX = enemy->region[0];
-    strc0->regionY = enemy->region[1];
-    return sub_805C63C(strc0);
+    collisionInfo->mapEntity = NULL;
+    collisionInfo->mapEntityX = 0;
+    collisionInfo->defeated = 0;
+    collisionInfo->spr = (SpriteInstance *)&enemy->s;
+    collisionInfo->posX = enemy->qPos.x;
+    collisionInfo->posY = enemy->qPos.y;
+    collisionInfo->regionX = enemy->region[0];
+    collisionInfo->regionY = enemy->region[1];
+    return Badnik_HandlePlayerContact(collisionInfo);
 }
 
-void TaskDestructor_Yukigasen(Task *t)
+void Yukigasen_OnDestroy(TaskNode *t)
 {
-    Yukigasen *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    YukigasenBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }
 
-void CreateYukigasenSnowball(s32 qWorldX, s32 qWorldY, u16 regionX, u16 regionY, s8 dir)
+void YukigasenSnowball_Create(s32 qWorldX, s32 qWorldY, u16 regionX, u16 regionY, s8 dir)
 {
-    YukigasenSnowball *snowball;
+    YukigasenSnowShot *snowball;
 
-    snowball = TASK_DATA(TaskCreate(Task_SnowballMain, sizeof(YukigasenSnowball), 0x4040U, 0U, TaskDestructor_YukigasenSnowball));
-    snowball->qWorldPos.x = qWorldX;
-    snowball->qWorldPos.y = qWorldY;
-    snowball->unk4 = regionX;
-    snowball->unk6 = regionY;
-    snowball->unk0 = 0;
-    snowball->unk1 = dir;
-    snowball->unk2 = 0;
-    snowball->unkA = dir * Q(5);
-    snowball->unkC = 0;
-    snowball->unk8 = 0;
-    CpuFill16(0, &snowball->s.hitboxes[1].b, sizeof(snowball->s.hitboxes[1].b));
-    sub_Snowball_8060B60(snowball);
+    snowball = TASK_PAYLOAD(Tasks_Spawn(YukigasenSnowball_TaskFly, sizeof(YukigasenSnowShot), 0x4040U, 0U, YukigasenSnowball_OnDestroy));
+    snowball->qPos.x = qWorldX;
+    snowball->qPos.y = qWorldY;
+    snowball->regionX = regionX;
+    snowball->regionY = regionY;
+    snowball->reserved00 = 0;
+    snowball->dir = dir;
+    snowball->baseVelY = 0;
+    snowball->qVelX = dir * Q(5);
+    snowball->qVelY = 0;
+    snowball->reserved08 = 0;
+    CpuFill16(0, &snowball->s.hitboxSlots[1].bounds, sizeof(snowball->s.hitboxSlots[1].bounds));
+    YukigasenSnowball_InitSprite(snowball);
 }
 
-void Task_Snowball_8061170(void)
+void YukigasenSnowball_TaskBurst(void)
 {
-    YukigasenSnowball *snowball = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes = sub_80611A0(snowball);
+    YukigasenSnowShot *snowball = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes = YukigasenSnowball_UpdateSprite(snowball);
 
-    sub_8060C68(snowball);
+    YukigasenSnowball_CheckPlayerHit(snowball);
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        TaskDestroy(gCurTask);
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-AnimCmdResult sub_80611A0(YukigasenSnowball *snowball)
+AnimStepResult YukigasenSnowball_UpdateSprite(YukigasenSnowShot *snowball)
 {
-    Sprite2 *s;
-    s32 temp_r4;
+    SpriteInstanceHb2 *s;
+    s32 acmdRes;
 
     s = &snowball->s;
-    s->x = TO_WORLD_POS_RAW(I(snowball->qWorldPos.x), snowball->unk4) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(snowball->qWorldPos.y), snowball->unk6) - gCamera.y;
-    temp_r4 = UpdateSpriteAnimation((Sprite *)s);
-    DisplaySprite((Sprite *)s);
-    return temp_r4;
+    s->x = WORLD_FROM_REGION_PX(I(snowball->qPos.x), snowball->regionX) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(snowball->qPos.y), snowball->regionY) - gCameraState.y;
+    acmdRes = SpriteAnim_Step((SpriteInstance *)s);
+    SpriteDraw_Emit((SpriteInstance *)s);
+    return acmdRes;
 }
 
-void TaskDestructor_YukigasenSnowball(Task *t)
+void YukigasenSnowball_OnDestroy(TaskNode *t)
 {
-    YukigasenSnowball *snowball = TASK_DATA(t);
-    VramFree(snowball->s.tiles);
+    YukigasenSnowShot *snowball = TASK_PAYLOAD(t);
+    VramHeap_Release(snowball->s.tiles);
 }

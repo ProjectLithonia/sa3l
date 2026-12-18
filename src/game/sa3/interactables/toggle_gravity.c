@@ -8,89 +8,89 @@
 
 #include "constants/move_states.h"
 
-#define IA117_TYPE_0 0
-#define IA117_TYPE_1 1
-#define IA117_TYPE_2 2
+#define GRAVITY_ZONE_TOGGLE_ON_EXIT 0
+#define GRAVITY_ZONE_FORCE_FLIPPED 1
+#define GRAVITY_ZONE_FORCE_NORMAL 2
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
+    /* 0x00 */ EntitySpawnRef base;
     /* 0x0C */ s16 worldX;
     /* 0x0E */ s16 worldY;
-    /* 0x10 */ s16 left;
+    /* 0x10 */ s16 boundLeft;
     /* 0x12 */ s16 top;
-    /* 0x14 */ s16 right;
-    /* 0x16 */ s16 bottom;
-    /* 0x18 */ u8 type;
-    /* 0x19 */ u8 unk19;
-} IA117_119; /* size: 0x1C */
+    /* 0x14 */ s16 boundRight;
+    /* 0x16 */ s16 boundBottom;
+    /* 0x18 */ u8 mode;
+    /* 0x19 */ u8 insidePlayersMask;
+} GravityZone; /* size: 0x1C */
 
-static void Task_Interactable117_to_119(void);
-static void TaskDestructor_Interactable117_to_119(struct Task *);
+static void GravityZone_TaskCheckPlayers(void);
+static void GravityZone_OnDestroy(struct TaskNode *);
 
-static void CreateEntity_Interactable117_to_119(u16 type, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+static void GravityZone_Spawn(u16 type, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Interactable117_to_119, sizeof(IA117_119), 0x2100, 0, TaskDestructor_Interactable117_to_119);
-    IA117_119 *ia = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(GravityZone_TaskCheckPlayers, sizeof(GravityZone), 0x2100, 0, GravityZone_OnDestroy);
+    GravityZone *ia = TASK_PAYLOAD(t);
 
     ia->base.regionX = regionX;
     ia->base.regionY = regionY;
-    ia->base.me = me;
-    ia->base.meX = me->x;
+    ia->base.placement = me;
+    ia->base.savedPlacementX = me->x;
     ia->base.id = id;
-    ia->type = type;
+    ia->mode = type;
 
-    ia->worldX = TO_WORLD_POS(me->x, regionX);
-    ia->worldY = TO_WORLD_POS(me->y, regionY);
-    ia->left = ia->worldX + me->d.sData[0] * TILE_WIDTH;
-    ia->right = ia->left + me->d.uData[2] * TILE_WIDTH;
-    ia->top = ia->worldY + me->d.sData[1] * TILE_WIDTH;
-    ia->bottom = ia->top + me->d.uData[3] * TILE_WIDTH;
-    ia->type = type;
-    ia->unk19 = 0;
+    ia->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    ia->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
+    ia->boundLeft = ia->worldX + me->params.signedParams[0] * TILE_WIDTH;
+    ia->boundRight = ia->boundLeft + me->params.rawParams[2] * TILE_WIDTH;
+    ia->top = ia->worldY + me->params.signedParams[1] * TILE_WIDTH;
+    ia->boundBottom = ia->top + me->params.rawParams[3] * TILE_WIDTH;
+    ia->mode = type;
+    ia->insidePlayersMask = 0;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_Interactable117_to_119(void)
+void GravityZone_TaskCheckPlayers(void)
 {
-    IA117_119 *ia = TASK_DATA(gCurTask);
-    MapEntity *me = ia->base.me;
-    Player *p;
+    GravityZone *ia = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = ia->base.placement;
+    PlayerActor *p;
     s16 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if (p->charFlags.someIndex == 1 || p->charFlags.someIndex == 2 || p->charFlags.someIndex == 4) {
-            if (!sub_802C0D4(p) && (p->callback != Player_800DDD0)) {
+        if (p->identityBits.inputSource == 1 || p->identityBits.inputSource == 2 || p->identityBits.inputSource == 4) {
+            if (!EntitiesManager_IsPlayerIntangible(p) && (p->stateFn != PlayerGimmick_StateMazeTravel)) {
                 s16 pWorldX, pWorldY;
                 pWorldX = I(p->qWorldX);
                 pWorldY = I(p->qWorldY);
 
-                if ((ia->left > pWorldX) || (ia->right < pWorldX) || (ia->top > pWorldY) || (ia->bottom < pWorldY)) {
-                    if (ia->type == IA117_TYPE_0) {
-                        if (GetBit(ia->unk19, i)) {
-                            ClearBit(ia->unk19, i);
+                if ((ia->boundLeft > pWorldX) || (ia->boundRight < pWorldX) || (ia->top > pWorldY) || (ia->boundBottom < pWorldY)) {
+                    if (ia->mode == GRAVITY_ZONE_TOGGLE_ON_EXIT) {
+                        if (BIT_EXTRACT(ia->insidePlayersMask, i)) {
+                            BIT_LOWER(ia->insidePlayersMask, i);
 
-                            if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-                                p->moveState &= ~MOVESTATE_GRAVITY_SWITCHED;
+                            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                                p->moveState &= ~MOVE_FLAG_GRAVITY_FLIPPED;
                             } else {
-                                p->moveState |= MOVESTATE_GRAVITY_SWITCHED;
+                                p->moveState |= MOVE_FLAG_GRAVITY_FLIPPED;
                             }
                         }
                     }
                 } else {
-                    switch (ia->type) {
-                        case IA117_TYPE_0: {
-                            SetBit(ia->unk19, i);
+                    switch (ia->mode) {
+                        case GRAVITY_ZONE_TOGGLE_ON_EXIT: {
+                            BIT_RAISE(ia->insidePlayersMask, i);
                         } break;
 
-                        case IA117_TYPE_1: {
-                            p->moveState |= MOVESTATE_GRAVITY_SWITCHED;
+                        case GRAVITY_ZONE_FORCE_FLIPPED: {
+                            p->moveState |= MOVE_FLAG_GRAVITY_FLIPPED;
                         } break;
 
-                        case IA117_TYPE_2: {
-                            p->moveState &= ~MOVESTATE_GRAVITY_SWITCHED;
+                        case GRAVITY_ZONE_FORCE_NORMAL: {
+                            p->moveState &= ~MOVE_FLAG_GRAVITY_FLIPPED;
                         } break;
                     }
                 }
@@ -98,26 +98,26 @@ void Task_Interactable117_to_119(void)
         }
     }
 
-    if (!IsWorldPtActive(ia->worldX, ia->worldY)) {
-        me->x = ia->base.meX;
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(ia->worldX, ia->worldY)) {
+        me->x = ia->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-void CreateEntity_Interactable117(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GravityZone_CreateToggleOnExit(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_Interactable117_to_119(IA117_TYPE_0, me, regionX, regionY, id);
+    GravityZone_Spawn(GRAVITY_ZONE_TOGGLE_ON_EXIT, me, regionX, regionY, id);
 }
 
-void CreateEntity_Interactable118(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GravityZone_CreateFlipped(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_Interactable117_to_119(IA117_TYPE_1, me, regionX, regionY, id);
+    GravityZone_Spawn(GRAVITY_ZONE_FORCE_FLIPPED, me, regionX, regionY, id);
 }
 
-void CreateEntity_Interactable119(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GravityZone_CreateNormal(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_Interactable117_to_119(IA117_TYPE_2, me, regionX, regionY, id);
+    GravityZone_Spawn(GRAVITY_ZONE_FORCE_NORMAL, me, regionX, regionY, id);
 }
 
-static void TaskDestructor_Interactable117_to_119(struct Task *t) { }
+static void GravityZone_OnDestroy(struct TaskNode *t) { }

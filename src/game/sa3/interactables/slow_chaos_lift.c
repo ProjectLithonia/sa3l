@@ -17,157 +17,157 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Sprite s2;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ SpriteInstance sprMirroredHalf;
     /* 0x5C */ s32 qWorldX;
     /* 0x60 */ s32 qWorldY;
-    /* 0x64 */ u16 unk64;
-    /* 0x66 */ s16 qUnk66;
-    /* 0x68 */ s16 qUnk68;
-    /* 0x6A */ s16 qUnk6A;
-} SlowChaosLift;
+    /* 0x64 */ u16 angle;
+    /* 0x66 */ s16 qSpeed;
+    /* 0x68 */ s16 qVelX;
+    /* 0x6A */ s16 qVelY;
+} SlowChaosLiftEntity;
 
-void Task_SlowChaosLiftInit(void);
-static void InitSprites(SlowChaosLift *lift);
-void Task_803DED0(void);
-void Task_803E0D8(void);
-static void UpdateAnimOrDestroy(void);
-void TaskDestructor_SlowChaosLift(struct Task *t);
+void SlowChaosLift_TaskSupportRiders(void);
+static void SlowChaosLift_InitSprites(SlowChaosLiftEntity *lift);
+void SlowChaosLift_TaskFall(void);
+void SlowChaosLift_TaskSlide(void);
+static void SlowChaosLift_DisplayOrDestroy(void);
+void SlowChaosLift_OnDestroy(struct TaskNode *t);
 
-void CreateEntity_SlowChaosLift(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void SlowChaosLift_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_SlowChaosLiftInit, sizeof(SlowChaosLift), 0x2100, 0, TaskDestructor_SlowChaosLift);
-    SlowChaosLift *lift = TASK_DATA(t);
-    Sprite *s = &lift->s;
+    struct TaskNode *t = Tasks_Spawn(SlowChaosLift_TaskSupportRiders, sizeof(SlowChaosLiftEntity), 0x2100, 0, SlowChaosLift_OnDestroy);
+    SlowChaosLiftEntity *lift = TASK_PAYLOAD(t);
+    SpriteInstance *s = &lift->s;
     s32 worldX, worldY;
 
     lift->base.regionX = regionX;
     lift->base.regionY = regionY;
-    lift->base.me = me;
-    lift->base.meX = me->x;
+    lift->base.placement = me;
+    lift->base.savedPlacementX = me->x;
     lift->base.id = id;
 
-    lift->qWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    lift->qWorldY = Q(TO_WORLD_POS(me->y, regionY));
+    lift->qWorldX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    lift->qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
 
-    lift->unk64 = 0;
-    lift->qUnk66 = 0x30;
-    lift->qUnk68 = 0;
-    lift->qUnk6A = 0;
+    lift->angle = 0;
+    lift->qSpeed = 0x30;
+    lift->qVelX = 0;
+    lift->qVelY = 0;
 
-    s->x = I(lift->qWorldX) - gCamera.x;
-    s->y = I(lift->qWorldY) - gCamera.y;
+    s->x = I(lift->qWorldX) - gCameraState.x;
+    s->y = I(lift->qWorldY) - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprites(lift);
+    SlowChaosLift_InitSprites(lift);
 }
 
-static void InitSprites(SlowChaosLift *lift)
+static void SlowChaosLift_InitSprites(SlowChaosLiftEntity *lift)
 {
-    Sprite *s = &lift->s;
+    SpriteInstance *s = &lift->s;
     void *tiles;
 
-    tiles = ALLOC_TILES(ANIM_SLOW_LIFT_7);
+    tiles = ANIM_VRAM_RESERVE(ANIMATION_SLOW_LIFT_7);
 
     s->tiles = tiles;
-    s->anim = ANIM_SLOW_LIFT_7;
+    s->animId = ANIMATION_SLOW_LIFT_7;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    s = &lift->s2;
+    s = &lift->sprMirroredHalf;
     s->tiles = tiles;
-    s->anim = ANIM_SLOW_LIFT_7;
+    s->animId = ANIMATION_SLOW_LIFT_7;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1) | SPRITE_FLAG(X_FLIP, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1) | FRAME_BIT_FIELD(X_FLIP, 1);
 }
 
-void Task_SlowChaosLiftInit(void)
+void SlowChaosLift_TaskSupportRiders(void)
 {
-    SlowChaosLift *lift = TASK_DATA(gCurTask);
-    Sprite *s = &lift->s;
+    SlowChaosLiftEntity *lift = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &lift->s;
     s16 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C0D4(p)) {
-            u32 res = sub_8020950(s, I(lift->qWorldX), I(lift->qWorldY), p, 1);
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            u32 res = Player_CollideSolidSprite(s, I(lift->qWorldX), I(lift->qWorldY), p, 1);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
-                gCurTask->main = Task_803DED0;
+                gRunningTask->entryFn = SlowChaosLift_TaskFall;
             }
         }
     }
 
-    UpdateAnimOrDestroy();
+    SlowChaosLift_DisplayOrDestroy();
 }
 
-void Task_803DED0(void)
+void SlowChaosLift_TaskFall(void)
 {
-    SlowChaosLift *lift = TASK_DATA(gCurTask);
-    Sprite *s = &lift->s;
+    SlowChaosLiftEntity *lift = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &lift->s;
     s16 i;
     u8 arr[4];
     u32 res;
 
-    s32 offY = SA2_LABEL(sub_801E4E4)(I(lift->qWorldY), I(lift->qWorldX), 0, +8, arr, sa2__sub_801EE64);
+    s32 offY = Terrain_ScanSurfaceDistance(I(lift->qWorldY), I(lift->qWorldX), 0, +8, arr, Terrain_ProbeTileAngleAlongY);
 
     if (offY <= 0) {
         lift->qWorldY += Q(offY);
-        lift->unk64 = arr[0] * 4;
-        lift->qUnk66 = Q(1.25);
+        lift->angle = arr[0] * 4;
+        lift->qSpeed = Q(1.25);
 
-        lift->qUnk68 = (COS(lift->unk64) * lift->qUnk66) >> 14;
-        lift->qUnk6A = (SIN(lift->unk64) * lift->qUnk66) >> 14;
+        lift->qVelX = (COS(lift->angle) * lift->qSpeed) >> 14;
+        lift->qVelY = (SIN(lift->angle) * lift->qSpeed) >> 14;
 
-        lift->qWorldX += lift->qUnk68;
-        lift->qWorldY += lift->qUnk6A;
+        lift->qWorldX += lift->qVelX;
+        lift->qWorldY += lift->qVelY;
 
-        gCurTask->main = Task_803E0D8;
+        gRunningTask->entryFn = SlowChaosLift_TaskSlide;
     } else {
-        lift->qUnk6A = lift->qUnk66;
-        lift->qWorldY += lift->qUnk6A;
-        lift->qUnk66 += Q(0.1875);
+        lift->qVelY = lift->qSpeed;
+        lift->qWorldY += lift->qVelY;
+        lift->qSpeed += Q(0.1875);
     }
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
         bool32 cond = FALSE;
-        Player *p = GET_SP_PLAYER_V0(i);
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C0D4(p)) {
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-                if (lift->unk64 < Q(2)) {
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+                if (lift->angle < Q(2)) {
                     p->qWorldY += Q(8);
                 }
 
-                p->qWorldX += lift->qUnk68;
-                p->qWorldY += lift->qUnk6A;
+                p->qWorldX += lift->qVelX;
+                p->qWorldY += lift->qVelY;
 
-                if (!(p->moveState & MOVESTATE_200) && (sub_801226C(p) < 0)) {
-                    Player_HitWithoutRingsUpdate(p);
+                if (!(p->moveState & MOVE_FLAG_EXITING_ACT) && (Player_ProbeCrushCeiling(p) < 0)) {
+                    PlayerDeath_ApplyDeathState(p);
                 } else {
                     cond = TRUE;
                 }
             }
 
-            res = sub_8020950(s, I(lift->qWorldX), I(lift->qWorldY), p, 1);
+            res = Player_CollideSolidSprite(s, I(lift->qWorldX), I(lift->qWorldY), p, 1);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
@@ -181,98 +181,98 @@ void Task_803DED0(void)
         }
     }
 
-    UpdateAnimOrDestroy();
+    SlowChaosLift_DisplayOrDestroy();
 }
 
 // TODO_ Fix fakematch
-void Task_803E0D8(void)
+void SlowChaosLift_TaskSlide(void)
 {
-    SlowChaosLift *lift = TASK_DATA(gCurTask);
-    Sprite *s = &lift->s;
-    s32 r4 = I((lift->unk64 + Q(0.5)) & ONE_CYCLE);
+    SlowChaosLiftEntity *lift = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &lift->s;
+    s32 quadrant = I((lift->angle + Q(0.5)) & TRIG_INDEX_MASK);
     u8 arr[4];
     s16 i;
 
 #ifndef NON_MATCHING
-    register s32 r0 asm("r0") = r4;
-    register s32 r1 asm("r1");
-    register s32 r2 asm("r2");
+    register s32 quadrantCopy asm("r0") = quadrant;
+    register s32 qSnapDistance asm("r1");
+    register s32 surfaceDistance asm("r2");
 #else
-    s32 r0 = r4;
-    s32 r1;
-    s32 r2;
+    s32 quadrantCopy = quadrant;
+    s32 qSnapDistance;
+    s32 surfaceDistance;
 #endif
 
-    switch (r0) {
+    switch (quadrantCopy) {
         case 0: {
-            r2 = SA2_LABEL(sub_801E4E4)(I(lift->qWorldY), I(lift->qWorldX), 0, +8, arr, sa2__sub_801EE64);
+            surfaceDistance = Terrain_ScanSurfaceDistance(I(lift->qWorldY), I(lift->qWorldX), 0, +8, arr, Terrain_ProbeTileAngleAlongY);
         } break;
 
         case 1: {
-            r2 = SA2_LABEL(sub_801E4E4)(I(lift->qWorldX), I(lift->qWorldY), 0, -8, arr, sa2__sub_801ED24);
+            surfaceDistance = Terrain_ScanSurfaceDistance(I(lift->qWorldX), I(lift->qWorldY), 0, -8, arr, Terrain_ProbeTileAngleAlongX);
         } break;
 
         case 2: {
-            r2 = SA2_LABEL(sub_801E4E4)(I(lift->qWorldY), I(lift->qWorldX), 0, -8, arr, sa2__sub_801EE64);
+            surfaceDistance = Terrain_ScanSurfaceDistance(I(lift->qWorldY), I(lift->qWorldX), 0, -8, arr, Terrain_ProbeTileAngleAlongY);
         } break;
 
         case 3: {
-            r2 = SA2_LABEL(sub_801E4E4)(I(lift->qWorldX), I(lift->qWorldY), 0, +8, arr, sa2__sub_801ED24);
+            surfaceDistance = Terrain_ScanSurfaceDistance(I(lift->qWorldX), I(lift->qWorldY), 0, +8, arr, Terrain_ProbeTileAngleAlongX);
         } break;
     }
 
-    r0 = r4;
-    switch (r0) {
+    quadrantCopy = quadrant;
+    switch (quadrantCopy) {
         case 0: {
-            r1 = Q(r2);
-            lift->qWorldY += r1;
+            qSnapDistance = Q(surfaceDistance);
+            lift->qWorldY += qSnapDistance;
         } break;
 
         case 1: {
-            r1 = Q(r2);
-            lift->qWorldX -= r1;
+            qSnapDistance = Q(surfaceDistance);
+            lift->qWorldX -= qSnapDistance;
         } break;
 
         case 2: {
-            r1 = Q(r2);
-            lift->qWorldY -= r1;
+            qSnapDistance = Q(surfaceDistance);
+            lift->qWorldY -= qSnapDistance;
         } break;
 
         case 3: {
-            r1 = Q(r2);
-            lift->qWorldX += r1;
+            qSnapDistance = Q(surfaceDistance);
+            lift->qWorldX += qSnapDistance;
         } break;
     }
 
-    lift->unk64 = arr[0] * 4;
-    lift->qUnk66 = Q(1.25);
+    lift->angle = arr[0] * 4;
+    lift->qSpeed = Q(1.25);
 
-    lift->qUnk68 = (COS(lift->unk64) * lift->qUnk66) >> 14;
-    lift->qUnk6A = (SIN(lift->unk64) * lift->qUnk66) >> 14;
+    lift->qVelX = (COS(lift->angle) * lift->qSpeed) >> 14;
+    lift->qVelY = (SIN(lift->angle) * lift->qSpeed) >> 14;
 
-    lift->qWorldX += lift->qUnk68;
-    lift->qWorldY += lift->qUnk6A;
+    lift->qWorldX += lift->qVelX;
+    lift->qWorldY += lift->qVelY;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
         bool32 cond = FALSE;
-        Player *p = GET_SP_PLAYER_V0(i);
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
         u32 res;
 
-        if (!sub_802C0D4(p)) {
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
                 p->qWorldY += Q(2);
 
-                p->qWorldX += lift->qUnk68;
-                p->qWorldY += lift->qUnk6A;
+                p->qWorldX += lift->qVelX;
+                p->qWorldY += lift->qVelY;
 
-                if (sub_801226C(p) < 0) {
-                    Player_HitWithoutRingsUpdate(p);
+                if (Player_ProbeCrushCeiling(p) < 0) {
+                    PlayerDeath_ApplyDeathState(p);
                 } else {
                     cond = TRUE;
                 }
             }
 
-            res = sub_8020950(s, I(lift->qWorldX), I(lift->qWorldY), p, 1);
+            res = Player_CollideSolidSprite(s, I(lift->qWorldX), I(lift->qWorldY), p, 1);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
@@ -286,57 +286,57 @@ void Task_803E0D8(void)
         }
     }
 
-    UpdateAnimOrDestroy();
+    SlowChaosLift_DisplayOrDestroy();
 }
 
-static void UpdateAnimOrDestroy(void)
+static void SlowChaosLift_DisplayOrDestroy(void)
 {
-    SlowChaosLift *lift = TASK_DATA(gCurTask);
-    MapEntity *me = lift->base.me;
-    Sprite *s, *s2;
+    SlowChaosLiftEntity *lift = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = lift->base.placement;
+    SpriteInstance *s, *s2;
     s32 screenX, screenY;
     s16 i;
 
-    screenX = I(lift->qWorldX) - gCamera.x;
-    screenY = I(lift->qWorldY) - gCamera.y;
+    screenX = I(lift->qWorldX) - gCameraState.x;
+    screenY = I(lift->qWorldY) - gCameraState.y;
 
-    if (!IsScreenPtActive128px(screenX, screenY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
+    if (!EntitiesManager_IsScreenPosInWideMargin(screenX, screenY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-#ifdef BUG_FIX
+#ifdef APPLY_ORIGINAL_BUGFIXES
             s = &lift->s;
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
 
-            s2 = &lift->s2;
-            ResolvePlayerSpriteCollision(s2, p);
+            s2 = &lift->sprMirroredHalf;
+            PlayerCollision_DetachFromSprite(s2, p);
 #else
-            // BUG: ResolvePlayerSpriteCollision gets called with an uninitialized Sprite pointer without the fix
-            ResolvePlayerSpriteCollision(s, p);
+            // BUG: PlayerCollision_DetachFromSprite gets called with an uninitialized SpriteInstance pointer without the fix
+            PlayerCollision_DetachFromSprite(s, p);
 #endif
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, lift->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, lift->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
         s = &lift->s;
 
         s->x = screenX;
         s->y = screenY;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
 
-        s = &lift->s2;
+        s = &lift->sprMirroredHalf;
         s->x = screenX;
         s->y = screenY;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_SlowChaosLift(struct Task *t)
+void SlowChaosLift_OnDestroy(struct TaskNode *t)
 {
-    SlowChaosLift *lift = TASK_DATA(t);
-    VramFree(lift->s.tiles);
+    SlowChaosLiftEntity *lift = TASK_PAYLOAD(t);
+    VramHeap_Release(lift->s.tiles);
 }

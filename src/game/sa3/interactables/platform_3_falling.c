@@ -16,78 +16,78 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite sprites[4];
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance sprites[4];
     /* 0xAC */ void *tiles;
-    /* 0xB0 */ u8 unkB0;
-    /* 0xB1 */ u8 unkB1;
+    /* 0xB0 */ u8 reservedB0;
+    /* 0xB1 */ u8 forwardDirection;
     /* 0xB2 */ u16 timer;
-    /* 0xB4 */ s16 unkB4[4];
-    /* 0xBC */ s16 unkBC[4];
-} PlatformMaybeFalling; /* 0xC4 */
+    /* 0xB4 */ s16 offsetsX[4];
+    /* 0xBC */ s16 offsetsY[4];
+} PlatformTreadEntity; /* 0xC4 */
 
-void Task_PlatformMaybeFalling(void);
-void sub_8042EA8(PlatformMaybeFalling *platform);
-void sub_8042F10(void);
-void TaskDestructor_PlatformMaybeFalling(struct Task *t);
+void PlatformTread_TaskRun(void);
+void PlatformTread_InitSprites(PlatformTreadEntity *platform);
+void PlatformTread_DisplayOrDestroy(void);
+void PlatformTread_OnDestroy(struct TaskNode *t);
 
-void CreateEntity_PlatformMaybeFalling(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void PlatformTread_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_PlatformMaybeFalling, sizeof(PlatformMaybeFalling), 0x2100, 0, TaskDestructor_PlatformMaybeFalling);
-    PlatformMaybeFalling *platform = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(PlatformTread_TaskRun, sizeof(PlatformTreadEntity), 0x2100, 0, PlatformTread_OnDestroy);
+    PlatformTreadEntity *platform = TASK_PAYLOAD(t);
 
     platform->base.regionX = regionX;
     platform->base.regionY = regionY;
-    platform->base.me = me;
-    platform->base.meX = me->x;
+    platform->base.placement = me;
+    platform->base.savedPlacementX = me->x;
     platform->base.id = id;
 
-    platform->unkB0 = 2;
-    platform->unkB1 = GetBit(me->d.uData[4], 7);
+    platform->reservedB0 = 2;
+    platform->forwardDirection = BIT_EXTRACT(me->params.rawParams[4], 7);
     platform->timer = 0;
-    platform->unkB4[0] = +40;
-    platform->unkBC[0] = +18;
-    platform->unkB4[1] = +40;
-    platform->unkBC[1] = -24;
-    platform->unkB4[2] = -40;
-    platform->unkBC[2] = +18;
-    platform->unkB4[3] = -40;
-    platform->unkBC[3] = -24;
+    platform->offsetsX[0] = +40;
+    platform->offsetsY[0] = +18;
+    platform->offsetsX[1] = +40;
+    platform->offsetsY[1] = -24;
+    platform->offsetsX[2] = -40;
+    platform->offsetsY[2] = +18;
+    platform->offsetsX[3] = -40;
+    platform->offsetsY[3] = -24;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_8042EA8(platform);
+    PlatformTread_InitSprites(platform);
 }
 
-void Task_PlatformMaybeFalling(void)
+void PlatformTread_TaskRun(void)
 {
-    PlatformMaybeFalling *platform = TASK_DATA(gCurTask);
-    MapEntity *me = platform->base.me;
+    PlatformTreadEntity *platform = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = platform->base.placement;
     s16 worldX, worldY;
     s16 i, pid;
 
-    worldX = TO_WORLD_POS(platform->base.meX, platform->base.regionX);
-    worldY = TO_WORLD_POS(me->y, platform->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(platform->base.savedPlacementX, platform->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, platform->base.regionY);
 
     platform->timer = gStageData.timer & 0x1FF;
 
     for (i = 0; i < 4; i++) {
         // _08042C76_loop
-        Sprite *s;
+        SpriteInstance *s;
 #ifndef NON_MATCHING
         // TODO: Fake-match (pin muls/asrs regs and keep sl/sb/r8 allocation priority)
-        s32 r3 = (s16)(platform->timer + (i << 7)) & 0x1FF;
+        s32 loopPhase = (s16)(platform->timer + (i << 7)) & 0x1FF;
 #else
-        s32 r3 = (platform->timer + (i << 7)) & 0x1FF;
+        s32 loopPhase = (platform->timer + (i << 7)) & 0x1FF;
 #endif
-        s16 sb = platform->unkB4[i];
-        s16 r8 = platform->unkBC[i];
+        s16 moveX = platform->offsetsX[i];
+        s16 moveY = platform->offsetsY[i];
         u16 index;
 
-        r3 &= 0x1FF;
+        loopPhase &= 0x1FF;
 
-        if (r3 < 0x40) {
-            index = r3;
+        if (loopPhase < 0x40) {
+            index = loopPhase;
             index *= 8;
 #ifndef NON_MATCHING
             // TODO: Fake-match
@@ -96,24 +96,24 @@ void Task_PlatformMaybeFalling(void)
                 register s32 v asm("r1");
                 c *= 22;
                 v = c >> 14;
-                platform->unkBC[i] = -4 - v;
+                platform->offsetsY[i] = -4 - v;
             }
             {
                 register s32 c asm("r0") = SIN(index);
                 register s32 v asm("r1");
                 c *= 22;
                 v = c >> 14;
-                platform->unkB4[i] = -0x60 - v;
+                platform->offsetsX[i] = -0x60 - v;
             }
 #else
-            platform->unkBC[i] = -4 - ((COS(index) * 22) >> 14);
-            platform->unkB4[i] = -0x60 - ((SIN(index) * 22) >> 14);
+            platform->offsetsY[i] = -4 - ((COS(index) * 22) >> 14);
+            platform->offsetsX[i] = -0x60 - ((SIN(index) * 22) >> 14);
 #endif
-        } else if (r3 < 0x100) {
-            platform->unkB4[i] = r3 - 0xA0;
-            platform->unkBC[i] = 18;
-        } else if (r3 < 0x140) {
-            index = (r3 - 0xC0);
+        } else if (loopPhase < 0x100) {
+            platform->offsetsX[i] = loopPhase - 0xA0;
+            platform->offsetsY[i] = 18;
+        } else if (loopPhase < 0x140) {
+            index = (loopPhase - 0xC0);
             index *= 8;
 #ifndef NON_MATCHING
             // TODO: Fake-match
@@ -122,60 +122,60 @@ void Task_PlatformMaybeFalling(void)
                 register s32 v asm("r1");
                 c *= 22;
                 v = c >> 14;
-                platform->unkBC[i] = -4 - v;
+                platform->offsetsY[i] = -4 - v;
             }
             {
                 register s32 c asm("r0") = SIN(index);
                 register s32 v asm("r1");
                 c *= 22;
                 v = c >> 14;
-                platform->unkB4[i] = 0x60 - v;
+                platform->offsetsX[i] = 0x60 - v;
             }
 #else
-            platform->unkBC[i] = -4 - ((COS(index) * 22) >> 14);
-            platform->unkB4[i] = 0x60 - ((SIN(index) * 22) >> 14);
+            platform->offsetsY[i] = -4 - ((COS(index) * 22) >> 14);
+            platform->offsetsX[i] = 0x60 - ((SIN(index) * 22) >> 14);
 #endif
         } else {
             // _08042D50
-            platform->unkB4[i] = 0x1A0 - r3;
-            platform->unkBC[i] = -26;
+            platform->offsetsX[i] = 0x1A0 - loopPhase;
+            platform->offsetsY[i] = -26;
         }
 
 #ifndef NON_MATCHING
         // TODO: Fake-match
-        asm("" :: "r"(platform->unkB4));
+        asm("" :: "r"(platform->offsetsX));
 #endif
-        if (platform->unkB1 == 0) {
-            NEGATE(platform->unkB4[i]);
+        if (platform->forwardDirection == 0) {
+            FLIP_SIGN(platform->offsetsX[i]);
         }
 
 #ifndef NON_MATCHING
         // TODO: Fake-match
-        asm("" :: "r"(sb));
+        asm("" :: "r"(moveX));
 #endif
-        sb -= platform->unkB4[i];
+        moveX -= platform->offsetsX[i];
 #ifndef NON_MATCHING
         // TODO: Fake-match
-        asm("" :: "r"(r8));
+        asm("" :: "r"(moveY));
 #endif
-        r8 -= platform->unkBC[i];
+        moveY -= platform->offsetsY[i];
 
         s = &platform->sprites[i];
-        for (pid = 0; pid < NUM_SINGLE_PLAYER_CHARS; pid++) {
-            Player *p = GET_SP_PLAYER_V0(pid);
+        for (pid = 0; pid < SOLO_TEAM_SIZE; pid++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_A(pid);
 
-            if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
+            if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
                 s32 res;
 
-                if (!sub_802C0D4(p)) {
-                    if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-                        p->qWorldX -= Q(sb);
+                if (!EntitiesManager_IsPlayerIntangible(p)) {
+                    if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+                        p->qWorldX -= Q(moveX);
                         p->qWorldY += Q(4);
-                        p->qWorldY -= Q(r8);
+                        p->qWorldY -= Q(moveY);
                     }
                     // _08042E32
 
-                    res = sub_8020950(s, platform->unkB4[i] + worldX, platform->unkBC[i] + worldY, p, 0);
+                    res = Player_CollideSolidSprite(s, platform->offsetsX[i] + worldX, platform->offsetsY[i] + worldY, p, 0);
 
                     if (res & 0x10000) {
                         p->qWorldY += Q_8_8(res);
@@ -185,90 +185,90 @@ void Task_PlatformMaybeFalling(void)
         }
     }
 
-    sub_8042F10();
+    PlatformTread_DisplayOrDestroy();
 }
 
-void sub_8042EA8(PlatformMaybeFalling *platform)
+void PlatformTread_InitSprites(PlatformTreadEntity *platform)
 {
     s16 i;
-    platform->tiles = ALLOC_TILES(ANIM_PLATFORM_3_0);
+    platform->tiles = ANIM_VRAM_RESERVE(ANIMATION_PLATFORM_3_0);
 
     for (i = 0; i < (s32)ARRAY_COUNT(platform->sprites); i++) {
-        Sprite *s = &platform->sprites[i];
+        SpriteInstance *s = &platform->sprites[i];
         s->tiles = platform->tiles;
-        s->anim = ANIM_PLATFORM_3_0;
+        s->animId = ANIMATION_PLATFORM_3_0;
         s->variant = 0;
-        s->oamFlags = SPRITE_OAM_ORDER(24);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-        s->palId = 0;
-        s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-        UpdateSpriteAnimation(s);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+        SpriteAnim_Step(s);
     }
 }
 
-void sub_8042F10(void)
+void PlatformTread_DisplayOrDestroy(void)
 {
-    bool32 sb = TRUE;
-    PlatformMaybeFalling *platform = TASK_DATA(gCurTask);
-    MapEntity *me = platform->base.me;
+    bool32 allInactive = TRUE;
+    PlatformTreadEntity *platform = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = platform->base.placement;
     s16 worldX, worldY;
     s16 screenX, screenY;
     s16 i, j, k;
 
-    worldX = TO_WORLD_POS(platform->base.meX, platform->base.regionX);
-    worldY = TO_WORLD_POS(me->y, platform->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(platform->base.savedPlacementX, platform->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, platform->base.regionY);
 
-    sb = (IsWorldPtActive(worldX, worldY) == sb) ? FALSE : TRUE;
+    allInactive = (EntitiesManager_IsWorldPosInRange(worldX, worldY) == allInactive) ? FALSE : TRUE;
 
-    screenX = worldX - gCamera.x;
-    screenY = worldY - gCamera.y;
+    screenX = worldX - gCameraState.x;
+    screenY = worldY - gCameraState.y;
 
     for (i = 0; i < (s32)ARRAY_COUNT(platform->sprites); i++) {
-        Sprite *s = &platform->sprites[i];
-        s->x = platform->unkB4[i] + screenX;
-        s->y = platform->unkBC[i] + screenY;
+        SpriteInstance *s = &platform->sprites[i];
+        s->x = platform->offsetsX[i] + screenX;
+        s->y = platform->offsetsY[i] + screenY;
 
-        if (IsScreenPtActive128px(s->x, s->y) == TRUE) {
-            UpdateSpriteAnimation(s);
+        if (EntitiesManager_IsScreenPosInWideMargin(s->x, s->y) == TRUE) {
+            SpriteAnim_Step(s);
 
-            for (k = 0; k < NUM_SINGLE_PLAYER_CHARS; k++) {
+            for (k = 0; k < SOLO_TEAM_SIZE; k++) {
                 if (k != 0) {
-                    SPRITE_FLAG_SET(s, X_FLIP);
+                    FRAME_BIT_RAISE(s, X_FLIP);
                 } else {
-                    SPRITE_FLAG_CLEAR(s, X_FLIP);
+                    FRAME_BIT_LOWER(s, X_FLIP);
                 }
 
-                DisplaySprite(s);
+                SpriteDraw_Emit(s);
             }
 
-            sb = FALSE;
+            allInactive = FALSE;
         }
     }
 
-    if (sb) {
-        for (j = 0; j < NUM_SINGLE_PLAYER_CHARS; j++) {
-            Player *p = GET_SP_PLAYER_V1(j);
+    if (allInactive) {
+        for (j = 0; j < SOLO_TEAM_SIZE; j++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(j);
             s16 i;
 
             for (i = 0; i < (s32)ARRAY_COUNT(platform->sprites); i++) {
-                Sprite *s = &platform->sprites[i];
+                SpriteInstance *s = &platform->sprites[i];
 
-                ResolvePlayerSpriteCollision(s, p);
+                PlayerCollision_DetachFromSprite(s, p);
             }
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, platform->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, platform->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-void TaskDestructor_PlatformMaybeFalling(struct Task *t)
+void PlatformTread_OnDestroy(struct TaskNode *t)
 {
-    PlatformMaybeFalling *platform = TASK_DATA(t);
-    VramFree(platform->tiles);
+    PlatformTreadEntity *platform = TASK_PAYLOAD(t);
+    VramHeap_Release(platform->tiles);
 }

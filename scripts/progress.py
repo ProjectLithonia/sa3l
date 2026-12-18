@@ -13,8 +13,8 @@ def collect_non_matching_funcs():
             if file.endswith('.c'):
                 with open(os.path.join(root, file), 'r') as f:
                     data = f.read()
-                    # Find all NONMATCH and ASM_FUNC macros
-                    for match in re.findall(r'(NONMATCH|ASM_FUNC)\(".*",\W*\w*\W*(\w*).*\)', data):
+                    # Find all C_OR_ASM_FUNC and ASM_STUB_FUNC macros
+                    for match in re.findall(r'(C_OR_ASM_FUNC|ASM_STUB_FUNC)\(".*",\W*\w*\W*(\w*).*\)', data):
                         result.append(match)
     return result
 
@@ -107,9 +107,9 @@ def main():
         # Remove all non matching funcs from count
         non_matching_funcs = [x[1] for x in funcs]
     else:
-        # Only remove ASM_FUNC functions from count
+        # Only remove ASM_STUB_FUNC functions from count
         for func in funcs:
-            if func[0] == 'ASM_FUNC':
+            if func[0] == 'ASM_STUB_FUNC':
                 non_matching_funcs.append(func[1])
 
     (src, asm, src_data, data) = parse_map(non_matching_funcs)

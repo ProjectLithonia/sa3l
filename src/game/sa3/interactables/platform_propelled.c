@@ -14,53 +14,53 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ u8 filler34[0x8];
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ u8 pad34[0x8];
     /* 0x3C */ s32 qWorldX;
     /* 0x40 */ s32 qWorldY;
-    /* 0x44 */ s32 unk44;
-    /* 0x48 */ s16 unk48;
-    /* 0x4A */ s16 unk4A;
-} PlatformPropelled; /* size: 0x4C */
+    /* 0x44 */ s32 qSpeedY;
+    /* 0x48 */ s16 thrust;
+    /* 0x4A */ s16 boostTimer;
+} PlatformPropelledEntity; /* size: 0x4C */
 
-void Task_PlatformPropelled(void);
-void TaskDestructor_PlatformPropelled(struct Task *t);
-void sub_8042930(void);
-void sub_80429D0(void);
-static void InitSprite(Sprite *);
+void PlatformPropelled_TaskThrust(void);
+void PlatformPropelled_OnDestroy(struct TaskNode *t);
+void PlatformPropelled_UpdateHeight(void);
+void PlatformPropelled_DisplayOrDestroy(void);
+static void PlatformPropelled_InitSprite(SpriteInstance *);
 
-void CreateEntity_PlatformPropelled(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void PlatformPropelled_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_PlatformPropelled, sizeof(PlatformPropelled), 0x2100, 0, TaskDestructor_PlatformPropelled);
-    PlatformPropelled *platform = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(PlatformPropelled_TaskThrust, sizeof(PlatformPropelledEntity), 0x2100, 0, PlatformPropelled_OnDestroy);
+    PlatformPropelledEntity *platform = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     platform->base.regionX = regionX;
     platform->base.regionY = regionY;
-    platform->base.me = me;
-    platform->base.meX = me->x;
+    platform->base.placement = me;
+    platform->base.savedPlacementX = me->x;
     platform->base.id = id;
 
-    platform->qWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    platform->qWorldY = Q(TO_WORLD_POS(me->y, regionY));
-    platform->unk44 = 0;
-    platform->unk48 = 0;
-    platform->unk4A = 0;
+    platform->qWorldX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    platform->qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
+    platform->qSpeedY = 0;
+    platform->thrust = 0;
+    platform->boostTimer = 0;
 
     s = &platform->s;
     s->x = I(platform->qWorldX);
     s->y = I(platform->qWorldY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprite(s);
+    PlatformPropelled_InitSprite(s);
 }
 
-void Task_PlatformPropelled(void)
+void PlatformPropelled_TaskThrust(void)
 {
-    PlatformPropelled *platform = TASK_DATA(gCurTask);
-    Sprite *s = &platform->s;
+    PlatformPropelledEntity *platform = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &platform->s;
     s32 qWorldX, qWorldY;
     u32 res;
     s16 i;
@@ -68,60 +68,60 @@ void Task_PlatformPropelled(void)
     qWorldX = platform->qWorldX;
     qWorldY = platform->qWorldY;
 
-    sub_8042930();
+    PlatformPropelled_UpdateHeight();
 
     qWorldX -= platform->qWorldX;
     qWorldY -= platform->qWorldY;
 
-    if (platform->unk4A != 0) {
-        platform->unk4A--;
+    if (platform->boostTimer != 0) {
+        platform->boostTimer--;
     }
 
-    if (platform->unk4A > 30) {
-        platform->unk48 = 40;
+    if (platform->boostTimer > 30) {
+        platform->thrust = 40;
     } else {
-        if (platform->unk48 != 0) {
-            platform->unk48--;
+        if (platform->thrust != 0) {
+            platform->thrust--;
         }
     }
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) && !sub_802C0D4(p)) {
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+        if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) && !EntitiesManager_IsPlayerIntangible(p)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
                 p->qWorldX -= qWorldX;
                 p->qWorldY += Q(4) - qWorldY;
             }
 
-            if (platform->unk4A == 0) {
-                if ((p->moveState & MOVESTATE_IN_AIR) && (p->qSpeedAirY > 0)) {
-                    res = sub_8020874(s, I(platform->qWorldX), I(platform->qWorldY), 1, p, 0, 1);
+            if (platform->boostTimer == 0) {
+                if ((p->moveState & MOVE_FLAG_IN_AIR) && (p->qSpeedAirY > 0)) {
+                    res = Player_GetSpriteHitboxContact(s, I(platform->qWorldX), I(platform->qWorldY), 1, p, 0, 1);
 
                     if (res & 0x10000) {
-                        sub_8003DF0(SE_PROPELLER_BUTTON);
+                        StageAudio_PlaySong(SFX_PROPELLER_BUTTON);
 
                         p->qWorldY += Q_8_8(res);
-                        platform->unk4A = 60;
+                        platform->boostTimer = 60;
 
                         p->qSpeedAirY = -Q(3.046875);
-                        sub_8016F28(p);
+                        PlayerTag_AbortCharge(p);
 
-                        SetPlayerCallback(p, Player_800DB30);
+                        PlayerState_AssignHandler(p, Player_EnterSpinFall);
                     }
                 }
 
-                if ((p->charFlags.anim0 == 168) || (p->charFlags.anim0 == 184) || (p->charFlags.anim0 == 204)
-                    || ((p->charFlags.anim0 == 213) && p->charFlags.state1 == 1) || (p->charFlags.anim0 == 230)
-                    || (p->charFlags.anim0 == 254) || (p->charFlags.anim0 == 255)) {
-                    if (sub_8020874(s, I(platform->qWorldX), I(platform->qWorldY), 1, p, 1, 1)) {
-                        sub_8003DF0(SE_PROPELLER_BUTTON);
-                        platform->unk4A = 60;
+                if ((p->identityBits.animState == PAS_SONIC_HAMMER_ATTACK) || (p->identityBits.animState == PAS_CREAM_HAMMER_ATTACK) || (p->identityBits.animState == PAS_TAILS_HAMMER_ATTACK)
+                    || ((p->identityBits.animState == PAS_TAILS_ATTACK_FLY) && p->identityBits.animPattern == 1) || (p->identityBits.animState == PAS_KNUCKLES_HAMMER_ATTACK)
+                    || (p->identityBits.animState == PAS_AMY_HAMMER_ATTACK) || (p->identityBits.animState == PAS_AMY_BIG_HAMMER_ATTACK)) {
+                    if (Player_GetSpriteHitboxContact(s, I(platform->qWorldX), I(platform->qWorldY), 1, p, 1, 1)) {
+                        StageAudio_PlaySong(SFX_PROPELLER_BUTTON);
+                        platform->boostTimer = 60;
                     }
                 }
             }
 
-            res = sub_8020950(s, I(platform->qWorldX), I(platform->qWorldY), p, 0);
+            res = Player_CollideSolidSprite(s, I(platform->qWorldX), I(platform->qWorldY), p, 0);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
@@ -129,16 +129,16 @@ void Task_PlatformPropelled(void)
                 p->qWorldY += Q_8_8(res) + Q(1);
                 p->qSpeedAirY = 0;
 
-                if (sub_8012368(p) < 0) {
-                    if (!sub_802C080(p)) {
-                        Player_HitWithoutRingsUpdate(p);
+                if (Player_ProbeCrushFloor(p) < 0) {
+                    if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                        PlayerDeath_ApplyDeathState(p);
                     }
                 } else {
-                    if ((p->charFlags.anim0 == 238) || (p->charFlags.anim0 == 239) || (p->charFlags.anim0 == 244)
-                        || (p->charFlags.anim0 == 245)) {
-                        Player_8012FE0(p);
-                        p->charFlags.anim0 = 24;
-                        Player_800DAF4(p);
+                    if ((p->identityBits.animState == PAS_KNUCKLES_WALL_GRAB) || (p->identityBits.animState == PAS_KNUCKLES_WALL_CLIMB) || (p->identityBits.animState == PAS_KNUCKLES_WALL_SPIN_DASH)
+                        || (p->identityBits.animState == PAS_KNUCKLES_WALL_CLIMB_OVER)) {
+                        Player_SetStandingHitbox(p);
+                        p->identityBits.animState = PAS_FALL;
+                        Player_EnterFall(p);
                     }
                 }
             }
@@ -151,28 +151,28 @@ void Task_PlatformPropelled(void)
         }
     }
 
-    sub_80429D0();
+    PlatformPropelled_DisplayOrDestroy();
 }
 
-void sub_8042930(void)
+void PlatformPropelled_UpdateHeight(void)
 {
-    PlatformPropelled *platform = TASK_DATA(gCurTask);
+    PlatformPropelledEntity *platform = TASK_PAYLOAD(gRunningTask);
     s32 qOriginY, qHighestY;
 
-    qOriginY = QS(TO_WORLD_POS(platform->base.me->y, platform->base.regionY));
+    qOriginY = FIXED_SHL_SHORT(WORLD_FROM_REGION_TILE(platform->base.placement->y, platform->base.regionY));
     qHighestY = qOriginY - Q(192);
 
-    platform->unk44 -= platform->unk48;
+    platform->qSpeedY -= platform->thrust;
 
-    if (platform->unk44 < -Q(1)) {
-        platform->unk44 = -Q(1);
+    if (platform->qSpeedY < -Q(1)) {
+        platform->qSpeedY = -Q(1);
     }
 
-    if (platform->unk44 < Q(8)) {
-        platform->unk44 += Q(16. / 256.);
+    if (platform->qSpeedY < Q(8)) {
+        platform->qSpeedY += Q(16. / 256.);
     }
 
-    platform->qWorldY += platform->unk44;
+    platform->qWorldY += platform->qSpeedY;
 
     if (platform->qWorldY < qHighestY) {
         platform->qWorldY = qHighestY;
@@ -180,74 +180,74 @@ void sub_8042930(void)
 
     if (platform->qWorldY > qOriginY) {
         platform->qWorldY = qOriginY;
-        platform->unk44 = 0;
+        platform->qSpeedY = 0;
     }
 
-    if ((platform->unk44 < 0) || (platform->unk48 != 0)) {
+    if ((platform->qSpeedY < 0) || (platform->thrust != 0)) {
         platform->s.variant = 1;
     } else {
         platform->s.variant = 0;
     }
 }
 
-void sub_80429D0(void)
+void PlatformPropelled_DisplayOrDestroy(void)
 {
-    PlatformPropelled *platform = TASK_DATA(gCurTask);
-    Sprite *s = &platform->s;
-    MapEntity *me = platform->base.me;
+    PlatformPropelledEntity *platform = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &platform->s;
+    EntityPlacement *me = platform->base.placement;
     s16 worldX, worldY;
     s32 screenX, screenY;
     s16 i;
 
-    worldX = TO_WORLD_POS(platform->base.meX, platform->base.regionX);
-    worldY = TO_WORLD_POS(me->y, platform->base.regionY);
-    screenX = I(platform->qWorldX) - gCamera.x;
+    worldX = WORLD_FROM_REGION_TILE(platform->base.savedPlacementX, platform->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, platform->base.regionY);
+    screenX = I(platform->qWorldX) - gCameraState.x;
     s->x = screenX;
-    screenY = I(platform->qWorldY) - gCamera.y;
+    screenY = I(platform->qWorldY) - gCameraState.y;
     s->y = screenY;
 
-    if (!sub_802C140(worldX, worldY, s->x, s->y)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
+    if (!EntitiesManager_IsWorldOrScreenPtActive(worldX, worldY, s->x, s->y)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, platform->base.meX);
+        MARK_PLACEMENT_PENDING(me, platform->base.savedPlacementX);
 
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
-    } else if (IsScreenPtActive32px(s->x, s->y) == TRUE) {
-        UpdateSpriteAnimation(s);
+    } else if (EntitiesManager_IsScreenPosInNarrowMargin(s->x, s->y) == TRUE) {
+        SpriteAnim_Step(s);
 
-        SPRITE_FLAG_SET(s, X_FLIP);
-        DisplaySprite(s);
+        FRAME_BIT_RAISE(s, X_FLIP);
+        SpriteDraw_Emit(s);
 
-        SPRITE_FLAG_CLEAR(s, X_FLIP);
-        DisplaySprite(s);
+        FRAME_BIT_LOWER(s, X_FLIP);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_PlatformPropelled(struct Task *t)
+void PlatformPropelled_OnDestroy(struct TaskNode *t)
 {
-    PlatformPropelled *platform = TASK_DATA(t);
-    VramFree(platform->s.tiles);
+    PlatformPropelledEntity *platform = TASK_PAYLOAD(t);
+    VramHeap_Release(platform->s.tiles);
 }
 
-static void InitSprite(Sprite *s)
+static void PlatformPropelled_InitSprite(SpriteInstance *s)
 {
-    PlatformPropelled *platform = TASK_DATA(gCurTask);
+    PlatformPropelledEntity *platform = TASK_PAYLOAD(gRunningTask);
 
-    s->tiles = ALLOC_TILES(ANIM_PROPELLER_BUTTON_PLATFORM);
-    s->anim = ANIM_PROPELLER_BUTTON_PLATFORM;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_PROPELLER_BUTTON_PLATFORM);
+    s->animId = ANIMATION_PROPELLER_BUTTON_PLATFORM;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(6.0);
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(6.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }

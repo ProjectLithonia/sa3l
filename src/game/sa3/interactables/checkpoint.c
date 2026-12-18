@@ -1,7 +1,7 @@
 #include "global.h"
 #include "malloc_vram.h"
 #include "task.h"
-#include "multi_sio_stuff.h"
+#include "mp_link_sync.h"
 #include "game/game_over.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
@@ -13,76 +13,76 @@
 #include "constants/songs.h"
 
 typedef struct {
-    SpriteBase base;
-    Sprite s;
-    u8 unk34;
-} Checkpoint; /* size: 0x38 */
+    EntitySpawnRef base;
+    SpriteInstance s;
+    u8 checkpointId;
+} CheckpointEntity; /* size: 0x38 */
 
-void Task_Checkpoint(void);
-void TaskDestructor_Checkpoint(struct Task *);
-void sub_8033C0C(Sprite *s, s16 variant);
-void sub_8033C64(void);
+void Checkpoint_TaskWatchPlayers(void);
+void Checkpoint_OnDestroy(struct TaskNode *);
+void Checkpoint_InitSprite(SpriteInstance *s, s16 variant);
+void Checkpoint_RenderOrDespawn(void);
 
-void CreateEntity_Checkpoint(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Checkpoint_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Checkpoint, sizeof(Checkpoint), 0x2100, 0, TaskDestructor_Checkpoint);
-    Checkpoint *checkpoint = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(Checkpoint_TaskWatchPlayers, sizeof(CheckpointEntity), 0x2100, 0, Checkpoint_OnDestroy);
+    CheckpointEntity *checkpoint = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 i;
     s16 variant;
 
     checkpoint->base.regionX = regionX;
     checkpoint->base.regionY = regionY;
-    checkpoint->base.me = me;
-    checkpoint->base.meX = me->x;
+    checkpoint->base.placement = me;
+    checkpoint->base.savedPlacementX = me->x;
     checkpoint->base.id = id;
 
-    i = GetFirstSetBitIndex(me->d.uData[4], 8);
+    i = FIRST_SET_BIT(me->params.rawParams[4], 8);
 
-    checkpoint->unk34 = i + 1;
+    checkpoint->checkpointId = i + 1;
 
     s = &checkpoint->s;
-    s->x = TO_WORLD_POS(me->x, regionX);
-    s->y = TO_WORLD_POS(me->y, regionY);
+    s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+    s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
     variant = 0;
-    if (gStageData.unk21 >= checkpoint->unk34) {
+    if (gStageData.lastCheckpointId >= checkpoint->checkpointId) {
         variant = 1;
     }
-    sub_8033C0C(s, variant);
+    Checkpoint_InitSprite(s, variant);
 }
 
-void Task_Checkpoint(void)
+void Checkpoint_TaskWatchPlayers(void)
 {
-    Checkpoint *checkpoint = TASK_DATA(gCurTask);
-    Sprite *s = &checkpoint->s;
+    CheckpointEntity *checkpoint = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &checkpoint->s;
     s32 worldX, worldY;
     s32 i;
 
     if (s->variant == 0) {
-        MapEntity *me = checkpoint->base.me;
-        worldX = TO_WORLD_POS(checkpoint->base.meX, checkpoint->base.regionX);
-        worldY = TO_WORLD_POS(me->y, checkpoint->base.regionY);
+        EntityPlacement *me = checkpoint->base.placement;
+        worldX = WORLD_FROM_REGION_TILE(checkpoint->base.savedPlacementX, checkpoint->base.regionX);
+        worldY = WORLD_FROM_REGION_TILE(me->y, checkpoint->base.regionY);
 
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V0(i);
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-            if (p->charFlags.someIndex != 2) {
-                if (!sub_802C080(p) && sub_8020700(s, worldX, worldY, 0, p, 0)) {
+            if (p->identityBits.inputSource != 2) {
+                if (!EntitiesManager_IsPlayerOutOfLocalPlay(p) && Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0)) {
                     s->variant = 1;
-                    sub_8003DF0(SE_CHECKPOINT);
+                    StageAudio_PlaySong(SFX_CHECKPOINT);
 
-                    gStageData.unk21 = checkpoint->unk34;
-                    gStageData.unk24 = gStageData.levelTimer;
+                    gStageData.lastCheckpointId = checkpoint->checkpointId;
+                    gStageData.checkpointTime = gStageData.stageClock;
 
-                    gStageData.respawnX = worldX - 16;
-                    gStageData.respawnY = worldY - 12;
+                    gStageData.spawnPosX = worldX - 16;
+                    gStageData.spawnPosY = worldY - 12;
 
-                    if (GAME_MODE_IS_MULTI_PLAYER(CURRENT_GAME_MODE)) {
-                        if (p->charFlags.someIndex == 1) {
-                            sub_80274F4(checkpoint->unk34 & 0x7, gStageData.respawnX, gStageData.respawnY);
+                    if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
+                        if (p->identityBits.inputSource == 1) {
+                            MpSync_QueueCheckpointEvent(checkpoint->checkpointId & 0x7, gStageData.spawnPosX, gStageData.spawnPosY);
                         }
                     }
                 }
@@ -90,80 +90,80 @@ void Task_Checkpoint(void)
         }
     }
 
-    sub_8033C64();
+    Checkpoint_RenderOrDespawn();
 }
 
-void sub_8033C0C(Sprite *s, s16 variant)
+void Checkpoint_InitSprite(SpriteInstance *s, s16 variant)
 {
     u32 tileCount;
     if (variant == 0) {
-        tileCount = MAX_TILES_VARIANT(ANIM_CHECKPOINT, 1);
+        tileCount = ANIM_TILE_BUDGET_VARIANT(ANIMATION_CHECKPOINT, 1);
     } else {
-        tileCount = MAX_TILES_VARIANT(ANIM_CHECKPOINT, 0);
+        tileCount = ANIM_TILE_BUDGET_VARIANT(ANIMATION_CHECKPOINT, 0);
     }
-    s->tiles = VramMalloc(tileCount);
+    s->tiles = VramHeap_Acquire(tileCount);
 
-    s->anim = ANIM_CHECKPOINT;
+    s->animId = ANIMATION_CHECKPOINT;
     s->variant = ((variant == 0) ? 0 : 2);
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void sub_8033C64(void)
+void Checkpoint_RenderOrDespawn(void)
 {
     bool32 isInvisible = FALSE;
-    Checkpoint *checkpoint = TASK_DATA(gCurTask);
-    Sprite *s = &checkpoint->s;
-    MapEntity *me = checkpoint->base.me;
+    CheckpointEntity *checkpoint = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &checkpoint->s;
+    EntityPlacement *me = checkpoint->base.placement;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(checkpoint->base.meX, checkpoint->base.regionX);
-    worldY = TO_WORLD_POS(me->y, checkpoint->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(checkpoint->base.savedPlacementX, checkpoint->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, checkpoint->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        me->x = checkpoint->base.meX;
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        me->x = checkpoint->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (gStageData.unk4 == 1) {
-        if (gStageData.unkBC & 0x1) {
-            s->frameFlags |= SPRITE_FLAG(OBJ_MODE, 1);
+    if (gStageData.stageState == STAGE_STATE_INTRO) {
+        if (gStageData.introObjFlags & INTRO_OBJ_TRANSLUCENT) {
+            s->frameFlags |= FRAME_BIT_FIELD(OBJ_MODE, 1);
         } else {
-            s->frameFlags &= ~SPRITE_FLAG(OBJ_MODE, 1);
+            s->frameFlags &= ~FRAME_BIT_FIELD(OBJ_MODE, 1);
         }
 
-        if (gStageData.unkBC & 0x2) {
+        if (gStageData.introObjFlags & INTRO_OBJ_HIDDEN) {
             isInvisible = TRUE;
         }
     } else {
-        s->frameFlags &= ~SPRITE_FLAG(OBJ_MODE, 1);
+        s->frameFlags &= ~FRAME_BIT_FIELD(OBJ_MODE, 1);
     }
 
-    if ((s16)UpdateSpriteAnimation(s) == ACMD_RESULT__ENDED) {
+    if ((s16)SpriteAnim_Step(s) == ANIM_STEP_FINISHED) {
         if (s->variant == 1) {
             s->variant = 2;
         }
     }
 
     if (!isInvisible) {
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_Checkpoint(struct Task *t)
+void Checkpoint_OnDestroy(struct TaskNode *t)
 {
-    Checkpoint *checkpoint = TASK_DATA(t);
+    CheckpointEntity *checkpoint = TASK_PAYLOAD(t);
 
-    VramFree(checkpoint->s.tiles);
+    VramHeap_Release(checkpoint->s.tiles);
 }

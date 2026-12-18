@@ -15,158 +15,158 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
+    /* 0x00 */ EntitySpawnRef base;
     /* 0x0C */ s32 qWorldX;
     /* 0x10 */ s32 qWorldY;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 unk18;
-    /* 0x1C */ s32 unk1C;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ u8 unk24;
-    /* 0x28 */ Player *chars[NUM_SINGLE_PLAYER_CHARS];
-    /* 0x30 */ Sprite s;
-} IA_095; /* size: 0x58 */
+    /* 0x14 */ s32 qTop;
+    /* 0x18 */ s32 qBottom;
+    /* 0x1C */ s32 qLeft;
+    /* 0x20 */ s32 qRight;
+    /* 0x24 */ u8 playersInsideMask;
+    /* 0x28 */ PlayerActor *trackedPlayers[SOLO_TEAM_SIZE];
+    /* 0x30 */ SpriteInstance s;
+} WaterfallResist; /* size: 0x58 */
 
-void Task_Interactable095(void);
-void TaskDestructor_Interactable095(struct Task *t);
-void sub_80407AC(Sprite *s);
-void sub_8040814(void);
+void WaterfallResist_TaskHoldPlayers(void);
+void WaterfallResist_OnDestroy(struct TaskNode *t);
+void WaterfallResist_InitSprite(SpriteInstance *s);
+void WaterfallResist_Draw(void);
 
-void CreateEntity_WaterfallResist(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void WaterfallResist_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Interactable095, sizeof(IA_095), 0x2100, 0, TaskDestructor_Interactable095);
-    IA_095 *ia = TASK_DATA(t);
-    Sprite *s = &ia->s;
-    Player *p;
+    struct TaskNode *t = Tasks_Spawn(WaterfallResist_TaskHoldPlayers, sizeof(WaterfallResist), 0x2100, 0, WaterfallResist_OnDestroy);
+    WaterfallResist *ia = TASK_PAYLOAD(t);
+    SpriteInstance *s = &ia->s;
+    PlayerActor *p;
 
     ia->base.regionX = regionX;
     ia->base.regionY = regionY;
-    ia->base.me = me;
-    ia->base.unk8 = me->x;
-    ia->base.unk9 = id;
+    ia->base.placement = me;
+    ia->base.meXAlt = me->x;
+    ia->base.idAlt = id;
 
-    ia->qWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    ia->qWorldY = Q(TO_WORLD_POS(me->y, regionY));
+    ia->qWorldX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    ia->qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
 
-    ia->unk1C = ia->qWorldX + Q(me->d.sData[0] * TILE_WIDTH);
-    ia->unk20 = ia->unk1C + Q(me->d.uData[2] * TILE_WIDTH);
-    ia->unk14 = ia->qWorldY + Q(me->d.sData[1] * TILE_WIDTH);
-    ia->unk18 = ia->unk14 + Q(me->d.uData[3] * TILE_WIDTH);
+    ia->qLeft = ia->qWorldX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    ia->qRight = ia->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
+    ia->qTop = ia->qWorldY + Q(me->params.signedParams[1] * TILE_WIDTH);
+    ia->qBottom = ia->qTop + Q(me->params.rawParams[3] * TILE_WIDTH);
 
-    ia->unk24 = 0;
+    ia->playersInsideMask = 0;
 
     p = &gPlayers[gStageData.playerIndex];
-    ia->chars[0] = p;
-    ia->chars[1] = &gPlayers[p->charFlags.partnerIndex];
+    ia->trackedPlayers[0] = p;
+    ia->trackedPlayers[1] = &gPlayers[p->identityBits.partnerIndex];
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_80407AC(s);
+    WaterfallResist_InitSprite(s);
 }
 
 // TODO: Remove goto
-void Task_Interactable095(void)
+void WaterfallResist_TaskHoldPlayers(void)
 {
-    IA_095 *ia = TASK_DATA(gCurTask);
-    MapEntity *me = ia->base.me;
+    WaterfallResist *ia = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = ia->base.placement;
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = ia->chars[i];
-        if (p->charFlags.someIndex == 1 || p->charFlags.someIndex == 2 || p->charFlags.someIndex == 4) {
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = ia->trackedPlayers[i];
+        if (p->identityBits.inputSource == 1 || p->identityBits.inputSource == 2 || p->identityBits.inputSource == 4) {
 
-            if (!sub_802C080(p)) {
-                if ((p->callback != Player_8008A8C) && (p->callback != Player_800ED80)) {
-                    if ((ia->unk1C < p->qWorldX) && (ia->unk20 > p->qWorldX) && (ia->unk14 < p->qWorldY) && (ia->unk18 > p->qWorldY)) {
+            if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                if ((p->stateFn != PlayerMp_StateTeleportAwaitSync) && (p->stateFn != PlayerMp_StateTeleportCountdown)) {
+                    if ((ia->qLeft < p->qWorldX) && (ia->qRight > p->qWorldX) && (ia->qTop < p->qWorldY) && (ia->qBottom > p->qWorldY)) {
                         p->qSpeedAirX = (p->qSpeedAirX * 15) >> 4;
                         p->qSpeedAirY = (p->qSpeedAirY * 15) >> 4;
 
-                        if ((p->moveState & MOVESTATE_IN_AIR) && (p->callback != Player_800EB5C)) {
-                            p->charFlags.anim0 = 11;
-                            SetPlayerCallback(p, Player_800EB5C);
+                        if ((p->moveState & MOVE_FLAG_IN_AIR) && (p->stateFn != PlayerGimmick_StateWaterfallAirborne)) {
+                            p->identityBits.animState = PAS_ROLL;
+                            PlayerState_AssignHandler(p, PlayerGimmick_StateWaterfallAirborne);
                         }
 
                         if (p->qSpeedAirY > 0) {
-                            if (p->keyInput2 & gStageData.buttonConfig.jump) {
-                                Player_8006CF0(p);
-                                Player_PlaySong(p, SE_JUMP);
+                            if (p->newKeys & gStageData.padLayout.keyJump) {
+                                PlayerGimmick_JumpInWaterfall(p);
+                                PlayerSfx_Start(p, SFX_JUMP);
                             }
                         }
-                        SetBit(ia->unk24, i);
+                        BIT_RAISE(ia->playersInsideMask, i);
                     } else {
                     clear_bit:
-                        ClearBit(ia->unk24, i);
+                        BIT_LOWER(ia->playersInsideMask, i);
                     }
                 }
             } else {
 #ifndef NON_MATCHING
                 goto clear_bit;
 #else
-                ClearBit(ia->unk24, i);
+                BIT_LOWER(ia->playersInsideMask, i);
 #endif
             }
         }
     }
 
-    if (ia->unk24 == 0) {
+    if (ia->playersInsideMask == 0) {
         s16 worldX, worldY;
         worldX = I(ia->qWorldX);
         worldY = I(ia->qWorldY);
 
-        if (!IsWorldPtActive(worldX, worldY)) {
-            me->x = ia->base.unk8;
-            TaskDestroy(gCurTask);
+        if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+            me->x = ia->base.meXAlt;
+            Tasks_Kill(gRunningTask);
             return;
         }
     } else {
-        sub_8040814();
+        WaterfallResist_Draw();
     }
 }
 
-void sub_80407AC(Sprite *s)
+void WaterfallResist_InitSprite(SpriteInstance *s)
 {
-    if (gStageData.zone == ZONE_7) {
-        s->tiles = ALLOC_TILES(ANIM_MUD_FX_CHAOS_ANGEL);
-        s->anim = ANIM_MUD_FX_CHAOS_ANGEL;
+    if (gStageData.zone == ZONE_INDEX_6) {
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_MUD_FX_CHAOS_ANGEL);
+        s->animId = ANIMATION_MUD_FX_CHAOS_ANGEL;
         s->variant = 0;
     } else {
-        s->tiles = ALLOC_TILES(ANIM_MUD_FX);
-        s->anim = ANIM_MUD_FX;
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_MUD_FX);
+        s->animId = ANIMATION_MUD_FX;
         s->variant = 0;
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    SpriteAnim_Step(s);
 }
 
-void sub_8040814(void)
+void WaterfallResist_Draw(void)
 {
-    IA_095 *ia = TASK_DATA(gCurTask);
-    Sprite *s = &ia->s;
+    WaterfallResist *ia = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ia->s;
     u8 i;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = ia->chars[i];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = ia->trackedPlayers[i];
 
-        if (GetBit(ia->unk24, i)) {
-            s->x = I(p->qWorldX) - gCamera.x;
-            s->y = I(p->qWorldY) - gCamera.y;
-            DisplaySprite(s);
+        if (BIT_EXTRACT(ia->playersInsideMask, i)) {
+            s->x = I(p->qWorldX) - gCameraState.x;
+            s->y = I(p->qWorldY) - gCameraState.y;
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void TaskDestructor_Interactable095(struct Task *t)
+void WaterfallResist_OnDestroy(struct TaskNode *t)
 {
-    IA_095 *ia = TASK_DATA(t);
-    VramFree(ia->s.tiles);
+    WaterfallResist *ia = TASK_PAYLOAD(t);
+    VramHeap_Release(ia->s.tiles);
 }

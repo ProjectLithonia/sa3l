@@ -19,192 +19,192 @@
 #include "constants/zones.h"
 
 typedef struct {
-    s32 qUnk0;
-    s32 qUnk4;
-    s32 qUnk8;
-    s32 qUnkC;
-} IceSpikeParams;
+    s32 qOffsetX;
+    s32 qOffsetY;
+    s32 qSpeedX;
+    s32 qSpeedY;
+} IceSpikeShardMotion;
 
 typedef struct {
-    /* 0x00 */ SpriteBase3 base;
-    /* 0x1C */ Player *players[NUM_SINGLE_PLAYER_CHARS];
-    /* 0x24 */ Sprite s;
-    /* 0x4C */ Hitbox reserved;
-    /* 0x54 */ s32 unk54[14];
-    /* 0x8C */ u32 unk8C[14];
-    /* 0xC4 */ u16 unkC4[14];
-    /* 0xC4 */ u16 unkE0[14];
-    /* 0xFC */ Sprite s2[3];
-} IceSpike; /* 0x174 */
+    /* 0x00 */ EntitySpawnRefIceSpike base;
+    /* 0x1C */ PlayerActor *trackedPlayers[SOLO_TEAM_SIZE];
+    /* 0x24 */ SpriteInstance s;
+    /* 0x4C */ HitboxSlot reserved;
+    /* 0x54 */ s32 qShardPosA[14];
+    /* 0x8C */ u32 qShardPosB[14];
+    /* 0xC4 */ u16 shardSpeedA[14];
+    /* 0xC4 */ u16 shardSpeedB[14];
+    /* 0xFC */ SpriteInstance shardSprites[3];
+} IceSpikeEntity; /* 0x174 */
 
-// const u16 gUnknown_080D0144[3] = {64, 32, 32};
-extern const u16 gUnknown_080D0144[3];
-extern const IceSpikeParams gUnknown_080D014C[28];
-extern u8 gUnknown_080D030C[0x1C];
+// const u16 kIceSpikeTileOffsets[3] = {64, 32, 32};
+extern const u16 kIceSpikeTileOffsets[3];
+extern const IceSpikeShardMotion kIceSpikeShardParams[28];
+extern u8 kIceSpikeShardSpriteIndices[0x1C];
 
-void Task_IceSpikeInit(void);
-void Task_8044160(void);
-void Task_8044350(void);
-void sub_80443B0(IceSpike *spike);
-void sub_8044450(IceSpike *spike);
-void sub_8044544(IceSpike *spike);
-void sub_804464C(IceSpike *spike);
-void sub_80446E0(IceSpike *spike);
-void TaskDestructor_IceSpike(struct Task *t);
+void IceSpike_TaskHang(void);
+void IceSpike_TaskFall(void);
+void IceSpike_TaskShatter(void);
+void IceSpike_StartShatter(IceSpikeEntity *spike);
+void IceSpike_SplitShards(IceSpikeEntity *spike);
+void IceSpike_StepShards(IceSpikeEntity *spike);
+void IceSpike_DisplayShards(IceSpikeEntity *spike);
+void IceSpike_DisplayBody(IceSpikeEntity *spike);
+void IceSpike_OnDestroy(struct TaskNode *t);
 
-void CreateEntity_IceSpike(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void IceSpike_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     u16 arr[3];
-    struct Task *t;
-    IceSpike *spike;
-    Sprite *s;
+    struct TaskNode *t;
+    IceSpikeEntity *spike;
+    SpriteInstance *s;
     void *tiles;
     u8 i;
 
-    memcpy(arr, gUnknown_080D0144, sizeof(arr));
+    memcpy(arr, kIceSpikeTileOffsets, sizeof(arr));
 
-    t = TaskCreate(Task_IceSpikeInit, sizeof(IceSpike), 0x2100, 0, TaskDestructor_IceSpike);
-    spike = TASK_DATA(t);
+    t = Tasks_Spawn(IceSpike_TaskHang, sizeof(IceSpikeEntity), 0x2100, 0, IceSpike_OnDestroy);
+    spike = TASK_PAYLOAD(t);
 
     spike->base.regionX = regionX;
     spike->base.regionY = regionY;
-    spike->base.me = me;
-    spike->base.meX = me->x;
+    spike->base.placement = me;
+    spike->base.savedPlacementX = me->x;
     spike->base.id = id;
 
-    spike->base.qWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    spike->base.qWorldY = Q(TO_WORLD_POS(me->y, regionY));
-    spike->base.unk12 = 0;
+    spike->base.qWorldX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    spike->base.qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
+    spike->base.qVelY = 0;
 
-    spike->players[PLAYER_1] = &gPlayers[gStageData.playerIndex];
-    spike->players[PLAYER_2] = &gPlayers[spike->players[PLAYER_1]->charFlags.partnerIndex];
+    spike->trackedPlayers[PLAYER_SLOT_A] = &gPlayers[gStageData.playerIndex];
+    spike->trackedPlayers[PLAYER_SLOT_B] = &gPlayers[spike->trackedPlayers[PLAYER_SLOT_A]->identityBits.partnerIndex];
 
-    spike->base.unk16 = 0;
-    spike->base.unk17 = 1;
-    spike->base.unk10 = 80;
-    spike->base.unk18 = 7;
-    spike->base.unk19 = 2;
+    spike->base.playersOnTopMask = 0;
+    spike->base.layer = 1;
+    spike->base.shatterTimer = 80;
+    spike->base.shardCount = 7;
+    spike->base.stepsPerFrame = 2;
 
-    tiles = ALLOC_TILES(ANIM_ICE_SPIKE);
+    tiles = ANIM_VRAM_RESERVE(ANIMATION_ICE_SPIKE);
 
     s = &spike->s;
     s->tiles = tiles;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->anim = ANIM_ICE_SPIKE;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->animId = ANIMATION_ICE_SPIKE;
     s->variant = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
     s->x = 0;
     s->y = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 
-    for (i = 0; i < (s32)ARRAY_COUNT(spike->s2); i++) {
-        s = &spike->s2[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(spike->shardSprites); i++) {
+        s = &spike->shardSprites[i];
         s->tiles = tiles;
-        s->oamFlags = SPRITE_OAM_ORDER(24);
-        s->anim = ANIM_ICE_SPIKE;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+        s->animId = ANIMATION_ICE_SPIKE;
         s->variant = 1 + i;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-        s->palId = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s->paletteSlot = 0;
         s->x = 0;
         s->y = 0;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
         tiles += arr[i];
     }
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_IceSpikeInit(void)
+void IceSpike_TaskHang(void)
 {
-    IceSpike *spike = TASK_DATA(gCurTask);
-    MapEntity *me = spike->base.me;
-    Sprite *s = &spike->s;
+    IceSpikeEntity *spike = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = spike->base.placement;
+    SpriteInstance *s = &spike->s;
     s16 worldX, worldY;
-    u16 sp04[NUM_SINGLE_PLAYER_CHARS];
-    u8 sp10;
+    u16 nearFlags[SOLO_TEAM_SIZE];
+    u8 onTopThisFrame;
     u8 i;
 
     worldX = I(spike->base.qWorldX);
     worldY = I(spike->base.qWorldY);
 
-    sp10 = 0;
+    onTopThisFrame = 0;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = spike->players[i];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = spike->trackedPlayers[i];
 
-        if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-            if (!sub_802C0D4(p)) {
-                u32 res = sub_8020950(s, worldX, worldY, p, 0);
+        if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                u32 res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
                 if (res & 0x10000) {
                     p->qWorldY += Q_8_8(res + 1);
-                    SetBit(sp10, i);
-                } else if (!sub_802C080(p)) {
-                    sub_8020CE0(s, worldX, worldY, 1, p);
+                    BIT_RAISE(onTopThisFrame, i);
+                } else if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                    Player_HurtOnSpriteHitbox(s, worldX, worldY, 1, p);
                 }
             }
         }
     }
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = spike->players[i];
-        u16 r1;
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = spike->trackedPlayers[i];
+        u16 isInCone;
 
-        sp04[i] = sa2__sub_8004418(I(p->qWorldY - spike->base.qWorldY), I(p->qWorldX - spike->base.qWorldX));
+        nearFlags[i] = Sprite_CalcVectorAngle(I(p->qWorldY - spike->base.qWorldY), I(p->qWorldX - spike->base.qWorldX));
 
-        r1 = 0;
-        if ((u16)(sp04[i] - 0x81) < 0xFF) {
-            r1 = 1;
+        isInCone = 0;
+        if ((u16)(nearFlags[i] - 0x81) < 0xFF) {
+            isInCone = 1;
         }
 
-        sp04[i] = r1;
+        nearFlags[i] = isInCone;
 
-        if (r1) {
+        if (isInCone) {
             s32 lenX, lenY, c2;
-            Player *p2 = spike->players[i];
+            PlayerActor *p2 = spike->trackedPlayers[i];
 
             { // Is this a macro? GetVectorLength or something?
                 lenX = (ABS(I(p2->qWorldX - spike->base.qWorldX)));
-                lenX = SQUARE(lenX);
+                lenX = SQUARED(lenX);
                 lenY = (ABS(I(p2->qWorldY - spike->base.qWorldY)));
-                lenY = SQUARE(lenY);
+                lenY = SQUARED(lenY);
                 lenX += lenY;
             }
 
             if (lenX > 0x2710) {
-                sp04[i] = 0;
+                nearFlags[i] = 0;
             }
         }
     }
 
-    if (((spike->base.unk16 != 0) && (sp10 == 0)) || (sp04[PLAYER_1] != 0) || (sp04[PLAYER_2] != 0)) {
-        gCurTask->main = Task_8044160;
+    if (((spike->base.playersOnTopMask != 0) && (onTopThisFrame == 0)) || (nearFlags[PLAYER_SLOT_A] != 0) || (nearFlags[PLAYER_SLOT_B] != 0)) {
+        gRunningTask->entryFn = IceSpike_TaskFall;
     }
 
-    if (!sub_802C140(worldX, worldY, worldX - gCamera.x, worldY - gCamera.y)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, spike->base.meX);
+    if (!EntitiesManager_IsWorldOrScreenPtActive(worldX, worldY, worldX - gCameraState.x, worldY - gCameraState.y)) {
+        MARK_PLACEMENT_PENDING(me, spike->base.savedPlacementX);
 
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        spike->base.unk16 = sp10;
-        sub_80446E0(spike);
+        spike->base.playersOnTopMask = onTopThisFrame;
+        IceSpike_DisplayBody(spike);
     }
 }
 
-void Task_8044160(void)
+void IceSpike_TaskFall(void)
 {
-    IceSpike *spike = TASK_DATA(gCurTask);
-    MapEntity *me = spike->base.me;
-    Sprite *s = &spike->s;
-    Player *p;
+    IceSpikeEntity *spike = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = spike->base.placement;
+    SpriteInstance *s = &spike->s;
+    PlayerActor *p;
     s16 worldX, worldY;
     s32 res;
     u8 i;
@@ -212,90 +212,90 @@ void Task_8044160(void)
     worldX = I(spike->base.qWorldX);
     worldY = I(spike->base.qWorldY);
 
-    spike->base.unk12 += 0x20;
-    spike->base.qWorldY += spike->base.unk12;
+    spike->base.qVelY += 0x20;
+    spike->base.qWorldY += spike->base.qVelY;
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = spike->players[i];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = spike->trackedPlayers[i];
 
-        if (!sub_802C080(p)) {
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
             s32 res;
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-                p->qWorldY += spike->base.unk12;
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+                p->qWorldY += spike->base.qVelY;
             }
 
-            res = sub_8020950(s, worldX, worldY, p, 0);
+            res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res + 1);
             } else {
-                sub_8020CE0(s, worldX, worldY, 1, p);
+                Player_HurtOnSpriteHitbox(s, worldX, worldY, 1, p);
             }
         }
     }
 
-    res = SA2_LABEL(sub_801E4E4)(worldY + 6, worldX, spike->base.unk17, +8, NULL, sa2__sub_801EE64);
+    res = Terrain_ScanSurfaceDistance(worldY + 6, worldX, spike->base.layer, +8, NULL, Terrain_ProbeTileAngleAlongY);
 
     if (res < 0) {
         spike->base.qWorldY += Q_8_8(res);
-        gCurTask->main = Task_8044350;
+        gRunningTask->entryFn = IceSpike_TaskShatter;
 
-        sub_80443B0(spike);
-        Task_8044350();
+        IceSpike_StartShatter(spike);
+        IceSpike_TaskShatter();
 
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = spike->players[i];
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = spike->trackedPlayers[i];
 
-            if (!sub_802C0D4(p)) {
-                if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-                    ResolvePlayerSpriteCollision(s, p);
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+                    PlayerCollision_DetachFromSprite(s, p);
 
-                    Player_800E67C(p);
+                    Player_EnterCurledBounce(p);
 
                     p->qSpeedAirY -= Q(3);
                 }
             }
         }
     } else {
-        if (!sub_802C140(worldX, worldY, s->x, s->y)) {
-            SET_MAP_ENTITY_NOT_INITIALIZED(me, spike->base.meX);
-            TaskDestroy(gCurTask);
+        if (!EntitiesManager_IsWorldOrScreenPtActive(worldX, worldY, s->x, s->y)) {
+            MARK_PLACEMENT_PENDING(me, spike->base.savedPlacementX);
+            Tasks_Kill(gRunningTask);
             return;
         }
 
-        sub_80446E0(spike);
+        IceSpike_DisplayBody(spike);
     }
 }
 
-void Task_8044350(void)
+void IceSpike_TaskShatter(void)
 {
-    IceSpike *spike = TASK_DATA(gCurTask);
-    MapEntity *me = spike->base.me;
+    IceSpikeEntity *spike = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = spike->base.placement;
     u8 i;
 
-    spike->base.unk10 -= spike->base.unk19;
+    spike->base.shatterTimer -= spike->base.stepsPerFrame;
 
-    if (spike->base.unk10 == 0) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, spike->base.meX);
-        TaskDestroy(gCurTask);
+    if (spike->base.shatterTimer == 0) {
+        MARK_PLACEMENT_PENDING(me, spike->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    for (i = 0; i < spike->base.unk19; i++) {
-        sub_8044544(spike);
+    for (i = 0; i < spike->base.stepsPerFrame; i++) {
+        IceSpike_StepShards(spike);
     }
 
-    if ((spike->base.unk10 >= 30) || ((spike->base.unk10 & 0x2) == 0)) {
-        sub_804464C(spike);
+    if ((spike->base.shatterTimer >= 30) || ((spike->base.shatterTimer & 0x2) == 0)) {
+        IceSpike_DisplayShards(spike);
     }
 }
 
-void sub_80443B0(IceSpike *spike)
+void IceSpike_StartShatter(IceSpikeEntity *spike)
 {
-    IceSpikeParams arr[28];
+    IceSpikeShardMotion arr[28];
     s32 qWorldX, qWorldY;
     s32 *ptr32;
     u16 *ptr16;
@@ -304,97 +304,97 @@ void sub_80443B0(IceSpike *spike)
     qWorldX = spike->base.qWorldX;
     qWorldY = spike->base.qWorldY;
 
-    ptr32 = &spike->unk54[0];
-    ptr16 = &spike->unkC4[0];
+    ptr32 = &spike->qShardPosA[0];
+    ptr16 = &spike->shardSpeedA[0];
 
-    memcpy(arr, gUnknown_080D014C, sizeof(arr));
+    memcpy(arr, kIceSpikeShardParams, sizeof(arr));
 
     {
         s16 time = gStageData.timer * 16;
 
-        for (i = 0; i < spike->base.unk18; i++, time += 0x40) {
-            *ptr32++ = qWorldX + arr[i].qUnk0;
-            *ptr16++ = arr[i].qUnk8 >> 1;
-            *ptr32++ = qWorldY + arr[i].qUnk4;
-            *ptr16++ = arr[i].qUnkC + (time & 0xFF);
+        for (i = 0; i < spike->base.shardCount; i++, time += 0x40) {
+            *ptr32++ = qWorldX + arr[i].qOffsetX;
+            *ptr16++ = arr[i].qSpeedX >> 1;
+            *ptr32++ = qWorldY + arr[i].qOffsetY;
+            *ptr16++ = arr[i].qSpeedY + (time & 0xFF);
         }
     }
 
-    spike->base.unk19 = 2;
+    spike->base.stepsPerFrame = 2;
 
-    sub_8003DF0(SE_ICE_SPIKE);
+    StageAudio_PlaySong(SFX_ICE_SPIKE);
 }
 
-void sub_8044450(IceSpike *spike)
+void IceSpike_SplitShards(IceSpikeEntity *spike)
 {
-    IceSpikeParams arr[28];
+    IceSpikeShardMotion arr[28];
     s32 *ptr32_a;
     s32 *ptr32_b;
     u16 *ptr16_a;
     u16 *ptr16_b;
     u8 i;
 
-    ptr32_a = &spike->unk54[0];
-    ptr16_a = &spike->unkC4[0];
-    ptr32_b = (s32 *)&spike->unk8C[0];
-    ptr16_b = &spike->unkE0[0];
+    ptr32_a = &spike->qShardPosA[0];
+    ptr16_a = &spike->shardSpeedA[0];
+    ptr32_b = (s32 *)&spike->qShardPosB[0];
+    ptr16_b = &spike->shardSpeedB[0];
 
-    memcpy(arr, gUnknown_080D014C, sizeof(arr));
+    memcpy(arr, kIceSpikeShardParams, sizeof(arr));
 
     {
         s16 time = gStageData.timer * 16;
 
         for (i = 0; i < 7; i++, time += 0x40) {
-            *ptr16_a++ = (arr[i].qUnk8 >> 1) + (time & 0xFF);
-            *ptr16_a++ = arr[i].qUnkC + (time & 0xFF);
+            *ptr16_a++ = (arr[i].qSpeedX >> 1) + (time & 0xFF);
+            *ptr16_a++ = arr[i].qSpeedY + (time & 0xFF);
         }
 
-        for (; i < spike->base.unk18; i++, time += 0x40) {
+        for (; i < spike->base.shardCount; i++, time += 0x40) {
             *ptr32_b++ = *ptr32_a++;
-            *ptr16_b++ = (arr[i].qUnk8 >> 1) + (time & 0xFF);
+            *ptr16_b++ = (arr[i].qSpeedX >> 1) + (time & 0xFF);
 
             *ptr32_b++ = *ptr32_a++;
-            *ptr16_b++ = arr[i].qUnkC + (time & 0xFF);
+            *ptr16_b++ = arr[i].qSpeedY + (time & 0xFF);
         }
     }
 
-    spike->base.unk19 = 1;
+    spike->base.stepsPerFrame = 1;
 }
 
-void sub_8044544(IceSpike *spike)
+void IceSpike_StepShards(IceSpikeEntity *spike)
 {
-    s32 *ptr32 = &spike->unk54[0];
-    s16 *ptr16 = (s16 *)&spike->unkC4[0];
-    s32 r3;
-    s16 r7;
+    s32 *ptr32 = &spike->qShardPosA[0];
+    s16 *ptr16 = (s16 *)&spike->shardSpeedA[0];
+    s32 unusedSlot;
+    s16 speedScale;
     s32 v;
     u8 i;
 
-    if (spike->base.unk10 >= 16) {
-        r7 = spike->base.unk10 - 16;
+    if (spike->base.shatterTimer >= 16) {
+        speedScale = spike->base.shatterTimer - 16;
 
-        if ((r7 == 0) && (spike->base.unk18 != 14)) {
-            spike->base.unk18 = 14;
-            spike->base.unk10 = 80;
-            sub_8044450(spike);
+        if ((speedScale == 0) && (spike->base.shardCount != 14)) {
+            spike->base.shardCount = 14;
+            spike->base.shatterTimer = 80;
+            IceSpike_SplitShards(spike);
         }
 
-        r7 = 64 - (COS_24_8(r7 * 4) >> 2);
-        r7 = 64 - (COS_24_8(r7 * 4) >> 2);
-        r7 = 64 - (COS_24_8(r7 * 4) >> 2);
-        r7 = 96 - ((COS(r7 * 4) * 3) >> 9);
+        speedScale = 64 - (COS_AS_Q8(speedScale * 4) >> 2);
+        speedScale = 64 - (COS_AS_Q8(speedScale * 4) >> 2);
+        speedScale = 64 - (COS_AS_Q8(speedScale * 4) >> 2);
+        speedScale = 96 - ((COS(speedScale * 4) * 3) >> 9);
 
-        if (r7 < 10)
-            r7 = 10;
+        if (speedScale < 10)
+            speedScale = 10;
 
-        for (i = 0; i < spike->base.unk18; i++) {
+        for (i = 0; i < spike->base.shardCount; i++) {
             ptr16[1] += 0x10;
 
-            *ptr32++ += ((*ptr16++) * r7) >> 5;
-            *ptr32++ += ((*ptr16++) * r7) >> 5;
+            *ptr32++ += ((*ptr16++) * speedScale) >> 5;
+            *ptr32++ += ((*ptr16++) * speedScale) >> 5;
         }
     } else {
-        for (i = 0; i < spike->base.unk18; i++) {
+        for (i = 0; i < spike->base.shardCount; i++) {
             ptr16[1] += 0x10;
 
             *ptr32++ += *ptr16++;
@@ -403,51 +403,51 @@ void sub_8044544(IceSpike *spike)
     }
 }
 
-void sub_804464C(IceSpike *spike)
+void IceSpike_DisplayShards(IceSpikeEntity *spike)
 {
-    s32 *ptr32 = &spike->unk54[0];
-    Sprite *s;
+    s32 *ptr32 = &spike->qShardPosA[0];
+    SpriteInstance *s;
     u8 arr[28];
-    u32 r8;
+    u32 spriteIndexBias;
     u8 i;
 
-    memcpy(arr, gUnknown_080D030C, sizeof(arr));
+    memcpy(arr, kIceSpikeShardSpriteIndices, sizeof(arr));
 
-    r8 = 0;
+    spriteIndexBias = 0;
 
-    if (spike->base.unk18 == 14) {
-        r8 = 1;
+    if (spike->base.shardCount == 14) {
+        spriteIndexBias = 1;
     }
 
-    for (i = 0; i < (s32)ARRAY_COUNT(spike->s2); i++) {
-        s = &spike->s2[i];
-        UpdateSpriteAnimation(s);
+    for (i = 0; i < (s32)ARRAY_COUNT(spike->shardSprites); i++) {
+        s = &spike->shardSprites[i];
+        SpriteAnim_Step(s);
     }
 
-    for (i = 0; i < spike->base.unk18; i++) {
-        Sprite *s = &spike->s2[arr[i] + r8];
+    for (i = 0; i < spike->base.shardCount; i++) {
+        SpriteInstance *s = &spike->shardSprites[arr[i] + spriteIndexBias];
 
-        s->x = I(*ptr32++) - gCamera.x;
-        s->y = I(*ptr32++) - gCamera.y;
-        DisplaySprite(s);
+        s->x = I(*ptr32++) - gCameraState.x;
+        s->y = I(*ptr32++) - gCameraState.y;
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_80446E0(IceSpike *spike)
+void IceSpike_DisplayBody(IceSpikeEntity *spike)
 {
-    Sprite *s = &spike->s;
-    s->x = I(spike->base.qWorldX) - gCamera.x;
-    s->y = I(spike->base.qWorldY) - gCamera.y;
+    SpriteInstance *s = &spike->s;
+    s->x = I(spike->base.qWorldX) - gCameraState.x;
+    s->y = I(spike->base.qWorldY) - gCameraState.y;
 
-    if (spike->base.unk16 != 0) {
-        UpdateSpriteAnimation(s);
+    if (spike->base.playersOnTopMask != 0) {
+        SpriteAnim_Step(s);
     }
 
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_IceSpike(struct Task *t)
+void IceSpike_OnDestroy(struct TaskNode *t)
 {
-    IceSpike *spike = TASK_DATA(t);
-    VramFree(spike->s.tiles);
+    IceSpikeEntity *spike = TASK_PAYLOAD(t);
+    VramHeap_Release(spike->s.tiles);
 }

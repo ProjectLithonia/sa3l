@@ -2,258 +2,258 @@
 #include "core.h"
 #include "trig.h"
 #include "game/shared/stage/player.h"
-#include "game/shared/stage/player_callbacks.h" // Player_HitWithoutRingsUpdate
+#include "game/shared/stage/player_callbacks.h" // PlayerDeath_ApplyDeathState
 #include "game/sa3/stage/stage.h"
 #include "constants/move_states.h"
 
-void sub_80B75E4(Struc_3001150 *strc, Player *partner, Player *player);
-void sub_80B7878(Struc_3001150 *strc, Player *partner, Player *player);
-void sub_80B7AB0(Struc_3001150_1C *strc, u16 arg1);
-void sub_80B8E24(Struc_3001150_1C *strc, Player *p, s32 param2, s32 param3);
-u16 InputBufferGetCurrent(Struc_3001150_1C *strc);
-bool32 sub_80B7AEC(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B7C1C(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B7CD0(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B7D74(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B7E1C(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B7F00(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B7F90(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B8034(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B80C8(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-u16 sub_80B836C(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B83FC(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-bool32 sub_80B8168(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-u16 sub_80B8218(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B82D8(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B84C8(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B8584(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B8620(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B86E4(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B87B0(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B8840(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B88E0(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B8980(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B8A20(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-void sub_80B8D18(Struc_3001150_1C *arg0, u32 arg1);
-u16 sub_80B8E88(Struc_3001150_1C *strc);
-void sub_80B8E90(Struc_3001150_1C *strc, u16 input);
-bool32 sub_80B8EC4(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B8F14(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B8F70(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B8FB8(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B9008(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B9024(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-bool32 sub_80B90B4(Struc_3001150_1C *strc, Player *partner, Player *p); // B
-u16 sub_80B9148(struct Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B915C(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B9194(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B91EC(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B9234(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B926C(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B92A4(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B9324(Struc_3001150_1C *strc, Player *partner, Player *p);
-u16 sub_80B92E0(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B9374(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B93A4(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B93E4(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B94B0(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u32 sub_80B94F0(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u32 sub_80B9548(Struc_3001150_1C *strc, Player *partner, Player *p); // A
-u16 sub_80B95A0(Struc_3001150_1C *strc, Player *partner, Player *p);
-void sub_80B9604(Struc_3001150_164 *strc, Player *p);
-s32 sub_80B9650(Player *partner, Player *player, Struc_3001150_164 *strc164, s32 arg3, s32 arg4);
-void sub_80B9744(Struc_3001150_164 *strc);
-void sub_80B9774(Struc_3001150_164 *strc, Player *partner);
-bool32 sub_80B97A4(Struc_3001150_164 *strc, Player *partner);
-void sub_80B8C2C(Struc_3001150_1C *arg0); /* extern */
-void sub_80B8C6C(Struc_3001150_1C *strc); /* extern */
-void sub_80B8C70(Struc_3001150_1C *arg0, Player *partner, Player *player); /* extern */
-bool32 sub_80B8CAC(Struc_3001150_1C *, s32, Player *, Player *); /* extern */
-bool32 sub_80B8D60(Struc_3001150_1C *, s32, Player *, Player *); /* extern */
-void sub_80B8DA8(Struc_3001150_1C *arg0, s32 arg1, s32 arg2); /* extern */
-void sub_80B8DC8(Struc_3001150_1C *arg0); /* extern */
-void sub_80B8E10(Struc_3001150_1C *arg0, Player *partner, Player *player); /* extern */
-void sub_80B8E54(Struc_3001150_1C *strc); /* extern */
-bool32 sub_80B8E5C(Struc_3001150_1C *strc); /* extern */
-u16 sub_80B9454(Struc_3001150_1C *strc, Player *partner, Player *p); /* extern */
-void nullsub_80B9770(Struc_3001150_164 *strc164); /* extern */
-void sub_80B77D0(Struc_3001150 *strc, Player *partner, Player *player); /* static */
-u16 sub_80B8B24(Struc_3001150_1C *strc, Player *partner, Player *p); /* static */
-void sub_80B7914(Struc_3001150 *strc);
-void sub_80B794C(Struc_3001150 *strc);
-void sub_80B79C8(Struc_3001150 *strc, Player *partner, Player *player);
-bool32 sub_80B7AA4(Struc_3001150 *strc);
+void PartnerAi_ThinkFollowLeader(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player);
+void PartnerAi_UpdateEnemyTargeting(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player);
+void PartnerAi_PushInput(PartnerAiController *strc, u16 input);
+void PartnerAi_RegisterEnemyTarget(PartnerAiController *strc, PlayerActor *p, s32 qTargetX, s32 qTargetY);
+u16 PartnerAi_ReadBufferedInput(PartnerAiController *strc);
+bool32 PartnerAi_ShouldJump(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldSpindash(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldFly(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldGroundAttackEnemy(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldAirAttackEnemy(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldTailsFlyingAttack(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldDownAttackEnemy(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldSonicTrickUpEnemy(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldSonicTrickUp(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+u16 PartnerAi_InputSteerInAir(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputFly(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+bool32 PartnerAi_ShouldKnucklesGlide(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+u16 PartnerAi_InputJumpHold(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputSpindashCharge(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputCreamAirJump(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputAmyAirBoost(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputKnucklesGlide(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputKnucklesClimb(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputGroundAttackStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputAirAttack(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputDownAttack(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputSonicTrickUp(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputTailsFlyingAttack(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+void PartnerAi_SetAction(PartnerAiController *controller, u32 actionId);
+u16 PartnerAi_GetNewInput(PartnerAiController *strc);
+void PartnerAi_OverwriteInput(PartnerAiController *strc, u16 input);
+bool32 PartnerAi_ShouldPause(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldStepTowardDestination(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldLookUp(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldLookDown(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldSteerInAir(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldCreamAirJump(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+bool32 PartnerAi_ShouldAmyAirBoost(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // B
+u16 PartnerAi_InputRepeatLast(struct PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputStartPause(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputStepTowardDestination(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputJumpWhenGrounded(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputLookUp(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputLookDown(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputTapDown(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputJumpPress(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+u16 PartnerAi_InputSpindashCrouch(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputCreamAirJumpStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputAmyAirBoostStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputKnucklesGlideStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputAirAttackStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u32 PartnerAi_InputDownAttackStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u32 PartnerAi_InputSonicTrickUpStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); // A
+u16 PartnerAi_InputRepeatUntilTimeout(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p);
+void PartnerAi_PushTrailPoint(PartnerAiTrail *strc, PlayerActor *p);
+s32 PartnerAi_WarpToTrail(PlayerActor *partner, PlayerActor *player, PartnerAiTrail *strc164, s32 requiredDx, s32 requiredDy);
+void PartnerAi_ResetTrail(PartnerAiTrail *strc);
+void PartnerAi_RecordTrail(PartnerAiTrail *strc, PlayerActor *partner);
+bool32 PartnerAi_IsNearTrailPoint(PartnerAiTrail *strc, PlayerActor *partner);
+void PartnerAi_InitController(PartnerAiController *controller); /* extern */
+void PartnerAi_TeardownController(PartnerAiController *strc); /* extern */
+void PartnerAi_RunAction(PartnerAiController *controller, PlayerActor *partner, PlayerActor *player); /* extern */
+bool32 PartnerAi_CheckActionCondition(PartnerAiController *, s32, PlayerActor *, PlayerActor *); /* extern */
+bool32 PartnerAi_TryAction(PartnerAiController *, s32, PlayerActor *, PlayerActor *); /* extern */
+void PartnerAi_SetDestination(PartnerAiController *controller, s32 qDestX, s32 qDestY); /* extern */
+void PartnerAi_UpdateDestinationDelta(PartnerAiController *controller); /* extern */
+void PartnerAi_SnapshotPositions(PartnerAiController *controller, PlayerActor *partner, PlayerActor *player); /* extern */
+void PartnerAi_ClearEnemyTarget(PartnerAiController *strc); /* extern */
+bool32 PartnerAi_HasEnemyTarget(PartnerAiController *strc); /* extern */
+u16 PartnerAi_InputGroundAttackEnd(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); /* extern */
+void PartnerAi_TeardownTrail(PartnerAiTrail *strc164); /* extern */
+void PartnerAi_RandomizeFollowOffset(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player); /* static */
+u16 PartnerAi_InputTailsFlyingAttackEnd(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p); /* static */
+void PartnerAi_Init(PartnerAiState *strc);
+void PartnerAi_Teardown(PartnerAiState *strc);
+void PartnerAi_UpdateCatchUp(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player);
+bool32 PartnerAi_CanTargetEnemies(PartnerAiState *strc);
 
-const Struc_3001150_1C gUnknown_080E310C = {
-    .unk1C = -1,
-    .unk34 = -1,
+const PartnerAiController kPartnerAiControllerDefaults = {
+    .goalDistSq = -1,
+    .targetDistSq = -1,
 };
 
 // TODO: Match the functions needing a cast, with correct return type!
-const Strc_80E3254 gUnknown_080E3254[19] = {
-    { sub_80B9148, NULL, 0 },
-    { sub_80B915C, sub_80B8EC4, 1 },
-    { sub_80B9194, sub_80B8F14, 2 },
-    { sub_80B91EC, sub_80B7AEC, 3 },
-    { sub_80B9234, sub_80B8F70, 0 },
-    { sub_80B926C, sub_80B8FB8, 0 },
-    { sub_80B92A4, NULL, 0 },
-    { sub_80B92E0, sub_80B7C1C, 4 },
-    { sub_80B836C, sub_80B9008, 5 },
-    { sub_80B83FC, sub_80B7CD0, 6 },
-    { sub_80B9374, sub_80B9024, 6 },
-    { sub_80B93A4, sub_80B90B4, 6 },
-    { (void *)sub_80B9548, sub_80B80C8, 6 },
-    { sub_80B93E4, sub_80B8168, 6 },
-    { sub_80B87B0, sub_80B7D74, 4 },
-    { sub_80B94B0, sub_80B7E1C, 6 },
-    { (void *)sub_80B94F0, sub_80B7F90, 6 },
-    { (void *)sub_80B9548, sub_80B8034, 6 },
-    { sub_80B8A20, sub_80B7F00, 6 },
+const PartnerAiAction kPartnerAiActions[19] = {
+    { PartnerAi_InputRepeatLast, NULL, 0 },
+    { PartnerAi_InputStartPause, PartnerAi_ShouldPause, 1 },
+    { PartnerAi_InputStepTowardDestination, PartnerAi_ShouldStepTowardDestination, 2 },
+    { PartnerAi_InputJumpWhenGrounded, PartnerAi_ShouldJump, 3 },
+    { PartnerAi_InputLookUp, PartnerAi_ShouldLookUp, 0 },
+    { PartnerAi_InputLookDown, PartnerAi_ShouldLookDown, 0 },
+    { PartnerAi_InputTapDown, NULL, 0 },
+    { PartnerAi_InputSpindashCrouch, PartnerAi_ShouldSpindash, 4 },
+    { PartnerAi_InputSteerInAir, PartnerAi_ShouldSteerInAir, 5 },
+    { PartnerAi_InputFly, PartnerAi_ShouldFly, 6 },
+    { PartnerAi_InputCreamAirJumpStart, PartnerAi_ShouldCreamAirJump, 6 },
+    { PartnerAi_InputAmyAirBoostStart, PartnerAi_ShouldAmyAirBoost, 6 },
+    { (void *)PartnerAi_InputSonicTrickUpStart, PartnerAi_ShouldSonicTrickUp, 6 },
+    { PartnerAi_InputKnucklesGlideStart, PartnerAi_ShouldKnucklesGlide, 6 },
+    { PartnerAi_InputGroundAttackStart, PartnerAi_ShouldGroundAttackEnemy, 4 },
+    { PartnerAi_InputAirAttackStart, PartnerAi_ShouldAirAttackEnemy, 6 },
+    { (void *)PartnerAi_InputDownAttackStart, PartnerAi_ShouldDownAttackEnemy, 6 },
+    { (void *)PartnerAi_InputSonicTrickUpStart, PartnerAi_ShouldSonicTrickUpEnemy, 6 },
+    { PartnerAi_InputTailsFlyingAttack, PartnerAi_ShouldTailsFlyingAttack, 6 },
 };
 
-typedef void (*Proc_8E2F410)(Struc_3001150 *strc, Player *partner, Player *player);
-extern Proc_8E2F410 gUnknown_08E2F410[2];
-extern Struc_3001150 gUnknown_08E2EFA8; // some template
+typedef void (*PartnerAiThinkFunc)(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player);
+extern PartnerAiThinkFunc kPartnerAiThinkHandlers[2];
+extern PartnerAiState kPartnerAiInitialState; // some template
 
-void sub_80B75E4(Struc_3001150 *strc, Player *partner, Player *player)
+void PartnerAi_ThinkFollowLeader(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player)
 {
-    Struc_3001150_1C *unk1C;
-    s32 var_r1;
-    s32 var_r2;
-    s32 var_r3;
+    PartnerAiController *controller;
+    s32 destDy;
+    s32 behindOffsetX;
+    s32 destDx;
 
-    unk1C = &strc->unk1C;
-    sub_80B77D0(strc, partner, player);
-    sub_80B8E10(unk1C, partner, player);
-    if ((gStageData.act != 7) && (gStageData.act != 9) && (gStageData.zone != 7) && (sub_80B8E5C(unk1C) != 0)) {
-        sub_80B8DA8(unk1C, unk1C->unk2C, unk1C->unk30);
+    controller = &strc->controller;
+    PartnerAi_RandomizeFollowOffset(strc, partner, player);
+    PartnerAi_SnapshotPositions(controller, partner, player);
+    if ((gStageData.act != 7) && (gStageData.act != 9) && (gStageData.zone != 7) && (PartnerAi_HasEnemyTarget(controller) != 0)) {
+        PartnerAi_SetDestination(controller, controller->qTargetX, controller->qTargetY);
     } else {
-        if (player->moveState & MOVESTATE_FACING_LEFT) {
-            var_r2 = +Q(12);
+        if (player->moveState & MOVE_FLAG_FACING_LEFT) {
+            behindOffsetX = +Q(12);
         } else {
-            var_r2 = -Q(12);
+            behindOffsetX = -Q(12);
         }
-        sub_80B8DA8(unk1C, player->qWorldX + strc->unk8 + var_r2, player->qWorldY + strc->unkA);
-        var_r3 = unk1C->unkC - partner->qWorldX;
-        var_r1 = unk1C->unk10 - partner->qWorldY;
+        PartnerAi_SetDestination(controller, player->qWorldX + strc->qFollowOffsetX + behindOffsetX, player->qWorldY + strc->qFollowOffsetY);
+        destDx = controller->qGoalX - partner->qWorldX;
+        destDy = controller->qGoalY - partner->qWorldY;
 
-        if ((ABS(var_r3) < Q(24)) && (ABS(var_r1) < Q(24))) {
-            if (sub_80B8D60(unk1C, 4, partner, player)) {
+        if ((ABS(destDx) < Q(24)) && (ABS(destDy) < Q(24))) {
+            if (PartnerAi_TryAction(controller, 4, partner, player)) {
                 return;
             }
-            if (sub_80B8D60(unk1C, 5, partner, player)) {
+            if (PartnerAi_TryAction(controller, 5, partner, player)) {
                 return;
             }
-            if (!sub_80B8CAC(unk1C, 1, partner, player)) {
+            if (!PartnerAi_CheckActionCondition(controller, 1, partner, player)) {
                 return;
             }
-            sub_80B8D18(unk1C, 1U);
+            PartnerAi_SetAction(controller, 1U);
             return;
         }
     }
 
-    sub_80B8DC8(unk1C);
+    PartnerAi_UpdateDestinationDelta(controller);
 
-    if (((gStageData.act == ACT_BOSS) || (gStageData.act == ACT_BONUS_ENEMIES) || (gStageData.zone == ZONE_FINAL)
-         || ((!sub_80B8D60(unk1C, 14, partner, player)) && (!sub_80B8D60(unk1C, 17, partner, player))
-             && (!sub_80B8D60(unk1C, 16, partner, player)) && (!sub_80B8D60(unk1C, 15, partner, player))
-             && (!sub_80B8D60(unk1C, 18, partner, player))))
-        && (!sub_80B8D60(unk1C, 9, partner, player)) && (!sub_80B8D60(unk1C, 10, partner, player))
-        && (!sub_80B8D60(unk1C, 11, partner, player)) && (!sub_80B8D60(unk1C, 12, partner, player))
-        && (!sub_80B8D60(unk1C, 13, partner, player)) && (!sub_80B8D60(unk1C, 8, partner, player))
-        && (!sub_80B8D60(unk1C, 7, partner, player)) && (!sub_80B8D60(unk1C, 3, partner, player))
-        && (!sub_80B8D60(unk1C, 2, partner, player))) {
-        sub_80B8D60(unk1C, 1, partner, player);
+    if (((gStageData.act == ACT_SLOT_BOSS) || (gStageData.act == ACT_SLOT_BONUS_ENEMIES) || (gStageData.zone == ZONE_INDEX_FINALE)
+         || ((!PartnerAi_TryAction(controller, 14, partner, player)) && (!PartnerAi_TryAction(controller, 17, partner, player))
+             && (!PartnerAi_TryAction(controller, 16, partner, player)) && (!PartnerAi_TryAction(controller, 15, partner, player))
+             && (!PartnerAi_TryAction(controller, 18, partner, player))))
+        && (!PartnerAi_TryAction(controller, 9, partner, player)) && (!PartnerAi_TryAction(controller, 10, partner, player))
+        && (!PartnerAi_TryAction(controller, 11, partner, player)) && (!PartnerAi_TryAction(controller, 12, partner, player))
+        && (!PartnerAi_TryAction(controller, 13, partner, player)) && (!PartnerAi_TryAction(controller, 8, partner, player))
+        && (!PartnerAi_TryAction(controller, 7, partner, player)) && (!PartnerAi_TryAction(controller, 3, partner, player))
+        && (!PartnerAi_TryAction(controller, 2, partner, player))) {
+        PartnerAi_TryAction(controller, 1, partner, player);
     }
 }
 
-void sub_80B77D0(Struc_3001150 *strc, Player *partner, Player *player)
+void PartnerAi_RandomizeFollowOffset(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player)
 {
-    u32 var_r0;
+    u32 randomOffset;
 
-    if ((strc->unkC & 0x3F) == 0x3F) {
-        if (!(0xF00 & PseudoRandom32())) {
-            if (((partner->charFlags.character == TAILS) && (player->charFlags.character == SONIC))
-                || ((partner->charFlags.character == CREAM))) {
-                var_r0 = (u32)(PseudoRandom32() << 15) >> 19;
-                strc->unk8 = var_r0 - Q(16);
+    if ((strc->frameCounter & 0x3F) == 0x3F) {
+        if (!(0xF00 & LCG_NEXT_U32())) {
+            if (((partner->identityBits.character == CHARACTER_TAILS) && (player->identityBits.character == CHARACTER_SONIC))
+                || ((partner->identityBits.character == CHARACTER_CREAM))) {
+                randomOffset = (u32)(LCG_NEXT_U32() << 15) >> 19;
+                strc->qFollowOffsetX = randomOffset - Q(16);
             } else {
-                var_r0 = (u32)(PseudoRandom32() << 14) >> 18;
-                strc->unk8 = var_r0 - Q(32);
+                randomOffset = (u32)(LCG_NEXT_U32() << 14) >> 18;
+                strc->qFollowOffsetX = randomOffset - Q(32);
             }
         }
     }
 }
 
-void sub_80B7878(Struc_3001150 *strc, Player *partner, Player *player)
+void PartnerAi_UpdateEnemyTargeting(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player)
 {
-    s32 var_r3;
-    s16 var_r6;
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 var_r1;
+    s32 engageFrames;
+    s16 targetingEnabled;
+    s32 unusedRandA;
+    s32 unusedRandB;
+    s32 engageCap;
 
-    var_r6 = 0;
-    if (partner->framesInvulnerable != 0) {
-        strc->unk18 = ((((u32)PseudoRandom32() >> 4) & 0xFF) + 30);
+    targetingEnabled = 0;
+    if (partner->hurtGraceFrames != 0) {
+        strc->hurtCooldown = ((((u32)LCG_NEXT_U32() >> 4) & 0xFF) + 30);
     }
-    var_r3 = strc->unk16;
-    if (player->keyInput2 & ~0xC0) {
-        var_r3 += 90;
-    } else if (player->keyInput & ~0xC0) {
-        var_r3 += 2;
+    engageFrames = strc->leaderActiveFrames;
+    if (player->newKeys & ~0xC0) {
+        engageFrames += 90;
+    } else if (player->heldKeys & ~0xC0) {
+        engageFrames += 2;
     }
 
-    var_r1 = (((u32)PseudoRandom32() >> 4) & 0xFF) + 120;
-    if (var_r1 > var_r3) {
-        var_r1 = var_r3;
+    engageCap = (((u32)LCG_NEXT_U32() >> 4) & 0xFF) + 120;
+    if (engageCap > engageFrames) {
+        engageCap = engageFrames;
     }
-    strc->unk16 = (s16)var_r1;
+    strc->leaderActiveFrames = (s16)engageCap;
 
-    if (strc->unk16 != 0) {
-        var_r6 = 1;
-        strc->unk16--;
+    if (strc->leaderActiveFrames != 0) {
+        targetingEnabled = 1;
+        strc->leaderActiveFrames--;
     }
-    if (strc->unk18 != 0) {
-        var_r6 = 0;
-        strc->unk18--;
+    if (strc->hurtCooldown != 0) {
+        targetingEnabled = 0;
+        strc->hurtCooldown--;
     }
-    strc->unk14 = var_r6;
+    strc->targetingEnabled = targetingEnabled;
 }
 
-void sub_80B7914(Struc_3001150 *strc)
+void PartnerAi_Init(PartnerAiState *strc)
 {
-    DmaCopy32(3, &gUnknown_08E2EFA8, strc, sizeof(*strc));
-    sub_80B8C2C(&strc->unk1C);
-    sub_80B9744(&strc->unk164);
+    DmaCopy32(3, &kPartnerAiInitialState, strc, sizeof(*strc));
+    PartnerAi_InitController(&strc->controller);
+    PartnerAi_ResetTrail(&strc->trail);
 }
 
-void sub_80B794C(Struc_3001150 *strc)
+void PartnerAi_Teardown(PartnerAiState *strc)
 {
-    sub_80B8C6C(&strc->unk1C);
-    nullsub_80B9770(&strc->unk164);
+    PartnerAi_TeardownController(&strc->controller);
+    PartnerAi_TeardownTrail(&strc->trail);
 }
 
-void sub_80B7968(Struc_3001150 *strc, Player *partner, Player *player)
+void PartnerAi_Update(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player)
 {
-    Struc_3001150_1C *temp_r0 = &strc->unk1C;
-    s32 temp_r4 = strc->unk0;
+    PartnerAiController *controller = &strc->controller;
+    s32 mode = strc->plannerMode;
 
-    sub_80B79C8(strc, partner, player);
-    gUnknown_08E2F410[temp_r4](strc, partner, player);
-    sub_80B8C70(temp_r0, partner, player);
-    sub_80B8E54(temp_r0);
-    sub_80B7878(strc, partner, player);
-    strc->unkC++;
+    PartnerAi_UpdateCatchUp(strc, partner, player);
+    kPartnerAiThinkHandlers[mode](strc, partner, player);
+    PartnerAi_RunAction(controller, partner, player);
+    PartnerAi_ClearEnemyTarget(controller);
+    PartnerAi_UpdateEnemyTargeting(strc, partner, player);
+    strc->frameCounter++;
 }
 
-void sub_80B79C8(Struc_3001150 *strc, Player *partner, Player *player)
+void PartnerAi_UpdateCatchUp(PartnerAiState *strc, PlayerActor *partner, PlayerActor *player)
 {
     s32 qDX;
     s32 qDY;
-    s32 var_r3;
-    s32 var_r4;
+    s32 requiredDx;
+    s32 requiredDy;
     s32 qPlayerX, qPlayerY;
     s32 qPartnerX, qPartnerY;
 
@@ -264,138 +264,138 @@ void sub_80B79C8(Struc_3001150 *strc, Player *partner, Player *player)
     qDX = qPlayerX - qPartnerX;
     qDY = qPlayerY - qPartnerY;
 
-    if (!(partner->moveState & 0x100)) {
-        sub_80B9774(&strc->unk164, player);
+    if (!(partner->moveState & MOVE_FLAG_DEAD)) {
+        PartnerAi_RecordTrail(&strc->trail, player);
         if ((ABS(qDX) < 0x2D000) && (ABS(qDY) < 0x1E000)) {
-            strc->unk10 = 0;
+            strc->farFromLeaderFrames = 0;
             return;
         }
 
-        if (++strc->unk10 >= 240) {
+        if (++strc->farFromLeaderFrames >= 240) {
             if (ABS(qDX) >= Q(720)) {
-                var_r3 = qDX;
+                requiredDx = qDX;
             } else {
-                var_r3 = 0;
+                requiredDx = 0;
             }
 
             if (ABS(qDY) >= Q(480)) {
-                var_r4 = qDY;
+                requiredDy = qDY;
             } else {
-                var_r4 = 0;
+                requiredDy = 0;
             }
 
-            if (sub_80B9650(partner, player, &strc->unk164, var_r3, var_r4)) {
-                strc->unk10 = 0;
+            if (PartnerAi_WarpToTrail(partner, player, &strc->trail, requiredDx, requiredDy)) {
+                strc->farFromLeaderFrames = 0;
                 return;
             }
-            Player_HitWithoutRingsUpdate(partner);
-            strc->unk10 = 0;
+            PlayerDeath_ApplyDeathState(partner);
+            strc->farFromLeaderFrames = 0;
         }
     }
 }
 
-u16 sub_80B7A94(Struc_3001150 *strc) { return InputBufferGetCurrent(&strc->unk1C); }
+u16 PartnerAi_GetInput(PartnerAiState *strc) { return PartnerAi_ReadBufferedInput(&strc->controller); }
 
-bool32 sub_80B7AA4(Struc_3001150 *strc) { return strc->unk14; }
+bool32 PartnerAi_CanTargetEnemies(PartnerAiState *strc) { return strc->targetingEnabled; }
 
-void nullsub_80B7AAC(void) { }
+void PartnerAi_ThinkNothing(void) { }
 
-void sub_80B7AB0(Struc_3001150_1C *strc, u16 arg1)
+void PartnerAi_PushInput(PartnerAiController *strc, u16 input)
 {
-    strc->unk40 = arg1 & ~strc->inputBuffer[strc->inputBufferIndex];
-    strc->inputBufferIndex = (strc->inputBufferIndex + 1) & 0x7F;
-    strc->inputBuffer[strc->inputBufferIndex] = arg1;
+    strc->pressedKeys = input & ~strc->keyHistory[strc->keyHistoryHead];
+    strc->keyHistoryHead = (strc->keyHistoryHead + 1) & 0x7F;
+    strc->keyHistory[strc->keyHistoryHead] = input;
 }
 // TODO: Match without gotos!
-u32 sub_80B7AEC(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldJump(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s16 temp_r1;
-    s16 temp_r1_2;
-    s32 temp_r0;
-    s32 temp_r1_3;
-    s32 temp_r2;
-    s32 var_r0;
-    s32 var_r0_2;
-    s32 var_r1_2;
-    s32 var_r1_3;
-    s32 var_r3;
-    u32 temp_r3;
+    s16 unusedA;
+    s16 unusedB;
+    s32 randValue;
+    s32 unusedDy;
+    s32 unusedC;
+    s32 absDy;
+    s32 unusedD;
+    s32 absDx;
+    s32 scaledSpeed;
+    s32 chance;
+    u32 partnerMoveState;
     u32 result;
 
-    if (strc->unk0 == 3)
+    if (strc->actionId == 3)
         goto ret0;
     {
-        temp_r3 = partner->moveState;
-        if (temp_r3 & 4)
+        partnerMoveState = partner->moveState;
+        if (partnerMoveState & MOVE_FLAG_IN_AIR)
             goto ret0;
 
         {
-            if (p->moveState & 4) {
-                if (strc->unk28 < (strc->unk8 + Q(8))) {
-                    var_r3 = 0xF00;
+            if (p->moveState & MOVE_FLAG_IN_AIR) {
+                if (strc->qLeaderY < (strc->qPartnerY + Q(8))) {
+                    chance = 0xF00;
                 } else {
-                    var_r3 = 0x100;
+                    chance = 0x100;
                 }
-            } else if (partner->charFlags.anim0 == 122) {
-                if (p->charFlags.anim0 != 122) {
-                    if (strc->unk18 < -Q(8)) {
-                        var_r3 = Q(3);
+            } else if (partner->identityBits.animState == PAS_HANG_HANDLE) {
+                if (p->identityBits.animState != PAS_HANG_HANDLE) {
+                    if (strc->qGoalDY < -Q(8)) {
+                        chance = Q(3);
                     } else {
-                        var_r3 = Q(15);
+                        chance = Q(15);
                     }
                 } else {
-                    var_r3 = 0x100;
+                    chance = 0x100;
                 }
             } else {
-                if (temp_r3 & 0x01000000) {
+                if (partnerMoveState & MOVE_FLAG_TAG_SUMMONED) {
                 ret0:
                     return 0U;
                 }
-                if (partner->charFlags.anim0 == 0x21) {
-                    if (p->charFlags.anim0 != 0x21) {
-                        var_r3 = 0x1000;
+                if (partner->identityBits.animState == PAS_PUSH) {
+                    if (p->identityBits.animState != PAS_PUSH) {
+                        chance = 0x1000;
                     } else {
-                        var_r1_2 = strc->unk14;
-                        if (var_r1_2 < 0) {
-                            var_r1_2 = 0 - var_r1_2;
+                        absDx = strc->qGoalDX;
+                        if (absDx < 0) {
+                            absDx = 0 - absDx;
                         }
-                        var_r0 = strc->unk18;
-                        if (var_r0 < 0) {
-                            var_r0 = 0 - var_r0;
+                        absDy = strc->qGoalDY;
+                        if (absDy < 0) {
+                            absDy = 0 - absDy;
                         }
-                        var_r3 = (var_r1_2 + var_r0) >> 8;
+                        chance = (absDx + absDy) >> 8;
                     }
                 } else {
-                    if ((strc->unk14 ^ partner->qSpeedGround) >= 0) {
-                        var_r1_3 = partner->qSpeedGround << 6;
+                    if ((strc->qGoalDX ^ partner->qSpeedGround) >= 0) {
+                        scaledSpeed = partner->qSpeedGround << 6;
 
-                        if (ABS(strc->unk14) < ABS(var_r1_3)) {
-                            var_r3 = 0x100;
-                            if (strc->unk18 <= -Q(8)) {
-                                var_r3 <<= 2;
+                        if (ABS(strc->qGoalDX) < ABS(scaledSpeed)) {
+                            chance = 0x100;
+                            if (strc->qGoalDY <= -Q(8)) {
+                                chance <<= 2;
                             }
                         } else {
-                            var_r3 = 0x20;
-                            if (strc->unk18 <= -Q(8)) {
-                                var_r3 = 0x40;
+                            chance = 0x20;
+                            if (strc->qGoalDY <= -Q(8)) {
+                                chance = 0x40;
                             }
                         }
                     } else {
-                        temp_r1_3 = strc->unk18;
-                        if (strc->unk18 > 0) {
-                            var_r3 = 0x20;
-                        } else if (strc->unk18 <= -Q(16)) {
-                            var_r3 = 0x200;
+                        unusedDy = strc->qGoalDY;
+                        if (strc->qGoalDY > 0) {
+                            chance = 0x20;
+                        } else if (strc->qGoalDY <= -Q(16)) {
+                            chance = 0x200;
                         } else {
-                            var_r3 = 0x80;
+                            chance = 0x80;
                         }
                     }
                 }
             }
         block_34:
-            temp_r0 = PseudoRandom32();
+            randValue = LCG_NEXT_U32();
             result = 0;
-            if ((u32)var_r3 > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
+            if ((u32)chance > (u32)((u32)(randValue << 8) >> 0x10)) {
                 result = 1;
             }
             return result;
@@ -405,85 +405,85 @@ block_11:
     return result;
 }
 
-u32 sub_80B7C1C(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldSpindash(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 temp_r1;
-    s32 temp_r1_2;
-    s32 temp_r1_3;
-    s32 var_r0;
-    s32 var_r0_2;
-    s32 var_r0_3;
-    s32 var_r0_4;
-    s32 var_r2;
-    u32 var_r1;
-    u32 var_r3;
+    s32 randValue;
+    s32 spinBits;
+    s32 destDx;
+    s32 unusedDy;
+    s32 absDxCopy;
+    s32 bonusX;
+    s32 unusedA;
+    s32 bonusY;
+    s32 absDx;
+    u32 result;
+    u32 chance;
 
-    if ((strc->unk0 == 7) || (partner->moveState & 4) || ((temp_r1 = partner->unkC & 6, (temp_r1 != 2)) && (temp_r1 != 6))) {
+    if ((strc->actionId == 7) || (partner->moveState & MOVE_FLAG_IN_AIR) || ((spinBits = partner->teamAbilities & 6, (spinBits != 2)) && (spinBits != 6))) {
         return 0U;
     }
-    temp_r1_2 = strc->unk14;
-    var_r2 = temp_r1_2;
-    if (temp_r1_2 < 0) {
-        var_r2 = 0 - temp_r1_2;
+    destDx = strc->qGoalDX;
+    absDx = destDx;
+    if (destDx < 0) {
+        absDx = 0 - destDx;
     }
-    if (var_r2 > Q(120)) {
-        var_r0 = ABS(temp_r1_2);
-        var_r3 = (var_r0 - Q(120)) >> 0xB;
-        var_r0_2 = var_r3;
-        if (var_r0_2 > 0x100) {
-            var_r0_2 = 0x100;
+    if (absDx > Q(120)) {
+        absDxCopy = ABS(destDx);
+        chance = (absDxCopy - Q(120)) >> 0xB;
+        bonusX = chance;
+        if (bonusX > 0x100) {
+            bonusX = 0x100;
         }
-        var_r3 = var_r0_2 + 0x100;
+        chance = bonusX + 0x100;
     } else {
-        temp_r1_3 = strc->unk18;
-        if (strc->unk18 < -Q(120)) {
-            var_r3 = (ABS(strc->unk18) - Q(120)) >> 0xB;
-            var_r0_4 = var_r3;
-            if (var_r0_4 > 0x80) {
-                var_r0_4 = 0x80;
+        unusedDy = strc->qGoalDY;
+        if (strc->qGoalDY < -Q(120)) {
+            chance = (ABS(strc->qGoalDY) - Q(120)) >> 0xB;
+            bonusY = chance;
+            if (bonusY > 0x80) {
+                bonusY = 0x80;
             }
-            var_r3 = var_r0_4 + 0x80;
+            chance = bonusY + 0x80;
         } else {
-            var_r3 = 0x10;
+            chance = 0x10;
         }
     }
-    temp_r0 = PseudoRandom32();
-    gPseudoRandom = temp_r0;
-    var_r1 = 0;
-    if (var_r3 > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
-        var_r1 = 1;
+    randValue = LCG_NEXT_U32();
+    gRngState = randValue;
+    result = 0;
+    if (chance > (u32)((u32)(randValue << 8) >> 0x10)) {
+        result = 1;
     }
-    return var_r1;
+    return result;
 }
 
-u32 sub_80B7CD0(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldFly(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s16 temp_r1_3;
-    s32 temp_r0;
-    s32 temp_r1_2;
-    s32 temp_r2;
-    u32 var_r1;
-    u32 var_r3;
+    s16 unusedSpeed;
+    s32 randValue;
+    s32 airJumpBits;
+    s32 unusedA;
+    u32 result;
+    u32 chance;
 
-    if (strc->unk0 != 9) {
-        if (MOVESTATE_IN_AIR & partner->moveState) {
-            if (!(partner->moveState & MOVESTATE_80)) {
-                temp_r1_2 = partner->unkC & 0x180;
-                if ((((partner->charFlags.character == TAILS) && ((temp_r1_2 == 0) || (temp_r1_2 == 0x180)))
-                     || ((partner->charFlags.character == CREAM) && ((temp_r1_2 == 0x100) || (temp_r1_2 == 0x180))))
-                    && (strc->unk18 < -Q(16))) {
+    if (strc->actionId != 9) {
+        if (MOVE_FLAG_IN_AIR & partner->moveState) {
+            if (!(partner->moveState & MOVE_FLAG_UNDERWATER)) {
+                airJumpBits = partner->teamAbilities & 0x180;
+                if ((((partner->identityBits.character == CHARACTER_TAILS) && ((airJumpBits == 0) || (airJumpBits == 0x180)))
+                     || ((partner->identityBits.character == CHARACTER_CREAM) && ((airJumpBits == 0x100) || (airJumpBits == 0x180))))
+                    && (strc->qGoalDY < -Q(16))) {
                     if (partner->qSpeedAirY > -Q(0.65625)) {
-                        var_r3 = 0x200;
+                        chance = 0x200;
                         if (partner->qSpeedAirY < +Q(0.65625)) {
-                            var_r3 = 0x2000;
+                            chance = 0x2000;
                         }
-                        temp_r0 = PseudoRandom32();
-                        var_r1 = 0;
-                        if (var_r3 > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
-                            var_r1 = 1;
+                        randValue = LCG_NEXT_U32();
+                        result = 0;
+                        if (chance > (u32)((u32)(randValue << 8) >> 0x10)) {
+                            result = 1;
                         }
-                        return var_r1;
+                        return result;
                     }
                 }
             }
@@ -492,99 +492,99 @@ u32 sub_80B7CD0(Struc_3001150_1C *strc, Player *partner, Player *p)
     return 0U;
 }
 
-u32 sub_80B7D74(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldGroundAttackEnemy(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u32 temp_r0;
-    s32 temp_r1;
-    s32 temp_r1_2;
-    s32 temp_r2;
+    u32 randValue;
+    s32 unusedA;
+    s32 unusedB;
+    s32 groundAttackBits;
     s32 max;
-    s32 var_r0;
-    s32 var_r0_2;
-    s32 var_r1_2;
-    u32 var_r1;
+    s32 unusedC;
+    s32 unusedD;
+    s32 reachX;
+    u32 result;
 
-    if (!(((strc->unk0 != 0xE) && !(partner->moveState & 4)) && (((0 - ~strc->unk34) | ~strc->unk34) < 0))) {
+    if (!(((strc->actionId != 0xE) && !(partner->moveState & MOVE_FLAG_IN_AIR)) && (((0 - ~strc->targetDistSq) | ~strc->targetDistSq) < 0))) {
         return 0U;
     }
     {
-        temp_r2 = partner->unkC & 0x18;
-        if (((partner->charFlags.character == SONIC) && ((temp_r2 == 0) || (temp_r2 == 8)))
-            || ((partner->charFlags.character == CREAM) && ((temp_r2 == 0) || (temp_r2 == 8) || (temp_r2 == 0x10)))) {
-            var_r1_2 = Q(72);
+        groundAttackBits = partner->teamAbilities & 0x18;
+        if (((partner->identityBits.character == CHARACTER_SONIC) && ((groundAttackBits == 0) || (groundAttackBits == 8)))
+            || ((partner->identityBits.character == CHARACTER_CREAM) && ((groundAttackBits == 0) || (groundAttackBits == 8) || (groundAttackBits == 0x10)))) {
+            reachX = Q(72);
         } else {
-            var_r1_2 = Q(48);
+            reachX = Q(48);
         }
 
-        if ((ABS(strc->unk14) > var_r1_2) || (ABS(strc->unk18) > (max = Q(32)))) {
+        if ((ABS(strc->qGoalDX) > reachX) || (ABS(strc->qGoalDY) > (max = Q(32)))) {
             return 0U;
         } else {
-            temp_r0 = PseudoRandom32();
-            var_r1 = 0;
-            temp_r0 = (temp_r0 << 8) >> 0x10;
-            if (max > temp_r0) {
-                var_r1 = 1;
+            randValue = LCG_NEXT_U32();
+            result = 0;
+            randValue = (randValue << 8) >> 0x10;
+            if (max > randValue) {
+                result = 1;
             }
         }
     }
 
-    return var_r1;
+    return result;
 }
 
-bool32 sub_80B7E1C(Struc_3001150_1C *strc, Player *partner, Player *p)
+bool32 PartnerAi_ShouldAirAttackEnemy(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 temp_r3;
-    s32 var_r6;
-    u32 var_r1;
+    s32 randValue;
+    s32 airAttackBits;
+    s32 reachX;
+    u32 result;
     s32 max;
 
-    if ((strc->unk0 == 0xF) || !(partner->moveState & 4) || (((0 - ~strc->unk34) | ~strc->unk34) >= 0)) {
+    if ((strc->actionId == 0xF) || !(partner->moveState & MOVE_FLAG_IN_AIR) || (((0 - ~strc->targetDistSq) | ~strc->targetDistSq) >= 0)) {
         return 0U;
     }
 
-    temp_r3 = partner->unkC & 0xC000;
-    var_r6 = 0;
-    if ((partner->charFlags.character == CREAM) && ((temp_r3 == 0x4000) || (temp_r3 == 0xC000))) {
-        var_r6 = 0x4000;
-    } else if (((partner->charFlags.character == SONIC) && ((temp_r3 == 0x4000) || (temp_r3 == 0x8000)))
-               || ((partner->charFlags.character == TAILS) && ((temp_r3 == 0x4000) || (temp_r3 == 0x8000)))
-               || ((partner->charFlags.character == KNUCKLES) && (temp_r3 == 0x4000))
-               || ((partner->charFlags.character == AMY) && ((temp_r3 == 0x4000) || (temp_r3 == 0x20)))) {
-        var_r6 = Q(32);
+    airAttackBits = partner->teamAbilities & 0xC000;
+    reachX = 0;
+    if ((partner->identityBits.character == CHARACTER_CREAM) && ((airAttackBits == 0x4000) || (airAttackBits == 0xC000))) {
+        reachX = 0x4000;
+    } else if (((partner->identityBits.character == CHARACTER_SONIC) && ((airAttackBits == 0x4000) || (airAttackBits == 0x8000)))
+               || ((partner->identityBits.character == CHARACTER_TAILS) && ((airAttackBits == 0x4000) || (airAttackBits == 0x8000)))
+               || ((partner->identityBits.character == CHARACTER_KNUCKLES) && (airAttackBits == 0x4000))
+               || ((partner->identityBits.character == CHARACTER_AMY) && ((airAttackBits == 0x4000) || (airAttackBits == 0x20)))) {
+        reachX = Q(32);
     }
 
-    if ((ABS(strc->unk14) > var_r6) || (ABS(strc->unk18) > (max = Q(32)))) {
+    if ((ABS(strc->qGoalDX) > reachX) || (ABS(strc->qGoalDY) > (max = Q(32)))) {
         return 0U;
     }
 
-    temp_r0 = PseudoRandom32();
-    var_r1 = 0;
-    if ((u32)max > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
-        var_r1 = 1;
+    randValue = LCG_NEXT_U32();
+    result = 0;
+    if ((u32)max > (u32)((u32)(randValue << 8) >> 0x10)) {
+        result = 1;
     }
-    return var_r1;
+    return result;
 }
 
-bool32 sub_80B7F00(Struc_3001150_1C *strc, Player *partner, Player *p)
+bool32 PartnerAi_ShouldTailsFlyingAttack(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0_2;
-    u32 var_r1;
+    s32 randValue;
+    u32 result;
     s32 max;
 
-    if (strc->unk0 != 18) {
-        if (strc->unk0 == 9) {
-            if ((partner->moveState & 4) && (((0 - ~strc->unk34) | ~strc->unk34) < 0)) {
-                u32 unkC = (partner->unkC & 0x180);
-                if (((partner->charFlags.character) == TAILS) && (unkC == 0x180)) {
-                    if (ABS(strc->unk14) <= (max = Q(32))) {
-                        if (ABS(strc->unk18) <= Q(32)) {
-                            temp_r0_2 = PseudoRandom32();
-                            var_r1 = FALSE;
-                            if (max > (u32)((u32)(temp_r0_2 << 8) >> 0x10)) {
-                                var_r1 = TRUE;
+    if (strc->actionId != 18) {
+        if (strc->actionId == 9) {
+            if ((partner->moveState & MOVE_FLAG_IN_AIR) && (((0 - ~strc->targetDistSq) | ~strc->targetDistSq) < 0)) {
+                u32 airJumpBits = (partner->teamAbilities & 0x180);
+                if (((partner->identityBits.character) == CHARACTER_TAILS) && (airJumpBits == 0x180)) {
+                    if (ABS(strc->qGoalDX) <= (max = Q(32))) {
+                        if (ABS(strc->qGoalDY) <= Q(32)) {
+                            randValue = LCG_NEXT_U32();
+                            result = FALSE;
+                            if (max > (u32)((u32)(randValue << 8) >> 0x10)) {
+                                result = TRUE;
                             }
-                            return var_r1;
+                            return result;
                         }
                     }
                 }
@@ -594,29 +594,29 @@ bool32 sub_80B7F00(Struc_3001150_1C *strc, Player *partner, Player *p)
     return 0U;
 }
 
-u32 sub_80B7F90(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldDownAttackEnemy(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 temp_r1;
-    s32 temp_r2;
-    s32 var_r1_2;
-    u32 var_r1;
+    s32 randValue;
+    s32 unusedA;
+    s32 unusedB;
+    s32 unusedC;
+    u32 result;
     s32 max;
 
-    if ((strc->unk0 != 0x10) && (partner->moveState & 4)) {
-        if ((((0 - ~strc->unk34) | ~strc->unk34) < 0) && ((u32)strc->unk1C <= SQUARE(120))) {
-            if ((ABS(strc->unk14) <= Q(32)) && (strc->unk18 > 0xFFF)) {
-                u32 unkC = partner->unkC;
-                if ((((partner->charFlags.character == SONIC)) || (partner->charFlags.character == KNUCKLES)
-                     || (partner->charFlags.character == CREAM) || (partner->charFlags.character == AMY))
-                    && (unkC & 0x20000)) {
+    if ((strc->actionId != 0x10) && (partner->moveState & MOVE_FLAG_IN_AIR)) {
+        if ((((0 - ~strc->targetDistSq) | ~strc->targetDistSq) < 0) && ((u32)strc->goalDistSq <= SQUARED(120))) {
+            if ((ABS(strc->qGoalDX) <= Q(32)) && (strc->qGoalDY > 0xFFF)) {
+                u32 abilityFlags = partner->teamAbilities;
+                if ((((partner->identityBits.character == CHARACTER_SONIC)) || (partner->identityBits.character == CHARACTER_KNUCKLES)
+                     || (partner->identityBits.character == CHARACTER_CREAM) || (partner->identityBits.character == CHARACTER_AMY))
+                    && (abilityFlags & 0x20000)) {
                     max = Q(32);
-                    temp_r0 = PseudoRandom32();
-                    var_r1 = 0;
-                    if (max > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
-                        var_r1 = 1;
+                    randValue = LCG_NEXT_U32();
+                    result = 0;
+                    if (max > (u32)((u32)(randValue << 8) >> 0x10)) {
+                        result = 1;
                     }
-                    return var_r1;
+                    return result;
                 }
                 goto block_16;
             }
@@ -626,26 +626,26 @@ block_16:
     return 0U;
 }
 
-u32 sub_80B8034(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldSonicTrickUpEnemy(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 temp_r1;
-    s32 var_r0;
-    u32 var_r1;
+    s32 randValue;
+    s32 invTargetDistSq;
+    s32 unusedA;
+    u32 result;
     s32 max;
 
-    if ((strc->unk0 != 0x11) && (partner->moveState & 4)) {
-        temp_r1 = ~strc->unk34;
-        if ((((0 - temp_r1) | temp_r1) < 0) && ((u32)strc->unk1C <= SQUARE(120))) {
-            if ((ABS(strc->unk14) <= (max = Q(32))) && (strc->unk18 <= -Q(16))) {
-                s32 unkC = partner->unkC;
-                if ((partner->charFlags.character == SONIC) && (unkC & 0x10000)) {
-                    temp_r0 = PseudoRandom32();
-                    var_r1 = 0;
-                    if (max > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
-                        var_r1 = 1;
+    if ((strc->actionId != 0x11) && (partner->moveState & MOVE_FLAG_IN_AIR)) {
+        invTargetDistSq = ~strc->targetDistSq;
+        if ((((0 - invTargetDistSq) | invTargetDistSq) < 0) && ((u32)strc->goalDistSq <= SQUARED(120))) {
+            if ((ABS(strc->qGoalDX) <= (max = Q(32))) && (strc->qGoalDY <= -Q(16))) {
+                s32 abilityFlags = partner->teamAbilities;
+                if ((partner->identityBits.character == CHARACTER_SONIC) && (abilityFlags & 0x10000)) {
+                    randValue = LCG_NEXT_U32();
+                    result = 0;
+                    if (max > (u32)((u32)(randValue << 8) >> 0x10)) {
+                        result = 1;
                     }
-                    return var_r1;
+                    return result;
                 }
             }
             goto block_13;
@@ -655,30 +655,30 @@ block_13:
     return 0U;
 }
 
-u32 sub_80B80C8(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldSonicTrickUp(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s16 temp_r1;
-    s32 temp_r0;
-    s32 var_r1_2;
-    u32 var_r1;
-    u32 var_r3;
+    s16 speedY;
+    s32 randValue;
+    s32 unusedA;
+    u32 result;
+    u32 chance;
 
-    if ((strc->unk0 != 0xC) && (partner->moveState & 4)) {
-        u32 unkC = partner->unkC;
-        if ((partner->charFlags.character == SONIC) && (unkC & 0x10000) && ((u32)strc->unk1C <= SQUARE(120))) {
-            if ((ABS(strc->unk14) <= 0x2000) && (strc->unk18 <= -Q(16))) {
-                temp_r1 = partner->qSpeedAirY;
-                if (temp_r1 > -0xA8) {
-                    var_r3 = 0x100;
-                    if (temp_r1 <= 0xA7) {
-                        var_r3 = 0x1000;
+    if ((strc->actionId != 0xC) && (partner->moveState & MOVE_FLAG_IN_AIR)) {
+        u32 abilityFlags = partner->teamAbilities;
+        if ((partner->identityBits.character == CHARACTER_SONIC) && (abilityFlags & 0x10000) && ((u32)strc->goalDistSq <= SQUARED(120))) {
+            if ((ABS(strc->qGoalDX) <= 0x2000) && (strc->qGoalDY <= -Q(16))) {
+                speedY = partner->qSpeedAirY;
+                if (speedY > -0xA8) {
+                    chance = 0x100;
+                    if (speedY <= 0xA7) {
+                        chance = 0x1000;
                     }
-                    temp_r0 = PseudoRandom32();
-                    var_r1 = 0;
-                    if (var_r3 > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
-                        var_r1 = 1;
+                    randValue = LCG_NEXT_U32();
+                    result = 0;
+                    if (chance > (u32)((u32)(randValue << 8) >> 0x10)) {
+                        result = 1;
                     }
-                    return var_r1;
+                    return result;
                 }
             }
             goto block_15;
@@ -688,38 +688,38 @@ block_15:
     return 0U;
 }
 
-u32 sub_80B8168(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldKnucklesGlide(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s16 temp_r1;
-    s32 temp_r0;
-    s32 temp_r2;
-    s32 var_r1_2;
-    s32 var_r1_3;
-    u32 var_r1;
-    u32 var_r3;
+    s16 speedY;
+    s32 randValue;
+    s32 airJumpBits;
+    s32 unusedA;
+    s32 minDy;
+    u32 result;
+    u32 chance;
 
-    if ((strc->unk0 != 0xD) && (partner->moveState & 4)) {
-        temp_r2 = partner->unkC & 0x180;
-        if ((partner->charFlags.character == KNUCKLES) && ((temp_r2 == 0x80) || (temp_r2 == 0x100) || (temp_r2 == 0x180))) {
-            if (ABS(strc->unk14) >= +Q(80)) {
-                if (temp_r2 == 0x180) {
-                    var_r1_3 = -Q(80);
+    if ((strc->actionId != 0xD) && (partner->moveState & MOVE_FLAG_IN_AIR)) {
+        airJumpBits = partner->teamAbilities & 0x180;
+        if ((partner->identityBits.character == CHARACTER_KNUCKLES) && ((airJumpBits == 0x80) || (airJumpBits == 0x100) || (airJumpBits == 0x180))) {
+            if (ABS(strc->qGoalDX) >= +Q(80)) {
+                if (airJumpBits == 0x180) {
+                    minDy = -Q(80);
                 } else {
-                    var_r1_3 = Q(0);
+                    minDy = Q(0);
                 }
-                if (strc->unk18 >= var_r1_3) {
-                    temp_r1 = partner->qSpeedAirY;
-                    if (temp_r1 > -0xA8) {
-                        var_r3 = 0x100;
-                        if (temp_r1 <= 0xA7) {
-                            var_r3 = 0x1000;
+                if (strc->qGoalDY >= minDy) {
+                    speedY = partner->qSpeedAirY;
+                    if (speedY > -0xA8) {
+                        chance = 0x100;
+                        if (speedY <= 0xA7) {
+                            chance = 0x1000;
                         }
-                        temp_r0 = PseudoRandom32();
-                        var_r1 = 0;
-                        if (var_r3 > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
-                            var_r1 = 1;
+                        randValue = LCG_NEXT_U32();
+                        result = 0;
+                        if (chance > (u32)((u32)(randValue << 8) >> 0x10)) {
+                            result = 1;
                         }
-                        return var_r1;
+                        return result;
                     }
                 }
                 goto block_18;
@@ -731,200 +731,200 @@ block_18:
     return 0U;
 }
 
-u16 sub_80B8218(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputJumpHold(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 resultKeys = strc->inputBuffer[strc->inputBufferIndex];
+    u16 resultKeys = strc->keyHistory[strc->keyHistoryHead];
 
-    if (strc->unk3E-- > 0) {
+    if (strc->phaseFramesLeft-- > 0) {
         return resultKeys;
     }
 
     resultKeys &= ~DPAD_SIDEWAYS;
 
-    if (strc->unk14 > +Q(2)) {
+    if (strc->qGoalDX > +Q(2)) {
         resultKeys |= DPAD_RIGHT;
     }
 
-    if (strc->unk14 < -Q(2)) {
+    if (strc->qGoalDX < -Q(2)) {
         resultKeys |= DPAD_LEFT;
     }
 
-    if (strc->unk10 < partner->qWorldY && (partner->moveState & MOVESTATE_IN_AIR) && partner->qSpeedAirY < 0) {
+    if (strc->qGoalY < partner->qWorldY && (partner->moveState & MOVE_FLAG_IN_AIR) && partner->qSpeedAirY < 0) {
         return resultKeys;
     }
 
-    resultKeys &= ~gStageData.buttonConfig.jump;
-    strc->unk0 = 0;
-    strc->func = gUnknown_080E3254->funcA;
-    strc->unk2 = (((u32)PseudoRandom32() >> 8) & 0x1F) + 60;
+    resultKeys &= ~gStageData.padLayout.keyJump;
+    strc->actionId = 0;
+    strc->inputFn = kPartnerAiActions->getInput;
+    strc->actionFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 60;
 
     return resultKeys;
 }
 
-u16 sub_80B82D8(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputSpindashCharge(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    u16 var_r1;
+    s32 unusedRand;
+    u16 unusedKeys;
     u16 resultKeys;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (resultKeys & gStageData.buttonConfig.jump) {
-        resultKeys &= ~gStageData.buttonConfig.jump;
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (resultKeys & gStageData.padLayout.keyJump) {
+        resultKeys &= ~gStageData.padLayout.keyJump;
     } else {
-        if ((0xF & strc->unk3E) == 0xF) {
-            resultKeys |= gStageData.buttonConfig.jump;
+        if ((0xF & strc->phaseFramesLeft) == 0xF) {
+            resultKeys |= gStageData.padLayout.keyJump;
         }
     }
 
-    if (strc->unk3E-- <= 0) {
-        resultKeys &= ~(gStageData.buttonConfig.jump | 0x80);
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        strc->unk2 = (((u32)PseudoRandom32() >> 8) & 0x1F) + 0x3C;
+    if (strc->phaseFramesLeft-- <= 0) {
+        resultKeys &= ~(gStageData.padLayout.keyJump | 0x80);
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        strc->actionFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 0x3C;
     }
     return resultKeys;
 }
 
-u16 sub_80B836C(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputSteerInAir(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
+    s32 randValue;
     u16 resultKeys;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (partner->moveState & 4) {
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (partner->moveState & MOVE_FLAG_IN_AIR) {
         resultKeys &= 0xFFCF;
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             resultKeys |= 0x20;
         }
     } else {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        temp_r0 = PseudoRandom32();
-        gPseudoRandom = temp_r0;
-        strc->unk2 = (((u32)temp_r0 >> 8) & 0x1F) + 0x3C;
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        randValue = LCG_NEXT_U32();
+        gRngState = randValue;
+        strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
     }
     return resultKeys;
 }
 
-u16 sub_80B83FC(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputFly(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0_2;
+    s32 randValue;
     u16 resultKeys;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
 
-    if (!(partner->moveState & 4)) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        temp_r0_2 = PseudoRandom32();
-        gPseudoRandom = temp_r0_2;
-        strc->unk2 = (((u32)temp_r0_2 >> 8) & 0x1F) + 0x3C;
-        resultKeys = resultKeys & ~gStageData.buttonConfig.jump;
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        randValue = LCG_NEXT_U32();
+        gRngState = randValue;
+        strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
+        resultKeys = resultKeys & ~gStageData.padLayout.keyJump;
     } else {
         resultKeys = resultKeys & 0xFFCF;
 
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             resultKeys |= 0x20;
         }
-        resultKeys = resultKeys ^ gStageData.buttonConfig.jump;
-        if (strc->unk18 > 0) {
-            if (!(p->moveState & 4)) {
-                resultKeys &= ~gStageData.buttonConfig.jump;
-            } else if (strc->unk18 > Q(16)) {
-                resultKeys &= ~gStageData.buttonConfig.jump;
+        resultKeys = resultKeys ^ gStageData.padLayout.keyJump;
+        if (strc->qGoalDY > 0) {
+            if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
+                resultKeys &= ~gStageData.padLayout.keyJump;
+            } else if (strc->qGoalDY > Q(16)) {
+                resultKeys &= ~gStageData.padLayout.keyJump;
             }
         }
     }
     return resultKeys;
 }
 
-u16 sub_80B84C8(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputCreamAirJump(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
+    s32 randValue;
     u16 resultKeys;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (!(partner->moveState & 4)) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        temp_r0 = PseudoRandom32();
-        gPseudoRandom = temp_r0;
-        strc->unk2 = (((u32)temp_r0 >> 8) & 0x1F) + 0x3C;
-        resultKeys = resultKeys & ~gStageData.buttonConfig.jump;
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        randValue = LCG_NEXT_U32();
+        gRngState = randValue;
+        strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
+        resultKeys = resultKeys & ~gStageData.padLayout.keyJump;
     } else {
         resultKeys = resultKeys & 0xFFCF;
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             resultKeys |= 0x20;
         }
-        resultKeys = resultKeys | gStageData.buttonConfig.jump;
-        if (strc->unk18 < -Q(16)) {
-            resultKeys &= ~gStageData.buttonConfig.jump;
+        resultKeys = resultKeys | gStageData.padLayout.keyJump;
+        if (strc->qGoalDY < -Q(16)) {
+            resultKeys &= ~gStageData.padLayout.keyJump;
         }
     }
     return resultKeys;
 }
 
-u16 sub_80B8584(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputAmyAirBoost(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 temp_r1_2;
+    s32 randValue;
+    s32 unusedA;
     u16 resultKeys;
-    u8 temp_r1;
+    u8 unusedB;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    resultKeys &= ~gStageData.buttonConfig.attack;
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    resultKeys &= ~gStageData.padLayout.attack;
 
-    if (!(partner->moveState & 4)) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        temp_r0 = PseudoRandom32();
-        gPseudoRandom = temp_r0;
-        strc->unk2 = (((u32)temp_r0 >> 8) & 0x1F) + 0x3C;
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        randValue = LCG_NEXT_U32();
+        gRngState = randValue;
+        strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
     } else {
         resultKeys &= 0xFFCF;
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             resultKeys |= 0x20;
         }
     }
     return resultKeys;
 }
 
-u16 sub_80B8620(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputKnucklesGlide(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
+    s32 randValue;
     u16 resultKeys;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (!(partner->moveState & MOVESTATE_IN_AIR)) {
-        if ((u32)(u16)((u16)partner->charFlags.anim0 - 0xEE) <= 1U) {
-            strc->func = sub_80B86E4;
-            resultKeys &= ~gStageData.buttonConfig.jump;
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        if ((u32)(u16)((u16)partner->identityBits.animState - PAS_KNUCKLES_WALL_GRAB) <= 1U) {
+            strc->inputFn = PartnerAi_InputKnucklesClimb;
+            resultKeys &= ~gStageData.padLayout.keyJump;
         } else {
-            resultKeys &= ~gStageData.buttonConfig.jump;
-            strc->unk0 = 0;
-            strc->func = gUnknown_080E3254->funcA;
-            temp_r0 = PseudoRandom32();
-            gPseudoRandom = temp_r0;
-            strc->unk2 = (((u32)temp_r0 >> 8) & 0x1F) + 0x3C;
+            resultKeys &= ~gStageData.padLayout.keyJump;
+            strc->actionId = 0;
+            strc->inputFn = kPartnerAiActions->getInput;
+            randValue = LCG_NEXT_U32();
+            gRngState = randValue;
+            strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
         }
     } else {
         resultKeys &= 0xFFCF;
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             resultKeys |= 0x20;
         }
     }
@@ -932,30 +932,30 @@ u16 sub_80B8620(Struc_3001150_1C *strc, Player *partner, Player *p)
 }
 
 // TODO: Match without gotos!
-u16 sub_80B86E4(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputKnucklesClimb(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 temp_r1_2;
-    s32 var_r0;
+    s32 unusedA;
+    s32 unusedB;
+    s32 unusedC;
     u16 resultKeys;
-    u8 temp_r1;
+    u8 unusedD;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (partner->moveState & MOVESTATE_IN_AIR) {
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (partner->moveState & MOVE_FLAG_IN_AIR) {
         resultKeys = resultKeys & 0xFF3F;
-        strc->unk0 = 0;
+        strc->actionId = 0;
     block_2:
-        strc->func = gUnknown_080E3254->funcA;
-        strc->unk2 = (((u32)PseudoRandom32() >> 8) & 0x1F) + 60;
-    } else if (partner->charFlags.anim0 != 238 && partner->charFlags.anim0 != 239) {
+        strc->inputFn = kPartnerAiActions->getInput;
+        strc->actionFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 60;
+    } else if (partner->identityBits.animState != PAS_KNUCKLES_WALL_GRAB && partner->identityBits.animState != PAS_KNUCKLES_WALL_CLIMB) {
         resultKeys = resultKeys & 0xFF3F;
-        strc->unk0 = 0;
+        strc->actionId = 0;
         goto block_2;
     } else {
-        if (strc->unk18 < -Q(8)) {
+        if (strc->qGoalDY < -Q(8)) {
             resultKeys = resultKeys & 0xFF7F;
             resultKeys = resultKeys | 0x40;
-        } else if (strc->unk18 > +Q(8)) {
+        } else if (strc->qGoalDY > +Q(8)) {
             resultKeys = resultKeys & 0xFFBF;
             resultKeys = resultKeys | 0x80;
         } else {
@@ -965,211 +965,211 @@ u16 sub_80B86E4(Struc_3001150_1C *strc, Player *partner, Player *p)
     return resultKeys;
 }
 
-u16 sub_80B87B0(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputGroundAttackStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    s32 temp_r1 = gStageData.buttonConfig.attack | 0x80;
+    u16 resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    s32 attackDownMask = gStageData.padLayout.attack | 0x80;
 
-    if (resultKeys & temp_r1) {
-        resultKeys = resultKeys & ~temp_r1;
+    if (resultKeys & attackDownMask) {
+        resultKeys = resultKeys & ~attackDownMask;
     } else {
-        if ((strc->unk14 < 0) && !(partner->moveState & 1)) {
+        if ((strc->qGoalDX < 0) && !(partner->moveState & MOVE_FLAG_FACING_LEFT)) {
             resultKeys = (resultKeys & ~0x10);
             resultKeys |= 0x20;
         }
-        if ((strc->unk14 > 0) && (partner->moveState & 1)) {
+        if ((strc->qGoalDX > 0) && (partner->moveState & MOVE_FLAG_FACING_LEFT)) {
             resultKeys = (resultKeys & ~0x20);
             resultKeys |= 0x10;
         }
-        resultKeys = resultKeys | gStageData.buttonConfig.attack;
-        strc->func = sub_80B9454;
+        resultKeys = resultKeys | gStageData.padLayout.attack;
+        strc->inputFn = PartnerAi_InputGroundAttackEnd;
     }
 
     return resultKeys;
 }
 
-u16 sub_80B8840(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputAirAttack(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    u16 resultKeys = strc->inputBuffer[strc->inputBufferIndex];
+    s32 randValue;
+    u16 resultKeys = strc->keyHistory[strc->keyHistoryHead];
 
-    if (!(partner->moveState & 4)) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        temp_r0 = PseudoRandom32();
-        gPseudoRandom = temp_r0;
-        strc->unk2 = (((u32)temp_r0 >> 8) & 0x1F) + 0x3C;
-        resultKeys = resultKeys & ~(gStageData.buttonConfig.attack | 0x80);
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        randValue = LCG_NEXT_U32();
+        gRngState = randValue;
+        strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
+        resultKeys = resultKeys & ~(gStageData.padLayout.attack | 0x80);
     } else {
         resultKeys = resultKeys & 0xFFCF;
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             resultKeys |= 0x20;
         }
     }
     return resultKeys;
 }
 
-u16 sub_80B88E0(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputDownAttack(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 temp_r1_2;
+    s32 randValue;
+    s32 unusedA;
     u16 resultKeys;
-    u8 temp_r1;
+    u8 unusedB;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (!(partner->moveState & 4)) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        temp_r0 = PseudoRandom32();
-        gPseudoRandom = temp_r0;
-        strc->unk2 = (((u32)temp_r0 >> 8) & 0x1F) + 0x3C;
-        resultKeys = resultKeys & ~(gStageData.buttonConfig.attack | 0x80);
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        randValue = LCG_NEXT_U32();
+        gRngState = randValue;
+        strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
+        resultKeys = resultKeys & ~(gStageData.padLayout.attack | 0x80);
     } else {
         resultKeys = resultKeys & 0xFFCF;
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             resultKeys |= 0x20;
         }
     }
     return resultKeys;
 }
 
-u16 sub_80B8980(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputSonicTrickUp(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 temp_r1_2;
+    s32 randValue;
+    s32 destDx;
     u16 resultKeys;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (!(partner->moveState & 4)) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        temp_r0 = PseudoRandom32();
-        gPseudoRandom = temp_r0;
-        strc->unk2 = (((u32)temp_r0 >> 8) & 0x1F) + 0x3C;
-        resultKeys = resultKeys & ~(gStageData.buttonConfig.attack | 0x40);
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        randValue = LCG_NEXT_U32();
+        gRngState = randValue;
+        strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
+        resultKeys = resultKeys & ~(gStageData.padLayout.attack | 0x40);
     } else {
         resultKeys = resultKeys & 0xFFCF;
-        temp_r1_2 = strc->unk14;
-        if (temp_r1_2 > +Q(2)) {
+        destDx = strc->qGoalDX;
+        if (destDx > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (temp_r1_2 < -Q(2)) {
+        if (destDx < -Q(2)) {
             resultKeys |= 0x20;
         }
     }
     return resultKeys;
 }
 
-u16 sub_80B8A20(Struc_3001150_1C *strc, Player *partner, Player *player)
+u16 PartnerAi_InputTailsFlyingAttack(PartnerAiController *strc, PlayerActor *partner, PlayerActor *player)
 {
-    s32 temp_r0_2;
-    s32 temp_r2;
-    s32 temp_r2_2;
+    s32 randValue;
+    s32 destDy;
+    s32 destDx;
     u16 resultKeys;
-    u16 var_r3_2;
+    u16 unusedKeys;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (!(partner->moveState & 4)) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        temp_r0_2 = PseudoRandom32();
-        strc->unk2 = (((u32)temp_r0_2 >> 8) & 0x1F) + 0x3C;
-        resultKeys &= ~gStageData.buttonConfig.jump;
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        randValue = LCG_NEXT_U32();
+        strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
+        resultKeys &= ~gStageData.padLayout.keyJump;
     } else {
-        resultKeys ^= gStageData.buttonConfig.jump;
-        temp_r2 = strc->unk18;
-        if (temp_r2 > 0) {
-            if (!(player->moveState & MOVESTATE_IN_AIR)) {
-                resultKeys &= ~gStageData.buttonConfig.jump;
-            } else if (temp_r2 > 0x1000) {
-                resultKeys &= ~gStageData.buttonConfig.jump;
+        resultKeys ^= gStageData.padLayout.keyJump;
+        destDy = strc->qGoalDY;
+        if (destDy > 0) {
+            if (!(player->moveState & MOVE_FLAG_IN_AIR)) {
+                resultKeys &= ~gStageData.padLayout.keyJump;
+            } else if (destDy > 0x1000) {
+                resultKeys &= ~gStageData.padLayout.keyJump;
             }
         }
-        if (resultKeys & gStageData.buttonConfig.attack) {
-            resultKeys = resultKeys & ~gStageData.buttonConfig.attack;
+        if (resultKeys & gStageData.padLayout.attack) {
+            resultKeys = resultKeys & ~gStageData.padLayout.attack;
         } else {
-            temp_r2_2 = strc->unk14;
-            if ((temp_r2_2 < 0) && !(partner->moveState & 1)) {
+            destDx = strc->qGoalDX;
+            if ((destDx < 0) && !(partner->moveState & MOVE_FLAG_FACING_LEFT)) {
                 resultKeys = (resultKeys & ~0x10);
                 resultKeys |= 0x20;
             }
-            if ((temp_r2_2 > 0) && (partner->moveState & 1)) {
+            if ((destDx > 0) && (partner->moveState & MOVE_FLAG_FACING_LEFT)) {
                 resultKeys = (resultKeys & ~0x20);
                 resultKeys |= 0x10;
             }
-            resultKeys = resultKeys | gStageData.buttonConfig.attack;
-            strc->func = sub_80B8B24;
+            resultKeys = resultKeys | gStageData.padLayout.attack;
+            strc->inputFn = PartnerAi_InputTailsFlyingAttackEnd;
         }
     }
     return resultKeys;
 }
 
-u16 sub_80B8B24(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputTailsFlyingAttackEnd(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r2;
+    s32 destDy;
     u16 resultKeys;
 
-    resultKeys = strc->inputBuffer[strc->inputBufferIndex];
-    if (!(partner->moveState & MOVESTATE_IN_AIR)) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254->funcA;
-        strc->unk2 = (((u32)PseudoRandom32() >> 8) & 0x1F) + 0x3C;
-        return resultKeys & ~gStageData.buttonConfig.jump;
+    resultKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (!(partner->moveState & MOVE_FLAG_IN_AIR)) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions->getInput;
+        strc->actionFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 0x3C;
+        return resultKeys & ~gStageData.padLayout.keyJump;
     } else {
-        resultKeys = resultKeys ^ gStageData.buttonConfig.jump;
-        temp_r2 = strc->unk18;
-        if (temp_r2 > 0) {
-            if (!(p->moveState & MOVESTATE_IN_AIR)) {
-                resultKeys &= ~gStageData.buttonConfig.jump;
-            } else if (temp_r2 > 0x1000) {
-                resultKeys &= ~gStageData.buttonConfig.jump;
+        resultKeys = resultKeys ^ gStageData.padLayout.keyJump;
+        destDy = strc->qGoalDY;
+        if (destDy > 0) {
+            if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
+                resultKeys &= ~gStageData.padLayout.keyJump;
+            } else if (destDy > 0x1000) {
+                resultKeys &= ~gStageData.padLayout.keyJump;
             }
         }
         resultKeys = resultKeys & 0xFFCF;
 
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             resultKeys |= 0x10;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             resultKeys |= 0x20;
         }
-        strc->unk0 = 9;
-        strc->func = gUnknown_080E3254[9].funcA;
-        strc->unk2 = (((u32)PseudoRandom32() >> 8) & 0x1F) + 0x3C;
+        strc->actionId = 9;
+        strc->inputFn = kPartnerAiActions[9].getInput;
+        strc->actionFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 0x3C;
     }
     return resultKeys;
 }
 
-void sub_80B8C2C(Struc_3001150_1C *arg0)
+void PartnerAi_InitController(PartnerAiController *controller)
 {
-    DmaFill16(3, 0, arg0, sizeof(*arg0));
-    DmaCopy16(3, &gUnknown_080E310C, arg0, sizeof(*arg0));
-    sub_80B8D18(arg0, 0U);
+    DmaFill16(3, 0, controller, sizeof(*controller));
+    DmaCopy16(3, &kPartnerAiControllerDefaults, controller, sizeof(*controller));
+    PartnerAi_SetAction(controller, 0U);
 }
 
-void sub_80B8C6C(Struc_3001150_1C *strc) { }
+void PartnerAi_TeardownController(PartnerAiController *strc) { }
 
-void sub_80B8C70(Struc_3001150_1C *arg0, Player *partner, Player *player)
+void PartnerAi_RunAction(PartnerAiController *controller, PlayerActor *partner, PlayerActor *player)
 {
-    sub_80B7AB0(arg0, arg0->func(arg0, partner, player));
+    PartnerAi_PushInput(controller, controller->inputFn(controller, partner, player));
 
     // TODO: Might be off-by-one error?
-    if (arg0->unk2-- < 0) {
-        sub_80B8D18(arg0, 0U);
+    if (controller->actionFramesLeft-- < 0) {
+        PartnerAi_SetAction(controller, 0U);
     }
 }
 
-u8 sub_80B8CA8(u8 *arg0) { return *arg0; }
+u8 PartnerAi_ReadByte(u8 *bytePtr) { return *bytePtr; }
 
-bool32 sub_80B8CAC(struct Struc_3001150_1C *strc, s32 index, Player *partner, Player *p)
+bool32 PartnerAi_CheckActionCondition(struct PartnerAiController *strc, s32 index, PlayerActor *partner, PlayerActor *p)
 {
-    Struc_3001150_BoolRes func = gUnknown_080E3254[index].funcB;
+    PartnerAiConditionFn func = kPartnerAiActions[index].canStart;
 
     if (func != NULL) {
         return func(strc, partner, p);
@@ -1178,38 +1178,38 @@ bool32 sub_80B8CAC(struct Struc_3001150_1C *strc, s32 index, Player *partner, Pl
     return 1;
 }
 
-void sub_80B8CE0(Struc_3001150_1C *strc, u32 arg1)
+void PartnerAi_RequestAction(PartnerAiController *strc, u32 actionId)
 {
-    u8 temp_r0 = strc->unk0;
-    if ((temp_r0 != arg1) && (gUnknown_080E3254[temp_r0].someCount <= gUnknown_080E3254[arg1].someCount)) {
-        sub_80B8D18(strc, arg1);
+    u8 currentAction = strc->actionId;
+    if ((currentAction != actionId) && (kPartnerAiActions[currentAction].priority <= kPartnerAiActions[actionId].priority)) {
+        PartnerAi_SetAction(strc, actionId);
     }
 }
 
-void sub_80B8D18(Struc_3001150_1C *arg0, u32 arg1)
+void PartnerAi_SetAction(PartnerAiController *controller, u32 actionId)
 {
-    s32 temp_r1;
+    s32 randValue;
 
-    arg0->unk0 = arg1;
-    arg0->func = gUnknown_080E3254[arg1].funcA;
-    temp_r1 = PseudoRandom32();
-    arg0->unk2 = (((u32)temp_r1 >> 8) & 0x1F) + 0x3C;
+    controller->actionId = actionId;
+    controller->inputFn = kPartnerAiActions[actionId].getInput;
+    randValue = LCG_NEXT_U32();
+    controller->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
 }
 
-bool32 sub_80B8D60(struct Struc_3001150_1C *strc, s32 index, Player *partner, Player *p)
+bool32 PartnerAi_TryAction(struct PartnerAiController *strc, s32 index, PlayerActor *partner, PlayerActor *p)
 {
-    Struc_3001150_BoolRes temp_r3;
-    s32 var_r0;
+    PartnerAiConditionFn condition;
+    s32 allowed;
 
-    temp_r3 = gUnknown_080E3254[index].funcB;
-    if (temp_r3 != NULL) {
-        var_r0 = temp_r3(strc, partner, p);
+    condition = kPartnerAiActions[index].canStart;
+    if (condition != NULL) {
+        allowed = condition(strc, partner, p);
     } else {
-        var_r0 = 1;
+        allowed = 1;
     }
 
-    if (var_r0 != 0) {
-        sub_80B8CE0(strc, index);
+    if (allowed != 0) {
+        PartnerAi_RequestAction(strc, index);
     } else {
         return 0;
     }
@@ -1217,301 +1217,301 @@ bool32 sub_80B8D60(struct Struc_3001150_1C *strc, s32 index, Player *partner, Pl
     return 1;
 }
 
-void sub_80B8DA8(Struc_3001150_1C *arg0, s32 arg1, s32 arg2)
+void PartnerAi_SetDestination(PartnerAiController *controller, s32 qDestX, s32 qDestY)
 {
-    arg0->unkC = arg1;
-    arg0->unk10 = arg2;
+    controller->qGoalX = qDestX;
+    controller->qGoalY = qDestY;
 }
 
-void sub_80B8DB0(Struc_3001150_1C *arg0, s32 *arg1, s32 *arg2)
+void PartnerAi_GetDestination(PartnerAiController *controller, s32 *outQDestX, s32 *outQDestY)
 {
-    if (arg1 != NULL) {
-        *arg1 = arg0->unkC;
+    if (outQDestX != NULL) {
+        *outQDestX = controller->qGoalX;
     }
-    if (arg2 != NULL) {
-        *arg2 = arg0->unk10;
-    }
-}
-
-void sub_80B8DC8(Struc_3001150_1C *arg0)
-{
-    s16 temp_r0_2;
-    s32 temp_r5;
-    s32 temp_r6;
-    s32 temp_r0;
-    s32 temp_r2;
-    s32 temp_r1;
-
-    temp_r6 = arg0->unkC - arg0->unk4;
-    temp_r5 = arg0->unk10 - arg0->unk8;
-    temp_r0 = I(temp_r6);
-    temp_r1 = I(temp_r5);
-    temp_r2 = SQUARE(temp_r0) + SQUARE(temp_r1);
-    temp_r0_2 = SA2_LABEL(sub_8004418)(temp_r5, temp_r6);
-    arg0->unk14 = temp_r6;
-    arg0->unk18 = temp_r5;
-    arg0->unk1C = (temp_r2);
-    arg0->unk20 = temp_r0_2;
-}
-
-void sub_80B8E10(Struc_3001150_1C *arg0, Player *partner, Player *player)
-{
-    arg0->unk4 = partner->qWorldX;
-    arg0->unk8 = partner->qWorldY;
-    arg0->unk24 = player->qWorldX;
-    arg0->unk28 = player->qWorldY;
-}
-
-void sub_80B8E24(Struc_3001150_1C *strc, Player *p, s32 param2, s32 param3)
-{
-    s32 temp_r0;
-    s32 temp_r2;
-    u32 temp_r1;
-
-    temp_r2 = (param2 - p->qWorldX);
-    temp_r0 = (param3 - p->qWorldY);
-    temp_r2 >>= 8;
-    temp_r0 >>= 8;
-    temp_r1 = (temp_r2 * temp_r2) + (temp_r0 * temp_r0);
-    if ((u32)strc->unk34 >= temp_r1) {
-        strc->unk2C = param2;
-        strc->unk30 = param3;
-        strc->unk34 = (s32)temp_r1;
+    if (outQDestY != NULL) {
+        *outQDestY = controller->qGoalY;
     }
 }
 
-void sub_80B8E54(Struc_3001150_1C *strc) { strc->unk34 = -1; }
-
-bool32 sub_80B8E5C(Struc_3001150_1C *strc)
+void PartnerAi_UpdateDestinationDelta(PartnerAiController *controller)
 {
-    if (strc->unk34 == -1) {
+    s16 angle;
+    s32 qDy;
+    s32 qDx;
+    s32 pxDx;
+    s32 distSq;
+    s32 pxDy;
+
+    qDx = controller->qGoalX - controller->qPartnerX;
+    qDy = controller->qGoalY - controller->qPartnerY;
+    pxDx = I(qDx);
+    pxDy = I(qDy);
+    distSq = SQUARED(pxDx) + SQUARED(pxDy);
+    angle = Sprite_CalcVectorAngle(qDy, qDx);
+    controller->qGoalDX = qDx;
+    controller->qGoalDY = qDy;
+    controller->goalDistSq = (distSq);
+    controller->goalAngle = angle;
+}
+
+void PartnerAi_SnapshotPositions(PartnerAiController *controller, PlayerActor *partner, PlayerActor *player)
+{
+    controller->qPartnerX = partner->qWorldX;
+    controller->qPartnerY = partner->qWorldY;
+    controller->qLeaderX = player->qWorldX;
+    controller->qLeaderY = player->qWorldY;
+}
+
+void PartnerAi_RegisterEnemyTarget(PartnerAiController *strc, PlayerActor *p, s32 qTargetX, s32 qTargetY)
+{
+    s32 pxDy;
+    s32 pxDx;
+    u32 distSq;
+
+    pxDx = (qTargetX - p->qWorldX);
+    pxDy = (qTargetY - p->qWorldY);
+    pxDx >>= 8;
+    pxDy >>= 8;
+    distSq = (pxDx * pxDx) + (pxDy * pxDy);
+    if ((u32)strc->targetDistSq >= distSq) {
+        strc->qTargetX = qTargetX;
+        strc->qTargetY = qTargetY;
+        strc->targetDistSq = (s32)distSq;
+    }
+}
+
+void PartnerAi_ClearEnemyTarget(PartnerAiController *strc) { strc->targetDistSq = -1; }
+
+bool32 PartnerAi_HasEnemyTarget(PartnerAiController *strc)
+{
+    if (strc->targetDistSq == -1) {
         return 0;
     }
 
     return 1;
 }
 
-u16 InputBufferGetCurrent(Struc_3001150_1C *strc) { return strc->inputBuffer[strc->inputBufferIndex]; }
+u16 PartnerAi_ReadBufferedInput(PartnerAiController *strc) { return strc->keyHistory[strc->keyHistoryHead]; }
 
-u16 sub_80B8E88(Struc_3001150_1C *strc) { return strc->unk40; }
+u16 PartnerAi_GetNewInput(PartnerAiController *strc) { return strc->pressedKeys; }
 
-void sub_80B8E90(Struc_3001150_1C *strc, u16 input)
+void PartnerAi_OverwriteInput(PartnerAiController *strc, u16 input)
 {
-    strc->unk40 = input & ~strc->inputBuffer[strc->inputBufferIndex];
-    strc->inputBuffer[strc->inputBufferIndex] = input;
+    strc->pressedKeys = input & ~strc->keyHistory[strc->keyHistoryHead];
+    strc->keyHistory[strc->keyHistoryHead] = input;
 }
 
 // TODO: Match this mess without gotos!
-u32 sub_80B8EC4(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldPause(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
+    s32 leaderAnim;
     s32 rand;
-    u32 var_r1;
-    u32 var_r3;
+    u32 result;
+    u32 chance;
 
-    temp_r0 = p->charFlags.anim0;
-    if (temp_r0 == 1) {
+    leaderAnim = p->identityBits.animState;
+    if (leaderAnim == PAS_LOOK_UP) {
         goto set100;
     }
 
-    if (temp_r0 == 0) {
+    if (leaderAnim == PAS_IDLE) {
         goto setF00;
     }
 
-    if (temp_r0 != 2) {
+    if (leaderAnim != PAS_LOOK_DOWN) {
         goto set20;
     }
 
 set100:
-    var_r3 = 0x100;
+    chance = 0x100;
     goto skip;
 
 set20:
     asm("");
-    var_r3 = 0x20;
+    chance = 0x20;
 
-    if (temp_r0 != 6) {
+    if (leaderAnim != PAS_IDLE_WAIT) {
         goto skip;
     }
 
-    if (var_r3 == 0xF00) {
+    if (chance == 0xF00) {
     set800:
-        var_r3 = 0x800;
+        chance = 0x800;
         asm("");
         goto skip;
     }
 
 setF00:
-    var_r3 = 0xF00;
+    chance = 0xF00;
     asm("");
 skip:
 
-    rand = PseudoRandom32();
-    var_r1 = 0;
-    if (var_r3 > (u32)((u32)(rand << 8) >> 0x10)) {
-        var_r1 = 1;
+    rand = LCG_NEXT_U32();
+    result = 0;
+    if (chance > (u32)((u32)(rand << 8) >> 0x10)) {
+        result = 1;
     }
-    return var_r1;
+    return result;
 }
 
-u32 sub_80B8F14(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldStepTowardDestination(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
-    s32 var_r1_2;
-    u32 var_r1;
-    u32 var_r3;
+    s32 randValue;
+    s32 absDx;
+    u32 result;
+    u32 chance;
 
-    if ((strc->unk0 == 3) || (partner->moveState & 4)) {
+    if ((strc->actionId == 3) || (partner->moveState & MOVE_FLAG_IN_AIR)) {
         return 0U;
     }
-    var_r1_2 = strc->unk14;
-    if (var_r1_2 < 0) {
-        var_r1_2 = 0 - var_r1_2;
+    absDx = strc->qGoalDX;
+    if (absDx < 0) {
+        absDx = 0 - absDx;
     }
-    if (var_r1_2 > 0x1800) {
-        var_r3 = 0x8000;
+    if (absDx > 0x1800) {
+        chance = 0x8000;
     } else {
-        var_r3 = 0x100;
+        chance = 0x100;
     }
-    temp_r0 = (gPseudoRandom * 0x196225) + 0x3C6EF35F;
-    gPseudoRandom = temp_r0;
-    var_r1 = 0;
-    if (var_r3 > (u32)((u32)(temp_r0 << 8) >> 0x10)) {
-        var_r1 = 1;
+    randValue = (gRngState * 0x196225) + 0x3C6EF35F;
+    gRngState = randValue;
+    result = 0;
+    if (chance > (u32)((u32)(randValue << 8) >> 0x10)) {
+        result = 1;
     }
-    return var_r1;
+    return result;
 }
 
 // TODO: Match this mess without gotos!
-u32 sub_80B8F70(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_ShouldLookUp(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s16 temp_r0;
-    s32 temp_r0_2;
-    u32 var_r1;
-    u32 var_r3;
+    s16 leaderAnim;
+    s32 randValue;
+    u32 result;
+    u32 chance;
 
 #ifndef NON_MATCHING
-    temp_r0 = p->charFlags.anim0;
-    if (temp_r0 != 1) {
+    leaderAnim = p->identityBits.animState;
+    if (leaderAnim != PAS_LOOK_UP) {
         asm("");
         goto check_6;
     } else {
-        var_r3 = 0x1000;
+        chance = 0x1000;
         goto skip;
     }
 check_6:
-    if (temp_r0 == 6) {
-        var_r3 = 0x10;
+    if (leaderAnim == PAS_IDLE_WAIT) {
+        chance = 0x10;
         asm("");
         goto skip;
     } else {
-        var_r3 = 0x20;
+        chance = 0x20;
     }
 skip:
 #else
-    temp_r0 = p->charFlags.anim0;
-    switch (temp_r0) {
-        case 1: {
-            var_r3 = 0x1000;
+    leaderAnim = p->identityBits.animState;
+    switch (leaderAnim) {
+        case PAS_LOOK_UP: {
+            chance = 0x1000;
         } break;
 
-        case 6: {
-            var_r3 = 0x10;
+        case PAS_IDLE_WAIT: {
+            chance = 0x10;
         } break;
 
         default: {
-            var_r3 = 0x20;
+            chance = 0x20;
         } break;
     }
 #endif
 
-    temp_r0_2 = PseudoRandom32();
-    var_r1 = 0;
-    if (var_r3 > (u32)((u32)(temp_r0_2 << 8) >> 0x10)) {
-        var_r1 = 1;
+    randValue = LCG_NEXT_U32();
+    result = 0;
+    if (chance > (u32)((u32)(randValue << 8) >> 0x10)) {
+        result = 1;
     }
-    return var_r1;
+    return result;
 }
 
-bool32 sub_80B8FB8(Struc_3001150_1C *strc, Player *partner, Player *p)
+bool32 PartnerAi_ShouldLookDown(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s16 anim0 = p->charFlags.anim0;
-    u32 var_r3;
-    s32 r;
+    s16 anim0 = p->identityBits.animState;
+    u32 chance;
+    s32 randValue;
 
 #ifndef NON_MATCHING
-    if (anim0 == 1) {
-        var_r3 = 0x20;
-    } else if (anim0 == 0) {
-        var_r3 = 0x20;
-    } else if (anim0 == 2) {
-        var_r3 = 0x1000;
+    if (anim0 == PAS_LOOK_UP) {
+        chance = 0x20;
+    } else if (anim0 == PAS_IDLE) {
+        chance = 0x20;
+    } else if (anim0 == PAS_LOOK_DOWN) {
+        chance = 0x1000;
         asm("");
     } else {
-        var_r3 = (anim0 == 6) ? 0x10 : 0x20;
+        chance = (anim0 == PAS_IDLE_WAIT) ? 0x10 : 0x20;
     }
 #else
     // TODO: Fake-match
     switch (anim0) {
-        case 0:
-        case 1:
+        case PAS_IDLE:
+        case PAS_LOOK_UP:
         default:
-            var_r3 = 0x20;
+            chance = 0x20;
             break;
 
-        case 2:
-            var_r3 = 0x1000;
+        case PAS_LOOK_DOWN:
+            chance = 0x1000;
             break;
 
-        case 6:
-            var_r3 = 0x10;
+        case PAS_IDLE_WAIT:
+            chance = 0x10;
             break;
     }
 #endif
 
-    r = PseudoRandom32();
-    return (var_r3 > (u32)((u32)(r << 8) >> 0x10)) ? 1 : 0;
+    randValue = LCG_NEXT_U32();
+    return (chance > (u32)((u32)(randValue << 8) >> 0x10)) ? 1 : 0;
 }
 
 /* ----- */
 
-bool32 sub_80B9008(Struc_3001150_1C *strc, Player *partner, Player *p)
+bool32 PartnerAi_ShouldSteerInAir(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    if ((strc->unk0 != 8) && (partner->moveState & 4)) {
+    if ((strc->actionId != 8) && (partner->moveState & MOVE_FLAG_IN_AIR)) {
         return TRUE;
     }
     return FALSE;
 }
 
-bool32 sub_80B9024(Struc_3001150_1C *strc, Player *partner, Player *p)
+bool32 PartnerAi_ShouldCreamAirJump(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s16 temp_r1_2;
-    u32 var_r1;
-    u32 var_r3;
+    s16 speedY;
+    u32 result;
+    u32 chance;
 
-    if (strc->unk0 != 10) {
-        if (4 & partner->moveState) {
-            if (!(partner->moveState & 0x80)) {
-                u32 unkC = (partner->unkC & 0x180);
+    if (strc->actionId != 10) {
+        if (MOVE_FLAG_IN_AIR & partner->moveState) {
+            if (!(partner->moveState & MOVE_FLAG_UNDERWATER)) {
+                u32 airJumpBits = (partner->teamAbilities & 0x180);
 
-                if (((partner->charFlags.character) == CREAM) && (unkC == 0x80) && (strc->unk18 < -Q(8))) {
-                    temp_r1_2 = partner->qSpeedAirY;
-                    if (temp_r1_2 > -0xA8) {
+                if (((partner->identityBits.character) == CHARACTER_CREAM) && (airJumpBits == 0x80) && (strc->qGoalDY < -Q(8))) {
+                    speedY = partner->qSpeedAirY;
+                    if (speedY > -0xA8) {
                         u32 rand;
-                        var_r3 = 0x200;
-                        if (temp_r1_2 < 0xA8) {
-                            var_r3 = 0x2000;
+                        chance = 0x200;
+                        if (speedY < 0xA8) {
+                            chance = 0x2000;
                         }
 
-                        rand = PseudoRandom32();
-                        var_r1 = 0;
+                        rand = LCG_NEXT_U32();
+                        result = 0;
                         rand = (rand << 8) >> 16;
 
-                        if (var_r3 > rand) {
-                            var_r1 = TRUE;
+                        if (chance > rand) {
+                            result = TRUE;
                         }
 
-                        return var_r1;
+                        return result;
                     }
                 }
             }
@@ -1521,35 +1521,35 @@ bool32 sub_80B9024(Struc_3001150_1C *strc, Player *partner, Player *p)
     return FALSE;
 }
 
-bool32 sub_80B90B4(Struc_3001150_1C *strc, Player *partner, Player *p)
+bool32 PartnerAi_ShouldAmyAirBoost(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s16 temp_r1_2;
-    u32 var_r1;
-    u32 var_r3;
+    s16 speedY;
+    u32 result;
+    u32 chance;
 
-    if (strc->unk0 != 0xB) {
-        if (4 & partner->moveState) {
-            if (!(partner->moveState & 0x80)) {
-                u32 unkC = (partner->unkC & 0xC000);
+    if (strc->actionId != 0xB) {
+        if (MOVE_FLAG_IN_AIR & partner->moveState) {
+            if (!(partner->moveState & MOVE_FLAG_UNDERWATER)) {
+                u32 airAttackBits = (partner->teamAbilities & 0xC000);
 
-                if (((partner->charFlags.character) == 4) && (unkC == 0x4000) && (strc->unk18 < -Q(8))) {
-                    temp_r1_2 = partner->qSpeedAirY;
-                    if (temp_r1_2 > -0xA8) {
+                if (((partner->identityBits.character) == 4) && (airAttackBits == 0x4000) && (strc->qGoalDY < -Q(8))) {
+                    speedY = partner->qSpeedAirY;
+                    if (speedY > -0xA8) {
                         u32 rand;
-                        var_r3 = 0x200;
-                        if (temp_r1_2 < 0xA8) {
-                            var_r3 = 0x2000;
+                        chance = 0x200;
+                        if (speedY < 0xA8) {
+                            chance = 0x2000;
                         }
 
-                        rand = PseudoRandom32();
-                        var_r1 = 0;
+                        rand = LCG_NEXT_U32();
+                        result = 0;
                         rand = (rand << 8) >> 16;
 
-                        if (var_r3 > rand) {
-                            var_r1 = TRUE;
+                        if (chance > rand) {
+                            result = TRUE;
                         }
 
-                        return var_r1;
+                        return result;
                     }
                 }
             }
@@ -1559,96 +1559,96 @@ bool32 sub_80B90B4(Struc_3001150_1C *strc, Player *partner, Player *p)
     return FALSE;
 }
 
-u16 sub_80B9148(Struc_3001150_1C *strc, Player *partner, Player *p) { return strc->inputBuffer[strc->inputBufferIndex]; }
+u16 PartnerAi_InputRepeatLast(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p) { return strc->keyHistory[strc->keyHistoryHead]; }
 
-u16 sub_80B915C(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputStartPause(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    strc->unk3E = (((u32)PseudoRandom32() >> 8) & 0x1F) + 6;
-    strc->func = sub_80B95A0;
+    strc->phaseFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 6;
+    strc->inputFn = PartnerAi_InputRepeatUntilTimeout;
     return 0U;
 }
 
-u16 sub_80B9194(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputStepTowardDestination(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0_2;
-    u16 var_r4;
+    s32 unusedRand;
+    u16 dpadKeys;
 
-    var_r4 = 0;
-    if (strc->unkC > partner->qWorldX) {
-        var_r4 = 0x10;
-    } else if (strc->unkC < partner->qWorldX) {
-        var_r4 = 0x20;
+    dpadKeys = 0;
+    if (strc->qGoalX > partner->qWorldX) {
+        dpadKeys = 0x10;
+    } else if (strc->qGoalX < partner->qWorldX) {
+        dpadKeys = 0x20;
     }
-    strc->unk0 = 0;
-    strc->func = gUnknown_080E3254[0].funcA;
-    strc->unk2 = (((u32)PseudoRandom32() >> 8) & 0x1F) + 0x3C;
-    return var_r4;
+    strc->actionId = 0;
+    strc->inputFn = kPartnerAiActions[0].getInput;
+    strc->actionFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 0x3C;
+    return dpadKeys;
 }
 
-u16 sub_80B91EC(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputJumpWhenGrounded(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 input = strc->inputBuffer[strc->inputBufferIndex];
+    u16 input = strc->keyHistory[strc->keyHistoryHead];
 
-    if (partner->moveState & MOVESTATE_IN_AIR) {
+    if (partner->moveState & MOVE_FLAG_IN_AIR) {
         return input;
     }
 
-    strc->func = sub_80B9324;
-    return sub_80B9324(strc, partner, p);
+    strc->inputFn = PartnerAi_InputJumpPress;
+    return PartnerAi_InputJumpPress(strc, partner, p);
 }
 
-u16 sub_80B9234(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputLookUp(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r1;
+    s32 unusedRand;
 
-    strc->func = sub_80B95A0;
-    strc->unk3E = (((u32)PseudoRandom32() >> 8) & 0x3F) + 0x20;
+    strc->inputFn = PartnerAi_InputRepeatUntilTimeout;
+    strc->phaseFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x3F) + 0x20;
     return 0x40U;
 }
 
-u16 sub_80B926C(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputLookDown(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r1;
+    s32 unusedRand;
 
-    strc->func = sub_80B95A0;
-    strc->unk3E = (((u32)PseudoRandom32() >> 8) & 0x3F) + 0x20;
+    strc->inputFn = PartnerAi_InputRepeatUntilTimeout;
+    strc->phaseFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x3F) + 0x20;
     return 0x80U;
 }
 
-u16 sub_80B92A4(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputTapDown(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r1;
+    s32 randValue;
 
-    strc->unk0 = 0;
-    strc->func = gUnknown_080E3254[0].funcA;
-    temp_r1 = (gPseudoRandom * 0x196225) + 0x3C6EF35F;
-    gPseudoRandom = temp_r1;
-    strc->unk2 = (((u32)temp_r1 >> 8) & 0x1F) + 0x3C;
+    strc->actionId = 0;
+    strc->inputFn = kPartnerAiActions[0].getInput;
+    randValue = (gRngState * 0x196225) + 0x3C6EF35F;
+    gRngState = randValue;
+    strc->actionFramesLeft = (((u32)randValue >> 8) & 0x1F) + 0x3C;
     return 0x80U;
 }
 
-u16 sub_80B92E0(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputSpindashCrouch(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    s32 temp_r0;
+    s32 randValue;
 
     if (partner->qSpeedGround == 0) {
-        strc->func = sub_80B82D8;
-        temp_r0 = (gPseudoRandom * 0x196225) + 0x3C6EF35F;
-        gPseudoRandom = temp_r0;
-        strc->unk3E = (temp_r0 & 0x3F) + 0x10;
+        strc->inputFn = PartnerAi_InputSpindashCharge;
+        randValue = (gRngState * 0x196225) + 0x3C6EF35F;
+        gRngState = randValue;
+        strc->phaseFramesLeft = (randValue & 0x3F) + 0x10;
     }
     return 0x80U;
 }
 
-u16 sub_80B9324(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputJumpPress(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 result = strc->inputBuffer[strc->inputBufferIndex];
+    u16 result = strc->keyHistory[strc->keyHistoryHead];
 
     if ((result & ~(DPAD_SIDEWAYS)) == 0) {
         result &= DPAD_SIDEWAYS;
-        result |= gStageData.buttonConfig.jump;
-        strc->func = sub_80B8218;
-        strc->unk3E = 4;
+        result |= gStageData.padLayout.keyJump;
+        strc->inputFn = PartnerAi_InputJumpHold;
+        strc->phaseFramesLeft = 4;
 
     } else {
         result &= DPAD_SIDEWAYS;
@@ -1657,41 +1657,41 @@ u16 sub_80B9324(Struc_3001150_1C *strc, Player *partner, Player *p)
     return result;
 }
 
-u16 sub_80B9374(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputCreamAirJumpStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 result = strc->inputBuffer[strc->inputBufferIndex];
-    result &= ~gStageData.buttonConfig.jump;
-    strc->func = sub_80B84C8;
+    u16 result = strc->keyHistory[strc->keyHistoryHead];
+    result &= ~gStageData.padLayout.keyJump;
+    strc->inputFn = PartnerAi_InputCreamAirJump;
     return result;
 }
 
-u16 sub_80B93A4(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputAmyAirBoostStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 input = strc->inputBuffer[strc->inputBufferIndex];
-    if (!(input & gStageData.buttonConfig.attack)) {
-        input = input | gStageData.buttonConfig.attack;
-        strc->func = sub_80B8584;
+    u16 input = strc->keyHistory[strc->keyHistoryHead];
+    if (!(input & gStageData.padLayout.attack)) {
+        input = input | gStageData.padLayout.attack;
+        strc->inputFn = PartnerAi_InputAmyAirBoost;
     } else {
-        input = input & ~gStageData.buttonConfig.attack;
+        input = input & ~gStageData.padLayout.attack;
     }
     return input;
 }
 
-u16 sub_80B93E4(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputKnucklesGlideStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 input = strc->inputBuffer[strc->inputBufferIndex];
+    u16 input = strc->keyHistory[strc->keyHistoryHead];
 
-    if (input & gStageData.buttonConfig.jump) {
-        input &= ~gStageData.buttonConfig.jump;
+    if (input & gStageData.padLayout.keyJump) {
+        input &= ~gStageData.padLayout.keyJump;
     } else {
-        input |= gStageData.buttonConfig.jump;
-        strc->func = sub_80B8620;
+        input |= gStageData.padLayout.keyJump;
+        strc->inputFn = PartnerAi_InputKnucklesGlide;
         input &= ~DPAD_SIDEWAYS;
 
-        if (strc->unk14 > +Q(2)) {
+        if (strc->qGoalDX > +Q(2)) {
             input |= DPAD_RIGHT;
         }
-        if (strc->unk14 < -Q(2)) {
+        if (strc->qGoalDX < -Q(2)) {
             input |= DPAD_LEFT;
         }
     }
@@ -1699,131 +1699,131 @@ u16 sub_80B93E4(Struc_3001150_1C *strc, Player *partner, Player *p)
     return input;
 }
 
-u16 sub_80B9454(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputGroundAttackEnd(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 result = strc->inputBuffer[strc->inputBufferIndex];
+    u16 result = strc->keyHistory[strc->keyHistoryHead];
 
-    result &= ~gStageData.buttonConfig.attack;
+    result &= ~gStageData.padLayout.attack;
 
-    strc->unk0 = 0;
-    strc->func = gUnknown_080E3254[0].funcA;
-    strc->unk2 = (((u32)PseudoRandom32() >> 8) & 0x1F) + 60;
+    strc->actionId = 0;
+    strc->inputFn = kPartnerAiActions[0].getInput;
+    strc->actionFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 60;
     return result;
 }
 
-u16 sub_80B94B0(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputAirAttackStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 var_r2;
-    u32 temp_r2;
+    u16 resultKeys;
+    u32 heldKeys;
 
-    temp_r2 = strc->inputBuffer[strc->inputBufferIndex];
-    if (!(temp_r2 & gStageData.buttonConfig.attack)) {
-        var_r2 = temp_r2 | gStageData.buttonConfig.attack;
-        strc->func = sub_80B8840;
+    heldKeys = strc->keyHistory[strc->keyHistoryHead];
+    if (!(heldKeys & gStageData.padLayout.attack)) {
+        resultKeys = heldKeys | gStageData.padLayout.attack;
+        strc->inputFn = PartnerAi_InputAirAttack;
     } else {
-        var_r2 = temp_r2 & ~gStageData.buttonConfig.attack;
+        resultKeys = heldKeys & ~gStageData.padLayout.attack;
     }
-    return var_r2;
+    return resultKeys;
 }
 
 // TODO: This is supposed to return a u16
-u32 sub_80B94F0(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_InputDownAttackStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
     u16 attackBtn;
-    s32 temp_r1;
-    u32 var_r2;
+    s32 clearMask;
+    u32 keys;
 
-    var_r2 = strc->inputBuffer[strc->inputBufferIndex];
-    attackBtn = gStageData.buttonConfig.attack;
-    temp_r1 = attackBtn | (DPAD_ANY & ~DPAD_DOWN);
-    if ((var_r2 & temp_r1) || !(DPAD_DOWN & var_r2)) {
-        var_r2 = (u16)((var_r2 & ~temp_r1) | DPAD_DOWN);
+    keys = strc->keyHistory[strc->keyHistoryHead];
+    attackBtn = gStageData.padLayout.attack;
+    clearMask = attackBtn | (DPAD_ANY & ~DPAD_DOWN);
+    if ((keys & clearMask) || !(DPAD_DOWN & keys)) {
+        keys = (u16)((keys & ~clearMask) | DPAD_DOWN);
     } else {
-        var_r2 = var_r2 | gStageData.buttonConfig.attack;
-        strc->func = sub_80B88E0;
+        keys = keys | gStageData.padLayout.attack;
+        strc->inputFn = PartnerAi_InputDownAttack;
     }
-    return var_r2;
+    return keys;
 }
 
 // TODO: This is supposed to return a u16
-u32 sub_80B9548(Struc_3001150_1C *strc, Player *partner, Player *p)
+u32 PartnerAi_InputSonicTrickUpStart(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
     u16 attackBtn;
-    s32 temp_r1;
+    s32 clearMask;
     u32 input;
 
-    input = strc->inputBuffer[strc->inputBufferIndex];
-    attackBtn = gStageData.buttonConfig.attack;
-    temp_r1 = attackBtn | (DPAD_ANY & ~DPAD_UP);
-    if ((input & temp_r1) || !(DPAD_UP & input)) {
-        input = (u16)((input & ~temp_r1) | DPAD_UP);
+    input = strc->keyHistory[strc->keyHistoryHead];
+    attackBtn = gStageData.padLayout.attack;
+    clearMask = attackBtn | (DPAD_ANY & ~DPAD_UP);
+    if ((input & clearMask) || !(DPAD_UP & input)) {
+        input = (u16)((input & ~clearMask) | DPAD_UP);
     } else {
-        input = input | gStageData.buttonConfig.attack;
-        strc->func = sub_80B8980;
+        input = input | gStageData.padLayout.attack;
+        strc->inputFn = PartnerAi_InputSonicTrickUp;
     }
     return input;
 }
 
-u16 sub_80B95A0(Struc_3001150_1C *strc, Player *partner, Player *p)
+u16 PartnerAi_InputRepeatUntilTimeout(PartnerAiController *strc, PlayerActor *partner, PlayerActor *p)
 {
-    u16 result = strc->inputBuffer[strc->inputBufferIndex];
+    u16 result = strc->keyHistory[strc->keyHistoryHead];
 
-    if (strc->unk3E-- <= 0) {
-        strc->unk0 = 0;
-        strc->func = gUnknown_080E3254[0].funcA;
-        strc->unk2 = (((u32)PseudoRandom32() >> 8) & 0x1F) + 60;
+    if (strc->phaseFramesLeft-- <= 0) {
+        strc->actionId = 0;
+        strc->inputFn = kPartnerAiActions[0].getInput;
+        strc->actionFramesLeft = (((u32)LCG_NEXT_U32() >> 8) & 0x1F) + 60;
     }
     return result;
 }
 
-void sub_80B9604(Struc_3001150_164 *arg0, Player *p)
+void PartnerAi_PushTrailPoint(PartnerAiTrail *trail, PlayerActor *p)
 {
-    Struc_3001150_164_0 *strc;
+    PartnerAiTrailPoint *point;
 
-    strc = &arg0->unk0[arg0->unk0Index];
-    strc->qWorldX = p->qWorldX;
-    strc->qWorldY = p->qWorldY;
-    strc->unk8 = p->qSpeedAirX;
-    strc->unkC = p->qSpeedAirY;
-    strc->unk10 = p->qSpeedGround;
-    strc->unk12 = p->unk26;
-    strc->unk14 = p->layer;
-    arg0->unk0Index = ((u16)arg0->unk0Index + 1) % ARRAY_COUNT(arg0->unk0);
+    point = &trail->points[trail->nextIndex];
+    point->qWorldX = p->qWorldX;
+    point->qWorldY = p->qWorldY;
+    point->qSpeedAirX = p->qSpeedAirX;
+    point->qSpeedAirY = p->qSpeedAirY;
+    point->qSpeedGround = p->qSpeedGround;
+    point->groundAngle = p->rotation;
+    point->layer = p->layer;
+    trail->nextIndex = ((u16)trail->nextIndex + 1) % ARRAY_COUNT(trail->points);
 }
 
-s32 sub_80B9650(Player *partner, Player *player, Struc_3001150_164 *strc164, s32 arg3, s32 arg4)
+s32 PartnerAi_WarpToTrail(PlayerActor *partner, PlayerActor *player, PartnerAiTrail *strc164, s32 requiredDx, s32 requiredDy)
 {
-    Struc_3001150_164_0 *temp_r6;
+    PartnerAiTrailPoint *point;
     s32 index;
     s32 max;
     s32 qDX;
     s32 qDY;
 
-    max = (strc164->unk0Index + 1) % ARRAY_COUNT(strc164->unk0);
-    if (!(partner->moveState & (MOVESTATE_80000000 | MOVESTATE_10000000 | MOVESTATE_40000 | MOVESTATE_GRINDING))) {
-        index = strc164->unk0Index;
+    max = (strc164->nextIndex + 1) % ARRAY_COUNT(strc164->points);
+    if (!(partner->moveState & (MOVE_FLAG_KEEP_CAMERA_ON_DEATH | MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING))) {
+        index = strc164->nextIndex;
         while (index != max) {
-            temp_r6 = &strc164->unk0[index];
-            if ((s8)temp_r6->unk14 != -1) {
-                qDX = player->qWorldX - temp_r6->qWorldX;
-                qDY = player->qWorldY - temp_r6->qWorldY;
+            point = &strc164->points[index];
+            if ((s8)point->layer != -1) {
+                qDX = player->qWorldX - point->qWorldX;
+                qDY = player->qWorldY - point->qWorldY;
 
                 // NOTE: Unsure about the use of DISPLAY_WIDTH / DISPLAY_HEIGHT!
                 if ((ABS(qDX) >= Q(2 * DISPLAY_WIDTH)) || (ABS(qDY) >= Q(2 * DISPLAY_HEIGHT))) {
-                    if (((arg3 == 0) || !((qDX ^ arg3) & 0x80000000)) && ((arg4 == 0) || !((qDY ^ arg4) & 0x80000000))) {
-                        partner->qWorldX = temp_r6->qWorldX;
-                        partner->qWorldY = temp_r6->qWorldY;
-                        partner->qSpeedAirX = temp_r6->unk8;
-                        partner->qSpeedAirY = temp_r6->unkC;
-                        partner->qSpeedGround = temp_r6->unk10;
-                        partner->unk26 = temp_r6->unk12;
-                        partner->layer = temp_r6->unk14;
+                    if (((requiredDx == 0) || !((qDX ^ requiredDx) & 0x80000000)) && ((requiredDy == 0) || !((qDY ^ requiredDy) & 0x80000000))) {
+                        partner->qWorldX = point->qWorldX;
+                        partner->qWorldY = point->qWorldY;
+                        partner->qSpeedAirX = point->qSpeedAirX;
+                        partner->qSpeedAirY = point->qSpeedAirY;
+                        partner->qSpeedGround = point->qSpeedGround;
+                        partner->rotation = point->groundAngle;
+                        partner->layer = point->layer;
                         return TRUE;
                     }
                 }
             }
 
-            index = (index - 1) % ARRAY_COUNT(strc164->unk0);
+            index = (index - 1) % ARRAY_COUNT(strc164->points);
         }
     }
 
@@ -1831,47 +1831,47 @@ s32 sub_80B9650(Player *partner, Player *player, Struc_3001150_164 *strc164, s32
 }
 
 // Clears the array
-void sub_80B9744(Struc_3001150_164 *strc)
+void PartnerAi_ResetTrail(PartnerAiTrail *strc)
 {
     s32 i;
 
-    for (i = 0; i < (s32)ARRAY_COUNT(strc->unk0); i++) {
-        strc->unk0[i].unk14 |= -1;
+    for (i = 0; i < (s32)ARRAY_COUNT(strc->points); i++) {
+        strc->points[i].layer |= -1;
     };
-    strc->unk0Index = 0;
+    strc->nextIndex = 0;
 }
 
-void nullsub_80B9770(Struc_3001150_164 *strc164) { }
+void PartnerAi_TeardownTrail(PartnerAiTrail *strc164) { }
 
-void sub_80B9774(Struc_3001150_164 *strc, Player *player)
+void PartnerAi_RecordTrail(PartnerAiTrail *strc, PlayerActor *player)
 {
-    if (!(player->moveState & (MOVESTATE_80000000 | MOVESTATE_10000000 | MOVESTATE_40000 | MOVESTATE_GRINDING | MOVESTATE_IN_AIR))
-        && !sub_80B97A4(strc, player)) {
-        sub_80B9604(strc, player);
+    if (!(player->moveState & (MOVE_FLAG_KEEP_CAMERA_ON_DEATH | MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_IN_AIR))
+        && !PartnerAi_IsNearTrailPoint(strc, player)) {
+        PartnerAi_PushTrailPoint(strc, player);
     }
 }
 
-bool32 sub_80B97A4(Struc_3001150_164 *strc, Player *player)
+bool32 PartnerAi_IsNearTrailPoint(PartnerAiTrail *strc, PlayerActor *player)
 {
     s32 i, maxIndex;
     s32 qDx, qDy;
-    Struc_3001150_164_0 *temp_r4;
+    PartnerAiTrailPoint *point;
 
-    maxIndex = (strc->unk0Index + 1) % ARRAY_COUNT(strc->unk0);
-    i = strc->unk0Index;
+    maxIndex = (strc->nextIndex + 1) % ARRAY_COUNT(strc->points);
+    i = strc->nextIndex;
     while (i != maxIndex) {
-        temp_r4 = &strc->unk0[i];
+        point = &strc->points[i];
 
-        if ((s8)temp_r4->unk14 != -1) {
-            qDx = player->qWorldX - temp_r4->qWorldX;
-            qDy = player->qWorldY - temp_r4->qWorldY;
+        if ((s8)point->layer != -1) {
+            qDx = player->qWorldX - point->qWorldX;
+            qDy = player->qWorldY - point->qWorldY;
 
-            if (ABS(qDx) < Q(60) && ABS(qDy) < Q(40) && (temp_r4->unk14 == player->layer)) {
+            if (ABS(qDx) < Q(60) && ABS(qDy) < Q(40) && (point->layer == player->layer)) {
                 return TRUE;
             }
         }
 
-        i = (i - 1) % ARRAY_COUNT(strc->unk0);
+        i = (i - 1) % ARRAY_COUNT(strc->points);
     }
 
     return FALSE;

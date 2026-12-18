@@ -17,80 +17,80 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s0;
-    /* 0x34 */ Sprite sprCompletionCrown;
-    /* 0x5C */ u8 filler5C[0x50];
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance springSprite;
+    /* 0x34 */ SpriteInstance crownSprite;
+    /* 0x5C */ u8 pad5C[0x50];
     /* 0xAC */ s16 worldX;
     /* 0xAE */ s16 worldY;
-    /* 0xB0 */ bool8 wasCompletedBefore;
-} SpecialSpring; /* size: 0xB4 */
+    /* 0xB0 */ bool8 alreadyCleared;
+} SpecialSpringEntity; /* size: 0xB4 */
 
-void Task_SpecialSpring(void);
-void TaskDestructor_SpecialSpring(struct Task *);
-static void InitSprites(SpecialSpring *);
-void sub_8040FD8(void);
+void SpecialSpring_TaskMain(void);
+void SpecialSpring_OnDestroy(struct TaskNode *);
+static void SpecialSpring_InitSprites(SpecialSpringEntity *);
+void SpecialSpring_UpdateSprites(void);
 
-void CreateEntity_SpecialSpring(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void SpecialSpring_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_SpecialSpring, sizeof(SpecialSpring), 0x2100, 0, TaskDestructor_SpecialSpring);
-    SpecialSpring *spring = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(SpecialSpring_TaskMain, sizeof(SpecialSpringEntity), 0x2100, 0, SpecialSpring_OnDestroy);
+    SpecialSpringEntity *spring = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 worldX, worldY;
 
     spring->base.regionX = regionX;
     spring->base.regionY = regionY;
-    spring->base.me = me;
-    spring->base.meX = me->x;
+    spring->base.placement = me;
+    spring->base.savedPlacementX = me->x;
     spring->base.id = id;
 
-    spring->worldX = TO_WORLD_POS(me->x, regionX);
-    spring->worldY = TO_WORLD_POS(me->y, regionY);
-    spring->wasCompletedBefore = 0;
+    spring->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    spring->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
+    spring->alreadyCleared = 0;
 
-    s = &spring->s0;
-    s->x = spring->worldX - gCamera.x;
-    s->y = spring->worldY - gCamera.y;
+    s = &spring->springSprite;
+    s->x = spring->worldX - gCameraState.x;
+    s->y = spring->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprites(spring);
+    SpecialSpring_InitSprites(spring);
 }
 
-void Task_SpecialSpring(void)
+void SpecialSpring_TaskMain(void)
 {
-    SpecialSpring *spring = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s0;
-    MapEntity *me = spring->base.me;
-    Player *p;
-    Player *partner;
+    SpecialSpringEntity *spring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->springSprite;
+    EntityPlacement *me = spring->base.placement;
+    PlayerActor *p;
+    PlayerActor *partner;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(spring->base.meX, spring->base.regionX);
-    worldY = TO_WORLD_POS(me->y, spring->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(spring->base.savedPlacementX, spring->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, spring->base.regionY);
 
     p = &gPlayers[gStageData.playerIndex];
 
-    if (!sub_802C080(p)) {
+    if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
 
-        u32 mask = sub_8020950(s, worldX, worldY, p, 0);
+        u32 mask = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
         if (mask) {
             if (mask & 0x10000) {
-                u8 spKeys = LOADED_SAVE->specialKeys[gStageData.zone];
-                if ((spKeys > 0) && (CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER)) {
-                    LOADED_SAVE->specialKeys[gStageData.zone] = spKeys - 1;
-                    SetPlayerCallback(p, Player_UseSpecialSpringWithKey);
+                u8 spKeys = ACTIVE_SAVE_PTR->keyCounts[gStageData.zone];
+                if ((spKeys > 0) && (ACTIVE_PLAY_MODE == PLAY_MODE_SOLO)) {
+                    ACTIVE_SAVE_PTR->keyCounts[gStageData.zone] = spKeys - 1;
+                    PlayerState_AssignHandler(p, PlayerGimmick_EnterSpecialSpringLaunch);
 
-                    partner = &gPlayers[p->charFlags.partnerIndex];
+                    partner = &gPlayers[p->identityBits.partnerIndex];
 
-                    if (partner->charFlags.someIndex == 2) {
-                        SetPlayerCallback(partner, Player_800AD24);
+                    if (partner->identityBits.inputSource == 2) {
+                        PlayerState_AssignHandler(partner, PlayerGimmick_EnterWarpRing);
                     }
 
                     s->variant = 2;
-                    sub_8003DF0(SE_SPECIAL_SPRING);
-                    gStageData.unk4 = 4;
+                    StageAudio_PlaySong(SFX_SPECIAL_SPRING);
+                    gStageData.stageState = STAGE_STATE_FROZEN;
                 } else {
                     s16 qDY = Q(mask & 0x00FF);
                     p->qWorldY += qDY;
@@ -106,12 +106,12 @@ void Task_SpecialSpring(void)
 
                 // TODO: Maybe a macro?
                 //       Used in platform_raising_wheel as well.
-                if ((mask & 0x40000) && (p->keyInput & DPAD_LEFT)) {
+                if ((mask & 0x40000) && (p->heldKeys & DPAD_LEFT)) {
                     p->qWorldX -= Q(1.0);
-                    p->moveState |= MOVESTATE_40;
-                } else if ((mask & 0x80000) && (p->keyInput & DPAD_RIGHT)) {
+                    p->moveState |= MOVE_FLAG_PUSHING;
+                } else if ((mask & 0x80000) && (p->heldKeys & DPAD_RIGHT)) {
                     p->qWorldX += Q(1.0);
-                    p->moveState |= MOVESTATE_40;
+                    p->moveState |= MOVE_FLAG_PUSHING;
                 }
             } else {
                 s16 qDY = Q(mask & 0x00FF);
@@ -120,82 +120,82 @@ void Task_SpecialSpring(void)
         }
     }
 
-    sub_8040FD8();
+    SpecialSpring_UpdateSprites();
 }
 
-static void InitSprites(SpecialSpring *spring)
+static void SpecialSpring_InitSprites(SpecialSpringEntity *spring)
 {
-    Sprite *s = &spring->s0;
-    s->tiles = ALLOC_TILES(ANIM_SPECIAL_SPRING);
-    s->anim = ANIM_SPECIAL_SPRING;
+    SpriteInstance *s = &spring->springSprite;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SPECIAL_SPRING);
+    s->animId = ANIMATION_SPECIAL_SPRING;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 
-    if ((LOADED_SAVE->collectedEmeralds >> gStageData.zone) & 0x1) {
-        s = &spring->sprCompletionCrown;
-        s->tiles = ALLOC_TILES_VARIANT(ANIM_ACT_RING, 3);
-        s->anim = ANIM_ACT_RING;
+    if ((ACTIVE_SAVE_PTR->emeraldMask >> gStageData.zone) & 0x1) {
+        s = &spring->crownSprite;
+        s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_ACT_RING, 3);
+        s->animId = ANIMATION_ACT_RING;
         s->variant = 3;
-        s->oamFlags = SPRITE_OAM_ORDER(24);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-        s->palId = 0;
-        s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-        UpdateSpriteAnimation(s);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+        SpriteAnim_Step(s);
 
-        spring->wasCompletedBefore = 1;
+        spring->alreadyCleared = 1;
     } else {
-        spring->wasCompletedBefore = 0;
+        spring->alreadyCleared = 0;
     }
 }
 
-void sub_8040FD8(void)
+void SpecialSpring_UpdateSprites(void)
 {
-    SpecialSpring *spring = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s0;
-    MapEntity *me = spring->base.me;
+    SpecialSpringEntity *spring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->springSprite;
+    EntityPlacement *me = spring->base.placement;
     s16 worldX, worldY;
 
     worldX = spring->worldX;
     worldY = spring->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, spring->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, spring->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
 
-        if (spring->wasCompletedBefore) {
-            s = &spring->sprCompletionCrown;
-            s->x = worldX - gCamera.x;
-            s->y = worldY - gCamera.y - 24;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+        if (spring->alreadyCleared) {
+            s = &spring->crownSprite;
+            s->x = worldX - gCameraState.x;
+            s->y = worldY - gCameraState.y - 24;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void TaskDestructor_SpecialSpring(struct Task *t)
+void SpecialSpring_OnDestroy(struct TaskNode *t)
 {
-    SpecialSpring *spring = TASK_DATA(t);
-    VramFree(spring->s0.tiles);
+    SpecialSpringEntity *spring = TASK_PAYLOAD(t);
+    VramHeap_Release(spring->springSprite.tiles);
 
-    if (spring->wasCompletedBefore) {
-        VramFree(spring->sprCompletionCrown.tiles);
+    if (spring->alreadyCleared) {
+        VramHeap_Release(spring->crownSprite.tiles);
     }
 }

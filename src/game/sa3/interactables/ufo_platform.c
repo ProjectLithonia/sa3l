@@ -15,116 +15,116 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u16 regionX;
     /* 0x06 */ u16 regionY;
-    /* 0x08 */ u8 unk8; // only in SA3
-    /* 0x09 */ u8 unk9; // only in SA3
-    /* 0x0A */ u8 unkA;
-    /* 0x0B */ u8 meX;
+    /* 0x08 */ u8 pad08; // only in SA3
+    /* 0x09 */ u8 pad09; // only in SA3
+    /* 0x0A */ u8 soundPlaying;
+    /* 0x0B */ u8 entryX;
     /* 0x0C */ u8 id;
-    /* 0x10 */ Sprite s;
+    /* 0x10 */ SpriteInstance s;
     /* 0x38 */ s32 qWorldX;
     /* 0x3C */ s32 qWorldY;
-    /* 0x40 */ s16 unk40;
-    /* 0x42 */ u16 unk42;
-    /* 0x44 */ Vec2_16 world; // TODO: Rename to 'start' ?
-    /* 0x48 */ Vec2_16 destination;
-} UfoPlatform;
+    /* 0x40 */ s16 reserved40;
+    /* 0x42 */ u16 spinPhase;
+    /* 0x44 */ PointS16 homePos; // TODO: Rename to 'start' ?
+    /* 0x48 */ PointS16 farPos;
+} UfoShuttle;
 
-void Task_UfoPlatform(void);
-void sub_804A800(void);
-static void InitSprite(Sprite *);
-void TaskDestructor_UfoPlatform(struct Task *);
+void UfoPlatform_TaskShuttle(void);
+void UfoPlatform_Display(void);
+static void UfoPlatform_InitSprite(SpriteInstance *);
+void UfoPlatform_OnDestroy(struct TaskNode *);
 
-void CreateEntity_UfoPlatform(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void UfoPlatform_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_UfoPlatform, sizeof(UfoPlatform), 0x2100, 0, TaskDestructor_UfoPlatform);
-    UfoPlatform *ufo = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(UfoPlatform_TaskShuttle, sizeof(UfoShuttle), 0x2100, 0, UfoPlatform_OnDestroy);
+    UfoShuttle *ufo = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     ufo->regionX = regionX;
     ufo->regionY = regionY;
-    ufo->me = me;
-    ufo->meX = me->x;
+    ufo->mapEntry = me;
+    ufo->entryX = me->x;
     ufo->id = id;
-    ufo->unk40 = 0;
-    ufo->unk42 = 0;
-    ufo->world.x = TO_WORLD_POS(me->x, regionX);
-    ufo->world.y = TO_WORLD_POS(me->y, regionY);
+    ufo->reserved40 = 0;
+    ufo->spinPhase = 0;
+    ufo->homePos.x = WORLD_FROM_REGION_TILE(me->x, regionX);
+    ufo->homePos.y = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    ufo->qWorldX = Q(ufo->world.x);
-    ufo->qWorldY = Q(ufo->world.y);
+    ufo->qWorldX = Q(ufo->homePos.x);
+    ufo->qWorldY = Q(ufo->homePos.y);
 
-    ufo->destination.x = ufo->world.x + (me->d.sData[0] * TILE_WIDTH);
-    ufo->destination.y = ufo->world.y + (me->d.sData[1] * TILE_WIDTH);
-    ufo->unkA = 0;
+    ufo->farPos.x = ufo->homePos.x + (me->params.signedParams[0] * TILE_WIDTH);
+    ufo->farPos.y = ufo->homePos.y + (me->params.signedParams[1] * TILE_WIDTH);
+    ufo->soundPlaying = 0;
 
     s = &ufo->s;
-    s->x = ufo->world.x;
-    s->y = ufo->world.y;
+    s->x = ufo->homePos.x;
+    s->y = ufo->homePos.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
-    InitSprite(s);
+    MARK_PLACEMENT_SPAWNED(me);
+    UfoPlatform_InitSprite(s);
 }
 
-void Task_UfoPlatform(void)
+void UfoPlatform_TaskShuttle(void)
 {
-    UfoPlatform *ufo = TASK_DATA(gCurTask);
-    Sprite *s = &ufo->s;
-    s16 r5;
-    s16 r7;
+    UfoShuttle *ufo = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ufo->s;
+    s16 unusedValue;
+    s16 riderSpeed;
     s16 i;
-    Player *p;
+    PlayerActor *p;
 
-    r7 = 0;
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    riderSpeed = 0;
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if ((p->callback == Player_8008CD0) || (p->callback == Player_800E1E4)) {
+        if ((p->stateFn == Player_StartHurtKnockback) || (p->stateFn == PlayerState_HurtKnockback)) {
             continue;
         }
 
-        if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-            if ((p->callback != Player_800B81C) && (p->qSpeedGround != 0)) {
-                SetPlayerCallback(p, Player_800DE64);
+        if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+            if ((p->stateFn != PlayerGimmick_StateRideUfoPlatform) && (p->qSpeedGround != 0)) {
+                PlayerState_AssignHandler(p, PlayerGimmick_EnterUfoPlatform);
             }
 
             p->qWorldX = ufo->qWorldX;
             p->qWorldY = ufo->qWorldY - Q(p->spriteOffsetY + 12);
 
-            r7 += I(p->qSpeedGround);
-        } else if (!sub_802C0D4(p)) {
-            u32 res = sub_8020950(s, I(ufo->qWorldX), I(ufo->qWorldY), p, 0);
+            riderSpeed += I(p->qSpeedGround);
+        } else if (!EntitiesManager_IsPlayerIntangible(p)) {
+            u32 res = Player_CollideSolidSprite(s, I(ufo->qWorldX), I(ufo->qWorldY), p, 0);
 
             if (res & 0x10000) {
-                sub_8016F28(p);
+                PlayerTag_AbortCharge(p);
                 p->qWorldY += Q_8_8(res);
 
-                if (sub_801226C(p) < 0) {
-                    Player_HitWithoutRingsUpdate(p);
-                } else if (p->callback != Player_800B81C) {
-                    Player_800DE64(p);
+                if (Player_ProbeCrushCeiling(p) < 0) {
+                    PlayerDeath_ApplyDeathState(p);
+                } else if (p->stateFn != PlayerGimmick_StateRideUfoPlatform) {
+                    PlayerGimmick_EnterUfoPlatform(p);
                 }
             } else if (res & 0x20000) {
                 p->qWorldY += Q(1) + Q_8_8(res);
                 p->qSpeedAirY = 0;
 
-                if (sub_8012368(p) < 0) {
-                    Player_HitWithoutRingsUpdate(p);
+                if (Player_ProbeCrushFloor(p) < 0) {
+                    PlayerDeath_ApplyDeathState(p);
                 }
             }
 
             if (res & 0xC0000) {
                 if (res & 0x80000) {
-                    if (p->keyInput & DPAD_RIGHT) {
+                    if (p->heldKeys & DPAD_RIGHT) {
                         p->qWorldX += Q(1);
-                        p->moveState |= MOVESTATE_40;
+                        p->moveState |= MOVE_FLAG_PUSHING;
                     }
                 } else {
-                    if (p->keyInput & DPAD_LEFT) {
+                    if (p->heldKeys & DPAD_LEFT) {
                         p->qWorldX -= Q(1);
-                        p->moveState |= MOVESTATE_40;
+                        p->moveState |= MOVE_FLAG_PUSHING;
                     }
                 }
 
@@ -135,146 +135,146 @@ void Task_UfoPlatform(void)
         }
     }
 
-    if (r7 != 0) {
-        if (r7 < 0) {
-            if (++r7 > 0) {
-                r7 = 0;
+    if (riderSpeed != 0) {
+        if (riderSpeed < 0) {
+            if (++riderSpeed > 0) {
+                riderSpeed = 0;
             }
         } else {
-            if (--r7 < 0) {
-                r7 = 0;
+            if (--riderSpeed < 0) {
+                riderSpeed = 0;
             }
         }
     }
 
-    ufo->unk42 += r7;
-    s->variant = (((-ufo->unk42) >> 2) & 0x7);
+    ufo->spinPhase += riderSpeed;
+    s->variant = (((-ufo->spinPhase) >> 2) & 0x7);
 
-    if (r7 != 0) {
+    if (riderSpeed != 0) {
         // TODO: p doesn't make sense. Or it's always the partner here?
 #ifndef NON_MATCHING
-        u32 v = p->moveState & MOVESTATE_FACING_LEFT;
+        u32 v = p->moveState & MOVE_FLAG_FACING_LEFT;
         asm("" ::"r"(v));
 #endif
 
-        if (ufo->unkA == 0) {
-            sub_8003DF0(SE_UFO_PLATFORM);
-            ufo->unkA = 1;
+        if (ufo->soundPlaying == 0) {
+            StageAudio_PlaySong(SFX_UFO_PLATFORM);
+            ufo->soundPlaying = 1;
         }
     } else {
-        sub_8003E28(SE_UFO_PLATFORM);
-        ufo->unkA = 0;
+        StageAudio_StopSong(SFX_UFO_PLATFORM);
+        ufo->soundPlaying = 0;
     }
 
-    if (r7 > 0) {
-        if (I(ufo->qWorldX) < ufo->destination.x) {
-            ufo->qWorldX += Q(r7) / 4;
+    if (riderSpeed > 0) {
+        if (I(ufo->qWorldX) < ufo->farPos.x) {
+            ufo->qWorldX += Q(riderSpeed) / 4;
 
-            if (I(ufo->qWorldX) > ufo->destination.x) {
-                ufo->qWorldX = Q(ufo->destination.x);
+            if (I(ufo->qWorldX) > ufo->farPos.x) {
+                ufo->qWorldX = Q(ufo->farPos.x);
             }
-        } else if (I(ufo->qWorldX) < ufo->world.x) {
-            ufo->qWorldX += Q(r7) / 4;
+        } else if (I(ufo->qWorldX) < ufo->homePos.x) {
+            ufo->qWorldX += Q(riderSpeed) / 4;
 
-            if (I(ufo->qWorldX) > ufo->world.x) {
-                ufo->qWorldX = Q(ufo->world.x);
-            }
-        }
-
-        if (I(ufo->qWorldY) > ufo->destination.y) {
-            ufo->qWorldY -= Q(r7) / 4;
-
-            if (I(ufo->qWorldY) < ufo->destination.y) {
-                ufo->qWorldY = Q(ufo->destination.y);
-            }
-        } else if (I(ufo->qWorldY) > ufo->world.y) {
-            ufo->qWorldY -= Q(r7) / 4;
-
-            if (I(ufo->qWorldY) < ufo->world.y) {
-                ufo->qWorldY = Q(ufo->world.y);
-            }
-        }
-    } else if (r7 < 0) {
-        if (I(ufo->qWorldX) > ufo->destination.x) {
-            ufo->qWorldX += Q(r7) / 4;
-
-            if (I(ufo->qWorldX) < ufo->destination.x) {
-                ufo->qWorldX = Q(ufo->destination.x);
-            }
-        } else if (I(ufo->qWorldX) > ufo->world.x) {
-            ufo->qWorldX += Q(r7) / 4;
-
-            if (I(ufo->qWorldX) < ufo->world.x) {
-                ufo->qWorldX = Q(ufo->world.x);
+            if (I(ufo->qWorldX) > ufo->homePos.x) {
+                ufo->qWorldX = Q(ufo->homePos.x);
             }
         }
 
-        if (I(ufo->qWorldY) < ufo->destination.y) {
-            ufo->qWorldY -= Q(r7) / 4;
+        if (I(ufo->qWorldY) > ufo->farPos.y) {
+            ufo->qWorldY -= Q(riderSpeed) / 4;
 
-            if (I(ufo->qWorldY) > ufo->destination.y) {
-                ufo->qWorldY = Q(ufo->destination.y);
+            if (I(ufo->qWorldY) < ufo->farPos.y) {
+                ufo->qWorldY = Q(ufo->farPos.y);
             }
-        } else if (I(ufo->qWorldY) < ufo->world.y) {
-            ufo->qWorldY -= Q(r7) / 4;
+        } else if (I(ufo->qWorldY) > ufo->homePos.y) {
+            ufo->qWorldY -= Q(riderSpeed) / 4;
 
-            if (I(ufo->qWorldY) > ufo->world.y) {
-                ufo->qWorldY = Q(ufo->world.y);
+            if (I(ufo->qWorldY) < ufo->homePos.y) {
+                ufo->qWorldY = Q(ufo->homePos.y);
+            }
+        }
+    } else if (riderSpeed < 0) {
+        if (I(ufo->qWorldX) > ufo->farPos.x) {
+            ufo->qWorldX += Q(riderSpeed) / 4;
+
+            if (I(ufo->qWorldX) < ufo->farPos.x) {
+                ufo->qWorldX = Q(ufo->farPos.x);
+            }
+        } else if (I(ufo->qWorldX) > ufo->homePos.x) {
+            ufo->qWorldX += Q(riderSpeed) / 4;
+
+            if (I(ufo->qWorldX) < ufo->homePos.x) {
+                ufo->qWorldX = Q(ufo->homePos.x);
+            }
+        }
+
+        if (I(ufo->qWorldY) < ufo->farPos.y) {
+            ufo->qWorldY -= Q(riderSpeed) / 4;
+
+            if (I(ufo->qWorldY) > ufo->farPos.y) {
+                ufo->qWorldY = Q(ufo->farPos.y);
+            }
+        } else if (I(ufo->qWorldY) < ufo->homePos.y) {
+            ufo->qWorldY -= Q(riderSpeed) / 4;
+
+            if (I(ufo->qWorldY) > ufo->homePos.y) {
+                ufo->qWorldY = Q(ufo->homePos.y);
             }
         }
     }
 
-    sub_804A800();
+    UfoPlatform_Display();
 }
 
-void sub_804A800(void)
+void UfoPlatform_Display(void)
 {
-    UfoPlatform *ufo = TASK_DATA(gCurTask);
-    Sprite *s = &ufo->s;
-    MapEntity *me = ufo->me;
+    UfoShuttle *ufo = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ufo->s;
+    EntityPlacement *me = ufo->mapEntry;
     s16 worldX, worldY;
 
     worldX = I(ufo->qWorldX);
     worldY = I(ufo->qWorldY);
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (!sub_802C140(ufo->world.x, ufo->world.y, s->x, s->y)) {
+    if (!EntitiesManager_IsWorldOrScreenPtActive(ufo->homePos.x, ufo->homePos.y, s->x, s->y)) {
         s16 i;
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, ufo->meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, ufo->entryX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_UfoPlatform(struct Task *t)
+void UfoPlatform_OnDestroy(struct TaskNode *t)
 {
-    UfoPlatform *ufo = TASK_DATA(t);
-    VramFree(ufo->s.tiles);
+    UfoShuttle *ufo = TASK_PAYLOAD(t);
+    VramHeap_Release(ufo->s.tiles);
 }
 
-static void InitSprite(Sprite *s)
+static void UfoPlatform_InitSprite(SpriteInstance *s)
 {
-    s->tiles = ALLOC_TILES(ANIM_UFO_PLATFORM);
-    s->anim = ANIM_UFO_PLATFORM;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_UFO_PLATFORM);
+    s->animId = ANIMATION_UFO_PLATFORM;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }

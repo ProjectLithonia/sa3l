@@ -3,72 +3,72 @@
 #include "malloc_vram.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
-    /* 0x07 */ s8 unk7;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 hasFired;
+    /* 0x07 */ s8 lastFloorDist;
     /* 0x08 */ s8 direction;
     /* 0x0A */ u16 region[2];
-    /* 0x0E */ s16 unkE;
-    /* 0x10 */ Vec2_32 qUnk10;
-    /* 0x18 */ Vec2_32 qPos;
+    /* 0x0E */ s16 pad0E;
+    /* 0x10 */ PointS32 qSpawnPos;
+    /* 0x18 */ PointS32 qPos;
     /* 0x20 */ s32 qLeft;
     /* 0x24 */ s32 qRight;
-    /* 0x28 */ Sprite s;
-    /* 0x50 */ Hitbox reserved; // TODO: Check type!
-} Yadokk; /* size: 0x58 */
+    /* 0x28 */ SpriteInstance s;
+    /* 0x50 */ HitboxSlot reserved; // TODO: Check type!
+} YadokkBadnik; /* size: 0x58 */
 
 typedef struct {
-    /* 0x00 */ u16 qUnk0;
+    /* 0x00 */ u16 qRiseIndex;
     /* 0x02 */ u16 region[2];
-    /* 0x06 */ u16 unk6;
-    /* 0x08 */ u16 unk8;
-    /* 0x04 */ Vec2_32 qPos;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Hitbox reserved;
-} YadokkProjectile; /* size: 0x44 */
+    /* 0x06 */ u16 reserved06;
+    /* 0x08 */ u16 reserved08;
+    /* 0x04 */ PointS32 qPos;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ HitboxSlot reserved;
+} YadokkShot; /* size: 0x44 */
 
-extern const TileInfo2 gUnknown_080D1F2C[4]; // Jousun
+extern const TileLoadEntryAnimFirst kJousunSprites[4]; // Jousun
 
-void Task_Yadokk(void);
-void sub_805FE40(void);
-void sub_805FFEC(Yadokk *enemy);
-AnimCmdResult sub_8060088(Yadokk *enemy);
-bool32 sub_80600F8(Yadokk *enemy);
-void sub_805FCC4(Yadokk *enemy);
-void sub_805FEE0(YadokkProjectile *proj);
-static bool32 CheckPlayerCollision(Yadokk *enemy);
-static bool32 UpdateProjectilePos(YadokkProjectile *proj);
-static AnimCmdResult DisplayProjectile(YadokkProjectile *proj);
-bool32 sub_806027C(YadokkProjectile *proj);
-void TaskDestructor_Yadokk(struct Task *t);
-void CreateYadokkProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY);
-void Task_YadokkProjectileInit(void);
-void TaskDestructor_YadokkProjectile(struct Task *t);
+void Yadokk_TaskPatrol(void);
+void Yadokk_TaskTurnAround(void);
+void Yadokk_StepPatrol(YadokkBadnik *enemy);
+AnimStepResult Yadokk_UpdateSprite(YadokkBadnik *enemy);
+bool32 Yadokk_CheckDefeatOrOffscreen(YadokkBadnik *enemy);
+void Yadokk_InitSprite(YadokkBadnik *enemy);
+void YadokkProjectile_InitSprite(YadokkShot *proj);
+static bool32 Yadokk_IsPlayerInFront(YadokkBadnik *enemy);
+static bool32 YadokkProjectile_UpdatePosition(YadokkShot *proj);
+static AnimStepResult YadokkProjectile_Display(YadokkShot *proj);
+bool32 YadokkProjectile_CheckOffscreen(YadokkShot *proj);
+void Yadokk_OnDestroy(struct TaskNode *t);
+void YadokkProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY);
+void YadokkProjectile_TaskRise(void);
+void YadokkProjectile_OnDestroy(struct TaskNode *t);
 
-extern const TileInfo2 gUnknown_080D1FD0[4]; // Yadokk
-extern const TileInfo2 gUnknown_080D1FF0[1]; // proj
-extern const u8 gUnknown_080D1FF8[12];
+extern const TileLoadEntryAnimFirst kYadokkSprites[4]; // YadokkBadnik
+extern const TileLoadEntryAnimFirst kYadokkProjectileSprites[1]; // proj
+extern const u8 kYadokkProjectileRiseSpeeds[12];
 
-#define isBetween(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
+#define IN_HALF_OPEN_RANGE(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
 
-void CreateEntity_Yadokk(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Yadokk_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Yadokk, sizeof(Yadokk), 0x2100, 0, TaskDestructor_Yadokk);
+    struct TaskNode *t = Tasks_Spawn(Yadokk_TaskPatrol, sizeof(YadokkBadnik), 0x2100, 0, Yadokk_OnDestroy);
 
-    Yadokk *enemy = TASK_DATA(t);
+    YadokkBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -78,177 +78,177 @@ void CreateEntity_Yadokk(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk10.x = qX;
-    enemy->qUnk10.y = qY;
+    enemy->qSpawnPos.x = qX;
+    enemy->qSpawnPos.y = qY;
 
-    enemy->qLeft = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->qRight = enemy->qLeft + Q(me->d.uData[2] * TILE_WIDTH);
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    enemy->unk6 = 0;
-    enemy->unk7 = 0;
+    enemy->hasFired = 0;
+    enemy->lastFloorDist = 0;
 
-    CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
+    CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
 
-    sub_805FCC4(enemy);
+    Yadokk_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_805FCC4(Yadokk *enemy)
+void Yadokk_InitSprite(YadokkBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_YADOKK);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_YADOKK);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1FD0[0].anim;
-    s->variant = gUnknown_080D1FD0[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kYadokkSprites[0].animId;
+    s->variant = kYadokkSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     if (enemy->direction < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_Yadokk(void)
+void Yadokk_TaskPatrol(void)
 {
-    Yadokk *enemy = TASK_DATA(gCurTask);
-    Sprite *s = &enemy->s;
-    s->frameFlags |= SPRITE_FLAG(18, 1);
+    YadokkBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &enemy->s;
+    s->frameFlags |= FRAME_BIT_FIELD(SKIP_PALETTE_LOAD, 1);
 
-    sub_805CD70(&enemy->qPos, 0, enemy->region, &enemy->unk7);
+    Badnik_SnapToFloor(&enemy->qPos, 0, enemy->region, &enemy->lastFloorDist);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_805FFEC(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Yadokk_StepPatrol(enemy);
     }
 
-    if (sub_80600F8(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Yadokk_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_8060088(enemy);
+    Yadokk_UpdateSprite(enemy);
 
     if ((enemy->qPos.x <= enemy->qLeft) || (enemy->qPos.x >= enemy->qRight)) {
         s32 spriteIndex;
 
-        if (enemy->unk6 == 0) {
+        if (enemy->hasFired == 0) {
             spriteIndex = 1;
         } else {
             spriteIndex = 3;
         }
 
-        s->anim = gUnknown_080D1FD0[spriteIndex].anim;
-        s->variant = gUnknown_080D1FD0[spriteIndex].variant;
+        s->animId = kYadokkSprites[spriteIndex].animId;
+        s->variant = kYadokkSprites[spriteIndex].variant;
 
-        gCurTask->main = sub_805FE40;
-    } else if ((CheckPlayerCollision(enemy) == TRUE) && (enemy->unk6 == 0)) {
-        Sprite *s = &enemy->s;
+        gRunningTask->entryFn = Yadokk_TaskTurnAround;
+    } else if ((Yadokk_IsPlayerInFront(enemy) == TRUE) && (enemy->hasFired == 0)) {
+        SpriteInstance *s = &enemy->s;
 
-        CreateYadokkProjectile(enemy->qPos.x, enemy->qPos.y, enemy->region[0], enemy->region[1]);
+        YadokkProjectile_Create(enemy->qPos.x, enemy->qPos.y, enemy->region[0], enemy->region[1]);
 
-        enemy->unk6 = 1;
+        enemy->hasFired = 1;
 
-        CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
-        s->anim = gUnknown_080D1FD0[2].anim;
-        s->variant = gUnknown_080D1FD0[2].variant;
+        CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
+        s->animId = kYadokkSprites[2].animId;
+        s->variant = kYadokkSprites[2].variant;
     }
 }
 
-void sub_805FE40(void)
+void Yadokk_TaskTurnAround(void)
 {
-    Yadokk *enemy = TASK_DATA(gCurTask);
+    YadokkBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = sub_8060088(enemy);
+    AnimStepResult acmdRes = Yadokk_UpdateSprite(enemy);
 
-    if (sub_80600F8(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Yadokk_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4) && (acmdRes == ACMD_RESULT__ENDED)) {
-        Sprite *s = &enemy->s;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN) && (acmdRes == ANIM_STEP_FINISHED)) {
+        SpriteInstance *s = &enemy->s;
         s32 spriteIndex;
-        if (enemy->unk6 == 0) {
+        if (enemy->hasFired == 0) {
             spriteIndex = 0;
         } else {
             spriteIndex = 2;
         }
 
-        if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
-            SPRITE_FLAG_CLEAR(s, X_FLIP);
+        if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
+            FRAME_BIT_LOWER(s, X_FLIP);
         } else {
-            SPRITE_FLAG_SET(s, X_FLIP);
+            FRAME_BIT_RAISE(s, X_FLIP);
         }
 
-        s->anim = gUnknown_080D1FD0[spriteIndex].anim;
-        s->variant = gUnknown_080D1FD0[spriteIndex].variant;
+        s->animId = kYadokkSprites[spriteIndex].animId;
+        s->variant = kYadokkSprites[spriteIndex].variant;
 
-        gCurTask->main = Task_Yadokk;
+        gRunningTask->entryFn = Yadokk_TaskPatrol;
     }
 }
 
-void sub_805FEE0(YadokkProjectile *proj)
+void YadokkProjectile_InitSprite(YadokkShot *proj)
 {
-    void *tiles = ALLOC_TILES_VARIANT(ANIM_YADOKK, 2);
-    Sprite *s = &proj->s;
+    void *tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_YADOKK, 2);
+    SpriteInstance *s = &proj->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1FF0[0].anim;
-    s->variant = gUnknown_080D1FF0[0].variant;
-    s->prevVariant = -1;
-    s->x = I(proj->qPos.x) - gCamera.x;
-    s->y = I(proj->qPos.y) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(19);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(2.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->animId = kYadokkProjectileSprites[0].animId;
+    s->variant = kYadokkProjectileSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = I(proj->qPos.x) - gCameraState.x;
+    s->y = I(proj->qPos.y) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(2.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-static bool32 CheckPlayerCollisionProj(YadokkProjectile *proj)
+static bool32 YadokkProjectile_CheckPlayerCollision(YadokkShot *proj)
 {
-    Sprite *s;
+    SpriteInstance *s;
     s32 worldX, worldY;
     u8 i;
 
-    Player *p = NULL;
+    PlayerActor *p = NULL;
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region[1]);
 
     s = &proj->s;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C080(p) && sub_8020700(s, worldX, worldY, 1, p, 0)) {
-            if (p->framesInvincible == 0) {
-                sub_8020CE0(s, worldX, worldY, 1, p);
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p) && Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0)) {
+            if (p->starPowerFrames == 0) {
+                Player_HurtOnSpriteHitbox(s, worldX, worldY, 1, p);
             }
 
             return TRUE;
@@ -258,11 +258,11 @@ static bool32 CheckPlayerCollisionProj(YadokkProjectile *proj)
     return FALSE;
 }
 
-void sub_805FFEC(Yadokk *enemy)
+void Yadokk_StepPatrol(YadokkBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
+    SpriteInstance *s = &enemy->s;
 
-    if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+    if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
         if (enemy->qPos.x <= enemy->qRight) {
             enemy->qPos.x += Q(1);
 
@@ -281,24 +281,24 @@ void sub_805FFEC(Yadokk *enemy)
     }
 }
 
-static bool32 CheckPlayerCollision(Yadokk *enemy)
+static bool32 Yadokk_IsPlayerInFront(YadokkBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
-    Player *p;
+    SpriteInstance *s = &enemy->s;
+    PlayerActor *p;
     s32 worldX;
     u8 i;
 
     worldX = I(enemy->qPos.x);
 
-    worldX = TO_WORLD_POS_RAW(worldX, enemy->region[0]);
+    worldX = WORLD_FROM_REGION_PX(worldX, enemy->region[0]);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = EUC_GetPlayer(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = Badnik_GetPlayer(i);
         if (p == 0) {
             break;
         }
 
-        if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+        if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
             if (((I(p->qWorldX) - worldX) > 0) && ((I(p->qWorldX) - worldX) < 40)) {
                 return TRUE;
             }
@@ -312,134 +312,134 @@ static bool32 CheckPlayerCollision(Yadokk *enemy)
     return FALSE;
 }
 
-AnimCmdResult sub_8060088(Yadokk *enemy)
+AnimStepResult Yadokk_UpdateSprite(YadokkBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_80600CC(Yadokk *enemy, EnemyUnknownStruc0 *param1)
+bool32 Yadokk_CheckPlayerHit(YadokkBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_80600F8(Yadokk *enemy)
+bool32 Yadokk_CheckDefeatOrOffscreen(YadokkBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_80600CC(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnk10.x;
-    unk.posY = enemy->qUnk10.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Yadokk_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qSpawnPos.x;
+    ctx.posY = enemy->qSpawnPos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Yadokk(struct Task *t)
+void Yadokk_OnDestroy(struct TaskNode *t)
 {
-    Yadokk *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    YadokkBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }
 
-void CreateYadokkProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY)
+void YadokkProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY)
 {
-    struct Task *t = TaskCreate(Task_YadokkProjectileInit, sizeof(YadokkProjectile), 0x4040, 0, TaskDestructor_YadokkProjectile);
-    YadokkProjectile *proj = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(YadokkProjectile_TaskRise, sizeof(YadokkShot), 0x4040, 0, YadokkProjectile_OnDestroy);
+    YadokkShot *proj = TASK_PAYLOAD(t);
 
     proj->qPos.x = qPosX;
     proj->qPos.y = qPosY;
     proj->region[0] = regionX;
     proj->region[1] = regionY;
-    proj->qUnk0 = 0;
-    proj->unk6 = 0;
-    proj->unk8 = 0;
+    proj->qRiseIndex = 0;
+    proj->reserved06 = 0;
+    proj->reserved08 = 0;
 
-    CpuFill16(0, &proj->reserved.b, sizeof(proj->reserved.b));
+    CpuFill16(0, &proj->reserved.bounds, sizeof(proj->reserved.bounds));
 
-    sub_805FEE0(proj);
+    YadokkProjectile_InitSprite(proj);
 }
 
-void Task_YadokkProjectileInit(void)
+void YadokkProjectile_TaskRise(void)
 {
-    YadokkProjectile *proj = TASK_DATA(gCurTask);
+    YadokkShot *proj = TASK_PAYLOAD(gRunningTask);
 
-    UpdateProjectilePos(proj);
-    DisplayProjectile(proj);
-    CheckPlayerCollisionProj(proj);
+    YadokkProjectile_UpdatePosition(proj);
+    YadokkProjectile_Display(proj);
+    YadokkProjectile_CheckPlayerCollision(proj);
 
-    if (sub_806027C(proj) == 1) {
-        TaskDestroy(gCurTask);
+    if (YadokkProjectile_CheckOffscreen(proj) == 1) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-static bool32 UpdateProjectilePos(YadokkProjectile *proj)
+static bool32 YadokkProjectile_UpdatePosition(YadokkShot *proj)
 {
-    if (proj->qUnk0 < Q(10)) {
-        proj->qUnk0 += Q(0.25);
+    if (proj->qRiseIndex < Q(10)) {
+        proj->qRiseIndex += Q(0.25);
     }
 
-    proj->qPos.y -= Q(gUnknown_080D1FF8[I(proj->qUnk0)]) / 2;
+    proj->qPos.y -= Q(kYadokkProjectileRiseSpeeds[I(proj->qRiseIndex)]) / 2;
 
     return FALSE;
 }
 
-static AnimCmdResult DisplayProjectile(YadokkProjectile *proj)
+static AnimStepResult YadokkProjectile_Display(YadokkShot *proj)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &proj->s;
-    s->x = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region[1]) - gCamera.y;
+    SpriteInstance *s = &proj->s;
+    s->x = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_806027C(YadokkProjectile *proj)
+bool32 YadokkProjectile_CheckOffscreen(YadokkShot *proj)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = 0;
-    unk.spr = &proj->s;
-    unk.posX = proj->qPos.x;
-    unk.posY = proj->qPos.y;
-    unk.regionX = proj->region[0];
-    unk.regionY = proj->region[1];
-    unk.me = 0;
-    unk.meX = 0;
+    ctx.defeated = 0;
+    ctx.spr = &proj->s;
+    ctx.posX = proj->qPos.x;
+    ctx.posY = proj->qPos.y;
+    ctx.regionX = proj->region[0];
+    ctx.regionY = proj->region[1];
+    ctx.mapEntity = 0;
+    ctx.mapEntityX = 0;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_YadokkProjectile(struct Task *t)
+void YadokkProjectile_OnDestroy(struct TaskNode *t)
 {
-    YadokkProjectile *proj = TASK_DATA(t);
-    VramFree(proj->s.tiles);
+    YadokkShot *proj = TASK_PAYLOAD(t);
+    VramHeap_Release(proj->s.tiles);
 }

@@ -10,45 +10,45 @@
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
-#define WALLSTATE_0 0
-#define WALLSTATE_1 1
-#define WALLSTATE_2 2
+#define CLOSING_WALL_OPEN 0
+#define CLOSING_WALL_CLOSING 1
+#define CLOSING_WALL_SEALED 2
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s[2];
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s[2];
     /* 0x5C */ u8 state;
-    /* 0x5D */ u8 unk5D;
-    /* 0x5E */ u16 unk5E;
-    /* 0x60 */ s16 unk60;
+    /* 0x5D */ u8 reserved5D;
+    /* 0x5E */ u16 gapHalfWidth;
+    /* 0x60 */ s16 prevTimer;
     /* 0x62 */ s16 worldX;
     /* 0x64 */ s16 worldY;
     /* 0x68 */ void *tiles;
-} ClosingWall; /* 0x6C */
+} ClosingWallEntity; /* 0x6C */
 
-void Task_ClosingWall(void);
-void sub_804AC58(ClosingWall *);
-void sub_804ACF0(void);
-void TaskDestructor_ClosingWall(struct Task *);
+void ClosingWall_TaskSqueeze(void);
+void ClosingWall_InitSprites(ClosingWallEntity *);
+void ClosingWall_DisplayOrDestroy(void);
+void ClosingWall_OnDestroy(struct TaskNode *);
 
-void CreateEntity_ClosingWall(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void ClosingWall_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_ClosingWall, sizeof(ClosingWall), 0x2100, 0, TaskDestructor_ClosingWall);
-    ClosingWall *wall = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(ClosingWall_TaskSqueeze, sizeof(ClosingWallEntity), 0x2100, 0, ClosingWall_OnDestroy);
+    ClosingWallEntity *wall = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     wall->base.regionX = regionX;
     wall->base.regionY = regionY;
-    wall->base.me = me;
-    wall->base.meX = me->x;
+    wall->base.placement = me;
+    wall->base.savedPlacementX = me->x;
     wall->base.id = id;
 
-    wall->state = WALLSTATE_0;
-    wall->unk5D = 0;
-    wall->unk5E = me->d.uData[2] * (TILE_WIDTH / 2);
-    wall->unk60 = gStageData.timer;
-    wall->worldX = TO_WORLD_POS(me->x, regionX);
-    wall->worldY = TO_WORLD_POS(me->y, regionY);
+    wall->state = CLOSING_WALL_OPEN;
+    wall->reserved5D = 0;
+    wall->gapHalfWidth = me->params.rawParams[2] * (TILE_WIDTH / 2);
+    wall->prevTimer = gStageData.timer;
+    wall->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    wall->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     s = &wall->s[0];
     s->x = wall->worldX;
@@ -58,17 +58,17 @@ void CreateEntity_ClosingWall(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     s->x = wall->worldX;
     s->y = wall->worldY;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_804AC58(wall);
+    ClosingWall_InitSprites(wall);
 }
 
-void Task_ClosingWall(void)
+void ClosingWall_TaskSqueeze(void)
 {
-    ClosingWall *const wall = TASK_DATA(gCurTask);
+    ClosingWallEntity *const wall = TASK_PAYLOAD(gRunningTask);
     s16 i = 0;
     s16 j = 0;
-    s16 sp4, sp8, spC, sp10;
+    s16 crushLeft, crushTop, crushRight, crushBottom;
     s16 worldX;
 #ifndef NON_MATCHING
     // TODO: Fake-match (keep wy in r5 without shifting p/wy allocation)
@@ -78,39 +78,39 @@ void Task_ClosingWall(void)
 #endif
     s16 worldY;
 
-    if (wall->state != WALLSTATE_2) {
-        sp4 = wall->worldX - wall->unk5E;
-        spC = wall->worldX + wall->unk5E;
-        sp8 = wall->worldY - 24;
-        sp10 = wall->worldY + 24;
+    if (wall->state != CLOSING_WALL_SEALED) {
+        crushLeft = wall->worldX - wall->gapHalfWidth;
+        crushRight = wall->worldX + wall->gapHalfWidth;
+        crushTop = wall->worldY - 24;
+        crushBottom = wall->worldY + 24;
     } else {
         // _0804AA78
-        sp4 = 0;
-        spC = 0;
-        sp8 = 0;
-        sp10 = 0;
+        crushLeft = 0;
+        crushRight = 0;
+        crushTop = 0;
+        crushBottom = 0;
     }
     // _0804AA88
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = (i == 0) ? &gPlayers[gStageData.playerIndex] : &gPlayers[p->charFlags.partnerIndex];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = (i == 0) ? &gPlayers[gStageData.playerIndex] : &gPlayers[p->identityBits.partnerIndex];
 
         for (j = 0; j < (s32)ARRAY_COUNT(wall->s); j++) {
             // _0804AAD2_inner_loop
-            s16 r4;
-            Sprite *const s = &wall->s[j];
+            s16 halfWorldX;
+            SpriteInstance *const s = &wall->s[j];
             const s32 wallWorldXCopy = wall->worldX;
 
             if (j != 0) {
-                s32 t = wallWorldXCopy + wall->unk5E;
-                r4 = t;
+                s32 t = wallWorldXCopy + wall->gapHalfWidth;
+                halfWorldX = t;
             } else {
-                r4 = wallWorldXCopy - wall->unk5E;
+                halfWorldX = wallWorldXCopy - wall->gapHalfWidth;
             }
             wy = wall->worldY;
 
-            if (!sub_802C0D4(p)) {
-                const s32 res = sub_8020950(s, r4, wy, p, 0);
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                const s32 res = Player_CollideSolidSprite(s, halfWorldX, wy, p, 0);
 
                 if (res & 0x10000) {
                     p->qWorldY += Q_8_8(res);
@@ -126,28 +126,28 @@ void Task_ClosingWall(void)
                 }
                 // _0804AB76
 
-                if (wall->state == WALLSTATE_2) {
+                if (wall->state == CLOSING_WALL_SEALED) {
                     continue;
                 }
 
                 worldX = I(p->qWorldX);
                 worldY = I(p->qWorldY);
 
-                if ((worldX <= sp4) || (worldX >= spC) || (worldY <= sp8) || (worldY >= sp10)) {
+                if ((worldX <= crushLeft) || (worldX >= crushRight) || (worldY <= crushTop) || (worldY >= crushBottom)) {
                     continue;
                 }
 
-                if (wall->state == WALLSTATE_0) {
-                    if ((p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 5)) {
+                if (wall->state == CLOSING_WALL_OPEN) {
+                    if ((p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 5)) {
                         continue;
                     }
 
-                    wall->state = WALLSTATE_1;
+                    wall->state = CLOSING_WALL_CLOSING;
                 } else {
                     // _0804ABD2
-                    if (wall->unk5E < 38) {
-                        if (!sub_802C080(p)) {
-                            Player_HitWithoutRingsUpdate(p);
+                    if (wall->gapHalfWidth < 38) {
+                        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                            PlayerDeath_ApplyDeathState(p);
                         }
                     }
                 }
@@ -156,111 +156,111 @@ void Task_ClosingWall(void)
     }
     // _0804AC0A
 
-    if (wall->state == WALLSTATE_1) {
-        const u16 time = gStageData.timer - wall->unk60;
+    if (wall->state == CLOSING_WALL_CLOSING) {
+        const u16 time = gStageData.timer - wall->prevTimer;
 
-        if ((wall->unk5E <= 32) || ((wall->unk5E -= time) <= 32)) {
-            wall->state = WALLSTATE_2;
+        if ((wall->gapHalfWidth <= 32) || ((wall->gapHalfWidth -= time) <= 32)) {
+            wall->state = CLOSING_WALL_SEALED;
         }
     }
     // _0804AC3A
-    wall->unk60 = gStageData.timer;
+    wall->prevTimer = gStageData.timer;
 
-    sub_804ACF0();
+    ClosingWall_DisplayOrDestroy();
 }
 
-void sub_804AC58(ClosingWall *wall)
+void ClosingWall_InitSprites(ClosingWallEntity *wall)
 {
-    Sprite *s;
-    wall->tiles = ALLOC_TILES(ANIM_CLOSING_WALL);
+    SpriteInstance *s;
+    wall->tiles = ANIM_VRAM_RESERVE(ANIMATION_CLOSING_WALL);
 
     s = &wall->s[0];
     s->tiles = wall->tiles;
-    s->anim = ANIM_CLOSING_WALL;
+    s->animId = ANIMATION_CLOSING_WALL;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 
     s = &wall->s[1];
     s->tiles = wall->tiles;
-    s->anim = ANIM_CLOSING_WALL;
+    s->animId = ANIMATION_CLOSING_WALL;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG_MASK_19 | SPRITE_FLAG_MASK_X_FLIP | SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_MASK_SKIP_TILE_LOAD | FRAME_BIT_MASK_X_FLIP | FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void sub_804ACF0(void)
+void ClosingWall_DisplayOrDestroy(void)
 {
-    ClosingWall *wall = TASK_DATA(gCurTask);
-    MapEntity *me = wall->base.me;
-    Player *p;
-    Sprite *s;
+    ClosingWallEntity *wall = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = wall->base.placement;
+    PlayerActor *p;
+    SpriteInstance *s;
     s16 worldX, worldY;
     s16 i, j;
 
     worldX = wall->worldX;
     worldY = wall->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
         // i,j shadowed here for matching
         s16 i, j;
 
         for (i = 0; i < (s32)ARRAY_COUNT(wall->s); i++) {
             s = &wall->s[i];
 
-            for (j = 0; j < NUM_SINGLE_PLAYER_CHARS; j++) {
-                p = GET_SP_PLAYER_V1(j);
+            for (j = 0; j < SOLO_TEAM_SIZE; j++) {
+                p = PLAYER_FROM_SLOT_B(j);
 
-                ResolvePlayerSpriteCollision(s, p);
+                PlayerCollision_DetachFromSprite(s, p);
             }
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, wall->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, wall->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
     for (i = 0; i < (s32)ARRAY_COUNT(wall->s); i++) {
         s = &wall->s[i];
 
-        s->x = worldX - gCamera.x;
+        s->x = worldX - gCameraState.x;
 
         if (i == 0) {
-            s->x -= wall->unk5E;
+            s->x -= wall->gapHalfWidth;
         } else {
-            s->x += wall->unk5E;
+            s->x += wall->gapHalfWidth;
         }
 
-        s->y = worldY - gCamera.y;
+        s->y = worldY - gCameraState.y;
 
         for (j = 0; j < 2; j++) {
             if (j != 0) {
-                s->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
+                s->frameFlags |= FRAME_BIT_MASK_Y_FLIP;
             } else {
-                s->frameFlags &= ~SPRITE_FLAG_MASK_Y_FLIP;
+                s->frameFlags &= ~FRAME_BIT_MASK_Y_FLIP;
             }
 
-            DisplaySprite(s);
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void TaskDestructor_ClosingWall(struct Task *t)
+void ClosingWall_OnDestroy(struct TaskNode *t)
 {
-    ClosingWall *wall = TASK_DATA(t);
-    VramFree(wall->tiles);
+    ClosingWallEntity *wall = TASK_PAYLOAD(t);
+    VramHeap_Release(wall->tiles);
 }

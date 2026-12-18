@@ -4,137 +4,137 @@
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/terrain_collision.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 
-typedef struct GuardState {
-    /* 0x00 */ MapEntity *me;
-    /* 0x04 */ u8 mePos[2];
-    /* 0x06 */ u8 unk6;
-    /* 0x07 */ u8 unk7;
-    /* 0x08 */ u8 unk8;
-    /* 0x09 */ u8 unk9;
-    /* 0x0A */ u8 unkA;
-    /* 0x0B */ u8 unkB;
-    /* 0x0C */ u8 unkC;
-    /* 0x0D */ u8 unkD;
+typedef struct GuardSquad {
+    /* 0x00 */ EntityPlacement *mapEntry;
+    /* 0x04 */ u8 entryBytes[2];
+    /* 0x06 */ u8 reserved06;
+    /* 0x07 */ u8 patrolLeftOffset;
+    /* 0x08 */ u8 reserved08;
+    /* 0x09 */ u8 patrolWidth;
+    /* 0x0A */ u8 reserved0A;
+    /* 0x0B */ u8 defeatedMask;
+    /* 0x0C */ u8 spawnIndex;
+    /* 0x0D */ u8 aliveMask;
     /* 0x0E */ u8 id;
-    /* 0x0F */ u8 meX;
+    /* 0x0F */ u8 savedEntryX;
     /* 0x10 */ u16 region[2];
-} GuardState; /* 0x14 */
+} GuardSquad; /* 0x14 */
 
-typedef struct Guard {
-    /* 0x00 */ u8 *mePos;
-    /* 0x04 */ u8 meX;
-    /* 0x05 */ u8 unk5;
-    /* 0x06 */ u8 mePosX;
-    /* 0x07 */ u8 unk7;
-    /* 0x08 */ u8 unk8;
-    /* 0x09 */ u8 unk9;
+typedef struct GuardBadnik {
+    /* 0x00 */ u8 *entryData;
+    /* 0x04 */ u8 savedEntryX;
+    /* 0x05 */ u8 cycleTimer;
+    /* 0x06 */ u8 entryXByte;
+    /* 0x07 */ u8 reserved07;
+    /* 0x08 */ u8 hasThrown;
+    /* 0x09 */ u8 floorDist;
     /* 0x09 */ s8 dir;
-    /* 0x0A */ u8 fillerB[1];
+    /* 0x0A */ u8 pad0B[1];
     /* 0x0C */ u16 region[2];
-    /* 0x10 */ u8 unk10;
-    /* 0x14 */ u8 *unk14;
-    /* 0x18 */ Vec2_32 unk18;
-    /* 0x20 */ Vec2_32 unk20;
-    /* 0x28 */ Vec2_32 unk28;
-    /* 0x30 */ Sprite2 s;
-} Guard; /* 0x60 */
+    /* 0x10 */ u8 memberIndex;
+    /* 0x14 */ u8 *groupAliveMask;
+    /* 0x18 */ PointS32 qHomePos;
+    /* 0x20 */ PointS32 qPos;
+    /* 0x28 */ PointS32 qPatrolBounds;
+    /* 0x30 */ SpriteInstanceHb2 s;
+} GuardBadnik; /* 0x60 */
 
-typedef struct GuardProj {
-    /* 0x00 */ s8 unk0;
+typedef struct GuardShot {
+    /* 0x00 */ s8 reserved00;
     /* 0x01 */ s8 dir;
-    /* 0x02 */ s8 unk2;
-    /* 0x03 */ s8 unk3;
+    /* 0x02 */ s8 launchVelY;
+    /* 0x03 */ s8 pad03;
     /* 0x04 */ u16 region[2];
-    /* 0x08 */ s16 unk8;
-    /* 0x0A */ s16 unkA;
-    /* 0x0C */ s16 unkC;
-    /* 0x10 */ Vec2_32 qPos;
-    /* 0x18 */ Sprite2 s;
-} GuardProj; /* 0x48 */
+    /* 0x08 */ s16 reserved08;
+    /* 0x0A */ s16 reserved0A;
+    /* 0x0C */ s16 qFallVel;
+    /* 0x10 */ PointS32 qPos;
+    /* 0x18 */ SpriteInstanceHb2 s;
+} GuardShot; /* 0x48 */
 
-void sub_805F2C0(u8 *param0, u16 regionX, u16 regionY, u8 meX, u8 *unkD, u8 unkC);
-void Task_805F418(void);
-void Task_805F518(void);
-void sub_805F398(Guard *guard);
-void sub_805F654(GuardProj *proj);
-void Task_805F6BC(void);
-bool32 sub_805F75C(GuardProj *proj);
-void sub_805F800(GuardProj *proj);
-AnimCmdResult sub_805FA80(GuardProj *proj);
-void sub_805FA50(void);
-void sub_805F858(Guard *guard);
-bool32 sub_805F89C(Guard *guard);
-bool32 sub_805F958(Guard *guard, u8 *param1);
-AnimCmdResult sub_805F8E8(Guard *guard);
-bool32 sub_805F92C(Guard *arg0, EnemyUnknownStruc0 *arg1);
-bool32 sub_805F958(Guard *guard, u8 *param1);
-void sub_805F9B8(s32 x, s32 y, u16 regionX, u16 regionY, s8 dir);
-void TaskDestructor_805F9A4(struct Task *t);
-void TaskDestructor_805FAC4(struct Task *t);
-void Task_GuardStateInit(void);
-void TaskDestructor_GuardState(struct Task *t);
-void sub_805CD70(Vec2_32 *qVal, Vec2_32 *param1, u16 region[2], s8 *param3);
+void Guard_SpawnMember(u8 *meData, u16 regionX, u16 regionY, u8 meX, u8 *aliveMask, u8 memberIndex);
+void Guard_TaskWalk(void);
+void Guard_TaskThrow(void);
+void Guard_InitSprite(GuardBadnik *guard);
+void GuardProj_InitSprite(GuardShot *proj);
+void GuardProj_TaskFly(void);
+bool32 GuardProj_CheckPlayerHit(GuardShot *proj);
+void GuardProj_MoveArc(GuardShot *proj);
+AnimStepResult GuardProj_UpdateSprite(GuardShot *proj);
+void GuardProj_TaskExplode(void);
+void Guard_WalkInBounds(GuardBadnik *guard);
+bool32 Guard_CheckRemovedAndNotify(GuardBadnik *guard);
+bool32 Guard_CheckDefeatOrDespawn(GuardBadnik *guard, u8 *outDefeated);
+AnimStepResult Guard_UpdateSprite(GuardBadnik *guard);
+bool32 Guard_CheckPlayerHit(GuardBadnik *guard, BadnikHitContext *ctx);
+bool32 Guard_CheckDefeatOrDespawn(GuardBadnik *guard, u8 *outDefeated);
+void GuardProj_Create(s32 x, s32 y, u16 regionX, u16 regionY, s8 dir);
+void Guard_OnDestroy(struct TaskNode *t);
+void GuardProj_OnDestroy(struct TaskNode *t);
+void GuardGroup_TaskSpawnMembers(void);
+void GuardGroup_OnDestroy(struct TaskNode *t);
+void Badnik_SnapToFloor(PointS32 *qPos, PointS32 *qLinkedPos, u16 region[2], s8 *lastFloorDist);
 
-extern const TileInfo2 gUnknown_080D1FB0[2];
-extern const TileInfo2 gUnknown_080D1FC0[2];
+extern const TileLoadEntryAnimFirst kGuardSprites[2];
+extern const TileLoadEntryAnimFirst kGuardProjSprites[2];
 
-void sub_805F2C0(u8 *param0, u16 regionX, u16 regionY, u8 meX, u8 *unkD, u8 unkC)
+void Guard_SpawnMember(u8 *meData, u16 regionX, u16 regionY, u8 meX, u8 *aliveMask, u8 memberIndex)
 {
-    s32 temp_r0_2;
-    s32 temp_r1_2;
-    s32 temp_r1_3;
-    Guard *guard;
+    s32 qY;
+    s32 qX;
+    s32 unusedQ;
+    GuardBadnik *guard;
 
-    guard = TASK_DATA(TaskCreate(Task_805F418, sizeof(Guard), 0x2100U, 0U, TaskDestructor_805F9A4));
-    guard->mePos = param0;
-    guard->mePosX = param0[0];
-    guard->meX = meX;
+    guard = TASK_PAYLOAD(Tasks_Spawn(Guard_TaskWalk, sizeof(GuardBadnik), 0x2100U, 0U, Guard_OnDestroy));
+    guard->entryData = meData;
+    guard->entryXByte = meData[0];
+    guard->savedEntryX = meX;
     guard->region[0] = regionX;
     guard->region[1] = regionY;
-    temp_r1_2 = ((unkC * 2) + param0[0]) << 0xB;
-    guard->unk20.x = temp_r1_2;
-    temp_r0_2 = param0[1] << 0xB;
-    guard->unk20.y = temp_r0_2;
-    guard->unk18.x = guard->unk20.x;
-    guard->unk18.y = guard->unk20.y;
-    temp_r1_2 = temp_r1_2 + ((s8)param0[3] << 0xB);
-    guard->unk28.x = temp_r1_2;
-    guard->unk28.y = (s32)(temp_r1_2 + (param0[5] << 0xB));
-    guard->unk14 = unkD;
-    guard->unk10 = unkC;
-    guard->unk5 = 0;
-    guard->unk7 = 0;
-    guard->unk8 = 0;
-    guard->unk9 = 0;
+    qX = ((memberIndex * 2) + meData[0]) << 0xB;
+    guard->qPos.x = qX;
+    qY = meData[1] << 0xB;
+    guard->qPos.y = qY;
+    guard->qHomePos.x = guard->qPos.x;
+    guard->qHomePos.y = guard->qPos.y;
+    qX = qX + ((s8)meData[3] << 0xB);
+    guard->qPatrolBounds.x = qX;
+    guard->qPatrolBounds.y = (s32)(qX + (meData[5] << 0xB));
+    guard->groupAliveMask = aliveMask;
+    guard->memberIndex = memberIndex;
+    guard->cycleTimer = 0;
+    guard->reserved07 = 0;
+    guard->hasThrown = 0;
+    guard->floorDist = 0;
 
-    if (8 & param0[7]) {
+    if (8 & meData[7]) {
         guard->dir = -1;
     } else {
         guard->dir = +1;
     }
 
-    CpuFill16(0, &guard->s.hitboxes[1].b, sizeof(guard->s.hitboxes[1].b));
-    sub_805F398(guard);
+    CpuFill16(0, &guard->s.hitboxSlots[1].bounds, sizeof(guard->s.hitboxSlots[1].bounds));
+    Guard_InitSprite(guard);
 }
 
-void sub_805F398(Guard *guard)
+void Guard_InitSprite(GuardBadnik *guard)
 {
-    u8 *vram = VramMalloc(0x10U);
-    Sprite2 *s = &guard->s;
+    u8 *vram = VramHeap_Acquire(0x10U);
+    SpriteInstanceHb2 *s = &guard->s;
     s->tiles = vram;
-    s->anim = gUnknown_080D1FB0[0].anim;
-    s->variant = gUnknown_080D1FB0[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(guard->unk20.x), guard->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(guard->unk20.y), guard->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->animId = kGuardSprites[0].animId;
+    s->variant = kGuardSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(guard->qPos.x), guard->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(guard->qPos.y), guard->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
 
     if (guard->dir < 0) {
@@ -142,90 +142,90 @@ void sub_805F398(Guard *guard)
         s->frameFlags |= 0x1000;
     }
 
-    s->hitboxes[0].index = -1;
+    s->hitboxSlots[0].index = -1;
 }
 
-void Task_805F418(void)
+void Guard_TaskWalk(void)
 {
-    Sprite2 *s;
-    Sprite2 *s2;
-    s32 temp_r2;
-    s32 temp_r5;
-    s32 temp_r7;
-    u32 temp_r1;
+    SpriteInstanceHb2 *s;
+    SpriteInstanceHb2 *s2;
+    s32 qX;
+    s32 qLeft;
+    s32 acmdRes;
+    u32 flags;
 
-    Guard *guard = TASK_DATA(gCurTask);
+    GuardBadnik *guard = TASK_PAYLOAD(gRunningTask);
 
-    sub_805CD70(&guard->unk20, &guard->unk18, guard->region, (s8 *)&guard->unk9);
-    if (sub_805F89C(guard) == 1) {
-        TaskDestroy(gCurTask);
+    Badnik_SnapToFloor(&guard->qPos, &guard->qHomePos, guard->region, (s8 *)&guard->floorDist);
+    if (Guard_CheckRemovedAndNotify(guard) == 1) {
+        Tasks_Kill(gRunningTask);
         return;
     }
-    temp_r7 = sub_805F8E8(guard);
-    ++guard->unk5;
-    if ((temp_r7 == ACMD_RESULT__ENDED) || (guard->unk5 > 0x1DU)) {
-        guard->unk5 = 0;
+    acmdRes = Guard_UpdateSprite(guard);
+    ++guard->cycleTimer;
+    if ((acmdRes == ANIM_STEP_FINISHED) || (guard->cycleTimer > 0x1DU)) {
+        guard->cycleTimer = 0;
     }
-    if (((u32)(u8)(gStageData.unk4 - 1) > 1U) && (gStageData.unk4 != 4)) {
-        if ((u32)guard->unk5 > 0x14U) {
-            sub_805F858(guard);
+    if (((u32)(u8)(gStageData.stageState - 1) > 1U) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if ((u32)guard->cycleTimer > 0x14U) {
+            Guard_WalkInBounds(guard);
         }
-        temp_r2 = guard->unk20.x;
-        temp_r5 = guard->unk28.x;
-        if ((temp_r2 <= temp_r5) || (temp_r2 >= (s32)guard->unk28.y)) {
+        qX = guard->qPos.x;
+        qLeft = guard->qPatrolBounds.x;
+        if ((qX <= qLeft) || (qX >= (s32)guard->qPatrolBounds.y)) {
             s = &guard->s;
-            temp_r1 = s->frameFlags;
-            if (temp_r1 & 0x400) {
-                if (temp_r2 >= (s32)guard->unk28.y) {
+            flags = s->frameFlags;
+            if (flags & 0x400) {
+                if (qX >= (s32)guard->qPatrolBounds.y) {
                     s->frameFlags &= ~0x400;
-                    guard->unk7 = 0;
+                    guard->reserved07 = 0;
                 }
-            } else if (temp_r2 <= temp_r5) {
-                s->frameFlags = temp_r1 | 0x400;
-                guard->unk7 = 0;
+            } else if (qX <= qLeft) {
+                s->frameFlags = flags | 0x400;
+                guard->reserved07 = 0;
             }
         }
-        if (temp_r7 == ACMD_RESULT__ENDED) {
+        if (acmdRes == ANIM_STEP_FINISHED) {
             s2 = &guard->s;
-            s2->anim = gUnknown_080D1FB0[1].anim;
-            s2->variant = gUnknown_080D1FB0[1].variant;
-            s2->animCursor = 0;
-            s2->qAnimDelay = 0;
-            guard->unk7 = 0;
-            guard->s.prevVariant = -1;
-            guard->unk5 = 0;
-            gCurTask->main = Task_805F518;
+            s2->animId = kGuardSprites[1].animId;
+            s2->variant = kGuardSprites[1].variant;
+            s2->scriptPos = 0;
+            s2->qFrameTimer = 0;
+            guard->reserved07 = 0;
+            guard->s.lastVariantId = -1;
+            guard->cycleTimer = 0;
+            gRunningTask->entryFn = Guard_TaskThrow;
         }
     }
 }
 
-void Task_805F518(void)
+void Guard_TaskThrow(void)
 {
-    Sprite2 *s;
-    Sprite2 *s2;
-    s32 temp_r2;
-    s32 temp_r5;
-    s32 temp_r7;
-    u32 temp_r1;
+    SpriteInstanceHb2 *s;
+    SpriteInstanceHb2 *s2;
+    s32 qX;
+    s32 qLeft;
+    s32 acmdRes;
+    u32 unusedFlags;
 
-    Guard *guard = TASK_DATA(gCurTask);
+    GuardBadnik *guard = TASK_PAYLOAD(gRunningTask);
 
-    sub_805CD70(&guard->unk20, &guard->unk18, guard->region, (s8 *)&guard->unk9);
-    if (sub_805F89C(guard) == 1) {
-        TaskDestroy(gCurTask);
+    Badnik_SnapToFloor(&guard->qPos, &guard->qHomePos, guard->region, (s8 *)&guard->floorDist);
+    if (Guard_CheckRemovedAndNotify(guard) == 1) {
+        Tasks_Kill(gRunningTask);
         return;
     }
-    temp_r7 = sub_805F8E8(guard);
-    ++guard->unk5;
-    if ((temp_r7 == ACMD_RESULT__ENDED) || (guard->unk5 > 0x1DU)) {
-        guard->unk5 = 0;
+    acmdRes = Guard_UpdateSprite(guard);
+    ++guard->cycleTimer;
+    if ((acmdRes == ANIM_STEP_FINISHED) || (guard->cycleTimer > 0x1DU)) {
+        guard->cycleTimer = 0;
     }
-    if (((u32)(u8)(gStageData.unk4 - 1) > 1U) && (gStageData.unk4 != 4)) {
-        if ((u32)guard->unk5 > 0x14U) {
-            sub_805F858(guard);
+    if (((u32)(u8)(gStageData.stageState - 1) > 1U) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if ((u32)guard->cycleTimer > 0x14U) {
+            Guard_WalkInBounds(guard);
         }
 
-        if (guard->unk5 == 0x1D && guard->unk8 == 0) {
+        if (guard->cycleTimer == 0x1D && guard->hasThrown == 0) {
             s8 dir;
             if (guard->s.frameFlags & 0x400) {
                 dir = +1;
@@ -233,112 +233,112 @@ void Task_805F518(void)
                 dir = -1;
             }
 
-            sub_805F9B8(guard->unk20.x + (dir << 12), guard->unk20.y - Q(27), guard->region[0], guard->region[1], dir);
-            guard->unk8 = 1;
+            GuardProj_Create(guard->qPos.x + (dir << 12), guard->qPos.y - Q(27), guard->region[0], guard->region[1], dir);
+            guard->hasThrown = 1;
         }
 
-        temp_r2 = guard->unk20.x;
-        temp_r5 = guard->unk28.x;
-        if ((temp_r2 <= temp_r5) || (temp_r2 >= (s32)guard->unk28.y)) {
+        qX = guard->qPos.x;
+        qLeft = guard->qPatrolBounds.x;
+        if ((qX <= qLeft) || (qX >= (s32)guard->qPatrolBounds.y)) {
             s = &guard->s;
-            if (SPRITE_FLAG_GET(s, X_FLIP)) {
-                if (temp_r2 >= (s32)guard->unk28.y) {
-                    SPRITE_FLAG_CLEAR(s, X_FLIP);
+            if (FRAME_BIT_GET(s, X_FLIP)) {
+                if (qX >= (s32)guard->qPatrolBounds.y) {
+                    FRAME_BIT_LOWER(s, X_FLIP);
                 }
-            } else if (temp_r2 <= temp_r5) {
-                SPRITE_FLAG_SET(s, X_FLIP);
+            } else if (qX <= qLeft) {
+                FRAME_BIT_RAISE(s, X_FLIP);
             }
         }
-        if (temp_r7 == ACMD_RESULT__ENDED) {
+        if (acmdRes == ANIM_STEP_FINISHED) {
             s2 = &guard->s;
-            s2->anim = gUnknown_080D1FB0[0].anim;
-            s2->variant = gUnknown_080D1FB0[0].variant;
-            s2->animCursor = 0;
-            s2->qAnimDelay = 0;
-            guard->s.prevVariant = -1;
-            guard->unk8 = 0;
-            gCurTask->main = Task_805F418;
+            s2->animId = kGuardSprites[0].animId;
+            s2->variant = kGuardSprites[0].variant;
+            s2->scriptPos = 0;
+            s2->qFrameTimer = 0;
+            guard->s.lastVariantId = -1;
+            guard->hasThrown = 0;
+            gRunningTask->entryFn = Guard_TaskWalk;
         }
     }
 }
 
-void sub_805F654(GuardProj *proj)
+void GuardProj_InitSprite(GuardShot *proj)
 {
-    u8 *tiles = VramMalloc(0x10U);
-    Sprite2 *s = &proj->s;
+    u8 *tiles = VramHeap_Acquire(0x10U);
+    SpriteInstanceHb2 *s = &proj->s;
     s->tiles = tiles;
-    s->anim = gUnknown_080D1FC0[0].anim;
-    s->variant = gUnknown_080D1FC0[0].variant;
-    s->prevVariant = 0xFF;
-    s->x = I(proj->qPos.x) - gCamera.x;
-    s->y = I(proj->qPos.y) - gCamera.y;
-    s->oamFlags = 0x4C0;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->animId = kGuardProjSprites[0].animId;
+    s->variant = kGuardProjSprites[0].variant;
+    s->lastVariantId = 0xFF;
+    s->x = I(proj->qPos.x) - gCameraState.x;
+    s->y = I(proj->qPos.y) - gCameraState.y;
+    s->oamOrderBits = 0x4C0;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation((Sprite *)s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step((SpriteInstance *)s);
 }
 
-void Task_805F6BC(void)
+void GuardProj_TaskFly(void)
 {
-    Sprite2 *s;
-    GuardProj *proj = TASK_DATA(gCurTask);
-    bool32 var_r5 = 0;
+    SpriteInstanceHb2 *s;
+    GuardShot *proj = TASK_PAYLOAD(gRunningTask);
+    bool32 impact = 0;
     s32 worldX, worldY;
     s32 res;
 
-    if (((u8)(gStageData.unk4 - 1) > 1U) && (gStageData.unk4 != 4)) {
-        sub_805F800(proj);
+    if (((u8)(gStageData.stageState - 1) > 1U) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        GuardProj_MoveArc(proj);
     }
 
-    sub_805FA80(proj);
+    GuardProj_UpdateSprite(proj);
 
-    if (sub_805F75C(proj) == 1) {
-        var_r5 = 1;
+    if (GuardProj_CheckPlayerHit(proj) == 1) {
+        impact = 1;
     }
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region[1]);
 
-    res = sa2__sub_801F07C(worldY, worldX, 1, 8, NULL, sa2__sub_801EE64);
+    res = Terrain_MeasureTileDistanceAngle(worldY, worldX, 1, 8, NULL, Terrain_ProbeTileAngleAlongY);
     if (res < 0) {
-        var_r5 = 1;
+        impact = 1;
     }
-    if (var_r5 == 1) {
+    if (impact == 1) {
         s = &proj->s;
-        s->anim = gUnknown_080D1FC0[1].anim;
-        s->variant = gUnknown_080D1FC0[1].variant;
+        s->animId = kGuardProjSprites[1].animId;
+        s->variant = kGuardProjSprites[1].variant;
         s->frameFlags = 0;
-        gCurTask->main = sub_805FA50;
+        gRunningTask->entryFn = GuardProj_TaskExplode;
     }
 }
 
-bool32 sub_805F75C(GuardProj *proj)
+bool32 GuardProj_CheckPlayerHit(GuardShot *proj)
 {
-    Sprite2 *s;
+    SpriteInstanceHb2 *s;
     s32 worldY;
     s32 worldX;
-    u32 temp_r0_2;
+    u32 outOfPlay;
     u8 i;
-    Player *p = NULL;
+    PlayerActor *p = NULL;
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region[1]);
     s = &proj->s;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
-        temp_r0_2 = sub_802C080(p);
-        if ((temp_r0_2 == 0) && sub_8020700((Sprite *)s, worldX, worldY, 1, p, temp_r0_2)) {
-            if (p->framesInvincible == 0) {
-                sub_8020CE0((Sprite *)s, worldX, worldY, 1U, p);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
+        outOfPlay = EntitiesManager_IsPlayerOutOfLocalPlay(p);
+        if ((outOfPlay == 0) && Player_HitboxOverlapsSprite((SpriteInstance *)s, worldX, worldY, 1, p, outOfPlay)) {
+            if (p->starPowerFrames == 0) {
+                Player_HurtOnSpriteHitbox((SpriteInstance *)s, worldX, worldY, 1U, p);
             }
             return TRUE;
         }
@@ -347,11 +347,11 @@ bool32 sub_805F75C(GuardProj *proj)
     return FALSE;
 }
 
-void sub_805F800(GuardProj *proj)
+void GuardProj_MoveArc(GuardShot *proj)
 {
     s16 dx, dy;
 
-    dy = (proj->unk2 << 9);
+    dy = (proj->launchVelY << 9);
 
     if (proj->dir > 0) {
         dx = (proj->dir + 4) << 7;
@@ -359,211 +359,211 @@ void sub_805F800(GuardProj *proj)
         dx = (proj->dir - 4) << 7;
     }
 
-    proj->unkC += 16;
-    dy += proj->unkC;
+    proj->qFallVel += 16;
+    dy += proj->qFallVel;
 
-    proj->unkA += 1;
+    proj->reserved0A += 1;
     dx += proj->dir;
 
     proj->qPos.y += dy;
     proj->qPos.x += dx >> 1;
 }
 
-void sub_805F858(Guard *guard)
+void Guard_WalkInBounds(GuardBadnik *guard)
 {
-    if (SPRITE_FLAG_GET(&guard->s, X_FLIP)) {
-        if (guard->unk20.x <= guard->unk28.y) {
-            guard->unk20.x += Q(2);
-            if (guard->unk20.x > guard->unk28.y) {
-                guard->unk20.x = guard->unk28.y;
+    if (FRAME_BIT_GET(&guard->s, X_FLIP)) {
+        if (guard->qPos.x <= guard->qPatrolBounds.y) {
+            guard->qPos.x += Q(2);
+            if (guard->qPos.x > guard->qPatrolBounds.y) {
+                guard->qPos.x = guard->qPatrolBounds.y;
             }
         }
     } else {
-        if (guard->unk20.x >= guard->unk28.x) {
-            guard->unk20.x -= Q(2);
-            if (guard->unk20.x < guard->unk28.x) {
-                guard->unk20.x = guard->unk28.x;
+        if (guard->qPos.x >= guard->qPatrolBounds.x) {
+            guard->qPos.x -= Q(2);
+            if (guard->qPos.x < guard->qPatrolBounds.x) {
+                guard->qPos.x = guard->qPatrolBounds.x;
             }
         }
     }
 }
 
-bool32 sub_805F89C(Guard *guard)
+bool32 Guard_CheckRemovedAndNotify(GuardBadnik *guard)
 {
-    s32 temp_r0;
+    s32 removed;
 
-    u8 sp00 = 0;
-    temp_r0 = sub_805F958(guard, &sp00);
-    if (temp_r0 == 1) {
-        if (sp00 != 0) {
+    u8 defeated = 0;
+    removed = Guard_CheckDefeatOrDespawn(guard, &defeated);
+    if (removed == 1) {
+        if (defeated != 0) {
 #ifndef NON_MATCHING
-            register u8 *ptr asm("r2") = guard->mePos;
+            register u8 *ptr asm("r2") = guard->entryData;
 #else
-            u8 *ptr = guard->mePos;
+            u8 *ptr = guard->entryData;
 #endif
-            u32 b = (1 << guard->unk10);
+            u32 b = (1 << guard->memberIndex);
             ptr[7] |= b;
         }
 
-        guard->unk14[0] &= ~(1 << guard->unk10);
+        guard->groupAliveMask[0] &= ~(1 << guard->memberIndex);
         return TRUE;
     }
 
     return FALSE;
 }
 
-AnimCmdResult sub_805F8E8(Guard *guard)
+AnimStepResult Guard_UpdateSprite(GuardBadnik *guard)
 {
-    Sprite2 *s;
-    AnimCmdResult acmdRes;
+    SpriteInstanceHb2 *s;
+    AnimStepResult acmdRes;
 
     s = &guard->s;
-    s->x = TO_WORLD_POS_RAW(I(guard->unk20.x), guard->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(guard->unk20.y), guard->region[1]) - gCamera.y;
-    acmdRes = UpdateSpriteAnimation((Sprite *)s);
-    DisplaySprite((Sprite *)s);
+    s->x = WORLD_FROM_REGION_PX(I(guard->qPos.x), guard->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(guard->qPos.y), guard->region[1]) - gCameraState.y;
+    acmdRes = SpriteAnim_Step((SpriteInstance *)s);
+    SpriteDraw_Emit((SpriteInstance *)s);
     return acmdRes;
 }
 
-bool32 sub_805F92C(Guard *arg0, EnemyUnknownStruc0 *arg1)
+bool32 Guard_CheckPlayerHit(GuardBadnik *guard, BadnikHitContext *ctx)
 {
-    arg1->me = NULL;
-    arg1->meX = 0;
-    arg1->unk4 = 0;
-    arg1->spr = (Sprite *)&arg0->s;
-    arg1->posX = arg0->unk20.x;
-    arg1->posY = arg0->unk20.y;
-    arg1->regionX = arg0->region[0];
-    arg1->regionY = arg0->region[1];
-    return sub_805C63C(arg1);
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
+    ctx->spr = (SpriteInstance *)&guard->s;
+    ctx->posX = guard->qPos.x;
+    ctx->posY = guard->qPos.y;
+    ctx->regionX = guard->region[0];
+    ctx->regionY = guard->region[1];
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_805F958(Guard *guard, u8 *param1)
+bool32 Guard_CheckDefeatOrDespawn(GuardBadnik *guard, u8 *outDefeated)
 {
-    EnemyUnknownStruc0 sp00;
+    BadnikHitContext ctx;
 
-    sp00.unk4 = sub_805F92C(guard, (EnemyUnknownStruc0 *)&sp00);
-    sp00.spr = (Sprite *)&guard->s;
-    sp00.posX = (((s32)guard->unk18.x >> 0xB) - (guard->unk10 * 2)) << 0xB;
-    sp00.posY = guard->unk18.y;
-    sp00.regionX = guard->region[0];
-    sp00.regionY = guard->region[1];
-    sp00.me = NULL;
-    sp00.meX = guard->mePosX;
-    *param1 = sp00.unk4;
-    return sub_805C280(&sp00);
+    ctx.defeated = Guard_CheckPlayerHit(guard, (BadnikHitContext *)&ctx);
+    ctx.spr = (SpriteInstance *)&guard->s;
+    ctx.posX = (((s32)guard->qHomePos.x >> 0xB) - (guard->memberIndex * 2)) << 0xB;
+    ctx.posY = guard->qHomePos.y;
+    ctx.regionX = guard->region[0];
+    ctx.regionY = guard->region[1];
+    ctx.mapEntity = NULL;
+    ctx.mapEntityX = guard->entryXByte;
+    *outDefeated = ctx.defeated;
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_805F9A4(struct Task *t)
+void Guard_OnDestroy(struct TaskNode *t)
 {
-    Guard *guard = TASK_DATA(t);
-    VramFree(guard->s.tiles);
+    GuardBadnik *guard = TASK_PAYLOAD(t);
+    VramHeap_Release(guard->s.tiles);
 }
 
-void sub_805F9B8(s32 x, s32 y, u16 regionX, u16 regionY, s8 dir)
+void GuardProj_Create(s32 x, s32 y, u16 regionX, u16 regionY, s8 dir)
 {
-    GuardProj *proj;
+    GuardShot *proj;
 
-    proj = TASK_DATA(TaskCreate(Task_805F6BC, sizeof(GuardProj), 0x4040U, 0U, TaskDestructor_805FAC4));
+    proj = TASK_PAYLOAD(Tasks_Spawn(GuardProj_TaskFly, sizeof(GuardShot), 0x4040U, 0U, GuardProj_OnDestroy));
     proj->qPos.x = x;
     proj->qPos.y = y;
     proj->region[0] = regionX;
     proj->region[1] = regionY;
-    proj->unk0 = 0;
+    proj->reserved00 = 0;
     proj->dir = dir;
-    proj->unk2 = -1;
-    proj->unkA = 0;
-    proj->unkC = 0;
-    proj->unk8 = 0;
+    proj->launchVelY = -1;
+    proj->reserved0A = 0;
+    proj->qFallVel = 0;
+    proj->reserved08 = 0;
 
-    CpuFill16(0, &proj->s.hitboxes[1].b, sizeof(proj->s.hitboxes[1].b));
-    sub_805F654((GuardProj *)proj);
+    CpuFill16(0, &proj->s.hitboxSlots[1].bounds, sizeof(proj->s.hitboxSlots[1].bounds));
+    GuardProj_InitSprite((GuardShot *)proj);
 }
 
-void sub_805FA50(void)
+void GuardProj_TaskExplode(void)
 {
-    GuardProj *proj;
-    AnimCmdResult acmdRes;
+    GuardShot *proj;
+    AnimStepResult acmdRes;
 
-    proj = TASK_DATA(gCurTask);
-    acmdRes = sub_805FA80(proj);
-    sub_805F75C(proj);
+    proj = TASK_PAYLOAD(gRunningTask);
+    acmdRes = GuardProj_UpdateSprite(proj);
+    GuardProj_CheckPlayerHit(proj);
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        TaskDestroy(gCurTask);
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-AnimCmdResult sub_805FA80(GuardProj *proj)
+AnimStepResult GuardProj_UpdateSprite(GuardShot *proj)
 {
-    Sprite2 *s;
-    AnimCmdResult acmdRes;
+    SpriteInstanceHb2 *s;
+    AnimStepResult acmdRes;
     s32 worldX, worldY;
 
     s = &proj->s;
-    s->x = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region[1]) - gCamera.y;
-    acmdRes = UpdateSpriteAnimation((Sprite *)s);
-    DisplaySprite((Sprite *)s);
+    s->x = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region[1]) - gCameraState.y;
+    acmdRes = SpriteAnim_Step((SpriteInstance *)s);
+    SpriteDraw_Emit((SpriteInstance *)s);
 
     return acmdRes;
 }
 
-void TaskDestructor_805FAC4(struct Task *t)
+void GuardProj_OnDestroy(struct TaskNode *t)
 {
-    GuardProj *proj = TASK_DATA(t);
-    VramFree(proj->s.tiles);
+    GuardShot *proj = TASK_PAYLOAD(t);
+    VramHeap_Release(proj->s.tiles);
 }
 
-void CreateEntity_Guard(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Guard_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    GuardState *state;
+    GuardSquad *state;
 
-    state = TASK_DATA(TaskCreate(Task_GuardStateInit, sizeof(GuardState), 0x2100U, 0U, TaskDestructor_GuardState));
-    state->me = me;
-    state->meX = me->x;
+    state = TASK_PAYLOAD(Tasks_Spawn(GuardGroup_TaskSpawnMembers, sizeof(GuardSquad), 0x2100U, 0U, GuardGroup_OnDestroy));
+    state->mapEntry = me;
+    state->savedEntryX = me->x;
     state->id = id;
     state->region[0] = regionX;
     state->region[1] = regionY;
-    state->unkC = 0;
-    state->unkD = 0;
-    state->mePos[0] = me->x;
-    state->mePos[1] = me->y;
-    state->unkB = me->d.sData[4];
-    state->unk7 = me->d.sData[0];
-    state->unk9 = me->d.sData[2];
+    state->spawnIndex = 0;
+    state->aliveMask = 0;
+    state->entryBytes[0] = me->x;
+    state->entryBytes[1] = me->y;
+    state->defeatedMask = me->params.signedParams[4];
+    state->patrolLeftOffset = me->params.signedParams[0];
+    state->patrolWidth = me->params.signedParams[2];
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_GuardState2(void)
+void GuardGroup_TaskWaitMembersGone(void)
 {
-    GuardState *state = TASK_DATA(gCurTask);
+    GuardSquad *state = TASK_PAYLOAD(gRunningTask);
 
-    if (state->unkD == 0) {
-        state->me->d.uData[4] = state->unkB;
-        if (state->me->d.uData[4] < 7) {
-            state->me->x = state->meX;
+    if (state->aliveMask == 0) {
+        state->mapEntry->params.rawParams[4] = state->defeatedMask;
+        if (state->mapEntry->params.rawParams[4] < 7) {
+            state->mapEntry->x = state->savedEntryX;
         }
 
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-void Task_GuardStateInit(void)
+void GuardGroup_TaskSpawnMembers(void)
 {
-    GuardState *state = TASK_DATA(gCurTask);
-    u8 temp_r0;
+    GuardSquad *state = TASK_PAYLOAD(gRunningTask);
+    u8 unusedBit;
 
-    if (!GetBit(state->unkB, state->unkC)) {
-        sub_805F2C0(state->mePos, state->region[0], state->region[1], state->meX, &state->unkD, state->unkC);
-        SetBit(state->unkD, state->unkC);
+    if (!BIT_EXTRACT(state->defeatedMask, state->spawnIndex)) {
+        Guard_SpawnMember(state->entryBytes, state->region[0], state->region[1], state->savedEntryX, &state->aliveMask, state->spawnIndex);
+        BIT_RAISE(state->aliveMask, state->spawnIndex);
     }
 
-    if (++state->unkC == 3) {
-        gCurTask->main = Task_GuardState2;
+    if (++state->spawnIndex == 3) {
+        gRunningTask->entryFn = GuardGroup_TaskWaitMembersGone;
     }
 }
 
-void TaskDestructor_GuardState(Task *arg0) { }
+void GuardGroup_OnDestroy(TaskNode *t) { }

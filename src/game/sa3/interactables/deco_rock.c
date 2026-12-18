@@ -19,101 +19,101 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Sprite s2;
-    /* 0x5C */ Sprite s3;
-    /* 0x84 */ u8 unk84;
-    /* 0x85 */ u8 unk85;
-    /* 0x86 */ u8 unk86;
-    /* 0x87 */ u8 unk87;
-    /* 0x88 */ Vec2_32 qPositions[4];
-    /* 0xA8 */ s16 qUnkA8[4][2];
-} DecoRock; /* 0xB8 */
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ SpriteInstance fragmentSpriteA;
+    /* 0x5C */ SpriteInstance fragmentSpriteB;
+    /* 0x84 */ u8 pad84;
+    /* 0x85 */ u8 hitsLeft;
+    /* 0x86 */ u8 effectTimer;
+    /* 0x87 */ u8 pad87;
+    /* 0x88 */ PointS32 qFragmentPos[4];
+    /* 0xA8 */ s16 qFragmentVel[4][2];
+} DecoRockEntity; /* 0xB8 */
 
-void Task_DecoRockInit(void);
-void TaskDestructor_DecoRock(struct Task *t);
-void sub_803765C(Sprite *s, Sprite *s2, Sprite *s3);
-void Task_80379F4(void);
-void sub_8037A44(void);
+void DecoRock_TaskIntact(void);
+void DecoRock_OnDestroy(struct TaskNode *t);
+void DecoRock_InitSprites(SpriteInstance *s, SpriteInstance *s2, SpriteInstance *s3);
+void DecoRock_TaskShatter(void);
+void DecoRock_TickTimer(void);
 
-void CreateEntity_DecoRock(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void DecoRock_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_DecoRockInit, sizeof(DecoRock), 0x2100, 0, TaskDestructor_DecoRock);
-    DecoRock *deco = TASK_DATA(t);
-    Sprite *s, *s2, *s3;
+    struct TaskNode *t = Tasks_Spawn(DecoRock_TaskIntact, sizeof(DecoRockEntity), 0x2100, 0, DecoRock_OnDestroy);
+    DecoRockEntity *deco = TASK_PAYLOAD(t);
+    SpriteInstance *s, *s2, *s3;
     u8 i;
 
     s = &deco->s;
-    s2 = &deco->s2;
-    s3 = &deco->s3;
+    s2 = &deco->fragmentSpriteA;
+    s3 = &deco->fragmentSpriteB;
 
     deco->base.regionX = regionX;
     deco->base.regionY = regionY;
-    deco->base.me = me;
-    deco->base.meX = me->x;
+    deco->base.placement = me;
+    deco->base.savedPlacementX = me->x;
     deco->base.id = id;
 
-    deco->unk86 = 0;
-    deco->unk85 = me->d.uData[0];
+    deco->effectTimer = 0;
+    deco->hitsLeft = me->params.rawParams[0];
 
-    if (deco->unk85 == 0) {
-        deco->unk85 = 1;
+    if (deco->hitsLeft == 0) {
+        deco->hitsLeft = 1;
     }
 
-    // NOTE: Sprite.x|y should be screen pos, not world pos!
-    s->x = TO_WORLD_POS(me->x, regionX);
-    s->y = TO_WORLD_POS(me->y, regionY);
+    // NOTE: SpriteInstance.x|y should be screen pos, not world pos!
+    s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+    s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
     s2->x = s->x;
     s2->y = s->y;
     s3->x = s->x;
     s3->y = s->y;
 
     for (i = 0; i < 4; i++) {
-        deco->qPositions[i].x = Q(s->x);
-        deco->qPositions[i].y = Q(s->y);
+        deco->qFragmentPos[i].x = Q(s->x);
+        deco->qFragmentPos[i].y = Q(s->y);
     }
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_803765C(s, s2, s3);
+    DecoRock_InitSprites(s, s2, s3);
 }
 
-void sub_8037388(void)
+void DecoRock_CollidePlayers(void)
 {
-    bool32 sb = 0;
-    DecoRock *deco = TASK_DATA(gCurTask);
-    Sprite *s = &deco->s;
-    MapEntity *me = deco->base.me;
-    Player *p;
+    bool32 hasShattered = 0;
+    DecoRockEntity *deco = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &deco->s;
+    EntityPlacement *me = deco->base.placement;
+    PlayerActor *p;
     s16 worldX, worldY;
     u32 res;
     u8 i, j;
 
-    worldX = TO_WORLD_POS(deco->base.meX, deco->base.regionX);
-    worldY = TO_WORLD_POS(me->y, deco->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(deco->base.savedPlacementX, deco->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, deco->base.regionY);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        bool32 r8;
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        bool32 wasHit;
 
-        p = GET_SP_PLAYER_V1(i);
+        p = PLAYER_FROM_SLOT_B(i);
 
-        r8 = FALSE;
+        wasHit = FALSE;
 
-        if (!sub_802C0D4(p)) {
-            if ((sub_8020E3C(s, worldX, worldY, 0, p) == 1) && (p->qSpeedAirY >= 0) && !(p->moveState & MOVESTATE_10)) {
-                if (deco->unk86 < 8) {
-                    deco->unk86 = 0x10;
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            if ((Player_AttackHitboxOverlapsSprite(s, worldX, worldY, 0, p) == 1) && (p->qSpeedAirY >= 0) && !(p->moveState & MOVE_FLAG_SPINDASH_CHARGING)) {
+                if (deco->effectTimer < 8) {
+                    deco->effectTimer = 0x10;
                 }
 
-                r8 = TRUE;
+                wasHit = TRUE;
 
-                if (deco->unk85 != 0) {
-                    deco->unk85--;
+                if (deco->hitsLeft != 0) {
+                    deco->hitsLeft--;
                 }
             }
 
-            res = sub_8020950(s, worldX, worldY, p, 0);
+            res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
@@ -121,231 +121,231 @@ void sub_8037388(void)
                 p->qWorldX += (s16)(res & 0xFF00);
                 p->qSpeedGround = 0;
 
-                if (p->keyInput & DPAD_LEFT) {
+                if (p->heldKeys & DPAD_LEFT) {
                     p->qWorldX -= Q(1);
-                    p->moveState |= MOVESTATE_40;
+                    p->moveState |= MOVE_FLAG_PUSHING;
                 }
             } else if (res & 0x80000) {
                 p->qWorldX += (s16)(res & 0xFF00);
                 p->qSpeedGround = 0;
 
-                if (p->keyInput & DPAD_RIGHT) {
+                if (p->heldKeys & DPAD_RIGHT) {
                     p->qWorldX += Q(1);
-                    p->moveState |= MOVESTATE_40;
+                    p->moveState |= MOVE_FLAG_PUSHING;
                 }
             }
 
-            if (deco->unk85 != 0) {
-                if (r8) {
-                    p->callback = Player_8005380;
-                    p->moveState &= ~MOVESTATE_10;
-                    p->moveState &= ~MOVESTATE_2;
-                    p->moveState |= MOVESTATE_40;
+            if (deco->hitsLeft != 0) {
+                if (wasHit) {
+                    p->stateFn = Player_EnterIdle;
+                    p->moveState &= ~MOVE_FLAG_SPINDASH_CHARGING;
+                    p->moveState &= ~MOVE_FLAG_SPINNING;
+                    p->moveState |= MOVE_FLAG_PUSHING;
                 }
             } else {
                 for (j = 0; j < 4; j++) {
-                    deco->qUnkA8[j][0] = (j & 0x1) ? -Q(0.8125) : +Q(0.8125);
-                    deco->qUnkA8[j][0] += (j & 0x2) ? +Q(0.1875) : -Q(0.1875);
-                    deco->qUnkA8[j][1] = (j & 0x2) ? -Q(5) : -Q(6);
+                    deco->qFragmentVel[j][0] = (j & 0x1) ? -Q(0.8125) : +Q(0.8125);
+                    deco->qFragmentVel[j][0] += (j & 0x2) ? +Q(0.1875) : -Q(0.1875);
+                    deco->qFragmentVel[j][1] = (j & 0x2) ? -Q(5) : -Q(6);
                 }
 
-                deco->unk86 = 90;
-                gCurTask->main = Task_80379F4;
-                sb = TRUE;
+                deco->effectTimer = 90;
+                gRunningTask->entryFn = DecoRock_TaskShatter;
+                hasShattered = TRUE;
 
-                HALVE(p->qSpeedAirX);
+                SHIFT_HALF(p->qSpeedAirX);
                 p->qSpeedAirY = -Q(3);
-                SetPlayerCallback(p, Player_800DB30);
-                sub_8003DF0(SE_SMASH_ROCK);
+                PlayerState_AssignHandler(p, Player_EnterSpinFall);
+                StageAudio_PlaySong(SFX_SMASH_ROCK);
             }
         }
     }
 
-    if (sb) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V1(i);
+    if (hasShattered) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_B(i);
 
-            if (!(p->moveState & MOVESTATE_10000000)) {
-                ResolvePlayerSpriteCollision(s, p);
+            if (!(p->moveState & MOVE_FLAG_OBJECT_CONTROLLED)) {
+                PlayerCollision_DetachFromSprite(s, p);
             }
         }
     }
 }
 
-void sub_803765C(Sprite *s, Sprite *s2, Sprite *s3)
+void DecoRock_InitSprites(SpriteInstance *s, SpriteInstance *s2, SpriteInstance *s3)
 {
-    void *tiles = ALLOC_TILES(ANIM_DECO_ROCK);
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_DECO_ROCK);
 
     s->tiles = tiles;
-    s->anim = ANIM_DECO_ROCK;
+    s->animId = ANIMATION_DECO_ROCK;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(23);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(23);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     s2->tiles = tiles;
-    s2->anim = ANIM_DECO_ROCK;
+    s2->animId = ANIMATION_DECO_ROCK;
     s2->variant = 1;
-    s2->oamFlags = SPRITE_OAM_ORDER(8);
-    s2->animCursor = 0;
-    s2->qAnimDelay = Q(0);
-    s2->prevVariant = -1;
-    s2->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s2->palId = 0;
-    s2->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s2->frameFlags = SPRITE_FLAG(PRIORITY, 0);
+    s2->oamOrderBits = SPRITE_OAM_ORDER_BITS(8);
+    s2->scriptPos = 0;
+    s2->qFrameTimer = Q(0);
+    s2->lastVariantId = -1;
+    s2->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s2->paletteSlot = 0;
+    s2->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s2->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
 
     s3->tiles = tiles + 4 * TILE_SIZE_4BPP;
-    s3->anim = ANIM_DECO_ROCK;
+    s3->animId = ANIMATION_DECO_ROCK;
     s3->variant = 2;
-    s3->oamFlags = SPRITE_OAM_ORDER(8);
-    s3->animCursor = 0;
-    s3->qAnimDelay = Q(0);
-    s3->prevVariant = -1;
-    s3->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s3->palId = 0;
-    s3->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s3->frameFlags = SPRITE_FLAG(PRIORITY, 0);
+    s3->oamOrderBits = SPRITE_OAM_ORDER_BITS(8);
+    s3->scriptPos = 0;
+    s3->qFrameTimer = Q(0);
+    s3->lastVariantId = -1;
+    s3->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s3->paletteSlot = 0;
+    s3->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s3->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void sub_8037710(void)
+void DecoRock_DisplayShaking(void)
 {
-    DecoRock *deco = TASK_DATA(gCurTask);
-    Sprite *s = &deco->s;
-    MapEntity *me = deco->base.me;
+    DecoRockEntity *deco = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &deco->s;
+    EntityPlacement *me = deco->base.placement;
     s16 worldX, worldY;
     s32 screenX, screenY;
     s16 i;
 
-    worldX = TO_WORLD_POS(deco->base.meX, deco->base.regionX);
-    worldY = TO_WORLD_POS(me->y, deco->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(deco->base.savedPlacementX, deco->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, deco->base.regionY);
 
-    screenX = (worldX - gCamera.x);
-    s->x = (deco->unk86 & 0x2) ? screenX - 2 : screenX + 2;
+    screenX = (worldX - gCameraState.x);
+    s->x = (deco->effectTimer & 0x2) ? screenX - 2 : screenX + 2;
 
-    screenY = (worldY - gCamera.y);
-    s->y = (deco->unk86 & 0x4) ? screenY - 1 : screenY + 1;
+    screenY = (worldY - gCameraState.y);
+    s->y = (deco->effectTimer & 0x4) ? screenY - 1 : screenY + 1;
 
-    if (deco->unk86 > 0) {
-        deco->unk86--;
+    if (deco->effectTimer > 0) {
+        deco->effectTimer--;
     }
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
-            ResolvePlayerSpriteCollision(s, p);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, deco->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, deco->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
     } else {
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8037828(void)
+void DecoRock_UpdateFragments(void)
 {
-    DecoRock *deco = TASK_DATA(gCurTask);
-    Sprite *s = &deco->s;
-    MapEntity *me = deco->base.me;
+    DecoRockEntity *deco = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &deco->s;
+    EntityPlacement *me = deco->base.placement;
     s16 worldX, worldY;
     s32 res;
     u8 i;
 
-    worldX = TO_WORLD_POS(deco->base.meX, deco->base.regionX);
-    worldY = TO_WORLD_POS(me->y, deco->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(deco->base.savedPlacementX, deco->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, deco->base.regionY);
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (IS_OUT_OF_CAM_RANGE(s->x, s->y)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, deco->base.meX);
-        TaskDestroy(gCurTask);
+    if (OFFSCREEN_BEYOND_REGION(s->x, s->y)) {
+        MARK_PLACEMENT_PENDING(me, deco->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
     for (i = 0; i < 4; i++) {
         switch (i) {
             case 0: {
-                s = &deco->s2;
+                s = &deco->fragmentSpriteA;
             } break;
 
             case 1: {
-                s = &deco->s3;
+                s = &deco->fragmentSpriteB;
             } break;
 
             case 2: {
-                s = &deco->s3;
+                s = &deco->fragmentSpriteB;
             } break;
 
             case 3: {
-                s = &deco->s2;
+                s = &deco->fragmentSpriteA;
             } break;
         }
 
-        deco->qUnkA8[i][1] += Q(0.5);
+        deco->qFragmentVel[i][1] += Q(0.5);
 
-        deco->qPositions[i].x += deco->qUnkA8[i][0];
-        deco->qPositions[i].y += deco->qUnkA8[i][1];
+        deco->qFragmentPos[i].x += deco->qFragmentVel[i][0];
+        deco->qFragmentPos[i].y += deco->qFragmentVel[i][1];
 
-        res = sa2__sub_801F100(I(deco->qPositions[i].y), I(deco->qPositions[i].x), 1, +8, sa2__sub_801EC3C);
+        res = Terrain_MeasureTileDistance(I(deco->qFragmentPos[i].y), I(deco->qFragmentPos[i].x), 1, +8, Terrain_ProbeTileAlongY);
 
         if (res < 0) {
-            deco->qPositions[i].y += Q(res);
-            deco->qUnkA8[i][0] = +(deco->qUnkA8[i][0] * 3) >> 2;
-            deco->qUnkA8[i][1] = -(deco->qUnkA8[i][1] * 3) >> 2;
+            deco->qFragmentPos[i].y += Q(res);
+            deco->qFragmentVel[i][0] = +(deco->qFragmentVel[i][0] * 3) >> 2;
+            deco->qFragmentVel[i][1] = -(deco->qFragmentVel[i][1] * 3) >> 2;
         }
 
-        s->x = I(deco->qPositions[i].x) - gCamera.x;
-        s->y = I(deco->qPositions[i].y) - gCamera.y;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = I(deco->qFragmentPos[i].x) - gCameraState.x;
+        s->y = I(deco->qFragmentPos[i].y) - gCameraState.y;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_DecoRock(struct Task *t)
+void DecoRock_OnDestroy(struct TaskNode *t)
 {
-    DecoRock *deco = TASK_DATA(t);
-    VramFree(deco->s.tiles);
+    DecoRockEntity *deco = TASK_PAYLOAD(t);
+    VramHeap_Release(deco->s.tiles);
 }
 
-void Task_DecoRockInit(void)
+void DecoRock_TaskIntact(void)
 {
-    sub_8037388();
-    sub_8037710();
+    DecoRock_CollidePlayers();
+    DecoRock_DisplayShaking();
 }
 
-void Task_80379F4(void)
+void DecoRock_TaskShatter(void)
 {
-    DecoRock *deco = TASK_DATA(gCurTask);
-    MapEntity *me = deco->base.me;
+    DecoRockEntity *deco = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = deco->base.placement;
 
-    sub_8037A44();
+    DecoRock_TickTimer();
 
-    if ((deco->unk86 & 0x2) || (deco->unk86 > 30)) {
-        sub_8037828();
+    if ((deco->effectTimer & 0x2) || (deco->effectTimer > 30)) {
+        DecoRock_UpdateFragments();
     }
 
-    if (deco->unk86 == 0) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, deco->base.meX);
-        TaskDestroy(gCurTask);
+    if (deco->effectTimer == 0) {
+        MARK_PLACEMENT_PENDING(me, deco->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-void sub_8037A44(void)
+void DecoRock_TickTimer(void)
 {
-    DecoRock *deco = TASK_DATA(gCurTask);
+    DecoRockEntity *deco = TASK_PAYLOAD(gRunningTask);
 
-    if (deco->unk86 > 0) {
-        deco->unk86--;
+    if (deco->effectTimer > 0) {
+        deco->effectTimer--;
     }
 }

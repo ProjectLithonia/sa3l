@@ -16,238 +16,238 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s[2];
-    /* 0x5C */ s16 unk5C;
-} GoalRing; /* 0x60 */
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s[2];
+    /* 0x5C */ s16 riseTimer;
+} GoalRingEntity; /* 0x60 */
 
-void Task_GoalRing(void);
-void TaskDestructor_GoalRing(struct Task *);
-void sub_80340B4(Sprite *);
-void sub_803414C(void);
-void sub_803421C(void);
-void sub_8034250(void);
+void GoalRing_TaskAwaitTouch(void);
+void GoalRing_OnDestroy(struct TaskNode *);
+void GoalRing_InitSprites(SpriteInstance *);
+void GoalRing_RenderOrDespawn(void);
+void GoalRing_StartRiseAway(void);
+void GoalRing_DrawIfOnScreen(void);
 
-void CreateEntity_GoalRing(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GoalRing_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    if (gStageData.unk4 == 3) {
-        struct Task *t = TaskCreate(Task_GoalRing, sizeof(GoalRing), 0x2100, 0, TaskDestructor_GoalRing);
-        GoalRing *ring = TASK_DATA(t);
-        Sprite *s = &ring->s[0];
+    if (gStageData.stageState == STAGE_STATE_PLAYING) {
+        struct TaskNode *t = Tasks_Spawn(GoalRing_TaskAwaitTouch, sizeof(GoalRingEntity), 0x2100, 0, GoalRing_OnDestroy);
+        GoalRingEntity *ring = TASK_PAYLOAD(t);
+        SpriteInstance *s = &ring->s[0];
         s16 i;
 
         ring->base.regionX = regionX;
         ring->base.regionY = regionY;
-        ring->base.me = me;
-        ring->base.meX = me->x;
+        ring->base.placement = me;
+        ring->base.savedPlacementX = me->x;
         ring->base.id = id;
 
         for (i = 0; i < (s32)ARRAY_COUNT(ring->s); i++, s++) {
-            // NOTE: Technically this is incorrect, since Sprite
+            // NOTE: Technically this is incorrect, since SpriteInstance
             //       coordinates are usually in screen-space.
-            s->x = TO_WORLD_POS(me->x, regionX);
-            s->y = TO_WORLD_POS(me->y, regionY);
+            s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+            s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
         }
 
-        SET_MAP_ENTITY_INITIALIZED(me);
+        MARK_PLACEMENT_SPAWNED(me);
 
-        sub_80340B4(ring->s);
+        GoalRing_InitSprites(ring->s);
     }
 }
 
-void Task_GoalRing(void)
+void GoalRing_TaskAwaitTouch(void)
 {
-    GoalRing *ring = TASK_DATA(gCurTask);
-    Sprite *s = &ring->s[0];
-    MapEntity *me = ring->base.me;
+    GoalRingEntity *ring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ring->s[0];
+    EntityPlacement *me = ring->base.placement;
     s16 worldX, worldY;
-    Player *p1, *p2;
+    PlayerActor *player, *partner;
 
-    worldX = TO_WORLD_POS(ring->base.meX, ring->base.regionX);
-    worldY = TO_WORLD_POS(me->y, ring->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(ring->base.savedPlacementX, ring->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, ring->base.regionY);
 
-    sub_803414C();
+    GoalRing_RenderOrDespawn();
 
-    p1 = &gPlayers[gStageData.playerIndex];
-    p2 = &gPlayers[p1->charFlags.partnerIndex];
+    player = &gPlayers[gStageData.playerIndex];
+    partner = &gPlayers[player->identityBits.partnerIndex];
 
-    if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
-        if ((!(p1->moveState & MOVESTATE_DEAD) && sub_8020700(s, worldX, worldY, 0, p1, 0))
-            || (!(p2->moveState & MOVESTATE_DEAD) && sub_8020700(s, worldX, worldY, 0, p2, 0)) || (gStageData.unk4 == 5)) {
-            Player_PlaySong(p1, SE_GOAL_RING);
-            SetPlayerCallback(p1, Player_8005BD4);
-            gStageData.unk4 = 5;
-            sub_803421C();
+    if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
+        if ((!(player->moveState & MOVE_FLAG_DEAD) && Player_HitboxOverlapsSprite(s, worldX, worldY, 0, player, 0))
+            || (!(partner->moveState & MOVE_FLAG_DEAD) && Player_HitboxOverlapsSprite(s, worldX, worldY, 0, partner, 0)) || (gStageData.stageState == STAGE_STATE_FINISHED)) {
+            PlayerSfx_Start(player, SFX_GOAL_RING);
+            PlayerState_AssignHandler(player, Player_EnterGoalReached);
+            gStageData.stageState = STAGE_STATE_FINISHED;
+            GoalRing_StartRiseAway();
         }
-    } else if ((!(p1->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) && sub_8020700(s, worldX, worldY, 0, p1, 0))
-               || (gStageData.unk4 == 5)) {
-        bool32 r7 = (gStageData.unk4 == 5) ? TRUE : FALSE;
+    } else if ((!(player->moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_DEAD)) && Player_HitboxOverlapsSprite(s, worldX, worldY, 0, player, 0))
+               || (gStageData.stageState == STAGE_STATE_FINISHED)) {
+        bool32 alreadyFinished = (gStageData.stageState == STAGE_STATE_FINISHED) ? TRUE : FALSE;
 
-        Player_PlaySong(p1, SE_GOAL_RING);
-        SetPlayerCallback(p1, Player_8005BD4);
+        PlayerSfx_Start(player, SFX_GOAL_RING);
+        PlayerState_AssignHandler(player, Player_EnterGoalReached);
 
-        if (GAME_MODE_IS_SINGLE_PLAYER(CURRENT_GAME_MODE) || CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
-            p2 = &gPlayers[p1->charFlags.partnerIndex];
+        if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE) || ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
+            partner = &gPlayers[player->identityBits.partnerIndex];
 
-            if (p2->charFlags.someIndex == 2) {
-                SetPlayerCallback(p2, Player_8005BD4);
+            if (partner->identityBits.inputSource == 2) {
+                PlayerState_AssignHandler(partner, Player_EnterGoalReached);
             }
         }
 
-        gStageData.unk4 = 5;
+        gStageData.stageState = STAGE_STATE_FINISHED;
 
-        if ((CURRENT_GAME_MODE == GAME_MODE_MP_MULTI_PACK) && !r7) {
-            s32 r3 = 0x55; // = 0b01010101;
-            r3 -= (1 << gStageData.playerIndex * 2);
-            r3 -= (1 << p1->charFlags.partnerIndex * 2);
-            gStageData.unk5 = r3;
+        if ((ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) && !alreadyFinished) {
+            s32 outcomeBits = 0x55; // = 0b01010101;
+            outcomeBits -= (1 << gStageData.playerIndex * 2);
+            outcomeBits -= (1 << player->identityBits.partnerIndex * 2);
+            gStageData.vsOutcomes = outcomeBits;
 
-#ifdef BUG_FIX
-            if (gStageData.task90 != NULL)
+#ifdef APPLY_ORIGINAL_BUGFIXES
+            if (gStageData.taskStageController != NULL)
 #endif
             {
-                gStageData.task90->main = Task_800303C;
+                gStageData.taskStageController->entryFn = StageController_TaskVsResolveWinner;
             }
         }
 
-        sub_803421C();
+        GoalRing_StartRiseAway();
     }
 }
 
-void Task_8033FD4(void)
+void GoalRing_TaskRiseAway(void)
 {
-    GoalRing *ring = TASK_DATA(gCurTask);
-    Sprite *s = &ring->s[0];
+    GoalRingEntity *ring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ring->s[0];
     s16 i;
 
-    if (++ring->unk5C > TIME(0, 2)) {
-        ring->unk5C = 0;
+    if (++ring->riseTimer > DURATION_FRAMES(0, 2)) {
+        ring->riseTimer = 0;
 
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V0(i);
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-            SetPlayerCallback(p, Player_8005E80);
+            PlayerState_AssignHandler(p, Player_EnterGoalVictoryPose);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(ring->base.me, ring->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(ring->base.placement, ring->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
         for (i = 0; i < (s32)ARRAY_COUNT(ring->s); i++, s++) {
-            s->y -= (ring->unk5C >> 3);
+            s->y -= (ring->riseTimer >> 3);
 
             if (s->y < -16) {
                 s->y = -16;
             }
 
-            if (s->animSpeed < SPRITE_ANIM_SPEED(4.0)) {
-                s->animSpeed += (ring->unk5C >> 1);
+            if (s->playbackRate < SPRITE_PLAYBACK_RATE(4.0)) {
+                s->playbackRate += (ring->riseTimer >> 1);
             }
         }
 
-        sub_8034250();
+        GoalRing_DrawIfOnScreen();
     }
 }
 
-void sub_80340B4(Sprite *s)
+void GoalRing_InitSprites(SpriteInstance *s)
 {
     // Main sprite
-    s->tiles = ALLOC_TILES(ANIM_GOAL_RING);
-    s->anim = ANIM_GOAL_RING;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_GOAL_RING);
+    s->animId = ANIMATION_GOAL_RING;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
     s++;
 
     // Sparkle effect
-    s->tiles = ALLOC_TILES_VARIANT(ANIM_GOAL_RING, 8);
-    s->anim = ANIM_GOAL_RING;
+    s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_GOAL_RING, 8);
+    s->animId = ANIMATION_GOAL_RING;
     s->variant = 8;
-    s->oamFlags = SPRITE_OAM_ORDER(23);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(18, 1) | SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(23);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(SKIP_PALETTE_LOAD, 1) | FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
     s++;
 }
 
-void sub_803414C(void)
+void GoalRing_RenderOrDespawn(void)
 {
-    GoalRing *ring = TASK_DATA(gCurTask);
-    Sprite *s = &ring->s[0];
-    MapEntity *me = ring->base.me;
+    GoalRingEntity *ring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ring->s[0];
+    EntityPlacement *me = ring->base.placement;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(ring->base.meX, ring->base.regionX);
-    worldY = TO_WORLD_POS(me->y, ring->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(ring->base.savedPlacementX, ring->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, ring->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, ring->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, ring->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
         // NOTE: worldX/Y are screenX/Y after this
-        worldX = worldX - gCamera.x;
-        worldY = worldY - gCamera.y;
+        worldX = worldX - gCameraState.x;
+        worldY = worldY - gCameraState.y;
 
         s->x = worldX;
         s->y = worldY;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
 
         s++;
         s->x = worldX;
         s->y = worldY;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
 
-        sub_80C07E0(s);
+        Sprite_DisplayCulledSubframes(s);
     }
 }
 
-void TaskDestructor_GoalRing(struct Task *t)
+void GoalRing_OnDestroy(struct TaskNode *t)
 {
-    GoalRing *ring = TASK_DATA(t);
-    VramFree(ring->s[0].tiles);
-    VramFree(ring->s[1].tiles);
+    GoalRingEntity *ring = TASK_PAYLOAD(t);
+    VramHeap_Release(ring->s[0].tiles);
+    VramHeap_Release(ring->s[1].tiles);
 }
 
-void sub_803421C(void)
+void GoalRing_StartRiseAway(void)
 {
-    GoalRing *ring = TASK_DATA(gCurTask);
-    Sprite *s;
+    GoalRingEntity *ring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
 
-    ring->unk5C = 0;
+    ring->riseTimer = 0;
 
     s = &ring->s[0];
     s->variant = 4;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    gCurTask->main = Task_8033FD4;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    gRunningTask->entryFn = GoalRing_TaskRiseAway;
 }
 
-void sub_8034250(void)
+void GoalRing_DrawIfOnScreen(void)
 {
-    GoalRing *ring = TASK_DATA(gCurTask);
-    Sprite *s = &ring->s[0];
+    GoalRingEntity *ring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ring->s[0];
     s16 x = s->x;
     s16 y = s->y;
 
-    if (!IS_OUT_OF_CAM_RANGE(x, y)) {
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+    if (!OFFSCREEN_BEYOND_REGION(x, y)) {
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
 
         s = &ring->s[1];
-        UpdateSpriteAnimation(s);
-        sub_80C07E0(s);
+        SpriteAnim_Step(s);
+        Sprite_DisplayCulledSubframes(s);
     }
 }

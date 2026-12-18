@@ -12,174 +12,174 @@
 #include "constants/anim_sizes.h"
 #include "constants/move_states.h"
 
-#define NUM_CORD_SEGMENTS 8
+#define CORD_JOINT_COUNT 8
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Vec2_16 positions[NUM_CORD_SEGMENTS - 1]; // -1 because no need to store Player pos
-    /* 0x50 */ Player *tetheredPlayer[NUM_SINGLE_PLAYER_CHARS];
-} BungeeCord; /* size: 0x58 */
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ PointS16 positions[CORD_JOINT_COUNT - 1]; // -1 because no need to store PlayerActor pos
+    /* 0x50 */ PlayerActor *grabbedPlayers[SOLO_TEAM_SIZE];
+} BungeeCordEntity; /* size: 0x58 */
 
-void Task_BungeeCord(void);
-void sub_803FC80(void);
-void TaskDestructor_BungeeCord(struct Task *t);
-static void InitSprite(Sprite *s, Vec2_16 *inPositions);
-s16 sub_803FD5C(Vec2_16 *inPositions);
+void BungeeCord_TaskTether(void);
+void BungeeCord_UpdateCord(void);
+void BungeeCord_OnDestroy(struct TaskNode *t);
+static void BungeeCord_InitSprite(SpriteInstance *s, PointS16 *inPositions);
+s16 BungeeCord_BuildSegmentPositions(PointS16 *inPositions);
 
-void Task_BungeeCord(void)
+void BungeeCord_TaskTether(void)
 {
-    BungeeCord *cord = TASK_DATA(gCurTask);
-    Sprite *s = &cord->s;
-    MapEntity *me = cord->base.me;
+    BungeeCordEntity *cord = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cord->s;
+    EntityPlacement *me = cord->base.placement;
     s16 worldX, worldY;
     s32 qWorldX, qWorldY;
     s32 qLeft, qRight;
     s32 qTop, qBottom;
     s16 i;
 
-    worldX = TO_WORLD_POS(cord->base.meX, cord->base.regionX);
-    worldY = TO_WORLD_POS(me->y, cord->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(cord->base.savedPlacementX, cord->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, cord->base.regionY);
 
     qWorldY = Q(worldY);
-    qTop = qWorldY + Q(me->d.sData[1] * TILE_WIDTH);
-    qBottom = qTop + Q(me->d.uData[3] * TILE_WIDTH);
+    qTop = qWorldY + Q(me->params.signedParams[1] * TILE_WIDTH);
+    qBottom = qTop + Q(me->params.rawParams[3] * TILE_WIDTH);
 
     qWorldX = Q(worldX);
-    qLeft = qWorldX + Q(me->d.sData[0] * TILE_WIDTH);
-    qRight = qLeft + Q(me->d.uData[2] * TILE_WIDTH);
+    qLeft = qWorldX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    qRight = qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4))) {
-            if (!sub_802C080(p) && !(p->moveState & MOVESTATE_IN_AIR) && (p->qWorldX > qLeft) && (p->qWorldX < qRight)
+        if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4))) {
+            if (!EntitiesManager_IsPlayerOutOfLocalPlay(p) && !(p->moveState & MOVE_FLAG_IN_AIR) && (p->qWorldX > qLeft) && (p->qWorldX < qRight)
                 && (p->qWorldY > qTop) && (p->qWorldY < qBottom)) {
-                sub_8016F28(p);
-                SetPlayerCallback(p, Player_800A3C0);
-                p->moveState |= (MOVESTATE_COLLIDING_ENT | MOVESTATE_IN_AIR);
-                p->sprColliding = s;
-                cord->tetheredPlayer[i] = p;
+                PlayerTag_AbortCharge(p);
+                PlayerState_AssignHandler(p, PlayerGimmick_GrabBungeeCord);
+                p->moveState |= (MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR);
+                p->touchedSprite = s;
+                cord->grabbedPlayers[i] = p;
             }
         }
     }
 
-    sub_803FC80();
+    BungeeCord_UpdateCord();
 }
 
-static void InitSprite(Sprite *s, Vec2_16 *inPositions)
+static void BungeeCord_InitSprite(SpriteInstance *s, PointS16 *inPositions)
 {
     s16 i;
 
-    s->tiles = ALLOC_TILES(ANIM_BUNGEE_CORD);
-    s->anim = ANIM_BUNGEE_CORD;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_BUNGEE_CORD);
+    s->animId = ANIMATION_BUNGEE_CORD;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(12);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
     s->x = 0;
     s->y = 0;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    for (i = 0; i < NUM_CORD_SEGMENTS - 1; i++) {
+    for (i = 0; i < CORD_JOINT_COUNT - 1; i++) {
         inPositions->x = 0;
         inPositions->y = 0;
-#ifdef BUG_FIX
+#ifdef APPLY_ORIGINAL_BUGFIXES
         // BUG: Without this, it just sets the same target 7 times
         inPositions++;
 #endif
     }
 }
 
-void sub_803FC80(void)
+void BungeeCord_UpdateCord(void)
 {
-    BungeeCord *cord = TASK_DATA(gCurTask);
-    Sprite *s = &cord->s;
-    Vec2_16 *cordPos = &cord->positions[0];
-    Vec2_16 positions[NUM_CORD_SEGMENTS];
-    Vec2_16 *currPos = &positions[0];
-    MapEntity *me = cord->base.me;
+    BungeeCordEntity *cord = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cord->s;
+    PointS16 *cordPos = &cord->positions[0];
+    PointS16 positions[CORD_JOINT_COUNT];
+    PointS16 *currPos = &positions[0];
+    EntityPlacement *me = cord->base.placement;
     s16 i;
 
-    u16 numTetheredPlayers = sub_803FD5C(positions);
+    u16 numTetheredPlayers = BungeeCord_BuildSegmentPositions(positions);
 
     for (i = 0; i < (s32)ARRAY_COUNT(cord->positions); i++, currPos++, cordPos++) {
-        cordPos->x = currPos->x - gCamera.x;
-        cordPos->y = currPos->y - gCamera.y;
+        cordPos->x = currPos->x - gCameraState.x;
+        cordPos->y = currPos->y - gCameraState.y;
     }
 
-    s->x = currPos->x - gCamera.x;
-    s->y = currPos->y - gCamera.y;
+    s->x = currPos->x - gCameraState.x;
+    s->y = currPos->y - gCameraState.y;
 
-    if (IS_OUT_OF_CAM_RANGE(s->x, s->y) && (numTetheredPlayers == 0)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, cord->base.meX);
-        TaskDestroy(gCurTask);
+    if (OFFSCREEN_BEYOND_REGION(s->x, s->y) && (numTetheredPlayers == 0)) {
+        MARK_PLACEMENT_PENDING(me, cord->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
 
-        DisplaySprites(s, &cord->positions[0], ARRAY_COUNT(cord->positions));
+        SpriteDraw_EmitAtOffsets(s, &cord->positions[0], ARRAY_COUNT(cord->positions));
     }
 }
 
-s16 sub_803FD5C(Vec2_16 *inPositions)
+s16 BungeeCord_BuildSegmentPositions(PointS16 *inPositions)
 {
-    BungeeCord *cord = TASK_DATA(gCurTask);
-    Sprite *s = &cord->s;
-    Vec2_16 *positions = inPositions;
-    MapEntity *me = cord->base.me;
+    BungeeCordEntity *cord = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cord->s;
+    PointS16 *positions = inPositions;
+    EntityPlacement *me = cord->base.placement;
     s16 i, j;
     s8 result = 0;
     s16 worldX, worldY;
 
-    for (i = 0; i < (s32)ARRAY_COUNT(cord->tetheredPlayer); i++) {
-        Player *p = cord->tetheredPlayer[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(cord->grabbedPlayers); i++) {
+        PlayerActor *p = cord->grabbedPlayers[i];
 
         if (p != NULL) {
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
                 result++;
             } else {
-                cord->tetheredPlayer[i] = NULL;
+                cord->grabbedPlayers[i] = NULL;
             }
 
-            if ((gStageData.unk4 == 5 || gStageData.unk4 == 6) && CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
-                cord->tetheredPlayer[i] = NULL;
+            if ((gStageData.stageState == STAGE_STATE_FINISHED || gStageData.stageState == STAGE_STATE_RESULTS) && ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
+                cord->grabbedPlayers[i] = NULL;
             }
         }
     }
 
-    worldX = TO_WORLD_POS(cord->base.meX, cord->base.regionX);
-    worldY = TO_WORLD_POS(me->y, cord->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(cord->base.savedPlacementX, cord->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, cord->base.regionY);
 
     if (result == 0) {
-        for (i = 0; i < NUM_CORD_SEGMENTS; i++, positions++) {
+        for (i = 0; i < CORD_JOINT_COUNT; i++, positions++) {
             positions->x = worldX;
             positions->y = worldY;
         }
 
         return 0;
     } else {
-        s8 sp08 = (4 - result);
+        s8 segmentShift = (4 - result);
 
-        for (i = 0; i < (s32)ARRAY_COUNT(cord->tetheredPlayer); i++) {
-            Player *p = cord->tetheredPlayer[i];
-            s32 r4, r3;
+        for (i = 0; i < (s32)ARRAY_COUNT(cord->grabbedPlayers); i++) {
+            PlayerActor *p = cord->grabbedPlayers[i];
+            s32 stepX, stepY;
 
             if (p != NULL) {
                 positions->x = I(p->qWorldX);
                 positions->y = I(p->qWorldY);
 
-                r4 = (((u16)positions->x - worldX) * 16) >> sp08;
-                r3 = (((u16)positions->y - worldY) * 16) >> sp08;
+                stepX = (((u16)positions->x - worldX) * 16) >> segmentShift;
+                stepY = (((u16)positions->y - worldY) * 16) >> segmentShift;
 
-                for (j = 0; j < (1 << sp08); j++, positions++) {
-                    positions->x = worldX + ((r4 * j) >> 4);
-                    positions->y = worldY + ((r3 * j) >> 4);
+                for (j = 0; j < (1 << segmentShift); j++, positions++) {
+                    positions->x = worldX + ((stepX * j) >> 4);
+                    positions->y = worldY + ((stepY * j) >> 4);
                 }
             }
         }
@@ -188,30 +188,30 @@ s16 sub_803FD5C(Vec2_16 *inPositions)
     return result;
 }
 
-void CreateEntity_BungeeCord(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void BungeeCord_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_BungeeCord, sizeof(BungeeCord), 0x2100, 0, TaskDestructor_BungeeCord);
-    BungeeCord *cord = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(BungeeCord_TaskTether, sizeof(BungeeCordEntity), 0x2100, 0, BungeeCord_OnDestroy);
+    BungeeCordEntity *cord = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 i;
 
     cord->base.regionX = regionX;
     cord->base.regionY = regionY;
-    cord->base.me = me;
-    cord->base.meX = me->x;
+    cord->base.placement = me;
+    cord->base.savedPlacementX = me->x;
     cord->base.id = id;
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    for (i = 0; i < (s32)ARRAY_COUNT(cord->tetheredPlayer); i++) {
-        cord->tetheredPlayer[i] = NULL;
+    for (i = 0; i < (s32)ARRAY_COUNT(cord->grabbedPlayers); i++) {
+        cord->grabbedPlayers[i] = NULL;
     }
 
     s = &cord->s;
-    InitSprite(s, &cord->positions[0]);
+    BungeeCord_InitSprite(s, &cord->positions[0]);
 }
 
-void TaskDestructor_BungeeCord(struct Task *t)
+void BungeeCord_OnDestroy(struct TaskNode *t)
 {
-    BungeeCord *cord = TASK_DATA(t);
-    VramFree(cord->s.tiles);
+    BungeeCordEntity *cord = TASK_PAYLOAD(t);
+    VramHeap_Release(cord->s.tiles);
 }

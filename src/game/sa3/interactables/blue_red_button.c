@@ -4,7 +4,7 @@
 #include "trig.h"
 #include "malloc_vram.h"
 #include "game/game_over.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/player.h"
@@ -17,139 +17,139 @@
 #include "constants/songs.h"
 #include "constants/zones.h"
 
-#define BUTTON_KIND_BLUE 0
-#define BUTTON_KIND_RED  1
+#define BUTTON_COLOR_BLUE 0
+#define BUTTON_COLOR_RED  1
 
-#define GET_ACTIVE_SECONDS(me) (me)->d.sData[0]
+#define BUTTON_HOLD_SECONDS(me) (me)->params.signedParams[0]
 
-#define APPLY_BLUE_BUTTON(me, button, sprite)                                                                                              \
+#define BUTTON_TRIGGER_PLATFORM_TIMER(me, button, sprite)                                                                                              \
     if (((sprite)->variant == 3) || ((sprite)->variant == 7)) {                                                                            \
-        SetBit(gStageData.platformTimerEnableBits, (button)->unk36);                                                                       \
-        gStageData.platformTimers[(button)->unk36] = GET_ACTIVE_SECONDS(me) * GBA_FRAMES_PER_SECOND;                                       \
+        BIT_RAISE(gStageData.platformSlotMask, (button)->timerIndex);                                                                       \
+        gStageData.platformCountdowns[(button)->timerIndex] = BUTTON_HOLD_SECONDS(me) * NOMINAL_FPS;                                       \
         (sprite)->variant++;                                                                                                               \
-        sub_8003DF0(SE_BUTTON_HIT);                                                                                                        \
+        StageAudio_PlaySong(SFX_BUTTON_HIT);                                                                                                        \
     }
 
-#define APPLY_RED_BUTTON(me, button, sprite)                                                                                               \
+#define BUTTON_TRIGGER_SPRING_TIMER(me, button, sprite)                                                                                               \
     if (((sprite)->variant == 15) || ((sprite)->variant == 19)) {                                                                          \
-        SetBit(gStageData.springTimerEnableBits, (button)->unk36);                                                                         \
-        gStageData.springTimers[(button)->unk36] = GET_ACTIVE_SECONDS(me) * GBA_FRAMES_PER_SECOND;                                         \
+        BIT_RAISE(gStageData.springSlotMask, (button)->timerIndex);                                                                         \
+        gStageData.springCountdowns[(button)->timerIndex] = BUTTON_HOLD_SECONDS(me) * NOMINAL_FPS;                                         \
         (sprite)->variant++;                                                                                                               \
-        sub_8003DF0(SE_BUTTON_HIT);                                                                                                        \
+        StageAudio_PlaySong(SFX_BUTTON_HIT);                                                                                                        \
     }
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ u8 kind;
-    /* 0x35 */ u8 unk35;
-    /* 0x35 */ u8 unk36;
-} BlueRedButton;
+    /* 0x35 */ u8 orientation;
+    /* 0x35 */ u8 timerIndex;
+} BlueRedButtonState;
 
-void Task_BlueRedButton(void);
-void sub_80302A0(s16 kind, s16 param1, s16 param2, Sprite *s);
-void sub_80303B4(void);
-void TaskDestructor_BlueRedButton(struct Task *t);
+void BlueRedButton_TaskWatchPress(void);
+void BlueRedButton_InitSprite(s16 kind, s16 param1, s16 param2, SpriteInstance *s);
+void BlueRedButton_UpdateDisplay(void);
+void BlueRedButton_OnDestroy(struct TaskNode *t);
 
-void CreateBlueOrRedButton(u16 kind, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void BlueRedButton_CreateKind(u16 kind, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_BlueRedButton, sizeof(BlueRedButton), 0x2100, 0, TaskDestructor_BlueRedButton);
-    BlueRedButton *button = TASK_DATA(t);
-    Sprite *s = &button->s;
+    struct TaskNode *t = Tasks_Spawn(BlueRedButton_TaskWatchPress, sizeof(BlueRedButtonState), 0x2100, 0, BlueRedButton_OnDestroy);
+    BlueRedButtonState *button = TASK_PAYLOAD(t);
+    SpriteInstance *s = &button->s;
     s16 worldX, worldY;
     u16 v;
     s16 i;
 
     button->base.regionX = regionX;
     button->base.regionY = regionY;
-    button->base.me = me;
-    button->base.meX = me->x;
+    button->base.placement = me;
+    button->base.savedPlacementX = me->x;
     button->base.id = id;
     button->kind = kind;
-    button->unk35 = me->d.uData[1];
+    button->orientation = me->params.rawParams[1];
 
-    if (button->unk35 == 0) {
-        button->unk35 = 1;
+    if (button->orientation == 0) {
+        button->orientation = 1;
     }
 
-    GetFirstSetBitIndexExt(me->d.uData[4], 8, i);
-    button->unk36 = i;
+    FIRST_SET_BIT_WITH_ITER(me->params.rawParams[4], 8, i);
+    button->timerIndex = i;
 
-    s->x = TO_WORLD_POS(me->x, regionX);
-    s->y = TO_WORLD_POS(me->y, regionY);
+    s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+    s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_80302A0(button->kind, button->unk35 - 1, button->unk36, s);
+    BlueRedButton_InitSprite(button->kind, button->orientation - 1, button->timerIndex, s);
 }
 
-void Task_BlueRedButton(void)
+void BlueRedButton_TaskWatchPress(void)
 {
-    struct Task *cheeseTask = gStageData.taskCheese;
-    MapEntity *me;
-#ifdef BUG_FIX
-    Cheese *cheese = (cheeseTask) ? TASK_DATA(cheeseTask) : NULL;
+    struct TaskNode *cheeseTask = gStageData.cheeseTask;
+    EntityPlacement *me;
+#ifdef APPLY_ORIGINAL_BUGFIXES
+    CheeseFollower *cheese = (cheeseTask) ? TASK_PAYLOAD(cheeseTask) : NULL;
 #else
-    Cheese *cheese = TASK_DATA(cheeseTask);
-#endif // BUG_FIX
-    BlueRedButton *button = TASK_DATA(gCurTask);
-    Sprite *s = &button->s;
-    Player *p;
+    CheeseFollower *cheese = TASK_PAYLOAD(cheeseTask);
+#endif // APPLY_ORIGINAL_BUGFIXES
+    BlueRedButtonState *button = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &button->s;
+    PlayerActor *p;
     s16 worldX, worldY;
-    s32 r6;
-    me = button->base.me;
+    s32 contactMask;
+    me = button->base.placement;
 
-    worldX = TO_WORLD_POS(button->base.meX, button->base.regionX);
-    worldY = TO_WORLD_POS(me->y, button->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(button->base.savedPlacementX, button->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, button->base.regionY);
 
     if ((s->variant == 3) || (s->variant == 7) || (s->variant == 15) || (s->variant == 19)) {
-#ifdef BUG_FIX
+#ifdef APPLY_ORIGINAL_BUGFIXES
         if (cheese)
 #endif
         {
             if (cheese->moveState & 0x4) {
-                sub_8004DD8(Q(worldX), Q(worldY));
+                Player_OfferCheeseFetchTarget(Q(worldX), Q(worldY));
             }
         }
     }
 
     p = &gPlayers[gStageData.playerIndex];
-    if (!sub_802C080(p)) {
+    if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
         u32 res;
 
-        r6 = 0x10000 << (button->unk35 - 1);
+        contactMask = 0x10000 << (button->orientation - 1);
 
-        if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-            if (r6 == 0x10000) {
-                r6 = 0x20000;
-            } else if (r6 == 0x20000) {
-                r6 = 0x10000;
+        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+            if (contactMask == 0x10000) {
+                contactMask = 0x20000;
+            } else if (contactMask == 0x20000) {
+                contactMask = 0x10000;
             }
         }
 
-        res = sub_8020950(s, worldX, worldY, p, 0);
+        res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
         if (res) {
-            if (res & r6) {
-                if (button->kind == BUTTON_KIND_BLUE) {
-                    APPLY_BLUE_BUTTON(me, button, s);
+            if (res & contactMask) {
+                if (button->kind == BUTTON_COLOR_BLUE) {
+                    BUTTON_TRIGGER_PLATFORM_TIMER(me, button, s);
                 } else {
-                    APPLY_RED_BUTTON(me, button, s);
+                    BUTTON_TRIGGER_SPRING_TIMER(me, button, s);
                 }
 
                 p->qWorldY += Q_8_8(res);
-            } else if ((res & 0xC0000) && (p->charFlags.anim0 != 239)) {
+            } else if ((res & 0xC0000) && (p->identityBits.animState != PAS_KNUCKLES_WALL_CLIMB)) {
                 p->qSpeedAirX = 0;
                 p->qSpeedGround = 0;
                 p->qWorldX += (s16)(res & 0xFF00);
 
-                if (!(p->moveState & MOVESTATE_8000)) {
-                    if ((res & 0x40000) && (p->keyInput & DPAD_LEFT)) {
+                if (!(p->moveState & MOVE_FLAG_ATTACK_ACTION)) {
+                    if ((res & 0x40000) && (p->heldKeys & DPAD_LEFT)) {
                         p->qWorldX -= Q(1);
-                        p->moveState |= MOVESTATE_40;
-                    } else if ((res & 0x80000) && (p->keyInput & DPAD_RIGHT)) {
+                        p->moveState |= MOVE_FLAG_PUSHING;
+                    } else if ((res & 0x80000) && (p->heldKeys & DPAD_RIGHT)) {
                         p->qWorldX += Q(1);
-                        p->moveState |= MOVESTATE_40;
+                        p->moveState |= MOVE_FLAG_PUSHING;
                     }
                 }
             } else {
@@ -160,76 +160,76 @@ void Task_BlueRedButton(void)
                 p->qSpeedAirY = 0;
             }
         } else {
-#ifdef BUG_FIX
+#ifdef APPLY_ORIGINAL_BUGFIXES
             if (cheese)
 #endif
             {
-                Player *p2 = cheese->player;
+                PlayerActor *p2 = cheese->player;
 
-                if ((p2->charFlags.someIndex == 1) || (p2->charFlags.someIndex == 4)) {
-                    if (((cheese->moveState & 0x6) == 0x6) && (sub_805C510(s) == TRUE)) {
-                        if (button->kind == BUTTON_KIND_BLUE) {
-                            APPLY_BLUE_BUTTON(me, button, s);
+                if ((p2->identityBits.inputSource == 1) || (p2->identityBits.inputSource == 4)) {
+                    if (((cheese->moveState & 0x6) == 0x6) && (Badnik_IsHitByCheese(s) == TRUE)) {
+                        if (button->kind == BUTTON_COLOR_BLUE) {
+                            BUTTON_TRIGGER_PLATFORM_TIMER(me, button, s);
                         } else {
-                            APPLY_RED_BUTTON(me, button, s);
+                            BUTTON_TRIGGER_SPRING_TIMER(me, button, s);
                         }
                     }
                 }
             }
 
-            res = sub_8020700(s, worldX, worldY, 0, p, 1);
+            res = Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 1);
 
             if (res) {
-                if (button->kind == BUTTON_KIND_BLUE) {
-                    APPLY_BLUE_BUTTON(me, button, s);
+                if (button->kind == BUTTON_COLOR_BLUE) {
+                    BUTTON_TRIGGER_PLATFORM_TIMER(me, button, s);
                 } else {
-                    APPLY_RED_BUTTON(me, button, s);
+                    BUTTON_TRIGGER_SPRING_TIMER(me, button, s);
                 }
             }
         }
     }
 
-    if ((gStageData.zone == ZONE_2) && (gStageData.act == ACT_BOSS)) {
-        if (me->d.uData[4] == 0xFF) {
-            p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-            TaskDestroy(gCurTask);
+    if ((gStageData.zone == ZONE_INDEX_1) && (gStageData.act == ACT_SLOT_BOSS)) {
+        if (me->params.rawParams[4] == 0xFF) {
+            p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+            Tasks_Kill(gRunningTask);
             return;
         }
 
-        if ((me->d.uData[4] == 2) && (button->kind == BUTTON_KIND_BLUE)) {
-            APPLY_BLUE_BUTTON(me, button, s);
+        if ((me->params.rawParams[4] == 2) && (button->kind == BUTTON_COLOR_BLUE)) {
+            BUTTON_TRIGGER_PLATFORM_TIMER(me, button, s);
         }
 
         if ((s->variant != 3) && (s->variant != 7)) {
-            me->d.uData[4] = 1;
+            me->params.rawParams[4] = 1;
         }
     }
 
-    sub_80303B4();
+    BlueRedButton_UpdateDisplay();
 }
 
-void sub_80302A0(s16 kind, s16 param1, s16 param2, Sprite *s)
+void BlueRedButton_InitSprite(s16 kind, s16 param1, s16 param2, SpriteInstance *s)
 {
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    if (kind == BUTTON_KIND_BLUE) {
+    if (kind == BUTTON_COLOR_BLUE) {
         if (param1 == 1) {
-            SPRITE_FLAG_SET(s, Y_FLIP);
+            FRAME_BIT_RAISE(s, Y_FLIP);
         } else if (param1 == 3) {
-            SPRITE_FLAG_SET(s, X_FLIP);
+            FRAME_BIT_RAISE(s, X_FLIP);
         }
 
-        s->tiles = ALLOC_TILES(ANIM_BUTTON_BLUE);
-        s->anim = ANIM_BUTTON_BLUE;
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_BUTTON_BLUE);
+        s->animId = ANIMATION_BUTTON_BLUE;
 
-        if (GetBit(gStageData.platformTimerEnableBits, param2)) {
+        if (BIT_EXTRACT(gStageData.platformSlotMask, param2)) {
             if (param1 & 0x2) {
                 s->variant = 9;
             } else {
@@ -244,15 +244,15 @@ void sub_80302A0(s16 kind, s16 param1, s16 param2, Sprite *s)
         }
     } else {
         if (param1 == 1) {
-            SPRITE_FLAG_SET(s, Y_FLIP);
+            FRAME_BIT_RAISE(s, Y_FLIP);
         } else if (param1 == 3) {
-            SPRITE_FLAG_SET(s, X_FLIP);
+            FRAME_BIT_RAISE(s, X_FLIP);
         }
 
-        s->tiles = ALLOC_TILES_VARIANT(ANIM_BUTTON_SPRING_1, 15);
-        s->anim = ANIM_BUTTON_SPRING_1;
+        s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_BUTTON_SPRING_1, 15);
+        s->animId = ANIMATION_BUTTON_SPRING_1;
 
-        if (GetBit(gStageData.springTimerEnableBits, param2)) {
+        if (BIT_EXTRACT(gStageData.springSlotMask, param2)) {
             if (param1 & 0x2) {
                 s->variant = 21;
             } else {
@@ -267,92 +267,92 @@ void sub_80302A0(s16 kind, s16 param1, s16 param2, Sprite *s)
         }
     }
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void sub_80303B4(void)
+void BlueRedButton_UpdateDisplay(void)
 {
-    BlueRedButton *button = TASK_DATA(gCurTask);
-    Sprite *s = &button->s;
-    MapEntity *me = button->base.me;
+    BlueRedButtonState *button = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &button->s;
+    EntityPlacement *me = button->base.placement;
     s16 worldX, worldY;
-    // TODO: acmdRes should be AnimCmdResult, but u16 required for matching.
+    // TODO: acmdRes should be AnimStepResult, but u16 required for matching.
     u16 acmdRes;
     s16 i;
-    u8 unk35 = button->unk35 - 1;
+    u8 orientationIdx = button->orientation - 1;
 
-    worldX = TO_WORLD_POS(button->base.meX, button->base.regionX);
-    worldY = TO_WORLD_POS(me->y, button->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(button->base.savedPlacementX, button->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, button->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
-            ResolvePlayerSpriteCollision(s, p);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, button->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, button->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
+    acmdRes = SpriteAnim_Step(s);
 
-    if (button->kind == BUTTON_KIND_BLUE) {
-        if (unk35 & 0x2) {
-            if ((acmdRes == ACMD_RESULT__ENDED) && (s->variant == 8)) {
+    if (button->kind == BUTTON_COLOR_BLUE) {
+        if (orientationIdx & 0x2) {
+            if ((acmdRes == ANIM_STEP_FINISHED) && (s->variant == 8)) {
                 s->variant = 9;
-            } else if (!GetBit(gStageData.platformTimerEnableBits, button->unk36) && (s->variant == 9)) {
+            } else if (!BIT_EXTRACT(gStageData.platformSlotMask, button->timerIndex) && (s->variant == 9)) {
                 s->variant = 10;
-            } else if ((acmdRes == ACMD_RESULT__ENDED) && (s->variant == 10)) {
+            } else if ((acmdRes == ANIM_STEP_FINISHED) && (s->variant == 10)) {
                 s->variant = 7;
             }
         } else {
-            if ((acmdRes == ACMD_RESULT__ENDED) && (s->variant == 4)) {
+            if ((acmdRes == ANIM_STEP_FINISHED) && (s->variant == 4)) {
                 s->variant = 5;
-            } else if (!GetBit(gStageData.platformTimerEnableBits, button->unk36) && (s->variant == 5)) {
+            } else if (!BIT_EXTRACT(gStageData.platformSlotMask, button->timerIndex) && (s->variant == 5)) {
                 s->variant = 6;
-            } else if ((acmdRes == ACMD_RESULT__ENDED) && (s->variant == 6)) {
+            } else if ((acmdRes == ANIM_STEP_FINISHED) && (s->variant == 6)) {
                 s->variant = 3;
             }
         }
     } else {
-        if (unk35 & 0x2) {
-            if ((acmdRes == ACMD_RESULT__ENDED) && (s->variant == 20)) {
+        if (orientationIdx & 0x2) {
+            if ((acmdRes == ANIM_STEP_FINISHED) && (s->variant == 20)) {
                 s->variant = 21;
-            } else if (!GetBit(gStageData.springTimerEnableBits, button->unk36) && s->variant == 21) {
+            } else if (!BIT_EXTRACT(gStageData.springSlotMask, button->timerIndex) && s->variant == 21) {
                 s->variant = 22;
-            } else if ((acmdRes == ACMD_RESULT__ENDED) && (s->variant == 22)) {
+            } else if ((acmdRes == ANIM_STEP_FINISHED) && (s->variant == 22)) {
                 s->variant = 19;
             }
         } else {
-            if ((acmdRes == ACMD_RESULT__ENDED) && (s->variant == 16)) {
+            if ((acmdRes == ANIM_STEP_FINISHED) && (s->variant == 16)) {
                 s->variant = 17;
-            } else if (!GetBit(gStageData.springTimerEnableBits, button->unk36) && (s->variant == 17)) {
+            } else if (!BIT_EXTRACT(gStageData.springSlotMask, button->timerIndex) && (s->variant == 17)) {
                 s->variant = 18;
-            } else if ((acmdRes == ACMD_RESULT__ENDED) && (s->variant == 18)) {
+            } else if ((acmdRes == ANIM_STEP_FINISHED) && (s->variant == 18)) {
                 s->variant = 15;
             }
         }
     }
 
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 }
 
-void CreateEntity_BlueButton(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void BlueRedButton_CreateBlue(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateBlueOrRedButton(BUTTON_KIND_BLUE, me, regionX, regionY, id);
+    BlueRedButton_CreateKind(BUTTON_COLOR_BLUE, me, regionX, regionY, id);
 }
 
-void CreateEntity_RedButton(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void BlueRedButton_CreateRed(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateBlueOrRedButton(BUTTON_KIND_RED, me, regionX, regionY, id);
+    BlueRedButton_CreateKind(BUTTON_COLOR_RED, me, regionX, regionY, id);
 }
 
-void TaskDestructor_BlueRedButton(struct Task *t)
+void BlueRedButton_OnDestroy(struct TaskNode *t)
 {
-    BlueRedButton *button = TASK_DATA(t);
-    VramFree(button->s.tiles);
+    BlueRedButtonState *button = TASK_PAYLOAD(t);
+    VramHeap_Release(button->s.tiles);
 }

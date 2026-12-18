@@ -1,1259 +1,1259 @@
 #include "global.h"
 
-extern const s32 * const anim_0000[];
-extern const s32 * const anim_0001[];
-extern const s32 * const anim_0002[];
-extern const s32 * const anim_0003[];
-extern const s32 * const anim_0004[];
-extern const s32 * const anim_0005[];
-extern const s32 * const anim_0006[];
-extern const s32 * const anim_0007[];
-extern const s32 * const anim_0008[];
-extern const s32 * const anim_0009[];
-extern const s32 * const anim_0010[];
-extern const s32 * const anim_0011[];
-extern const s32 * const anim_0012[];
-extern const s32 * const anim_0013[];
-extern const s32 * const anim_0014[];
-extern const s32 * const anim_0015[];
-extern const s32 * const anim_0016[];
-extern const s32 * const anim_0017[];
-extern const s32 * const anim_0018[];
-extern const s32 * const anim_0019[];
-extern const s32 * const anim_0020[];
-extern const s32 * const anim_0021[];
-extern const s32 * const anim_0022[];
-extern const s32 * const anim_0023[];
-extern const s32 * const anim_0024[];
-extern const s32 * const anim_0025[];
-extern const s32 * const anim_0033[];
-extern const s32 * const anim_0034[];
-extern const s32 * const anim_0035[];
-extern const s32 * const anim_0036[];
-extern const s32 * const anim_0037[];
-extern const s32 * const anim_0038[];
-extern const s32 * const anim_0042[];
-extern const s32 * const anim_0043[];
-extern const s32 * const anim_0056[];
-extern const s32 * const anim_0057[];
-extern const s32 * const anim_0067[];
-extern const s32 * const anim_0080[];
-extern const s32 * const anim_0081[];
+extern const s32 * const kAnimScript0000[];
+extern const s32 * const kAnimScript0001[];
+extern const s32 * const kAnimScript0002[];
+extern const s32 * const kAnimScript0003[];
+extern const s32 * const kAnimScript0004[];
+extern const s32 * const kAnimScript0005[];
+extern const s32 * const kAnimScript0006[];
+extern const s32 * const kAnimScript0007[];
+extern const s32 * const kAnimScript0008[];
+extern const s32 * const kAnimScript0009[];
+extern const s32 * const kAnimScript0010[];
+extern const s32 * const kAnimScript0011[];
+extern const s32 * const kAnimScript0012[];
+extern const s32 * const kAnimScript0013[];
+extern const s32 * const kAnimScript0014[];
+extern const s32 * const kAnimScript0015[];
+extern const s32 * const kAnimScript0016[];
+extern const s32 * const kAnimScript0017[];
+extern const s32 * const kAnimScript0018[];
+extern const s32 * const kAnimScript0019[];
+extern const s32 * const kAnimScript0020[];
+extern const s32 * const kAnimScript0021[];
+extern const s32 * const kAnimScript0022[];
+extern const s32 * const kAnimScript0023[];
+extern const s32 * const kAnimScript0024[];
+extern const s32 * const kAnimScript0025[];
+extern const s32 * const kAnimScript0033[];
+extern const s32 * const kAnimScript0034[];
+extern const s32 * const kAnimScript0035[];
+extern const s32 * const kAnimScript0036[];
+extern const s32 * const kAnimScript0037[];
+extern const s32 * const kAnimScript0038[];
+extern const s32 * const kAnimScript0042[];
+extern const s32 * const kAnimScript0043[];
+extern const s32 * const kAnimScript0056[];
+extern const s32 * const kAnimScript0057[];
+extern const s32 * const kAnimScript0067[];
+extern const s32 * const kAnimScript0080[];
+extern const s32 * const kAnimScript0081[];
 extern const s32 * const anim_0085[];
 extern const s32 * const anim_0086[];
-extern const s32 * const anim_0089[];
-extern const s32 * const anim_0091[];
-extern const s32 * const anim_0092[];
-extern const s32 * const anim_0093[];
-extern const s32 * const anim_0094[];
-extern const s32 * const anim_0095[];
-extern const s32 * const anim_0096[];
-extern const s32 * const anim_0098[];
-extern const s32 * const anim_0099[];
-extern const s32 * const anim_0100[];
-extern const s32 * const anim_0101[];
-extern const s32 * const anim_0102[];
-extern const s32 * const anim_0103[];
-extern const s32 * const anim_0104[];
-extern const s32 * const anim_0105[];
-extern const s32 * const anim_0106[];
-extern const s32 * const anim_0107[];
-extern const s32 * const anim_0108[];
-extern const s32 * const anim_0109[];
+extern const s32 * const kAnimScript0089[];
+extern const s32 * const kAnimScript0091[];
+extern const s32 * const kAnimScript0092[];
+extern const s32 * const kAnimScript0093[];
+extern const s32 * const kAnimScript0094[];
+extern const s32 * const kAnimScript0095[];
+extern const s32 * const kAnimScript0096[];
+extern const s32 * const kAnimScript0098[];
+extern const s32 * const kAnimScript0099[];
+extern const s32 * const kAnimScript0100[];
+extern const s32 * const kAnimScript0101[];
+extern const s32 * const kAnimScript0102[];
+extern const s32 * const kAnimScript0103[];
+extern const s32 * const kAnimScript0104[];
+extern const s32 * const kAnimScript0105[];
+extern const s32 * const kAnimScript0106[];
+extern const s32 * const kAnimScript0107[];
+extern const s32 * const kAnimScript0108[];
+extern const s32 * const kAnimScript0109[];
 extern const s32 * const anim_0110[];
-extern const s32 * const anim_0111[];
+extern const s32 * const kAnimScript0111[];
 extern const s32 * const anim_0112[];
-extern const s32 * const anim_0113[];
-extern const s32 * const anim_0115[];
-extern const s32 * const anim_0116[];
-extern const s32 * const anim_0117[];
-extern const s32 * const anim_0119[];
-extern const s32 * const anim_0120[];
-extern const s32 * const anim_0121[];
-extern const s32 * const anim_0122[];
-extern const s32 * const anim_0125[];
-extern const s32 * const anim_0127[];
-extern const s32 * const anim_0129[];
-extern const s32 * const anim_0130[];
-extern const s32 * const anim_0131[];
-extern const s32 * const anim_0133[];
-extern const s32 * const anim_0135[];
-extern const s32 * const anim_0136[];
-extern const s32 * const anim_0137[];
-extern const s32 * const anim_0138[];
-extern const s32 * const anim_0139[];
-extern const s32 * const anim_0140[];
-extern const s32 * const anim_0141[];
-extern const s32 * const anim_0142[];
-extern const s32 * const anim_0143[];
-extern const s32 * const anim_0144[];
-extern const s32 * const anim_0146[];
-extern const s32 * const anim_0147[];
-extern const s32 * const anim_0148[];
-extern const s32 * const anim_0149[];
-extern const s32 * const anim_0150[];
-extern const s32 * const anim_0151[];
+extern const s32 * const kAnimScript0113[];
+extern const s32 * const kAnimScript0115[];
+extern const s32 * const kAnimScript0116[];
+extern const s32 * const kAnimScript0117[];
+extern const s32 * const kAnimScript0119[];
+extern const s32 * const kAnimScript0120[];
+extern const s32 * const kAnimScript0121[];
+extern const s32 * const kAnimScript0122[];
+extern const s32 * const kAnimScript0125[];
+extern const s32 * const kAnimScript0127[];
+extern const s32 * const kAnimScript0129[];
+extern const s32 * const kAnimScript0130[];
+extern const s32 * const kAnimScript0131[];
+extern const s32 * const kAnimScript0133[];
+extern const s32 * const kAnimScript0135[];
+extern const s32 * const kAnimScript0136[];
+extern const s32 * const kAnimScript0137[];
+extern const s32 * const kAnimScript0138[];
+extern const s32 * const kAnimScript0139[];
+extern const s32 * const kAnimScript0140[];
+extern const s32 * const kAnimScript0141[];
+extern const s32 * const kAnimScript0142[];
+extern const s32 * const kAnimScript0143[];
+extern const s32 * const kAnimScript0144[];
+extern const s32 * const kAnimScript0146[];
+extern const s32 * const kAnimScript0147[];
+extern const s32 * const kAnimScript0148[];
+extern const s32 * const kAnimScript0149[];
+extern const s32 * const kAnimScript0150[];
+extern const s32 * const kAnimScript0151[];
 extern const s32 * const anim_0152[];
-extern const s32 * const anim_0153[];
-extern const s32 * const anim_0154[];
+extern const s32 * const kAnimScript0153[];
+extern const s32 * const kAnimScript0154[];
 extern const s32 * const anim_0155[];
-extern const s32 * const anim_0156[];
-extern const s32 * const anim_0157[];
-extern const s32 * const anim_0158[];
-extern const s32 * const anim_0161[];
-extern const s32 * const anim_0162[];
-extern const s32 * const anim_0163[];
-extern const s32 * const anim_0164[];
-extern const s32 * const anim_0165[];
-extern const s32 * const anim_0166[];
-extern const s32 * const anim_0167[];
-extern const s32 * const anim_0168[];
-extern const s32 * const anim_0169[];
-extern const s32 * const anim_0170[];
-extern const s32 * const anim_0171[];
-extern const s32 * const anim_0172[];
-extern const s32 * const anim_0173[];
-extern const s32 * const anim_0174[];
-extern const s32 * const anim_0175[];
-extern const s32 * const anim_0176[];
-extern const s32 * const anim_0177[];
-extern const s32 * const anim_0178[];
-extern const s32 * const anim_0179[];
-extern const s32 * const anim_0180[];
-extern const s32 * const anim_0181[];
-extern const s32 * const anim_0182[];
-extern const s32 * const anim_0183[];
-extern const s32 * const anim_0184[];
-extern const s32 * const anim_0185[];
-extern const s32 * const anim_0186[];
-extern const s32 * const anim_0187[];
-extern const s32 * const anim_0188[];
-extern const s32 * const anim_0189[];
-extern const s32 * const anim_0190[];
-extern const s32 * const anim_0192[];
+extern const s32 * const kAnimScript0156[];
+extern const s32 * const kAnimScript0157[];
+extern const s32 * const kAnimScript0158[];
+extern const s32 * const kAnimScript0161[];
+extern const s32 * const kAnimScript0162[];
+extern const s32 * const kAnimScript0163[];
+extern const s32 * const kAnimScript0164[];
+extern const s32 * const kAnimScript0165[];
+extern const s32 * const kAnimScript0166[];
+extern const s32 * const kAnimScript0167[];
+extern const s32 * const kAnimScript0168[];
+extern const s32 * const kAnimScript0169[];
+extern const s32 * const kAnimScript0170[];
+extern const s32 * const kAnimScript0171[];
+extern const s32 * const kAnimScript0172[];
+extern const s32 * const kAnimScript0173[];
+extern const s32 * const kAnimScript0174[];
+extern const s32 * const kAnimScript0175[];
+extern const s32 * const kAnimScript0176[];
+extern const s32 * const kAnimScript0177[];
+extern const s32 * const kAnimScript0178[];
+extern const s32 * const kAnimScript0179[];
+extern const s32 * const kAnimScript0180[];
+extern const s32 * const kAnimScript0181[];
+extern const s32 * const kAnimScript0182[];
+extern const s32 * const kAnimScript0183[];
+extern const s32 * const kAnimScript0184[];
+extern const s32 * const kAnimScript0185[];
+extern const s32 * const kAnimScript0186[];
+extern const s32 * const kAnimScript0187[];
+extern const s32 * const kAnimScript0188[];
+extern const s32 * const kAnimScript0189[];
+extern const s32 * const kAnimScript0190[];
+extern const s32 * const kAnimScript0192[];
 extern const s32 * const anim_0194[];
-extern const s32 * const anim_0196[];
-extern const s32 * const anim_0197[];
-extern const s32 * const anim_0198[];
-extern const s32 * const anim_0199[];
-extern const s32 * const anim_0200[];
-extern const s32 * const anim_0201[];
-extern const s32 * const anim_0203[];
-extern const s32 * const anim_0204[];
-extern const s32 * const anim_0205[];
-extern const s32 * const anim_0206[];
+extern const s32 * const kAnimScript0196[];
+extern const s32 * const kAnimScript0197[];
+extern const s32 * const kAnimScript0198[];
+extern const s32 * const kAnimScript0199[];
+extern const s32 * const kAnimScript0200[];
+extern const s32 * const kAnimScript0201[];
+extern const s32 * const kAnimScript0203[];
+extern const s32 * const kAnimScript0204[];
+extern const s32 * const kAnimScript0205[];
+extern const s32 * const kAnimScript0206[];
 extern const s32 * const anim_0207[];
-extern const s32 * const anim_0209[];
-extern const s32 * const anim_0210[];
-extern const s32 * const anim_0220[];
-extern const s32 * const anim_0238[];
-extern const s32 * const anim_0239[];
-extern const s32 * const anim_0240[];
-extern const s32 * const anim_0241[];
-extern const s32 * const anim_0244[];
-extern const s32 * const anim_0252[];
-extern const s32 * const anim_0254[];
-extern const s32 * const anim_0255[];
-extern const s32 * const anim_0256[];
-extern const s32 * const anim_0257[];
-extern const s32 * const anim_0258[];
-extern const s32 * const anim_0259[];
-extern const s32 * const anim_0264[];
-extern const s32 * const anim_0265[];
-extern const s32 * const anim_0266[];
-extern const s32 * const anim_0267[];
-extern const s32 * const anim_0268[];
-extern const s32 * const anim_0269[];
+extern const s32 * const kAnimScript0209[];
+extern const s32 * const kAnimScript0210[];
+extern const s32 * const kAnimScript0220[];
+extern const s32 * const kAnimScript0238[];
+extern const s32 * const kAnimScript0239[];
+extern const s32 * const kAnimScript0240[];
+extern const s32 * const kAnimScript0241[];
+extern const s32 * const kAnimScript0244[];
+extern const s32 * const kAnimScript0252[];
+extern const s32 * const kAnimScript0254[];
+extern const s32 * const kAnimScript0255[];
+extern const s32 * const kAnimScript0256[];
+extern const s32 * const kAnimScript0257[];
+extern const s32 * const kAnimScript0258[];
+extern const s32 * const kAnimScript0259[];
+extern const s32 * const kAnimScript0264[];
+extern const s32 * const kAnimScript0265[];
+extern const s32 * const kAnimScript0266[];
+extern const s32 * const kAnimScript0267[];
+extern const s32 * const kAnimScript0268[];
+extern const s32 * const kAnimScript0269[];
 extern const s32 * const anim_0270[];
-extern const s32 * const anim_0271[];
-extern const s32 * const anim_0272[];
+extern const s32 * const kAnimScript0271[];
+extern const s32 * const kAnimScript0272[];
 extern const s32 * const anim_0273[];
-extern const s32 * const anim_0274[];
+extern const s32 * const kAnimScript0274[];
 extern const s32 * const anim_0275[];
-extern const s32 * const anim_0282[];
-extern const s32 * const anim_0283[];
-extern const s32 * const anim_0284[];
-extern const s32 * const anim_0285[];
-extern const s32 * const anim_0288[];
-extern const s32 * const anim_0290[];
-extern const s32 * const anim_0292[];
-extern const s32 * const anim_0293[];
-extern const s32 * const anim_0294[];
-extern const s32 * const anim_0296[];
-extern const s32 * const anim_0298[];
-extern const s32 * const anim_0299[];
-extern const s32 * const anim_0300[];
-extern const s32 * const anim_0301[];
-extern const s32 * const anim_0302[];
-extern const s32 * const anim_0303[];
-extern const s32 * const anim_0304[];
-extern const s32 * const anim_0305[];
-extern const s32 * const anim_0306[];
-extern const s32 * const anim_0307[];
-extern const s32 * const anim_0309[];
-extern const s32 * const anim_0310[];
-extern const s32 * const anim_0311[];
-extern const s32 * const anim_0312[];
-extern const s32 * const anim_0313[];
-extern const s32 * const anim_0314[];
+extern const s32 * const kAnimScript0282[];
+extern const s32 * const kAnimScript0283[];
+extern const s32 * const kAnimScript0284[];
+extern const s32 * const kAnimScript0285[];
+extern const s32 * const kAnimScript0288[];
+extern const s32 * const kAnimScript0290[];
+extern const s32 * const kAnimScript0292[];
+extern const s32 * const kAnimScript0293[];
+extern const s32 * const kAnimScript0294[];
+extern const s32 * const kAnimScript0296[];
+extern const s32 * const kAnimScript0298[];
+extern const s32 * const kAnimScript0299[];
+extern const s32 * const kAnimScript0300[];
+extern const s32 * const kAnimScript0301[];
+extern const s32 * const kAnimScript0302[];
+extern const s32 * const kAnimScript0303[];
+extern const s32 * const kAnimScript0304[];
+extern const s32 * const kAnimScript0305[];
+extern const s32 * const kAnimScript0306[];
+extern const s32 * const kAnimScript0307[];
+extern const s32 * const kAnimScript0309[];
+extern const s32 * const kAnimScript0310[];
+extern const s32 * const kAnimScript0311[];
+extern const s32 * const kAnimScript0312[];
+extern const s32 * const kAnimScript0313[];
+extern const s32 * const kAnimScript0314[];
 extern const s32 * const anim_0315[];
-extern const s32 * const anim_0316[];
-extern const s32 * const anim_0317[];
+extern const s32 * const kAnimScript0316[];
+extern const s32 * const kAnimScript0317[];
 extern const s32 * const anim_0318[];
-extern const s32 * const anim_0319[];
-extern const s32 * const anim_0320[];
-extern const s32 * const anim_0321[];
-extern const s32 * const anim_0324[];
-extern const s32 * const anim_0325[];
-extern const s32 * const anim_0326[];
-extern const s32 * const anim_0327[];
-extern const s32 * const anim_0328[];
-extern const s32 * const anim_0329[];
-extern const s32 * const anim_0330[];
-extern const s32 * const anim_0331[];
-extern const s32 * const anim_0332[];
-extern const s32 * const anim_0333[];
-extern const s32 * const anim_0334[];
-extern const s32 * const anim_0335[];
-extern const s32 * const anim_0336[];
-extern const s32 * const anim_0337[];
-extern const s32 * const anim_0338[];
-extern const s32 * const anim_0339[];
-extern const s32 * const anim_0340[];
-extern const s32 * const anim_0341[];
-extern const s32 * const anim_0342[];
-extern const s32 * const anim_0343[];
-extern const s32 * const anim_0344[];
-extern const s32 * const anim_0345[];
-extern const s32 * const anim_0346[];
-extern const s32 * const anim_0347[];
-extern const s32 * const anim_0348[];
-extern const s32 * const anim_0349[];
-extern const s32 * const anim_0350[];
-extern const s32 * const anim_0351[];
-extern const s32 * const anim_0352[];
-extern const s32 * const anim_0355[];
-extern const s32 * const anim_0356[];
-extern const s32 * const anim_0357[];
-extern const s32 * const anim_0358[];
-extern const s32 * const anim_0359[];
-extern const s32 * const anim_0360[];
-extern const s32 * const anim_0361[];
-extern const s32 * const anim_0362[];
-extern const s32 * const anim_0363[];
-extern const s32 * const anim_0364[];
-extern const s32 * const anim_0368[];
-extern const s32 * const anim_0369[];
-extern const s32 * const anim_0379[];
-extern const s32 * const anim_0382[];
-extern const s32 * const anim_0383[];
-extern const s32 * const anim_0393[];
-extern const s32 * const anim_0394[];
-extern const s32 * const anim_0395[];
-extern const s32 * const anim_0396[];
-extern const s32 * const anim_0397[];
-extern const s32 * const anim_0411[];
+extern const s32 * const kAnimScript0319[];
+extern const s32 * const kAnimScript0320[];
+extern const s32 * const kAnimScript0321[];
+extern const s32 * const kAnimScript0324[];
+extern const s32 * const kAnimScript0325[];
+extern const s32 * const kAnimScript0326[];
+extern const s32 * const kAnimScript0327[];
+extern const s32 * const kAnimScript0328[];
+extern const s32 * const kAnimScript0329[];
+extern const s32 * const kAnimScript0330[];
+extern const s32 * const kAnimScript0331[];
+extern const s32 * const kAnimScript0332[];
+extern const s32 * const kAnimScript0333[];
+extern const s32 * const kAnimScript0334[];
+extern const s32 * const kAnimScript0335[];
+extern const s32 * const kAnimScript0336[];
+extern const s32 * const kAnimScript0337[];
+extern const s32 * const kAnimScript0338[];
+extern const s32 * const kAnimScript0339[];
+extern const s32 * const kAnimScript0340[];
+extern const s32 * const kAnimScript0341[];
+extern const s32 * const kAnimScript0342[];
+extern const s32 * const kAnimScript0343[];
+extern const s32 * const kAnimScript0344[];
+extern const s32 * const kAnimScript0345[];
+extern const s32 * const kAnimScript0346[];
+extern const s32 * const kAnimScript0347[];
+extern const s32 * const kAnimScript0348[];
+extern const s32 * const kAnimScript0349[];
+extern const s32 * const kAnimScript0350[];
+extern const s32 * const kAnimScript0351[];
+extern const s32 * const kAnimScript0352[];
+extern const s32 * const kAnimScript0355[];
+extern const s32 * const kAnimScript0356[];
+extern const s32 * const kAnimScript0357[];
+extern const s32 * const kAnimScript0358[];
+extern const s32 * const kAnimScript0359[];
+extern const s32 * const kAnimScript0360[];
+extern const s32 * const kAnimScript0361[];
+extern const s32 * const kAnimScript0362[];
+extern const s32 * const kAnimScript0363[];
+extern const s32 * const kAnimScript0364[];
+extern const s32 * const kAnimScript0368[];
+extern const s32 * const kAnimScript0369[];
+extern const s32 * const kAnimScript0379[];
+extern const s32 * const kAnimScript0382[];
+extern const s32 * const kAnimScript0383[];
+extern const s32 * const kAnimScript0393[];
+extern const s32 * const kAnimScript0394[];
+extern const s32 * const kAnimScript0395[];
+extern const s32 * const kAnimScript0396[];
+extern const s32 * const kAnimScript0397[];
+extern const s32 * const kAnimScript0411[];
 extern const s32 * const anim_0412[];
-extern const s32 * const anim_0413[];
+extern const s32 * const kAnimScript0413[];
 extern const s32 * const anim_0414[];
-extern const s32 * const anim_0415[];
+extern const s32 * const kAnimScript0415[];
 extern const s32 * const anim_0416[];
-extern const s32 * const anim_0420[];
-extern const s32 * const anim_0421[];
-extern const s32 * const anim_0422[];
-extern const s32 * const anim_0424[];
-extern const s32 * const anim_0425[];
-extern const s32 * const anim_0426[];
-extern const s32 * const anim_0427[];
-extern const s32 * const anim_0428[];
-extern const s32 * const anim_0429[];
-extern const s32 * const anim_0430[];
-extern const s32 * const anim_0431[];
-extern const s32 * const anim_0432[];
-extern const s32 * const anim_0433[];
-extern const s32 * const anim_0434[];
-extern const s32 * const anim_0435[];
+extern const s32 * const kAnimScript0420[];
+extern const s32 * const kAnimScript0421[];
+extern const s32 * const kAnimScript0422[];
+extern const s32 * const kAnimScript0424[];
+extern const s32 * const kAnimScript0425[];
+extern const s32 * const kAnimScript0426[];
+extern const s32 * const kAnimScript0427[];
+extern const s32 * const kAnimScript0428[];
+extern const s32 * const kAnimScript0429[];
+extern const s32 * const kAnimScript0430[];
+extern const s32 * const kAnimScript0431[];
+extern const s32 * const kAnimScript0432[];
+extern const s32 * const kAnimScript0433[];
+extern const s32 * const kAnimScript0434[];
+extern const s32 * const kAnimScript0435[];
 extern const s32 * const anim_0436[];
-extern const s32 * const anim_0437[];
+extern const s32 * const kAnimScript0437[];
 extern const s32 * const anim_0438[];
-extern const s32 * const anim_0445[];
-extern const s32 * const anim_0446[];
-extern const s32 * const anim_0447[];
-extern const s32 * const anim_0448[];
-extern const s32 * const anim_0451[];
-extern const s32 * const anim_0453[];
-extern const s32 * const anim_0455[];
-extern const s32 * const anim_0456[];
-extern const s32 * const anim_0457[];
-extern const s32 * const anim_0459[];
-extern const s32 * const anim_0461[];
-extern const s32 * const anim_0462[];
-extern const s32 * const anim_0463[];
-extern const s32 * const anim_0464[];
-extern const s32 * const anim_0465[];
-extern const s32 * const anim_0466[];
-extern const s32 * const anim_0467[];
-extern const s32 * const anim_0468[];
-extern const s32 * const anim_0469[];
-extern const s32 * const anim_0470[];
-extern const s32 * const anim_0472[];
-extern const s32 * const anim_0473[];
-extern const s32 * const anim_0474[];
-extern const s32 * const anim_0475[];
-extern const s32 * const anim_0476[];
-extern const s32 * const anim_0477[];
-extern const s32 * const anim_0478[];
-extern const s32 * const anim_0479[];
-extern const s32 * const anim_0480[];
+extern const s32 * const kAnimScript0445[];
+extern const s32 * const kAnimScript0446[];
+extern const s32 * const kAnimScript0447[];
+extern const s32 * const kAnimScript0448[];
+extern const s32 * const kAnimScript0451[];
+extern const s32 * const kAnimScript0453[];
+extern const s32 * const kAnimScript0455[];
+extern const s32 * const kAnimScript0456[];
+extern const s32 * const kAnimScript0457[];
+extern const s32 * const kAnimScript0459[];
+extern const s32 * const kAnimScript0461[];
+extern const s32 * const kAnimScript0462[];
+extern const s32 * const kAnimScript0463[];
+extern const s32 * const kAnimScript0464[];
+extern const s32 * const kAnimScript0465[];
+extern const s32 * const kAnimScript0466[];
+extern const s32 * const kAnimScript0467[];
+extern const s32 * const kAnimScript0468[];
+extern const s32 * const kAnimScript0469[];
+extern const s32 * const kAnimScript0470[];
+extern const s32 * const kAnimScript0472[];
+extern const s32 * const kAnimScript0473[];
+extern const s32 * const kAnimScript0474[];
+extern const s32 * const kAnimScript0475[];
+extern const s32 * const kAnimScript0476[];
+extern const s32 * const kAnimScript0477[];
+extern const s32 * const kAnimScript0478[];
+extern const s32 * const kAnimScript0479[];
+extern const s32 * const kAnimScript0480[];
 extern const s32 * const anim_0481[];
-extern const s32 * const anim_0482[];
-extern const s32 * const anim_0483[];
-extern const s32 * const anim_0484[];
-extern const s32 * const anim_0487[];
-extern const s32 * const anim_0488[];
-extern const s32 * const anim_0489[];
-extern const s32 * const anim_0490[];
-extern const s32 * const anim_0491[];
-extern const s32 * const anim_0492[];
-extern const s32 * const anim_0493[];
-extern const s32 * const anim_0494[];
-extern const s32 * const anim_0495[];
-extern const s32 * const anim_0496[];
-extern const s32 * const anim_0497[];
-extern const s32 * const anim_0498[];
-extern const s32 * const anim_0499[];
-extern const s32 * const anim_0500[];
-extern const s32 * const anim_0501[];
-extern const s32 * const anim_0502[];
-extern const s32 * const anim_0503[];
-extern const s32 * const anim_0504[];
-extern const s32 * const anim_0505[];
-extern const s32 * const anim_0506[];
-extern const s32 * const anim_0507[];
-extern const s32 * const anim_0508[];
-extern const s32 * const anim_0509[];
-extern const s32 * const anim_0510[];
-extern const s32 * const anim_0511[];
-extern const s32 * const anim_0512[];
-extern const s32 * const anim_0513[];
-extern const s32 * const anim_0514[];
-extern const s32 * const anim_0515[];
-extern const s32 * const anim_0516[];
-extern const s32 * const anim_0517[];
-extern const s32 * const anim_0518[];
-extern const s32 * const anim_0520[];
-extern const s32 * const anim_0522[];
-extern const s32 * const anim_0523[];
-extern const s32 * const anim_0524[];
-extern const s32 * const anim_0525[];
-extern const s32 * const anim_0526[];
-extern const s32 * const anim_0527[];
-extern const s32 * const anim_0531[];
-extern const s32 * const anim_0543[];
-extern const s32 * const anim_0544[];
-extern const s32 * const anim_0545[];
-extern const s32 * const anim_0546[];
-extern const s32 * const anim_0564[];
-extern const s32 * const anim_0565[];
-extern const s32 * const anim_0566[];
-extern const s32 * const anim_0567[];
-extern const s32 * const anim_0569[];
-extern const s32 * const anim_0570[];
-extern const s32 * const anim_0571[];
-extern const s32 * const anim_0572[];
+extern const s32 * const kAnimScript0482[];
+extern const s32 * const kAnimScript0483[];
+extern const s32 * const kAnimScript0484[];
+extern const s32 * const kAnimScript0487[];
+extern const s32 * const kAnimScript0488[];
+extern const s32 * const kAnimScript0489[];
+extern const s32 * const kAnimScript0490[];
+extern const s32 * const kAnimScript0491[];
+extern const s32 * const kAnimScript0492[];
+extern const s32 * const kAnimScript0493[];
+extern const s32 * const kAnimScript0494[];
+extern const s32 * const kAnimScript0495[];
+extern const s32 * const kAnimScript0496[];
+extern const s32 * const kAnimScript0497[];
+extern const s32 * const kAnimScript0498[];
+extern const s32 * const kAnimScript0499[];
+extern const s32 * const kAnimScript0500[];
+extern const s32 * const kAnimScript0501[];
+extern const s32 * const kAnimScript0502[];
+extern const s32 * const kAnimScript0503[];
+extern const s32 * const kAnimScript0504[];
+extern const s32 * const kAnimScript0505[];
+extern const s32 * const kAnimScript0506[];
+extern const s32 * const kAnimScript0507[];
+extern const s32 * const kAnimScript0508[];
+extern const s32 * const kAnimScript0509[];
+extern const s32 * const kAnimScript0510[];
+extern const s32 * const kAnimScript0511[];
+extern const s32 * const kAnimScript0512[];
+extern const s32 * const kAnimScript0513[];
+extern const s32 * const kAnimScript0514[];
+extern const s32 * const kAnimScript0515[];
+extern const s32 * const kAnimScript0516[];
+extern const s32 * const kAnimScript0517[];
+extern const s32 * const kAnimScript0518[];
+extern const s32 * const kAnimScript0520[];
+extern const s32 * const kAnimScript0522[];
+extern const s32 * const kAnimScript0523[];
+extern const s32 * const kAnimScript0524[];
+extern const s32 * const kAnimScript0525[];
+extern const s32 * const kAnimScript0526[];
+extern const s32 * const kAnimScript0527[];
+extern const s32 * const kAnimScript0531[];
+extern const s32 * const kAnimScript0543[];
+extern const s32 * const kAnimScript0544[];
+extern const s32 * const kAnimScript0545[];
+extern const s32 * const kAnimScript0546[];
+extern const s32 * const kAnimScript0564[];
+extern const s32 * const kAnimScript0565[];
+extern const s32 * const kAnimScript0566[];
+extern const s32 * const kAnimScript0567[];
+extern const s32 * const kAnimScript0569[];
+extern const s32 * const kAnimScript0570[];
+extern const s32 * const kAnimScript0571[];
+extern const s32 * const kAnimScript0572[];
 extern const s32 * const anim_0574[];
 extern const s32 * const anim_0575[];
-extern const s32 * const anim_0578[];
-extern const s32 * const anim_0580[];
-extern const s32 * const anim_0581[];
-extern const s32 * const anim_0582[];
-extern const s32 * const anim_0587[];
-extern const s32 * const anim_0588[];
-extern const s32 * const anim_0589[];
-extern const s32 * const anim_0590[];
-extern const s32 * const anim_0591[];
-extern const s32 * const anim_0592[];
-extern const s32 * const anim_0597[];
-extern const s32 * const anim_0598[];
+extern const s32 * const kAnimScript0578[];
+extern const s32 * const kAnimScript0580[];
+extern const s32 * const kAnimScript0581[];
+extern const s32 * const kAnimScript0582[];
+extern const s32 * const kAnimScript0587[];
+extern const s32 * const kAnimScript0588[];
+extern const s32 * const kAnimScript0589[];
+extern const s32 * const kAnimScript0590[];
+extern const s32 * const kAnimScript0591[];
+extern const s32 * const kAnimScript0592[];
+extern const s32 * const kAnimScript0597[];
+extern const s32 * const kAnimScript0598[];
 extern const s32 * const anim_0599[];
-extern const s32 * const anim_0600[];
+extern const s32 * const kAnimScript0600[];
 extern const s32 * const anim_0601[];
-extern const s32 * const anim_0608[];
-extern const s32 * const anim_0609[];
-extern const s32 * const anim_0610[];
-extern const s32 * const anim_0611[];
-extern const s32 * const anim_0614[];
-extern const s32 * const anim_0616[];
-extern const s32 * const anim_0618[];
-extern const s32 * const anim_0619[];
-extern const s32 * const anim_0620[];
-extern const s32 * const anim_0622[];
-extern const s32 * const anim_0624[];
-extern const s32 * const anim_0625[];
-extern const s32 * const anim_0626[];
-extern const s32 * const anim_0627[];
-extern const s32 * const anim_0628[];
-extern const s32 * const anim_0629[];
-extern const s32 * const anim_0630[];
-extern const s32 * const anim_0631[];
-extern const s32 * const anim_0632[];
-extern const s32 * const anim_0633[];
-extern const s32 * const anim_0635[];
-extern const s32 * const anim_0636[];
-extern const s32 * const anim_0637[];
-extern const s32 * const anim_0638[];
-extern const s32 * const anim_0639[];
-extern const s32 * const anim_0640[];
+extern const s32 * const kAnimScript0608[];
+extern const s32 * const kAnimScript0609[];
+extern const s32 * const kAnimScript0610[];
+extern const s32 * const kAnimScript0611[];
+extern const s32 * const kAnimScript0614[];
+extern const s32 * const kAnimScript0616[];
+extern const s32 * const kAnimScript0618[];
+extern const s32 * const kAnimScript0619[];
+extern const s32 * const kAnimScript0620[];
+extern const s32 * const kAnimScript0622[];
+extern const s32 * const kAnimScript0624[];
+extern const s32 * const kAnimScript0625[];
+extern const s32 * const kAnimScript0626[];
+extern const s32 * const kAnimScript0627[];
+extern const s32 * const kAnimScript0628[];
+extern const s32 * const kAnimScript0629[];
+extern const s32 * const kAnimScript0630[];
+extern const s32 * const kAnimScript0631[];
+extern const s32 * const kAnimScript0632[];
+extern const s32 * const kAnimScript0633[];
+extern const s32 * const kAnimScript0635[];
+extern const s32 * const kAnimScript0636[];
+extern const s32 * const kAnimScript0637[];
+extern const s32 * const kAnimScript0638[];
+extern const s32 * const kAnimScript0639[];
+extern const s32 * const kAnimScript0640[];
 extern const s32 * const anim_0641[];
-extern const s32 * const anim_0642[];
-extern const s32 * const anim_0643[];
+extern const s32 * const kAnimScript0642[];
+extern const s32 * const kAnimScript0643[];
 extern const s32 * const anim_0644[];
-extern const s32 * const anim_0645[];
-extern const s32 * const anim_0646[];
-extern const s32 * const anim_0647[];
-extern const s32 * const anim_0650[];
-extern const s32 * const anim_0651[];
-extern const s32 * const anim_0652[];
-extern const s32 * const anim_0653[];
-extern const s32 * const anim_0654[];
-extern const s32 * const anim_0655[];
-extern const s32 * const anim_0656[];
-extern const s32 * const anim_0657[];
-extern const s32 * const anim_0658[];
-extern const s32 * const anim_0659[];
-extern const s32 * const anim_0660[];
-extern const s32 * const anim_0661[];
-extern const s32 * const anim_0662[];
-extern const s32 * const anim_0663[];
-extern const s32 * const anim_0664[];
-extern const s32 * const anim_0665[];
-extern const s32 * const anim_0666[];
-extern const s32 * const anim_0667[];
-extern const s32 * const anim_0668[];
-extern const s32 * const anim_0669[];
-extern const s32 * const anim_0670[];
-extern const s32 * const anim_0671[];
-extern const s32 * const anim_0672[];
-extern const s32 * const anim_0673[];
-extern const s32 * const anim_0674[];
-extern const s32 * const anim_0675[];
-extern const s32 * const anim_0676[];
-extern const s32 * const anim_0677[];
-extern const s32 * const anim_0681[];
-extern const s32 * const anim_0683[];
-extern const s32 * const anim_0685[];
-extern const s32 * const anim_0686[];
-extern const s32 * const anim_0687[];
-extern const s32 * const anim_0688[];
-extern const s32 * const anim_0689[];
-extern const s32 * const anim_0690[];
-extern const s32 * const anim_0695[];
-extern const s32 * const anim_0696[];
-extern const s32 * const anim_0700[];
-extern const s32 * const anim_0701[];
-extern const s32 * const anim_0702[];
+extern const s32 * const kAnimScript0645[];
+extern const s32 * const kAnimScript0646[];
+extern const s32 * const kAnimScript0647[];
+extern const s32 * const kAnimScript0650[];
+extern const s32 * const kAnimScript0651[];
+extern const s32 * const kAnimScript0652[];
+extern const s32 * const kAnimScript0653[];
+extern const s32 * const kAnimScript0654[];
+extern const s32 * const kAnimScript0655[];
+extern const s32 * const kAnimScript0656[];
+extern const s32 * const kAnimScript0657[];
+extern const s32 * const kAnimScript0658[];
+extern const s32 * const kAnimScript0659[];
+extern const s32 * const kAnimScript0660[];
+extern const s32 * const kAnimScript0661[];
+extern const s32 * const kAnimScript0662[];
+extern const s32 * const kAnimScript0663[];
+extern const s32 * const kAnimScript0664[];
+extern const s32 * const kAnimScript0665[];
+extern const s32 * const kAnimScript0666[];
+extern const s32 * const kAnimScript0667[];
+extern const s32 * const kAnimScript0668[];
+extern const s32 * const kAnimScript0669[];
+extern const s32 * const kAnimScript0670[];
+extern const s32 * const kAnimScript0671[];
+extern const s32 * const kAnimScript0672[];
+extern const s32 * const kAnimScript0673[];
+extern const s32 * const kAnimScript0674[];
+extern const s32 * const kAnimScript0675[];
+extern const s32 * const kAnimScript0676[];
+extern const s32 * const kAnimScript0677[];
+extern const s32 * const kAnimScript0681[];
+extern const s32 * const kAnimScript0683[];
+extern const s32 * const kAnimScript0685[];
+extern const s32 * const kAnimScript0686[];
+extern const s32 * const kAnimScript0687[];
+extern const s32 * const kAnimScript0688[];
+extern const s32 * const kAnimScript0689[];
+extern const s32 * const kAnimScript0690[];
+extern const s32 * const kAnimScript0695[];
+extern const s32 * const kAnimScript0696[];
+extern const s32 * const kAnimScript0700[];
+extern const s32 * const kAnimScript0701[];
+extern const s32 * const kAnimScript0702[];
 extern const s32 * const anim_0703[];
-extern const s32 * const anim_0704[];
-extern const s32 * const anim_0709[];
-extern const s32 * const anim_0725[];
-extern const s32 * const anim_0726[];
-extern const s32 * const anim_0733[];
+extern const s32 * const kAnimScript0704[];
+extern const s32 * const kAnimScript0709[];
+extern const s32 * const kAnimScript0725[];
+extern const s32 * const kAnimScript0726[];
+extern const s32 * const kAnimScript0733[];
 extern const s32 * const anim_0737[];
-extern const s32 * const anim_0738[];
-extern const s32 * const anim_0741[];
-extern const s32 * const anim_0743[];
-extern const s32 * const anim_0744[];
-extern const s32 * const anim_0745[];
-extern const s32 * const anim_0746[];
-extern const s32 * const anim_0747[];
-extern const s32 * const anim_0748[];
-extern const s32 * const anim_0750[];
-extern const s32 * const anim_0751[];
-extern const s32 * const anim_0752[];
-extern const s32 * const anim_0754[];
-extern const s32 * const anim_0755[];
-extern const s32 * const anim_0756[];
-extern const s32 * const anim_0757[];
-extern const s32 * const anim_0758[];
-extern const s32 * const anim_0759[];
-extern const s32 * const anim_0760[];
-extern const s32 * const anim_0761[];
+extern const s32 * const kAnimScript0738[];
+extern const s32 * const kAnimScript0741[];
+extern const s32 * const kAnimScript0743[];
+extern const s32 * const kAnimScript0744[];
+extern const s32 * const kAnimScript0745[];
+extern const s32 * const kAnimScript0746[];
+extern const s32 * const kAnimScript0747[];
+extern const s32 * const kAnimScript0748[];
+extern const s32 * const kAnimScript0750[];
+extern const s32 * const kAnimScript0751[];
+extern const s32 * const kAnimScript0752[];
+extern const s32 * const kAnimScript0754[];
+extern const s32 * const kAnimScript0755[];
+extern const s32 * const kAnimScript0756[];
+extern const s32 * const kAnimScript0757[];
+extern const s32 * const kAnimScript0758[];
+extern const s32 * const kAnimScript0759[];
+extern const s32 * const kAnimScript0760[];
+extern const s32 * const kAnimScript0761[];
 extern const s32 * const anim_0762[];
-extern const s32 * const anim_0763[];
+extern const s32 * const kAnimScript0763[];
 extern const s32 * const anim_0764[];
 extern const s32 * const anim_0766[];
-extern const s32 * const anim_0771[];
-extern const s32 * const anim_0772[];
-extern const s32 * const anim_0773[];
-extern const s32 * const anim_0774[];
-extern const s32 * const anim_0777[];
-extern const s32 * const anim_0779[];
-extern const s32 * const anim_0781[];
-extern const s32 * const anim_0782[];
-extern const s32 * const anim_0783[];
-extern const s32 * const anim_0785[];
-extern const s32 * const anim_0787[];
-extern const s32 * const anim_0788[];
-extern const s32 * const anim_0789[];
-extern const s32 * const anim_0790[];
-extern const s32 * const anim_0791[];
-extern const s32 * const anim_0792[];
-extern const s32 * const anim_0793[];
-extern const s32 * const anim_0794[];
-extern const s32 * const anim_0795[];
-extern const s32 * const anim_0796[];
-extern const s32 * const anim_0798[];
-extern const s32 * const anim_0799[];
-extern const s32 * const anim_0800[];
-extern const s32 * const anim_0801[];
-extern const s32 * const anim_0802[];
-extern const s32 * const anim_0803[];
+extern const s32 * const kAnimScript0771[];
+extern const s32 * const kAnimScript0772[];
+extern const s32 * const kAnimScript0773[];
+extern const s32 * const kAnimScript0774[];
+extern const s32 * const kAnimScript0777[];
+extern const s32 * const kAnimScript0779[];
+extern const s32 * const kAnimScript0781[];
+extern const s32 * const kAnimScript0782[];
+extern const s32 * const kAnimScript0783[];
+extern const s32 * const kAnimScript0785[];
+extern const s32 * const kAnimScript0787[];
+extern const s32 * const kAnimScript0788[];
+extern const s32 * const kAnimScript0789[];
+extern const s32 * const kAnimScript0790[];
+extern const s32 * const kAnimScript0791[];
+extern const s32 * const kAnimScript0792[];
+extern const s32 * const kAnimScript0793[];
+extern const s32 * const kAnimScript0794[];
+extern const s32 * const kAnimScript0795[];
+extern const s32 * const kAnimScript0796[];
+extern const s32 * const kAnimScript0798[];
+extern const s32 * const kAnimScript0799[];
+extern const s32 * const kAnimScript0800[];
+extern const s32 * const kAnimScript0801[];
+extern const s32 * const kAnimScript0802[];
+extern const s32 * const kAnimScript0803[];
 extern const s32 * const anim_0804[];
-extern const s32 * const anim_0805[];
-extern const s32 * const anim_0806[];
+extern const s32 * const kAnimScript0805[];
+extern const s32 * const kAnimScript0806[];
 extern const s32 * const anim_0807[];
-extern const s32 * const anim_0808[];
-extern const s32 * const anim_0809[];
-extern const s32 * const anim_0810[];
-extern const s32 * const anim_0813[];
-extern const s32 * const anim_0814[];
-extern const s32 * const anim_0815[];
-extern const s32 * const anim_0816[];
-extern const s32 * const anim_0817[];
-extern const s32 * const anim_0818[];
-extern const s32 * const anim_0819[];
-extern const s32 * const anim_0820[];
-extern const s32 * const anim_0821[];
-extern const s32 * const anim_0822[];
-extern const s32 * const anim_0823[];
-extern const s32 * const anim_0824[];
-extern const s32 * const anim_0825[];
-extern const s32 * const anim_0826[];
-extern const s32 * const anim_0827[];
-extern const s32 * const anim_0828[];
-extern const s32 * const anim_0829[];
-extern const s32 * const anim_0830[];
-extern const s32 * const anim_0831[];
-extern const s32 * const anim_0832[];
-extern const s32 * const anim_0833[];
-extern const s32 * const anim_0834[];
-extern const s32 * const anim_0835[];
-extern const s32 * const anim_0836[];
-extern const s32 * const anim_0837[];
-extern const s32 * const anim_0838[];
-extern const s32 * const anim_0839[];
-extern const s32 * const anim_0840[];
-extern const s32 * const anim_0841[];
-extern const s32 * const anim_0842[];
-extern const s32 * const anim_0843[];
-extern const s32 * const anim_0844[];
-extern const s32 * const anim_0845[];
-extern const s32 * const anim_0846[];
-extern const s32 * const anim_0847[];
-extern const s32 * const anim_0848[];
-extern const s32 * const anim_0849[];
-extern const s32 * const anim_0850[];
-extern const s32 * const anim_0851[];
-extern const s32 * const anim_0852[];
-extern const s32 * const anim_0853[];
-extern const s32 * const anim_0854[];
-extern const s32 * const anim_0855[];
-extern const s32 * const anim_0856[];
-extern const s32 * const anim_0857[];
-extern const s32 * const anim_0858[];
-extern const s32 * const anim_0859[];
-extern const s32 * const anim_0860[];
-extern const s32 * const anim_0861[];
-extern const s32 * const anim_0862[];
-extern const s32 * const anim_0863[];
-extern const s32 * const anim_0864[];
-extern const s32 * const anim_0865[];
-extern const s32 * const anim_0866[];
-extern const s32 * const anim_0867[];
-extern const s32 * const anim_0868[];
-extern const s32 * const anim_0869[];
-extern const s32 * const anim_0870[];
-extern const s32 * const anim_0871[];
-extern const s32 * const anim_0872[];
-extern const s32 * const anim_0873[];
-extern const s32 * const anim_0874[];
-extern const s32 * const anim_0875[];
-extern const s32 * const anim_0876[];
-extern const s32 * const anim_0877[];
-extern const s32 * const anim_0878[];
-extern const s32 * const anim_0879[];
-extern const s32 * const anim_0880[];
-extern const s32 * const anim_0881[];
-extern const s32 * const anim_0882[];
-extern const s32 * const anim_0883[];
-extern const s32 * const anim_0884[];
-extern const s32 * const anim_0885[];
-extern const s32 * const anim_0886[];
-extern const s32 * const anim_0887[];
-extern const s32 * const anim_0888[];
-extern const s32 * const anim_0889[];
-extern const s32 * const anim_0890[];
-extern const s32 * const anim_0891[];
-extern const s32 * const anim_0892[];
-extern const s32 * const anim_0893[];
-extern const s32 * const anim_0894[];
-extern const s32 * const anim_0895[];
-extern const s32 * const anim_0896[];
-extern const s32 * const anim_0897[];
-extern const s32 * const anim_0898[];
-extern const s32 * const anim_0899[];
-extern const s32 * const anim_0900[];
-extern const s32 * const anim_0901[];
-extern const s32 * const anim_0902[];
-extern const s32 * const anim_0903[];
-extern const s32 * const anim_0904[];
-extern const s32 * const anim_0905[];
-extern const s32 * const anim_0906[];
-extern const s32 * const anim_0907[];
-extern const s32 * const anim_0908[];
-extern const s32 * const anim_0909[];
-extern const s32 * const anim_0910[];
-extern const s32 * const anim_0911[];
-extern const s32 * const anim_0912[];
-extern const s32 * const anim_0913[];
-extern const s32 * const anim_0914[];
-extern const s32 * const anim_0915[];
-extern const s32 * const anim_0916[];
-extern const s32 * const anim_0917[];
-extern const s32 * const anim_0918[];
-extern const s32 * const anim_0919[];
-extern const s32 * const anim_0920[];
-extern const s32 * const anim_0921[];
-extern const s32 * const anim_0922[];
-extern const s32 * const anim_0923[];
-extern const s32 * const anim_0924[];
-extern const s32 * const anim_0925[];
-extern const s32 * const anim_0926[];
-extern const s32 * const anim_0927[];
-extern const s32 * const anim_0928[];
-extern const s32 * const anim_0929[];
-extern const s32 * const anim_0930[];
-extern const s32 * const anim_0931[];
-extern const s32 * const anim_0932[];
-extern const s32 * const anim_0933[];
-extern const s32 * const anim_0934[];
-extern const s32 * const anim_0935[];
-extern const s32 * const anim_0936[];
-extern const s32 * const anim_0937[];
-extern const s32 * const anim_0938[];
-extern const s32 * const anim_0939[];
-extern const s32 * const anim_0940[];
-extern const s32 * const anim_0941[];
-extern const s32 * const anim_0942[];
-extern const s32 * const anim_0943[];
-extern const s32 * const anim_0944[];
-extern const s32 * const anim_0945[];
-extern const s32 * const anim_0946[];
-extern const s32 * const anim_0947[];
-extern const s32 * const anim_0948[];
-extern const s32 * const anim_0949[];
-extern const s32 * const anim_0950[];
-extern const s32 * const anim_0951[];
-extern const s32 * const anim_0952[];
-extern const s32 * const anim_0953[];
-extern const s32 * const anim_0954[];
-extern const s32 * const anim_0955[];
-extern const s32 * const anim_0956[];
-extern const s32 * const anim_0957[];
-extern const s32 * const anim_0958[];
-extern const s32 * const anim_0959[];
-extern const s32 * const anim_0960[];
-extern const s32 * const anim_0961[];
-extern const s32 * const anim_0962[];
-extern const s32 * const anim_0963[];
-extern const s32 * const anim_0964[];
-extern const s32 * const anim_0965[];
-extern const s32 * const anim_0966[];
-extern const s32 * const anim_0967[];
-extern const s32 * const anim_0968[];
-extern const s32 * const anim_0969[];
-extern const s32 * const anim_0970[];
-extern const s32 * const anim_0971[];
-extern const s32 * const anim_0972[];
-extern const s32 * const anim_0973[];
-extern const s32 * const anim_0974[];
-extern const s32 * const anim_0975[];
-extern const s32 * const anim_0976[];
-extern const s32 * const anim_0977[];
-extern const s32 * const anim_0978[];
-extern const s32 * const anim_0979[];
-extern const s32 * const anim_0980[];
-extern const s32 * const anim_0981[];
-extern const s32 * const anim_0982[];
-extern const s32 * const anim_0983[];
-extern const s32 * const anim_0984[];
-extern const s32 * const anim_0985[];
-extern const s32 * const anim_0986[];
-extern const s32 * const anim_0987[];
-extern const s32 * const anim_0988[];
-extern const s32 * const anim_0989[];
-extern const s32 * const anim_0990[];
-extern const s32 * const anim_0991[];
-extern const s32 * const anim_0992[];
+extern const s32 * const kAnimScript0808[];
+extern const s32 * const kAnimScript0809[];
+extern const s32 * const kAnimScript0810[];
+extern const s32 * const kAnimScript0813[];
+extern const s32 * const kAnimScript0814[];
+extern const s32 * const kAnimScript0815[];
+extern const s32 * const kAnimScript0816[];
+extern const s32 * const kAnimScript0817[];
+extern const s32 * const kAnimScript0818[];
+extern const s32 * const kAnimScript0819[];
+extern const s32 * const kAnimScript0820[];
+extern const s32 * const kAnimScript0821[];
+extern const s32 * const kAnimScript0822[];
+extern const s32 * const kAnimScript0823[];
+extern const s32 * const kAnimScript0824[];
+extern const s32 * const kAnimScript0825[];
+extern const s32 * const kAnimScript0826[];
+extern const s32 * const kAnimScript0827[];
+extern const s32 * const kAnimScript0828[];
+extern const s32 * const kAnimScript0829[];
+extern const s32 * const kAnimScript0830[];
+extern const s32 * const kAnimScript0831[];
+extern const s32 * const kAnimScript0832[];
+extern const s32 * const kAnimScript0833[];
+extern const s32 * const kAnimScript0834[];
+extern const s32 * const kAnimScript0835[];
+extern const s32 * const kAnimScript0836[];
+extern const s32 * const kAnimScript0837[];
+extern const s32 * const kAnimScript0838[];
+extern const s32 * const kAnimScript0839[];
+extern const s32 * const kAnimScript0840[];
+extern const s32 * const kAnimScript0841[];
+extern const s32 * const kAnimScript0842[];
+extern const s32 * const kAnimScript0843[];
+extern const s32 * const kAnimScript0844[];
+extern const s32 * const kAnimScript0845[];
+extern const s32 * const kAnimScript0846[];
+extern const s32 * const kAnimScript0847[];
+extern const s32 * const kAnimScript0848[];
+extern const s32 * const kAnimScript0849[];
+extern const s32 * const kAnimScript0850[];
+extern const s32 * const kAnimScript0851[];
+extern const s32 * const kAnimScript0852[];
+extern const s32 * const kAnimScript0853[];
+extern const s32 * const kAnimScript0854[];
+extern const s32 * const kAnimScript0855[];
+extern const s32 * const kAnimScript0856[];
+extern const s32 * const kAnimScript0857[];
+extern const s32 * const kAnimScript0858[];
+extern const s32 * const kAnimScript0859[];
+extern const s32 * const kAnimScript0860[];
+extern const s32 * const kAnimScript0861[];
+extern const s32 * const kAnimScript0862[];
+extern const s32 * const kAnimScript0863[];
+extern const s32 * const kAnimScript0864[];
+extern const s32 * const kAnimScript0865[];
+extern const s32 * const kAnimScript0866[];
+extern const s32 * const kAnimScript0867[];
+extern const s32 * const kAnimScript0868[];
+extern const s32 * const kAnimScript0869[];
+extern const s32 * const kAnimScript0870[];
+extern const s32 * const kAnimScript0871[];
+extern const s32 * const kAnimScript0872[];
+extern const s32 * const kAnimScript0873[];
+extern const s32 * const kAnimScript0874[];
+extern const s32 * const kAnimScript0875[];
+extern const s32 * const kAnimScript0876[];
+extern const s32 * const kAnimScript0877[];
+extern const s32 * const kAnimScript0878[];
+extern const s32 * const kAnimScript0879[];
+extern const s32 * const kAnimScript0880[];
+extern const s32 * const kAnimScript0881[];
+extern const s32 * const kAnimScript0882[];
+extern const s32 * const kAnimScript0883[];
+extern const s32 * const kAnimScript0884[];
+extern const s32 * const kAnimScript0885[];
+extern const s32 * const kAnimScript0886[];
+extern const s32 * const kAnimScript0887[];
+extern const s32 * const kAnimScript0888[];
+extern const s32 * const kAnimScript0889[];
+extern const s32 * const kAnimScript0890[];
+extern const s32 * const kAnimScript0891[];
+extern const s32 * const kAnimScript0892[];
+extern const s32 * const kAnimScript0893[];
+extern const s32 * const kAnimScript0894[];
+extern const s32 * const kAnimScript0895[];
+extern const s32 * const kAnimScript0896[];
+extern const s32 * const kAnimScript0897[];
+extern const s32 * const kAnimScript0898[];
+extern const s32 * const kAnimScript0899[];
+extern const s32 * const kAnimScript0900[];
+extern const s32 * const kAnimScript0901[];
+extern const s32 * const kAnimScript0902[];
+extern const s32 * const kAnimScript0903[];
+extern const s32 * const kAnimScript0904[];
+extern const s32 * const kAnimScript0905[];
+extern const s32 * const kAnimScript0906[];
+extern const s32 * const kAnimScript0907[];
+extern const s32 * const kAnimScript0908[];
+extern const s32 * const kAnimScript0909[];
+extern const s32 * const kAnimScript0910[];
+extern const s32 * const kAnimScript0911[];
+extern const s32 * const kAnimScript0912[];
+extern const s32 * const kAnimScript0913[];
+extern const s32 * const kAnimScript0914[];
+extern const s32 * const kAnimScript0915[];
+extern const s32 * const kAnimScript0916[];
+extern const s32 * const kAnimScript0917[];
+extern const s32 * const kAnimScript0918[];
+extern const s32 * const kAnimScript0919[];
+extern const s32 * const kAnimScript0920[];
+extern const s32 * const kAnimScript0921[];
+extern const s32 * const kAnimScript0922[];
+extern const s32 * const kAnimScript0923[];
+extern const s32 * const kAnimScript0924[];
+extern const s32 * const kAnimScript0925[];
+extern const s32 * const kAnimScript0926[];
+extern const s32 * const kAnimScript0927[];
+extern const s32 * const kAnimScript0928[];
+extern const s32 * const kAnimScript0929[];
+extern const s32 * const kAnimScript0930[];
+extern const s32 * const kAnimScript0931[];
+extern const s32 * const kAnimScript0932[];
+extern const s32 * const kAnimScript0933[];
+extern const s32 * const kAnimScript0934[];
+extern const s32 * const kAnimScript0935[];
+extern const s32 * const kAnimScript0936[];
+extern const s32 * const kAnimScript0937[];
+extern const s32 * const kAnimScript0938[];
+extern const s32 * const kAnimScript0939[];
+extern const s32 * const kAnimScript0940[];
+extern const s32 * const kAnimScript0941[];
+extern const s32 * const kAnimScript0942[];
+extern const s32 * const kAnimScript0943[];
+extern const s32 * const kAnimScript0944[];
+extern const s32 * const kAnimScript0945[];
+extern const s32 * const kAnimScript0946[];
+extern const s32 * const kAnimScript0947[];
+extern const s32 * const kAnimScript0948[];
+extern const s32 * const kAnimScript0949[];
+extern const s32 * const kAnimScript0950[];
+extern const s32 * const kAnimScript0951[];
+extern const s32 * const kAnimScript0952[];
+extern const s32 * const kAnimScript0953[];
+extern const s32 * const kAnimScript0954[];
+extern const s32 * const kAnimScript0955[];
+extern const s32 * const kAnimScript0956[];
+extern const s32 * const kAnimScript0957[];
+extern const s32 * const kAnimScript0958[];
+extern const s32 * const kAnimScript0959[];
+extern const s32 * const kAnimScript0960[];
+extern const s32 * const kAnimScript0961[];
+extern const s32 * const kAnimScript0962[];
+extern const s32 * const kAnimScript0963[];
+extern const s32 * const kAnimScript0964[];
+extern const s32 * const kAnimScript0965[];
+extern const s32 * const kAnimScript0966[];
+extern const s32 * const kAnimScript0967[];
+extern const s32 * const kAnimScript0968[];
+extern const s32 * const kAnimScript0969[];
+extern const s32 * const kAnimScript0970[];
+extern const s32 * const kAnimScript0971[];
+extern const s32 * const kAnimScript0972[];
+extern const s32 * const kAnimScript0973[];
+extern const s32 * const kAnimScript0974[];
+extern const s32 * const kAnimScript0975[];
+extern const s32 * const kAnimScript0976[];
+extern const s32 * const kAnimScript0977[];
+extern const s32 * const kAnimScript0978[];
+extern const s32 * const kAnimScript0979[];
+extern const s32 * const kAnimScript0980[];
+extern const s32 * const kAnimScript0981[];
+extern const s32 * const kAnimScript0982[];
+extern const s32 * const kAnimScript0983[];
+extern const s32 * const kAnimScript0984[];
+extern const s32 * const kAnimScript0985[];
+extern const s32 * const kAnimScript0986[];
+extern const s32 * const kAnimScript0987[];
+extern const s32 * const kAnimScript0988[];
+extern const s32 * const kAnimScript0989[];
+extern const s32 * const kAnimScript0990[];
+extern const s32 * const kAnimScript0991[];
+extern const s32 * const kAnimScript0992[];
 extern const s32 * const anim_0993[];
-extern const s32 * const anim_0994[];
-extern const s32 * const anim_0995[];
-extern const s32 * const anim_0996[];
-extern const s32 * const anim_0997[];
-extern const s32 * const anim_0998[];
-extern const s32 * const anim_0999[];
-extern const s32 * const anim_1000[];
-extern const s32 * const anim_1001[];
-extern const s32 * const anim_1002[];
-extern const s32 * const anim_1003[];
-extern const s32 * const anim_1004[];
-extern const s32 * const anim_1005[];
-extern const s32 * const anim_1006[];
-extern const s32 * const anim_1007[];
-extern const s32 * const anim_1008[];
-extern const s32 * const anim_1009[];
-extern const s32 * const anim_1010[];
-extern const s32 * const anim_1011[];
-extern const s32 * const anim_1012[];
-extern const s32 * const anim_1013[];
-extern const s32 * const anim_1014[];
-extern const s32 * const anim_1015[];
-extern const s32 * const anim_1016[];
-extern const s32 * const anim_1017[];
-extern const s32 * const anim_1018[];
-extern const s32 * const anim_1019[];
-extern const s32 * const anim_1020[];
-extern const s32 * const anim_1021[];
-extern const s32 * const anim_1022[];
-extern const s32 * const anim_1023[];
-extern const s32 * const anim_1024[];
-extern const s32 * const anim_1025[];
-extern const s32 * const anim_1026[];
-extern const s32 * const anim_1027[];
-extern const s32 * const anim_1028[];
-extern const s32 * const anim_1029[];
-extern const s32 * const anim_1030[];
-extern const s32 * const anim_1031[];
-extern const s32 * const anim_1032[];
-extern const s32 * const anim_1033[];
-extern const s32 * const anim_1034[];
-extern const s32 * const anim_1035[];
-extern const s32 * const anim_1036[];
+extern const s32 * const kAnimScript0994[];
+extern const s32 * const kAnimScript0995[];
+extern const s32 * const kAnimScript0996[];
+extern const s32 * const kAnimScript0997[];
+extern const s32 * const kAnimScript0998[];
+extern const s32 * const kAnimScript0999[];
+extern const s32 * const kAnimScript1000[];
+extern const s32 * const kAnimScript1001[];
+extern const s32 * const kAnimScript1002[];
+extern const s32 * const kAnimScript1003[];
+extern const s32 * const kAnimScript1004[];
+extern const s32 * const kAnimScript1005[];
+extern const s32 * const kAnimScript1006[];
+extern const s32 * const kAnimScript1007[];
+extern const s32 * const kAnimScript1008[];
+extern const s32 * const kAnimScript1009[];
+extern const s32 * const kAnimScript1010[];
+extern const s32 * const kAnimScript1011[];
+extern const s32 * const kAnimScript1012[];
+extern const s32 * const kAnimScript1013[];
+extern const s32 * const kAnimScript1014[];
+extern const s32 * const kAnimScript1015[];
+extern const s32 * const kAnimScript1016[];
+extern const s32 * const kAnimScript1017[];
+extern const s32 * const kAnimScript1018[];
+extern const s32 * const kAnimScript1019[];
+extern const s32 * const kAnimScript1020[];
+extern const s32 * const kAnimScript1021[];
+extern const s32 * const kAnimScript1022[];
+extern const s32 * const kAnimScript1023[];
+extern const s32 * const kAnimScript1024[];
+extern const s32 * const kAnimScript1025[];
+extern const s32 * const kAnimScript1026[];
+extern const s32 * const kAnimScript1027[];
+extern const s32 * const kAnimScript1028[];
+extern const s32 * const kAnimScript1029[];
+extern const s32 * const kAnimScript1030[];
+extern const s32 * const kAnimScript1031[];
+extern const s32 * const kAnimScript1032[];
+extern const s32 * const kAnimScript1033[];
+extern const s32 * const kAnimScript1034[];
+extern const s32 * const kAnimScript1035[];
+extern const s32 * const kAnimScript1036[];
 extern const s32 * const anim_1037[];
-extern const s32 * const anim_1038[];
-extern const s32 * const anim_1039[];
-extern const s32 * const anim_1040[];
-extern const s32 * const anim_1041[];
-extern const s32 * const anim_1042[];
-extern const s32 * const anim_1043[];
-extern const s32 * const anim_1044[];
-extern const s32 * const anim_1045[];
-extern const s32 * const anim_1046[];
-extern const s32 * const anim_1047[];
-extern const s32 * const anim_1048[];
-extern const s32 * const anim_1049[];
-extern const s32 * const anim_1050[];
-extern const s32 * const anim_1051[];
-extern const s32 * const anim_1052[];
-extern const s32 * const anim_1053[];
-extern const s32 * const anim_1054[];
-extern const s32 * const anim_1055[];
-extern const s32 * const anim_1056[];
-extern const s32 * const anim_1057[];
-extern const s32 * const anim_1058[];
-extern const s32 * const anim_1059[];
-extern const s32 * const anim_1060[];
-extern const s32 * const anim_1061[];
-extern const s32 * const anim_1062[];
-extern const s32 * const anim_1063[];
-extern const s32 * const anim_1064[];
-extern const s32 * const anim_1065[];
-extern const s32 * const anim_1066[];
-extern const s32 * const anim_1067[];
-extern const s32 * const anim_1068[];
-extern const s32 * const anim_1069[];
-extern const s32 * const anim_1070[];
-extern const s32 * const anim_1071[];
-extern const s32 * const anim_1072[];
-extern const s32 * const anim_1073[];
-extern const s32 * const anim_1074[];
-extern const s32 * const anim_1075[];
-extern const s32 * const anim_1076[];
-extern const s32 * const anim_1077[];
-extern const s32 * const anim_1078[];
-extern const s32 * const anim_1079[];
-extern const s32 * const anim_1080[];
-extern const s32 * const anim_1081[];
-extern const s32 * const anim_1082[];
-extern const s32 * const anim_1083[];
-extern const s32 * const anim_1084[];
-extern const s32 * const anim_1085[];
-extern const s32 * const anim_1086[];
-extern const s32 * const anim_1087[];
-extern const s32 * const anim_1088[];
-extern const s32 * const anim_1089[];
-extern const s32 * const anim_1090[];
-extern const s32 * const anim_1091[];
-extern const s32 * const anim_1092[];
-extern const s32 * const anim_1093[];
-extern const s32 * const anim_1094[];
-extern const s32 * const anim_1095[];
-extern const s32 * const anim_1096[];
-extern const s32 * const anim_1097[];
-extern const s32 * const anim_1098[];
-extern const s32 * const anim_1099[];
-extern const s32 * const anim_1100[];
-extern const s32 * const anim_1101[];
-extern const s32 * const anim_1102[];
-extern const s32 * const anim_1103[];
-extern const s32 * const anim_1104[];
-extern const s32 * const anim_1105[];
-extern const s32 * const anim_1106[];
-extern const s32 * const anim_1107[];
-extern const s32 * const anim_1108[];
-extern const s32 * const anim_1109[];
-extern const s32 * const anim_1110[];
-extern const s32 * const anim_1111[];
-extern const s32 * const anim_1112[];
-extern const s32 * const anim_1113[];
-extern const s32 * const anim_1114[];
-extern const s32 * const anim_1115[];
-extern const s32 * const anim_1116[];
-extern const s32 * const anim_1117[];
-extern const s32 * const anim_1118[];
-extern const s32 * const anim_1119[];
-extern const s32 * const anim_1120[];
-extern const s32 * const anim_1121[];
-extern const s32 * const anim_1122[];
-extern const s32 * const anim_1123[];
-extern const s32 * const anim_1124[];
-extern const s32 * const anim_1125[];
-extern const s32 * const anim_1126[];
-extern const s32 * const anim_1127[];
-extern const s32 * const anim_1128[];
-extern const s32 * const anim_1129[];
-extern const s32 * const anim_1130[];
-extern const s32 * const anim_1131[];
-extern const s32 * const anim_1132[];
-extern const s32 * const anim_1133[];
-extern const s32 * const anim_1134[];
-extern const s32 * const anim_1135[];
-extern const s32 * const anim_1136[];
-extern const s32 * const anim_1137[];
-extern const s32 * const anim_1138[];
-extern const s32 * const anim_1139[];
-extern const s32 * const anim_1140[];
-extern const s32 * const anim_1141[];
-extern const s32 * const anim_1142[];
-extern const s32 * const anim_1143[];
-extern const s32 * const anim_1144[];
-extern const s32 * const anim_1145[];
-extern const s32 * const anim_1146[];
-extern const s32 * const anim_1147[];
-extern const s32 * const anim_1148[];
-extern const s32 * const anim_1149[];
-extern const s32 * const anim_1150[];
-extern const s32 * const anim_1151[];
-extern const s32 * const anim_1152[];
-extern const s32 * const anim_1153[];
-extern const s32 * const anim_1154[];
-extern const s32 * const anim_1155[];
-extern const s32 * const anim_1156[];
-extern const s32 * const anim_1157[];
-extern const s32 * const anim_1158[];
-extern const s32 * const anim_1159[];
-extern const s32 * const anim_1160[];
-extern const s32 * const anim_1161[];
-extern const s32 * const anim_1162[];
-extern const s32 * const anim_1163[];
-extern const s32 * const anim_1164[];
-extern const s32 * const anim_1165[];
-extern const s32 * const anim_1166[];
-extern const s32 * const anim_1167[];
-extern const s32 * const anim_1168[];
-extern const s32 * const anim_1169[];
-extern const s32 * const anim_1170[];
-extern const s32 * const anim_1171[];
-extern const s32 * const anim_1172[];
-extern const s32 * const anim_1173[];
-extern const s32 * const anim_1174[];
-extern const s32 * const anim_1175[];
-extern const s32 * const anim_1176[];
-extern const s32 * const anim_1177[];
-extern const s32 * const anim_1178[];
-extern const s32 * const anim_1179[];
-extern const s32 * const anim_1180[];
-extern const s32 * const anim_1181[];
-extern const s32 * const anim_1182[];
-extern const s32 * const anim_1183[];
-extern const s32 * const anim_1184[];
-extern const s32 * const anim_1185[];
-extern const s32 * const anim_1186[];
-extern const s32 * const anim_1187[];
-extern const s32 * const anim_1188[];
-extern const s32 * const anim_1189[];
-extern const s32 * const anim_1190[];
-extern const s32 * const anim_1191[];
-extern const s32 * const anim_1192[];
-extern const s32 * const anim_1193[];
-extern const s32 * const anim_1194[];
-extern const s32 * const anim_1195[];
-extern const s32 * const anim_1196[];
-extern const s32 * const anim_1197[];
-extern const s32 * const anim_1198[];
-extern const s32 * const anim_1199[];
-extern const s32 * const anim_1200[];
-extern const s32 * const anim_1201[];
-extern const s32 * const anim_1202[];
-extern const s32 * const anim_1203[];
-extern const s32 * const anim_1204[];
-extern const s32 * const anim_1205[];
-extern const s32 * const anim_1206[];
-extern const s32 * const anim_1207[];
-extern const s32 * const anim_1208[];
-extern const s32 * const anim_1209[];
-extern const s32 * const anim_1210[];
-extern const s32 * const anim_1211[];
-extern const s32 * const anim_1212[];
-extern const s32 * const anim_1213[];
-extern const s32 * const anim_1214[];
-extern const s32 * const anim_1215[];
-extern const s32 * const anim_1216[];
-extern const s32 * const anim_1217[];
-extern const s32 * const anim_1218[];
-extern const s32 * const anim_1219[];
-extern const s32 * const anim_1220[];
-extern const s32 * const anim_1221[];
-extern const s32 * const anim_1222[];
-extern const s32 * const anim_1223[];
-extern const s32 * const anim_1224[];
-extern const s32 * const anim_1225[];
-extern const s32 * const anim_1226[];
-extern const s32 * const anim_1227[];
-extern const s32 * const anim_1228[];
-extern const s32 * const anim_1229[];
-extern const s32 * const anim_1230[];
-extern const s32 * const anim_1231[];
-extern const s32 * const anim_1232[];
-extern const s32 * const anim_1233[];
-extern const s32 * const anim_1234[];
-extern const s32 * const anim_1235[];
-extern const s32 * const anim_1236[];
-extern const s32 * const anim_1237[];
-extern const s32 * const anim_1238[];
-extern const s32 * const anim_1239[];
-extern const s32 * const anim_1240[];
-extern const s32 * const anim_1241[];
-extern const s32 * const anim_1242[];
-extern const s32 * const anim_1243[];
-extern const s32 * const anim_1244[];
-extern const s32 * const anim_1245[];
-extern const s32 * const anim_1246[];
-extern const s32 * const anim_1247[];
-extern const s32 * const anim_1248[];
-extern const s32 * const anim_1249[];
-extern const s32 * const anim_1250[];
-extern const s32 * const anim_1251[];
-extern const s32 * const anim_1252[];
-extern const s32 * const anim_1253[];
-extern const s32 * const anim_1254[];
-extern const s32 * const anim_1255[];
-extern const s32 * const anim_1256[];
-extern const s32 * const anim_1257[];
-extern const s32 * const anim_1258[];
-extern const s32 * const anim_1259[];
-extern const s32 * const anim_1260[];
-extern const s32 * const anim_1261[];
-extern const s32 * const anim_1262[];
-extern const s32 * const anim_1263[];
-extern const s32 * const anim_1264[];
-extern const s32 * const anim_1265[];
-extern const s32 * const anim_1266[];
-extern const s32 * const anim_1267[];
-extern const s32 * const anim_1268[];
-extern const s32 * const anim_1269[];
-extern const s32 * const anim_1270[];
-extern const s32 * const anim_1271[];
-extern const s32 * const anim_1272[];
-extern const s32 * const anim_1273[];
-extern const s32 * const anim_1274[];
-extern const s32 * const anim_1275[];
-extern const s32 * const anim_1276[];
-extern const s32 * const anim_1277[];
-extern const s32 * const anim_1278[];
-extern const s32 * const anim_1279[];
-extern const s32 * const anim_1280[];
-extern const s32 * const anim_1281[];
-extern const s32 * const anim_1282[];
-extern const s32 * const anim_1283[];
-extern const s32 * const anim_1284[];
-extern const s32 * const anim_1285[];
-extern const s32 * const anim_1286[];
-extern const s32 * const anim_1287[];
-extern const s32 * const anim_1288[];
-extern const s32 * const anim_1289[];
-extern const s32 * const anim_1290[];
-extern const s32 * const anim_1291[];
-extern const s32 * const anim_1292[];
-extern const s32 * const anim_1293[];
-extern const s32 * const anim_1294[];
-extern const s32 * const anim_1295[];
-extern const s32 * const anim_1296[];
-extern const s32 * const anim_1297[];
-extern const s32 * const anim_1298[];
-extern const s32 * const anim_1299[];
-extern const s32 * const anim_1300[];
-extern const s32 * const anim_1301[];
-extern const s32 * const anim_1302[];
-extern const s32 * const anim_1303[];
-extern const s32 * const anim_1304[];
-extern const s32 * const anim_1305[];
-extern const s32 * const anim_1306[];
-extern const s32 * const anim_1307[];
-extern const s32 * const anim_1308[];
-extern const s32 * const anim_1309[];
-extern const s32 * const anim_1310[];
-extern const s32 * const anim_1311[];
-extern const s32 * const anim_1312[];
-extern const s32 * const anim_1313[];
-extern const s32 * const anim_1314[];
-extern const s32 * const anim_1315[];
-extern const s32 * const anim_1316[];
-extern const s32 * const anim_1317[];
-extern const s32 * const anim_1318[];
-extern const s32 * const anim_1319[];
-extern const s32 * const anim_1320[];
-extern const s32 * const anim_1321[];
-extern const s32 * const anim_1322[];
-extern const s32 * const anim_1323[];
-extern const s32 * const anim_1324[];
-extern const s32 * const anim_1325[];
-extern const s32 * const anim_1326[];
-extern const s32 * const anim_1327[];
-extern const s32 * const anim_1328[];
-extern const s32 * const anim_1329[];
-extern const s32 * const anim_1330[];
-extern const s32 * const anim_1331[];
-extern const s32 * const anim_1332[];
-extern const s32 * const anim_1333[];
-extern const s32 * const anim_1334[];
-extern const s32 * const anim_1335[];
-extern const s32 * const anim_1336[];
-extern const s32 * const anim_1337[];
-extern const s32 * const anim_1338[];
-extern const s32 * const anim_1339[];
-extern const s32 * const anim_1340[];
-extern const s32 * const anim_1341[];
-extern const s32 * const anim_1342[];
-extern const s32 * const anim_1343[];
-extern const s32 * const anim_1344[];
-extern const s32 * const anim_1345[];
-extern const s32 * const anim_1346[];
-extern const s32 * const anim_1347[];
-extern const s32 * const anim_1348[];
-extern const s32 * const anim_1349[];
-extern const s32 * const anim_1350[];
-extern const s32 * const anim_1351[];
-extern const s32 * const anim_1352[];
-extern const s32 * const anim_1353[];
-extern const s32 * const anim_1354[];
-extern const s32 * const anim_1355[];
-extern const s32 * const anim_1356[];
-extern const s32 * const anim_1357[];
-extern const s32 * const anim_1358[];
-extern const s32 * const anim_1359[];
-extern const s32 * const anim_1360[];
-extern const s32 * const anim_1361[];
-extern const s32 * const anim_1362[];
-extern const s32 * const anim_1363[];
-extern const s32 * const anim_1364[];
-extern const s32 * const anim_1365[];
-extern const s32 * const anim_1366[];
-extern const s32 * const anim_1367[];
-extern const s32 * const anim_1368[];
-extern const s32 * const anim_1369[];
-extern const s32 * const anim_1370[];
-extern const s32 * const anim_1371[];
-extern const s32 * const anim_1372[];
-extern const s32 * const anim_1373[];
-extern const s32 * const anim_1374[];
-extern const s32 * const anim_1375[];
-extern const s32 * const anim_1376[];
-extern const s32 * const anim_1377[];
-extern const s32 * const anim_1378[];
-extern const s32 * const anim_1379[];
-extern const s32 * const anim_1380[];
-extern const s32 * const anim_1381[];
-extern const s32 * const anim_1382[];
-extern const s32 * const anim_1383[];
-extern const s32 * const anim_1384[];
-extern const s32 * const anim_1385[];
-extern const s32 * const anim_1386[];
-extern const s32 * const anim_1387[];
-extern const s32 * const anim_1388[];
-extern const s32 * const anim_1389[];
-extern const s32 * const anim_1390[];
-extern const s32 * const anim_1391[];
-extern const s32 * const anim_1392[];
-extern const s32 * const anim_1393[];
-extern const s32 * const anim_1394[];
-extern const s32 * const anim_1395[];
-extern const s32 * const anim_1396[];
-extern const s32 * const anim_1397[];
-extern const s32 * const anim_1398[];
-extern const s32 * const anim_1399[];
-extern const s32 * const anim_1400[];
-extern const s32 * const anim_1401[];
-extern const s32 * const anim_1402[];
-extern const s32 * const anim_1403[];
-extern const s32 * const anim_1404[];
-extern const s32 * const anim_1405[];
-extern const s32 * const anim_1406[];
-extern const s32 * const anim_1407[];
-extern const s32 * const anim_1408[];
-extern const s32 * const anim_1409[];
-extern const s32 * const anim_1410[];
-extern const s32 * const anim_1411[];
-extern const s32 * const anim_1412[];
-extern const s32 * const anim_1413[];
-extern const s32 * const anim_1414[];
-extern const s32 * const anim_1415[];
-extern const s32 * const anim_1416[];
-extern const s32 * const anim_1417[];
-extern const s32 * const anim_1418[];
-extern const s32 * const anim_1419[];
-extern const s32 * const anim_1420[];
-extern const s32 * const anim_1421[];
-extern const s32 * const anim_1422[];
-extern const s32 * const anim_1423[];
-extern const s32 * const anim_1424[];
-extern const s32 * const anim_1425[];
-extern const s32 * const anim_1426[];
-extern const s32 * const anim_1427[];
-extern const s32 * const anim_1428[];
-extern const s32 * const anim_1429[];
-extern const s32 * const anim_1430[];
-extern const s32 * const anim_1431[];
-extern const s32 * const anim_1432[];
-extern const s32 * const anim_1433[];
-extern const s32 * const anim_1434[];
-extern const s32 * const anim_1435[];
-extern const s32 * const anim_1436[];
-extern const s32 * const anim_1437[];
-extern const s32 * const anim_1438[];
-extern const s32 * const anim_1439[];
-extern const s32 * const anim_1440[];
-extern const s32 * const anim_1441[];
-extern const s32 * const anim_1442[];
-extern const s32 * const anim_1443[];
-extern const s32 * const anim_1444[];
-extern const s32 * const anim_1445[];
-extern const s32 * const anim_1446[];
-extern const s32 * const anim_1447[];
-extern const s32 * const anim_1448[];
-extern const s32 * const anim_1449[];
-extern const s32 * const anim_1450[];
-extern const s32 * const anim_1451[];
-extern const s32 * const anim_1452[];
-extern const s32 * const anim_1453[];
-extern const s32 * const anim_1454[];
-extern const s32 * const anim_1455[];
-extern const s32 * const anim_1456[];
-extern const s32 * const anim_1457[];
-extern const s32 * const anim_1458[];
-extern const s32 * const anim_1459[];
-extern const s32 * const anim_1460[];
-extern const s32 * const anim_1461[];
-extern const s32 * const anim_1462[];
-extern const s32 * const anim_1463[];
-extern const s32 * const anim_1464[];
-extern const s32 * const anim_1465[];
-extern const s32 * const anim_1466[];
-extern const s32 * const anim_1467[];
-extern const s32 * const anim_1468[];
-extern const s32 * const anim_1469[];
-extern const s32 * const anim_1470[];
-extern const s32 * const anim_1471[];
-extern const s32 * const anim_1472[];
-extern const s32 * const anim_1473[];
-extern const s32 * const anim_1474[];
-extern const s32 * const anim_1475[];
-extern const s32 * const anim_1476[];
-extern const s32 * const anim_1477[];
-extern const s32 * const anim_1478[];
-extern const s32 * const anim_1479[];
-extern const s32 * const anim_1480[];
-extern const s32 * const anim_1481[];
-extern const s32 * const anim_1482[];
-extern const s32 * const anim_1483[];
-extern const s32 * const anim_1484[];
-extern const s32 * const anim_1485[];
-extern const s32 * const anim_1486[];
-extern const s32 * const anim_1487[];
-extern const s32 * const anim_1488[];
-extern const s32 * const anim_1489[];
-extern const s32 * const anim_1490[];
-extern const s32 * const anim_1491[];
-extern const s32 * const anim_1492[];
-extern const s32 * const anim_1493[];
-extern const s32 * const anim_1494[];
-extern const s32 * const anim_1495[];
-extern const s32 * const anim_1496[];
-extern const s32 * const anim_1497[];
-extern const s32 * const anim_1498[];
-extern const s32 * const anim_1499[];
-extern const s32 * const anim_1500[];
-extern const s32 * const anim_1501[];
-extern const s32 * const anim_1502[];
-extern const s32 * const anim_1503[];
-extern const s32 * const anim_1504[];
-extern const s32 * const anim_1505[];
-extern const s32 * const anim_1506[];
-extern const s32 * const anim_1507[];
-extern const s32 * const anim_1508[];
-extern const s32 * const anim_1509[];
-extern const s32 * const anim_1510[];
-extern const s32 * const anim_1511[];
-extern const s32 * const anim_1512[];
-extern const s32 * const anim_1513[];
-extern const s32 * const anim_1514[];
-extern const s32 * const anim_1515[];
-extern const s32 * const anim_1516[];
-extern const s32 * const anim_1517[];
-extern const s32 * const anim_1518[];
-extern const s32 * const anim_1519[];
-extern const s32 * const anim_1520[];
-extern const s32 * const anim_1521[];
-extern const s32 * const anim_1522[];
-extern const s32 * const anim_1523[];
+extern const s32 * const kAnimScript1038[];
+extern const s32 * const kAnimScript1039[];
+extern const s32 * const kAnimScript1040[];
+extern const s32 * const kAnimScript1041[];
+extern const s32 * const kAnimScript1042[];
+extern const s32 * const kAnimScript1043[];
+extern const s32 * const kAnimScript1044[];
+extern const s32 * const kAnimScript1045[];
+extern const s32 * const kAnimScript1046[];
+extern const s32 * const kAnimScript1047[];
+extern const s32 * const kAnimScript1048[];
+extern const s32 * const kAnimScript1049[];
+extern const s32 * const kAnimScript1050[];
+extern const s32 * const kAnimScript1051[];
+extern const s32 * const kAnimScript1052[];
+extern const s32 * const kAnimScript1053[];
+extern const s32 * const kAnimScript1054[];
+extern const s32 * const kAnimScript1055[];
+extern const s32 * const kAnimScript1056[];
+extern const s32 * const kAnimScript1057[];
+extern const s32 * const kAnimScript1058[];
+extern const s32 * const kAnimScript1059[];
+extern const s32 * const kAnimScript1060[];
+extern const s32 * const kAnimScript1061[];
+extern const s32 * const kAnimScript1062[];
+extern const s32 * const kAnimScript1063[];
+extern const s32 * const kAnimScript1064[];
+extern const s32 * const kAnimScript1065[];
+extern const s32 * const kAnimScript1066[];
+extern const s32 * const kAnimScript1067[];
+extern const s32 * const kAnimScript1068[];
+extern const s32 * const kAnimScript1069[];
+extern const s32 * const kAnimScript1070[];
+extern const s32 * const kAnimScript1071[];
+extern const s32 * const kAnimScript1072[];
+extern const s32 * const kAnimScript1073[];
+extern const s32 * const kAnimScript1074[];
+extern const s32 * const kAnimScript1075[];
+extern const s32 * const kAnimScript1076[];
+extern const s32 * const kAnimScript1077[];
+extern const s32 * const kAnimScript1078[];
+extern const s32 * const kAnimScript1079[];
+extern const s32 * const kAnimScript1080[];
+extern const s32 * const kAnimScript1081[];
+extern const s32 * const kAnimScript1082[];
+extern const s32 * const kAnimScript1083[];
+extern const s32 * const kAnimScript1084[];
+extern const s32 * const kAnimScript1085[];
+extern const s32 * const kAnimScript1086[];
+extern const s32 * const kAnimScript1087[];
+extern const s32 * const kAnimScript1088[];
+extern const s32 * const kAnimScript1089[];
+extern const s32 * const kAnimScript1090[];
+extern const s32 * const kAnimScript1091[];
+extern const s32 * const kAnimScript1092[];
+extern const s32 * const kAnimScript1093[];
+extern const s32 * const kAnimScript1094[];
+extern const s32 * const kAnimScript1095[];
+extern const s32 * const kAnimScript1096[];
+extern const s32 * const kAnimScript1097[];
+extern const s32 * const kAnimScript1098[];
+extern const s32 * const kAnimScript1099[];
+extern const s32 * const kAnimScript1100[];
+extern const s32 * const kAnimScript1101[];
+extern const s32 * const kAnimScript1102[];
+extern const s32 * const kAnimScript1103[];
+extern const s32 * const kAnimScript1104[];
+extern const s32 * const kAnimScript1105[];
+extern const s32 * const kAnimScript1106[];
+extern const s32 * const kAnimScript1107[];
+extern const s32 * const kAnimScript1108[];
+extern const s32 * const kAnimScript1109[];
+extern const s32 * const kAnimScript1110[];
+extern const s32 * const kAnimScript1111[];
+extern const s32 * const kAnimScript1112[];
+extern const s32 * const kAnimScript1113[];
+extern const s32 * const kAnimScript1114[];
+extern const s32 * const kAnimScript1115[];
+extern const s32 * const kAnimScript1116[];
+extern const s32 * const kAnimScript1117[];
+extern const s32 * const kAnimScript1118[];
+extern const s32 * const kAnimScript1119[];
+extern const s32 * const kAnimScript1120[];
+extern const s32 * const kAnimScript1121[];
+extern const s32 * const kAnimScript1122[];
+extern const s32 * const kAnimScript1123[];
+extern const s32 * const kAnimScript1124[];
+extern const s32 * const kAnimScript1125[];
+extern const s32 * const kAnimScript1126[];
+extern const s32 * const kAnimScript1127[];
+extern const s32 * const kAnimScript1128[];
+extern const s32 * const kAnimScript1129[];
+extern const s32 * const kAnimScript1130[];
+extern const s32 * const kAnimScript1131[];
+extern const s32 * const kAnimScript1132[];
+extern const s32 * const kAnimScript1133[];
+extern const s32 * const kAnimScript1134[];
+extern const s32 * const kAnimScript1135[];
+extern const s32 * const kAnimScript1136[];
+extern const s32 * const kAnimScript1137[];
+extern const s32 * const kAnimScript1138[];
+extern const s32 * const kAnimScript1139[];
+extern const s32 * const kAnimScript1140[];
+extern const s32 * const kAnimScript1141[];
+extern const s32 * const kAnimScript1142[];
+extern const s32 * const kAnimScript1143[];
+extern const s32 * const kAnimScript1144[];
+extern const s32 * const kAnimScript1145[];
+extern const s32 * const kAnimScript1146[];
+extern const s32 * const kAnimScript1147[];
+extern const s32 * const kAnimScript1148[];
+extern const s32 * const kAnimScript1149[];
+extern const s32 * const kAnimScript1150[];
+extern const s32 * const kAnimScript1151[];
+extern const s32 * const kAnimScript1152[];
+extern const s32 * const kAnimScript1153[];
+extern const s32 * const kAnimScript1154[];
+extern const s32 * const kAnimScript1155[];
+extern const s32 * const kAnimScript1156[];
+extern const s32 * const kAnimScript1157[];
+extern const s32 * const kAnimScript1158[];
+extern const s32 * const kAnimScript1159[];
+extern const s32 * const kAnimScript1160[];
+extern const s32 * const kAnimScript1161[];
+extern const s32 * const kAnimScript1162[];
+extern const s32 * const kAnimScript1163[];
+extern const s32 * const kAnimScript1164[];
+extern const s32 * const kAnimScript1165[];
+extern const s32 * const kAnimScript1166[];
+extern const s32 * const kAnimScript1167[];
+extern const s32 * const kAnimScript1168[];
+extern const s32 * const kAnimScript1169[];
+extern const s32 * const kAnimScript1170[];
+extern const s32 * const kAnimScript1171[];
+extern const s32 * const kAnimScript1172[];
+extern const s32 * const kAnimScript1173[];
+extern const s32 * const kAnimScript1174[];
+extern const s32 * const kAnimScript1175[];
+extern const s32 * const kAnimScript1176[];
+extern const s32 * const kAnimScript1177[];
+extern const s32 * const kAnimScript1178[];
+extern const s32 * const kAnimScript1179[];
+extern const s32 * const kAnimScript1180[];
+extern const s32 * const kAnimScript1181[];
+extern const s32 * const kAnimScript1182[];
+extern const s32 * const kAnimScript1183[];
+extern const s32 * const kAnimScript1184[];
+extern const s32 * const kAnimScript1185[];
+extern const s32 * const kAnimScript1186[];
+extern const s32 * const kAnimScript1187[];
+extern const s32 * const kAnimScript1188[];
+extern const s32 * const kAnimScript1189[];
+extern const s32 * const kAnimScript1190[];
+extern const s32 * const kAnimScript1191[];
+extern const s32 * const kAnimScript1192[];
+extern const s32 * const kAnimScript1193[];
+extern const s32 * const kAnimScript1194[];
+extern const s32 * const kAnimScript1195[];
+extern const s32 * const kAnimScript1196[];
+extern const s32 * const kAnimScript1197[];
+extern const s32 * const kAnimScript1198[];
+extern const s32 * const kAnimScript1199[];
+extern const s32 * const kAnimScript1200[];
+extern const s32 * const kAnimScript1201[];
+extern const s32 * const kAnimScript1202[];
+extern const s32 * const kAnimScript1203[];
+extern const s32 * const kAnimScript1204[];
+extern const s32 * const kAnimScript1205[];
+extern const s32 * const kAnimScript1206[];
+extern const s32 * const kAnimScript1207[];
+extern const s32 * const kAnimScript1208[];
+extern const s32 * const kAnimScript1209[];
+extern const s32 * const kAnimScript1210[];
+extern const s32 * const kAnimScript1211[];
+extern const s32 * const kAnimScript1212[];
+extern const s32 * const kAnimScript1213[];
+extern const s32 * const kAnimScript1214[];
+extern const s32 * const kAnimScript1215[];
+extern const s32 * const kAnimScript1216[];
+extern const s32 * const kAnimScript1217[];
+extern const s32 * const kAnimScript1218[];
+extern const s32 * const kAnimScript1219[];
+extern const s32 * const kAnimScript1220[];
+extern const s32 * const kAnimScript1221[];
+extern const s32 * const kAnimScript1222[];
+extern const s32 * const kAnimScript1223[];
+extern const s32 * const kAnimScript1224[];
+extern const s32 * const kAnimScript1225[];
+extern const s32 * const kAnimScript1226[];
+extern const s32 * const kAnimScript1227[];
+extern const s32 * const kAnimScript1228[];
+extern const s32 * const kAnimScript1229[];
+extern const s32 * const kAnimScript1230[];
+extern const s32 * const kAnimScript1231[];
+extern const s32 * const kAnimScript1232[];
+extern const s32 * const kAnimScript1233[];
+extern const s32 * const kAnimScript1234[];
+extern const s32 * const kAnimScript1235[];
+extern const s32 * const kAnimScript1236[];
+extern const s32 * const kAnimScript1237[];
+extern const s32 * const kAnimScript1238[];
+extern const s32 * const kAnimScript1239[];
+extern const s32 * const kAnimScript1240[];
+extern const s32 * const kAnimScript1241[];
+extern const s32 * const kAnimScript1242[];
+extern const s32 * const kAnimScript1243[];
+extern const s32 * const kAnimScript1244[];
+extern const s32 * const kAnimScript1245[];
+extern const s32 * const kAnimScript1246[];
+extern const s32 * const kAnimScript1247[];
+extern const s32 * const kAnimScript1248[];
+extern const s32 * const kAnimScript1249[];
+extern const s32 * const kAnimScript1250[];
+extern const s32 * const kAnimScript1251[];
+extern const s32 * const kAnimScript1252[];
+extern const s32 * const kAnimScript1253[];
+extern const s32 * const kAnimScript1254[];
+extern const s32 * const kAnimScript1255[];
+extern const s32 * const kAnimScript1256[];
+extern const s32 * const kAnimScript1257[];
+extern const s32 * const kAnimScript1258[];
+extern const s32 * const kAnimScript1259[];
+extern const s32 * const kAnimScript1260[];
+extern const s32 * const kAnimScript1261[];
+extern const s32 * const kAnimScript1262[];
+extern const s32 * const kAnimScript1263[];
+extern const s32 * const kAnimScript1264[];
+extern const s32 * const kAnimScript1265[];
+extern const s32 * const kAnimScript1266[];
+extern const s32 * const kAnimScript1267[];
+extern const s32 * const kAnimScript1268[];
+extern const s32 * const kAnimScript1269[];
+extern const s32 * const kAnimScript1270[];
+extern const s32 * const kAnimScript1271[];
+extern const s32 * const kAnimScript1272[];
+extern const s32 * const kAnimScript1273[];
+extern const s32 * const kAnimScript1274[];
+extern const s32 * const kAnimScript1275[];
+extern const s32 * const kAnimScript1276[];
+extern const s32 * const kAnimScript1277[];
+extern const s32 * const kAnimScript1278[];
+extern const s32 * const kAnimScript1279[];
+extern const s32 * const kAnimScript1280[];
+extern const s32 * const kAnimScript1281[];
+extern const s32 * const kAnimScript1282[];
+extern const s32 * const kAnimScript1283[];
+extern const s32 * const kAnimScript1284[];
+extern const s32 * const kAnimScript1285[];
+extern const s32 * const kAnimScript1286[];
+extern const s32 * const kAnimScript1287[];
+extern const s32 * const kAnimScript1288[];
+extern const s32 * const kAnimScript1289[];
+extern const s32 * const kAnimScript1290[];
+extern const s32 * const kAnimScript1291[];
+extern const s32 * const kAnimScript1292[];
+extern const s32 * const kAnimScript1293[];
+extern const s32 * const kAnimScript1294[];
+extern const s32 * const kAnimScript1295[];
+extern const s32 * const kAnimScript1296[];
+extern const s32 * const kAnimScript1297[];
+extern const s32 * const kAnimScript1298[];
+extern const s32 * const kAnimScript1299[];
+extern const s32 * const kAnimScript1300[];
+extern const s32 * const kAnimScript1301[];
+extern const s32 * const kAnimScript1302[];
+extern const s32 * const kAnimScript1303[];
+extern const s32 * const kAnimScript1304[];
+extern const s32 * const kAnimScript1305[];
+extern const s32 * const kAnimScript1306[];
+extern const s32 * const kAnimScript1307[];
+extern const s32 * const kAnimScript1308[];
+extern const s32 * const kAnimScript1309[];
+extern const s32 * const kAnimScript1310[];
+extern const s32 * const kAnimScript1311[];
+extern const s32 * const kAnimScript1312[];
+extern const s32 * const kAnimScript1313[];
+extern const s32 * const kAnimScript1314[];
+extern const s32 * const kAnimScript1315[];
+extern const s32 * const kAnimScript1316[];
+extern const s32 * const kAnimScript1317[];
+extern const s32 * const kAnimScript1318[];
+extern const s32 * const kAnimScript1319[];
+extern const s32 * const kAnimScript1320[];
+extern const s32 * const kAnimScript1321[];
+extern const s32 * const kAnimScript1322[];
+extern const s32 * const kAnimScript1323[];
+extern const s32 * const kAnimScript1324[];
+extern const s32 * const kAnimScript1325[];
+extern const s32 * const kAnimScript1326[];
+extern const s32 * const kAnimScript1327[];
+extern const s32 * const kAnimScript1328[];
+extern const s32 * const kAnimScript1329[];
+extern const s32 * const kAnimScript1330[];
+extern const s32 * const kAnimScript1331[];
+extern const s32 * const kAnimScript1332[];
+extern const s32 * const kAnimScript1333[];
+extern const s32 * const kAnimScript1334[];
+extern const s32 * const kAnimScript1335[];
+extern const s32 * const kAnimScript1336[];
+extern const s32 * const kAnimScript1337[];
+extern const s32 * const kAnimScript1338[];
+extern const s32 * const kAnimScript1339[];
+extern const s32 * const kAnimScript1340[];
+extern const s32 * const kAnimScript1341[];
+extern const s32 * const kAnimScript1342[];
+extern const s32 * const kAnimScript1343[];
+extern const s32 * const kAnimScript1344[];
+extern const s32 * const kAnimScript1345[];
+extern const s32 * const kAnimScript1346[];
+extern const s32 * const kAnimScript1347[];
+extern const s32 * const kAnimScript1348[];
+extern const s32 * const kAnimScript1349[];
+extern const s32 * const kAnimScript1350[];
+extern const s32 * const kAnimScript1351[];
+extern const s32 * const kAnimScript1352[];
+extern const s32 * const kAnimScript1353[];
+extern const s32 * const kAnimScript1354[];
+extern const s32 * const kAnimScript1355[];
+extern const s32 * const kAnimScript1356[];
+extern const s32 * const kAnimScript1357[];
+extern const s32 * const kAnimScript1358[];
+extern const s32 * const kAnimScript1359[];
+extern const s32 * const kAnimScript1360[];
+extern const s32 * const kAnimScript1361[];
+extern const s32 * const kAnimScript1362[];
+extern const s32 * const kAnimScript1363[];
+extern const s32 * const kAnimScript1364[];
+extern const s32 * const kAnimScript1365[];
+extern const s32 * const kAnimScript1366[];
+extern const s32 * const kAnimScript1367[];
+extern const s32 * const kAnimScript1368[];
+extern const s32 * const kAnimScript1369[];
+extern const s32 * const kAnimScript1370[];
+extern const s32 * const kAnimScript1371[];
+extern const s32 * const kAnimScript1372[];
+extern const s32 * const kAnimScript1373[];
+extern const s32 * const kAnimScript1374[];
+extern const s32 * const kAnimScript1375[];
+extern const s32 * const kAnimScript1376[];
+extern const s32 * const kAnimScript1377[];
+extern const s32 * const kAnimScript1378[];
+extern const s32 * const kAnimScript1379[];
+extern const s32 * const kAnimScript1380[];
+extern const s32 * const kAnimScript1381[];
+extern const s32 * const kAnimScript1382[];
+extern const s32 * const kAnimScript1383[];
+extern const s32 * const kAnimScript1384[];
+extern const s32 * const kAnimScript1385[];
+extern const s32 * const kAnimScript1386[];
+extern const s32 * const kAnimScript1387[];
+extern const s32 * const kAnimScript1388[];
+extern const s32 * const kAnimScript1389[];
+extern const s32 * const kAnimScript1390[];
+extern const s32 * const kAnimScript1391[];
+extern const s32 * const kAnimScript1392[];
+extern const s32 * const kAnimScript1393[];
+extern const s32 * const kAnimScript1394[];
+extern const s32 * const kAnimScript1395[];
+extern const s32 * const kAnimScript1396[];
+extern const s32 * const kAnimScript1397[];
+extern const s32 * const kAnimScript1398[];
+extern const s32 * const kAnimScript1399[];
+extern const s32 * const kAnimScript1400[];
+extern const s32 * const kAnimScript1401[];
+extern const s32 * const kAnimScript1402[];
+extern const s32 * const kAnimScript1403[];
+extern const s32 * const kAnimScript1404[];
+extern const s32 * const kAnimScript1405[];
+extern const s32 * const kAnimScript1406[];
+extern const s32 * const kAnimScript1407[];
+extern const s32 * const kAnimScript1408[];
+extern const s32 * const kAnimScript1409[];
+extern const s32 * const kAnimScript1410[];
+extern const s32 * const kAnimScript1411[];
+extern const s32 * const kAnimScript1412[];
+extern const s32 * const kAnimScript1413[];
+extern const s32 * const kAnimScript1414[];
+extern const s32 * const kAnimScript1415[];
+extern const s32 * const kAnimScript1416[];
+extern const s32 * const kAnimScript1417[];
+extern const s32 * const kAnimScript1418[];
+extern const s32 * const kAnimScript1419[];
+extern const s32 * const kAnimScript1420[];
+extern const s32 * const kAnimScript1421[];
+extern const s32 * const kAnimScript1422[];
+extern const s32 * const kAnimScript1423[];
+extern const s32 * const kAnimScript1424[];
+extern const s32 * const kAnimScript1425[];
+extern const s32 * const kAnimScript1426[];
+extern const s32 * const kAnimScript1427[];
+extern const s32 * const kAnimScript1428[];
+extern const s32 * const kAnimScript1429[];
+extern const s32 * const kAnimScript1430[];
+extern const s32 * const kAnimScript1431[];
+extern const s32 * const kAnimScript1432[];
+extern const s32 * const kAnimScript1433[];
+extern const s32 * const kAnimScript1434[];
+extern const s32 * const kAnimScript1435[];
+extern const s32 * const kAnimScript1436[];
+extern const s32 * const kAnimScript1437[];
+extern const s32 * const kAnimScript1438[];
+extern const s32 * const kAnimScript1439[];
+extern const s32 * const kAnimScript1440[];
+extern const s32 * const kAnimScript1441[];
+extern const s32 * const kAnimScript1442[];
+extern const s32 * const kAnimScript1443[];
+extern const s32 * const kAnimScript1444[];
+extern const s32 * const kAnimScript1445[];
+extern const s32 * const kAnimScript1446[];
+extern const s32 * const kAnimScript1447[];
+extern const s32 * const kAnimScript1448[];
+extern const s32 * const kAnimScript1449[];
+extern const s32 * const kAnimScript1450[];
+extern const s32 * const kAnimScript1451[];
+extern const s32 * const kAnimScript1452[];
+extern const s32 * const kAnimScript1453[];
+extern const s32 * const kAnimScript1454[];
+extern const s32 * const kAnimScript1455[];
+extern const s32 * const kAnimScript1456[];
+extern const s32 * const kAnimScript1457[];
+extern const s32 * const kAnimScript1458[];
+extern const s32 * const kAnimScript1459[];
+extern const s32 * const kAnimScript1460[];
+extern const s32 * const kAnimScript1461[];
+extern const s32 * const kAnimScript1462[];
+extern const s32 * const kAnimScript1463[];
+extern const s32 * const kAnimScript1464[];
+extern const s32 * const kAnimScript1465[];
+extern const s32 * const kAnimScript1466[];
+extern const s32 * const kAnimScript1467[];
+extern const s32 * const kAnimScript1468[];
+extern const s32 * const kAnimScript1469[];
+extern const s32 * const kAnimScript1470[];
+extern const s32 * const kAnimScript1471[];
+extern const s32 * const kAnimScript1472[];
+extern const s32 * const kAnimScript1473[];
+extern const s32 * const kAnimScript1474[];
+extern const s32 * const kAnimScript1475[];
+extern const s32 * const kAnimScript1476[];
+extern const s32 * const kAnimScript1477[];
+extern const s32 * const kAnimScript1478[];
+extern const s32 * const kAnimScript1479[];
+extern const s32 * const kAnimScript1480[];
+extern const s32 * const kAnimScript1481[];
+extern const s32 * const kAnimScript1482[];
+extern const s32 * const kAnimScript1483[];
+extern const s32 * const kAnimScript1484[];
+extern const s32 * const kAnimScript1485[];
+extern const s32 * const kAnimScript1486[];
+extern const s32 * const kAnimScript1487[];
+extern const s32 * const kAnimScript1488[];
+extern const s32 * const kAnimScript1489[];
+extern const s32 * const kAnimScript1490[];
+extern const s32 * const kAnimScript1491[];
+extern const s32 * const kAnimScript1492[];
+extern const s32 * const kAnimScript1493[];
+extern const s32 * const kAnimScript1494[];
+extern const s32 * const kAnimScript1495[];
+extern const s32 * const kAnimScript1496[];
+extern const s32 * const kAnimScript1497[];
+extern const s32 * const kAnimScript1498[];
+extern const s32 * const kAnimScript1499[];
+extern const s32 * const kAnimScript1500[];
+extern const s32 * const kAnimScript1501[];
+extern const s32 * const kAnimScript1502[];
+extern const s32 * const kAnimScript1503[];
+extern const s32 * const kAnimScript1504[];
+extern const s32 * const kAnimScript1505[];
+extern const s32 * const kAnimScript1506[];
+extern const s32 * const kAnimScript1507[];
+extern const s32 * const kAnimScript1508[];
+extern const s32 * const kAnimScript1509[];
+extern const s32 * const kAnimScript1510[];
+extern const s32 * const kAnimScript1511[];
+extern const s32 * const kAnimScript1512[];
+extern const s32 * const kAnimScript1513[];
+extern const s32 * const kAnimScript1514[];
+extern const s32 * const kAnimScript1515[];
+extern const s32 * const kAnimScript1516[];
+extern const s32 * const kAnimScript1517[];
+extern const s32 * const kAnimScript1518[];
+extern const s32 * const kAnimScript1519[];
+extern const s32 * const kAnimScript1520[];
+extern const s32 * const kAnimScript1521[];
+extern const s32 * const kAnimScript1522[];
+extern const s32 * const kAnimScript1523[];
 
-const s32 * const *gAnimations[] = {
-    anim_0000,
-    anim_0001,
-    anim_0002,
-    anim_0003,
-    anim_0004,
-    anim_0005,
-    anim_0006,
-    anim_0007,
-    anim_0008,
-    anim_0009,
-    anim_0010,
-    anim_0011,
-    anim_0012,
-    anim_0013,
-    anim_0014,
-    anim_0015,
-    anim_0016,
-    anim_0017,
-    anim_0018,
-    anim_0019,
-    anim_0020,
-    anim_0021,
-    anim_0022,
-    anim_0023,
-    anim_0024,
-    anim_0025,
+const s32 * const *kAnimCmdLists[] = {
+    kAnimScript0000,
+    kAnimScript0001,
+    kAnimScript0002,
+    kAnimScript0003,
+    kAnimScript0004,
+    kAnimScript0005,
+    kAnimScript0006,
+    kAnimScript0007,
+    kAnimScript0008,
+    kAnimScript0009,
+    kAnimScript0010,
+    kAnimScript0011,
+    kAnimScript0012,
+    kAnimScript0013,
+    kAnimScript0014,
+    kAnimScript0015,
+    kAnimScript0016,
+    kAnimScript0017,
+    kAnimScript0018,
+    kAnimScript0019,
+    kAnimScript0020,
+    kAnimScript0021,
+    kAnimScript0022,
+    kAnimScript0023,
+    kAnimScript0024,
+    kAnimScript0025,
     NULL,
     NULL,
     NULL,
@@ -1261,17 +1261,17 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0033,
-    anim_0034,
-    anim_0035,
-    anim_0036,
-    anim_0037,
-    anim_0038,
+    kAnimScript0033,
+    kAnimScript0034,
+    kAnimScript0035,
+    kAnimScript0036,
+    kAnimScript0037,
+    kAnimScript0038,
     NULL,
     NULL,
     NULL,
-    anim_0042,
-    anim_0043,
+    kAnimScript0042,
+    kAnimScript0043,
     NULL,
     NULL,
     NULL,
@@ -1284,8 +1284,8 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0056,
-    anim_0057,
+    kAnimScript0056,
+    kAnimScript0057,
     NULL,
     NULL,
     NULL,
@@ -1295,7 +1295,7 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0067,
+    kAnimScript0067,
     NULL,
     NULL,
     NULL,
@@ -1308,137 +1308,137 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0080,
-    anim_0081,
+    kAnimScript0080,
+    kAnimScript0081,
     NULL,
     NULL,
     NULL,
-    anim_0010,
-    anim_0011,
+    kAnimScript0010,
+    kAnimScript0011,
     NULL,
     NULL,
-    anim_0089,
+    kAnimScript0089,
     NULL,
-    anim_0091,
-    anim_0092,
-    anim_0093,
-    anim_0094,
-    anim_0095,
-    anim_0096,
+    kAnimScript0091,
+    kAnimScript0092,
+    kAnimScript0093,
+    kAnimScript0094,
+    kAnimScript0095,
+    kAnimScript0096,
     NULL,
-    anim_0098,
-    anim_0099,
-    anim_0100,
-    anim_0101,
-    anim_0102,
-    anim_0103,
-    anim_0104,
-    anim_0105,
-    anim_0106,
-    anim_0107,
-    anim_0108,
-    anim_0109,
-    anim_0089,
-    anim_0111,
-    anim_0109,
-    anim_0113,
-    NULL,
-    anim_0115,
-    anim_0116,
-    anim_0117,
-    NULL,
-    anim_0119,
-    anim_0120,
-    anim_0121,
-    anim_0122,
-    NULL,
-    NULL,
-    anim_0125,
-    NULL,
-    anim_0127,
-    NULL,
-    anim_0129,
-    anim_0130,
-    anim_0131,
+    kAnimScript0098,
+    kAnimScript0099,
+    kAnimScript0100,
+    kAnimScript0101,
+    kAnimScript0102,
+    kAnimScript0103,
+    kAnimScript0104,
+    kAnimScript0105,
+    kAnimScript0106,
+    kAnimScript0107,
+    kAnimScript0108,
+    kAnimScript0109,
+    kAnimScript0089,
+    kAnimScript0111,
+    kAnimScript0109,
+    kAnimScript0113,
+    NULL,
+    kAnimScript0115,
+    kAnimScript0116,
+    kAnimScript0117,
+    NULL,
+    kAnimScript0119,
+    kAnimScript0120,
+    kAnimScript0121,
+    kAnimScript0122,
+    NULL,
+    NULL,
+    kAnimScript0125,
+    NULL,
+    kAnimScript0127,
+    NULL,
+    kAnimScript0129,
+    kAnimScript0130,
+    kAnimScript0131,
     NULL,
-    anim_0133,
+    kAnimScript0133,
     NULL,
-    anim_0135,
-    anim_0136,
-    anim_0137,
-    anim_0138,
-    anim_0139,
-    anim_0140,
-    anim_0141,
-    anim_0142,
-    anim_0143,
-    anim_0144,
+    kAnimScript0135,
+    kAnimScript0136,
+    kAnimScript0137,
+    kAnimScript0138,
+    kAnimScript0139,
+    kAnimScript0140,
+    kAnimScript0141,
+    kAnimScript0142,
+    kAnimScript0143,
+    kAnimScript0144,
     NULL,
-    anim_0146,
-    anim_0147,
-    anim_0148,
-    anim_0149,
-    anim_0150,
-    anim_0151,
-    anim_0151,
-    anim_0153,
-    anim_0154,
-    anim_0151,
-    anim_0156,
-    anim_0157,
-    anim_0158,
+    kAnimScript0146,
+    kAnimScript0147,
+    kAnimScript0148,
+    kAnimScript0149,
+    kAnimScript0150,
+    kAnimScript0151,
+    kAnimScript0151,
+    kAnimScript0153,
+    kAnimScript0154,
+    kAnimScript0151,
+    kAnimScript0156,
+    kAnimScript0157,
+    kAnimScript0158,
     NULL,
     NULL,
-    anim_0161,
-    anim_0162,
-    anim_0163,
-    anim_0164,
-    anim_0165,
-    anim_0166,
-    anim_0167,
-    anim_0168,
-    anim_0169,
-    anim_0170,
-    anim_0171,
-    anim_0172,
-    anim_0173,
-    anim_0174,
-    anim_0175,
-    anim_0176,
-    anim_0177,
-    anim_0178,
-    anim_0179,
-    anim_0180,
-    anim_0181,
-    anim_0182,
-    anim_0183,
-    anim_0184,
-    anim_0185,
-    anim_0186,
-    anim_0187,
-    anim_0188,
-    anim_0189,
-    anim_0190,
+    kAnimScript0161,
+    kAnimScript0162,
+    kAnimScript0163,
+    kAnimScript0164,
+    kAnimScript0165,
+    kAnimScript0166,
+    kAnimScript0167,
+    kAnimScript0168,
+    kAnimScript0169,
+    kAnimScript0170,
+    kAnimScript0171,
+    kAnimScript0172,
+    kAnimScript0173,
+    kAnimScript0174,
+    kAnimScript0175,
+    kAnimScript0176,
+    kAnimScript0177,
+    kAnimScript0178,
+    kAnimScript0179,
+    kAnimScript0180,
+    kAnimScript0181,
+    kAnimScript0182,
+    kAnimScript0183,
+    kAnimScript0184,
+    kAnimScript0185,
+    kAnimScript0186,
+    kAnimScript0187,
+    kAnimScript0188,
+    kAnimScript0189,
+    kAnimScript0190,
     NULL,
-    anim_0192,
+    kAnimScript0192,
     NULL,
-    anim_0188,
+    kAnimScript0188,
     NULL,
-    anim_0196,
-    anim_0197,
-    anim_0198,
-    anim_0199,
-    anim_0200,
-    anim_0201,
+    kAnimScript0196,
+    kAnimScript0197,
+    kAnimScript0198,
+    kAnimScript0199,
+    kAnimScript0200,
+    kAnimScript0201,
     NULL,
-    anim_0203,
-    anim_0204,
-    anim_0205,
-    anim_0206,
-    anim_0206,
+    kAnimScript0203,
+    kAnimScript0204,
+    kAnimScript0205,
+    kAnimScript0206,
+    kAnimScript0206,
     NULL,
-    anim_0209,
-    anim_0210,
+    kAnimScript0209,
+    kAnimScript0210,
     NULL,
     NULL,
     NULL,
@@ -1448,7 +1448,7 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0220,
+    kAnimScript0220,
     NULL,
     NULL,
     NULL,
@@ -1466,13 +1466,13 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0238,
-    anim_0239,
-    anim_0240,
-    anim_0241,
+    kAnimScript0238,
+    kAnimScript0239,
+    kAnimScript0240,
+    kAnimScript0241,
     NULL,
     NULL,
-    anim_0244,
+    kAnimScript0244,
     NULL,
     NULL,
     NULL,
@@ -1480,124 +1480,124 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0252,
+    kAnimScript0252,
     NULL,
-    anim_0254,
-    anim_0255,
-    anim_0256,
-    anim_0257,
-    anim_0258,
-    anim_0259,
+    kAnimScript0254,
+    kAnimScript0255,
+    kAnimScript0256,
+    kAnimScript0257,
+    kAnimScript0258,
+    kAnimScript0259,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0264,
-    anim_0265,
-    anim_0266,
-    anim_0267,
-    anim_0268,
-    anim_0269,
-    anim_0244,
-    anim_0271,
-    anim_0272,
-    anim_0252,
-    anim_0274,
-    anim_0272,
+    kAnimScript0264,
+    kAnimScript0265,
+    kAnimScript0266,
+    kAnimScript0267,
+    kAnimScript0268,
+    kAnimScript0269,
+    kAnimScript0244,
+    kAnimScript0271,
+    kAnimScript0272,
+    kAnimScript0252,
+    kAnimScript0274,
+    kAnimScript0272,
     NULL,
     NULL,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0282,
-    anim_0283,
-    anim_0284,
-    anim_0285,
+    kAnimScript0282,
+    kAnimScript0283,
+    kAnimScript0284,
+    kAnimScript0285,
     NULL,
     NULL,
-    anim_0288,
+    kAnimScript0288,
     NULL,
-    anim_0290,
+    kAnimScript0290,
     NULL,
-    anim_0292,
-    anim_0293,
-    anim_0294,
+    kAnimScript0292,
+    kAnimScript0293,
+    kAnimScript0294,
     NULL,
-    anim_0296,
+    kAnimScript0296,
     NULL,
-    anim_0298,
-    anim_0299,
-    anim_0300,
-    anim_0301,
-    anim_0302,
-    anim_0303,
-    anim_0304,
-    anim_0305,
-    anim_0306,
-    anim_0307,
+    kAnimScript0298,
+    kAnimScript0299,
+    kAnimScript0300,
+    kAnimScript0301,
+    kAnimScript0302,
+    kAnimScript0303,
+    kAnimScript0304,
+    kAnimScript0305,
+    kAnimScript0306,
+    kAnimScript0307,
     NULL,
-    anim_0309,
-    anim_0310,
-    anim_0311,
-    anim_0312,
-    anim_0313,
-    anim_0314,
-    anim_0314,
-    anim_0316,
-    anim_0317,
-    anim_0314,
-    anim_0319,
-    anim_0320,
-    anim_0321,
+    kAnimScript0309,
+    kAnimScript0310,
+    kAnimScript0311,
+    kAnimScript0312,
+    kAnimScript0313,
+    kAnimScript0314,
+    kAnimScript0314,
+    kAnimScript0316,
+    kAnimScript0317,
+    kAnimScript0314,
+    kAnimScript0319,
+    kAnimScript0320,
+    kAnimScript0321,
     NULL,
     NULL,
-    anim_0324,
-    anim_0325,
-    anim_0326,
-    anim_0327,
-    anim_0328,
-    anim_0329,
-    anim_0330,
-    anim_0331,
-    anim_0332,
-    anim_0333,
-    anim_0334,
-    anim_0335,
-    anim_0336,
-    anim_0337,
-    anim_0338,
-    anim_0339,
-    anim_0340,
-    anim_0341,
-    anim_0342,
-    anim_0343,
-    anim_0344,
-    anim_0345,
-    anim_0346,
-    anim_0347,
-    anim_0348,
-    anim_0349,
-    anim_0350,
-    anim_0351,
-    anim_0352,
+    kAnimScript0324,
+    kAnimScript0325,
+    kAnimScript0326,
+    kAnimScript0327,
+    kAnimScript0328,
+    kAnimScript0329,
+    kAnimScript0330,
+    kAnimScript0331,
+    kAnimScript0332,
+    kAnimScript0333,
+    kAnimScript0334,
+    kAnimScript0335,
+    kAnimScript0336,
+    kAnimScript0337,
+    kAnimScript0338,
+    kAnimScript0339,
+    kAnimScript0340,
+    kAnimScript0341,
+    kAnimScript0342,
+    kAnimScript0343,
+    kAnimScript0344,
+    kAnimScript0345,
+    kAnimScript0346,
+    kAnimScript0347,
+    kAnimScript0348,
+    kAnimScript0349,
+    kAnimScript0350,
+    kAnimScript0351,
+    kAnimScript0352,
     NULL,
     NULL,
-    anim_0355,
-    anim_0356,
-    anim_0357,
-    anim_0358,
-    anim_0359,
-    anim_0360,
-    anim_0361,
-    anim_0362,
-    anim_0363,
-    anim_0364,
+    kAnimScript0355,
+    kAnimScript0356,
+    kAnimScript0357,
+    kAnimScript0358,
+    kAnimScript0359,
+    kAnimScript0360,
+    kAnimScript0361,
+    kAnimScript0362,
+    kAnimScript0363,
+    kAnimScript0364,
     NULL,
     NULL,
     NULL,
-    anim_0368,
-    anim_0369,
+    kAnimScript0368,
+    kAnimScript0369,
     NULL,
     NULL,
     NULL,
@@ -1607,11 +1607,11 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0379,
+    kAnimScript0379,
     NULL,
     NULL,
-    anim_0382,
-    anim_0383,
+    kAnimScript0382,
+    kAnimScript0383,
     NULL,
     NULL,
     NULL,
@@ -1621,11 +1621,11 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0393,
-    anim_0394,
-    anim_0395,
-    anim_0396,
-    anim_0397,
+    kAnimScript0393,
+    kAnimScript0394,
+    kAnimScript0395,
+    kAnimScript0396,
+    kAnimScript0397,
     NULL,
     NULL,
     NULL,
@@ -1639,127 +1639,127 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0411,
-    anim_0351,
-    anim_0413,
-    anim_0352,
-    anim_0415,
-    anim_0411,
+    kAnimScript0411,
+    kAnimScript0351,
+    kAnimScript0413,
+    kAnimScript0352,
+    kAnimScript0415,
+    kAnimScript0411,
     NULL,
     NULL,
     NULL,
-    anim_0420,
-    anim_0421,
-    anim_0422,
+    kAnimScript0420,
+    kAnimScript0421,
+    kAnimScript0422,
     NULL,
-    anim_0424,
-    anim_0425,
-    anim_0426,
-    anim_0427,
-    anim_0428,
-    anim_0429,
-    anim_0430,
-    anim_0431,
-    anim_0432,
-    anim_0433,
-    anim_0434,
-    anim_0435,
-    anim_0415,
-    anim_0437,
-    anim_0435,
+    kAnimScript0424,
+    kAnimScript0425,
+    kAnimScript0426,
+    kAnimScript0427,
+    kAnimScript0428,
+    kAnimScript0429,
+    kAnimScript0430,
+    kAnimScript0431,
+    kAnimScript0432,
+    kAnimScript0433,
+    kAnimScript0434,
+    kAnimScript0435,
+    kAnimScript0415,
+    kAnimScript0437,
+    kAnimScript0435,
     NULL,
     NULL,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0445,
-    anim_0446,
-    anim_0447,
-    anim_0448,
+    kAnimScript0445,
+    kAnimScript0446,
+    kAnimScript0447,
+    kAnimScript0448,
     NULL,
     NULL,
-    anim_0451,
+    kAnimScript0451,
     NULL,
-    anim_0453,
+    kAnimScript0453,
     NULL,
-    anim_0455,
-    anim_0456,
-    anim_0457,
+    kAnimScript0455,
+    kAnimScript0456,
+    kAnimScript0457,
     NULL,
-    anim_0459,
+    kAnimScript0459,
     NULL,
-    anim_0461,
-    anim_0462,
-    anim_0463,
-    anim_0464,
-    anim_0465,
-    anim_0466,
-    anim_0467,
-    anim_0468,
-    anim_0469,
-    anim_0470,
+    kAnimScript0461,
+    kAnimScript0462,
+    kAnimScript0463,
+    kAnimScript0464,
+    kAnimScript0465,
+    kAnimScript0466,
+    kAnimScript0467,
+    kAnimScript0468,
+    kAnimScript0469,
+    kAnimScript0470,
     NULL,
-    anim_0472,
-    anim_0473,
-    anim_0474,
-    anim_0475,
-    anim_0476,
-    anim_0477,
-    anim_0478,
-    anim_0479,
-    anim_0480,
-    anim_0478,
-    anim_0482,
-    anim_0483,
-    anim_0484,
+    kAnimScript0472,
+    kAnimScript0473,
+    kAnimScript0474,
+    kAnimScript0475,
+    kAnimScript0476,
+    kAnimScript0477,
+    kAnimScript0478,
+    kAnimScript0479,
+    kAnimScript0480,
+    kAnimScript0478,
+    kAnimScript0482,
+    kAnimScript0483,
+    kAnimScript0484,
     NULL,
     NULL,
-    anim_0487,
-    anim_0488,
-    anim_0489,
-    anim_0490,
-    anim_0491,
-    anim_0492,
-    anim_0493,
-    anim_0494,
-    anim_0495,
-    anim_0496,
-    anim_0497,
-    anim_0498,
-    anim_0499,
-    anim_0500,
-    anim_0501,
-    anim_0502,
-    anim_0503,
-    anim_0504,
-    anim_0505,
-    anim_0506,
-    anim_0507,
-    anim_0508,
-    anim_0509,
-    anim_0510,
-    anim_0511,
-    anim_0512,
-    anim_0513,
-    anim_0514,
-    anim_0515,
-    anim_0516,
-    anim_0517,
-    anim_0518,
+    kAnimScript0487,
+    kAnimScript0488,
+    kAnimScript0489,
+    kAnimScript0490,
+    kAnimScript0491,
+    kAnimScript0492,
+    kAnimScript0493,
+    kAnimScript0494,
+    kAnimScript0495,
+    kAnimScript0496,
+    kAnimScript0497,
+    kAnimScript0498,
+    kAnimScript0499,
+    kAnimScript0500,
+    kAnimScript0501,
+    kAnimScript0502,
+    kAnimScript0503,
+    kAnimScript0504,
+    kAnimScript0505,
+    kAnimScript0506,
+    kAnimScript0507,
+    kAnimScript0508,
+    kAnimScript0509,
+    kAnimScript0510,
+    kAnimScript0511,
+    kAnimScript0512,
+    kAnimScript0513,
+    kAnimScript0514,
+    kAnimScript0515,
+    kAnimScript0516,
+    kAnimScript0517,
+    kAnimScript0518,
     NULL,
-    anim_0520,
+    kAnimScript0520,
     NULL,
-    anim_0522,
-    anim_0523,
-    anim_0524,
-    anim_0525,
-    anim_0526,
-    anim_0527,
+    kAnimScript0522,
+    kAnimScript0523,
+    kAnimScript0524,
+    kAnimScript0525,
+    kAnimScript0526,
+    kAnimScript0527,
     NULL,
     NULL,
     NULL,
-    anim_0531,
+    kAnimScript0531,
     NULL,
     NULL,
     NULL,
@@ -1771,10 +1771,10 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0543,
-    anim_0544,
-    anim_0545,
-    anim_0546,
+    kAnimScript0543,
+    kAnimScript0544,
+    kAnimScript0545,
+    kAnimScript0546,
     NULL,
     NULL,
     NULL,
@@ -1792,152 +1792,152 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0564,
-    anim_0565,
-    anim_0566,
-    anim_0567,
+    kAnimScript0564,
+    kAnimScript0565,
+    kAnimScript0566,
+    kAnimScript0567,
     NULL,
-    anim_0569,
-    anim_0570,
-    anim_0571,
-    anim_0572,
+    kAnimScript0569,
+    kAnimScript0570,
+    kAnimScript0571,
+    kAnimScript0572,
     NULL,
-    anim_0500,
-    anim_0514,
+    kAnimScript0500,
+    kAnimScript0514,
     NULL,
     NULL,
-    anim_0578,
+    kAnimScript0578,
     NULL,
-    anim_0580,
-    anim_0581,
-    anim_0582,
+    kAnimScript0580,
+    kAnimScript0581,
+    kAnimScript0582,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0587,
-    anim_0588,
-    anim_0589,
-    anim_0590,
-    anim_0591,
-    anim_0592,
+    kAnimScript0587,
+    kAnimScript0588,
+    kAnimScript0589,
+    kAnimScript0590,
+    kAnimScript0591,
+    kAnimScript0592,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0597,
-    anim_0598,
-    anim_0578,
-    anim_0600,
-    anim_0598,
+    kAnimScript0597,
+    kAnimScript0598,
+    kAnimScript0578,
+    kAnimScript0600,
+    kAnimScript0598,
     NULL,
     NULL,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0608,
-    anim_0609,
-    anim_0610,
-    anim_0611,
+    kAnimScript0608,
+    kAnimScript0609,
+    kAnimScript0610,
+    kAnimScript0611,
     NULL,
     NULL,
-    anim_0614,
+    kAnimScript0614,
     NULL,
-    anim_0616,
+    kAnimScript0616,
     NULL,
-    anim_0618,
-    anim_0619,
-    anim_0620,
+    kAnimScript0618,
+    kAnimScript0619,
+    kAnimScript0620,
     NULL,
-    anim_0622,
+    kAnimScript0622,
     NULL,
-    anim_0624,
-    anim_0625,
-    anim_0626,
-    anim_0627,
-    anim_0628,
-    anim_0629,
-    anim_0630,
-    anim_0631,
-    anim_0632,
-    anim_0633,
+    kAnimScript0624,
+    kAnimScript0625,
+    kAnimScript0626,
+    kAnimScript0627,
+    kAnimScript0628,
+    kAnimScript0629,
+    kAnimScript0630,
+    kAnimScript0631,
+    kAnimScript0632,
+    kAnimScript0633,
     NULL,
-    anim_0635,
-    anim_0636,
-    anim_0637,
-    anim_0638,
-    anim_0639,
-    anim_0640,
-    anim_0640,
-    anim_0642,
-    anim_0643,
-    anim_0640,
-    anim_0645,
-    anim_0646,
-    anim_0647,
+    kAnimScript0635,
+    kAnimScript0636,
+    kAnimScript0637,
+    kAnimScript0638,
+    kAnimScript0639,
+    kAnimScript0640,
+    kAnimScript0640,
+    kAnimScript0642,
+    kAnimScript0643,
+    kAnimScript0640,
+    kAnimScript0645,
+    kAnimScript0646,
+    kAnimScript0647,
     NULL,
     NULL,
-    anim_0650,
-    anim_0651,
-    anim_0652,
-    anim_0653,
-    anim_0654,
-    anim_0655,
-    anim_0656,
-    anim_0657,
-    anim_0658,
-    anim_0659,
-    anim_0660,
-    anim_0661,
-    anim_0662,
-    anim_0663,
-    anim_0664,
-    anim_0665,
-    anim_0666,
-    anim_0667,
-    anim_0668,
-    anim_0669,
-    anim_0670,
-    anim_0671,
-    anim_0672,
-    anim_0673,
-    anim_0674,
-    anim_0675,
-    anim_0676,
-    anim_0677,
+    kAnimScript0650,
+    kAnimScript0651,
+    kAnimScript0652,
+    kAnimScript0653,
+    kAnimScript0654,
+    kAnimScript0655,
+    kAnimScript0656,
+    kAnimScript0657,
+    kAnimScript0658,
+    kAnimScript0659,
+    kAnimScript0660,
+    kAnimScript0661,
+    kAnimScript0662,
+    kAnimScript0663,
+    kAnimScript0664,
+    kAnimScript0665,
+    kAnimScript0666,
+    kAnimScript0667,
+    kAnimScript0668,
+    kAnimScript0669,
+    kAnimScript0670,
+    kAnimScript0671,
+    kAnimScript0672,
+    kAnimScript0673,
+    kAnimScript0674,
+    kAnimScript0675,
+    kAnimScript0676,
+    kAnimScript0677,
     NULL,
     NULL,
     NULL,
-    anim_0681,
+    kAnimScript0681,
     NULL,
-    anim_0683,
+    kAnimScript0683,
     NULL,
-    anim_0685,
-    anim_0686,
-    anim_0687,
-    anim_0688,
-    anim_0689,
-    anim_0690,
+    kAnimScript0685,
+    kAnimScript0686,
+    kAnimScript0687,
+    kAnimScript0688,
+    kAnimScript0689,
+    kAnimScript0690,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0695,
-    anim_0696,
+    kAnimScript0695,
+    kAnimScript0696,
     NULL,
     NULL,
     NULL,
-    anim_0700,
-    anim_0701,
-    anim_0702,
-    anim_0662,
-    anim_0704,
+    kAnimScript0700,
+    kAnimScript0701,
+    kAnimScript0702,
+    kAnimScript0662,
+    kAnimScript0704,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0709,
+    kAnimScript0709,
     NULL,
     NULL,
     NULL,
@@ -1953,803 +1953,803 @@ const s32 * const *gAnimations[] = {
     NULL,
     NULL,
     NULL,
-    anim_0725,
-    anim_0726,
+    kAnimScript0725,
+    kAnimScript0726,
     NULL,
     NULL,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0733,
+    kAnimScript0733,
     NULL,
     NULL,
     NULL,
-    anim_0689,
-    anim_0738,
+    kAnimScript0689,
+    kAnimScript0738,
     NULL,
     NULL,
-    anim_0741,
+    kAnimScript0741,
     NULL,
-    anim_0743,
-    anim_0744,
-    anim_0745,
-    anim_0746,
-    anim_0747,
-    anim_0748,
+    kAnimScript0743,
+    kAnimScript0744,
+    kAnimScript0745,
+    kAnimScript0746,
+    kAnimScript0747,
+    kAnimScript0748,
     NULL,
-    anim_0750,
-    anim_0751,
-    anim_0752,
+    kAnimScript0750,
+    kAnimScript0751,
+    kAnimScript0752,
     NULL,
-    anim_0754,
-    anim_0755,
-    anim_0756,
-    anim_0757,
-    anim_0758,
-    anim_0759,
-    anim_0760,
-    anim_0761,
-    anim_0741,
-    anim_0763,
-    anim_0761,
+    kAnimScript0754,
+    kAnimScript0755,
+    kAnimScript0756,
+    kAnimScript0757,
+    kAnimScript0758,
+    kAnimScript0759,
+    kAnimScript0760,
+    kAnimScript0761,
+    kAnimScript0741,
+    kAnimScript0763,
+    kAnimScript0761,
     NULL,
-    anim_0760,
+    kAnimScript0760,
     NULL,
     NULL,
     NULL,
     NULL,
-    anim_0771,
-    anim_0772,
-    anim_0773,
-    anim_0774,
+    kAnimScript0771,
+    kAnimScript0772,
+    kAnimScript0773,
+    kAnimScript0774,
     NULL,
     NULL,
-    anim_0777,
+    kAnimScript0777,
     NULL,
-    anim_0779,
+    kAnimScript0779,
     NULL,
-    anim_0781,
-    anim_0782,
-    anim_0783,
+    kAnimScript0781,
+    kAnimScript0782,
+    kAnimScript0783,
     NULL,
-    anim_0785,
+    kAnimScript0785,
     NULL,
-    anim_0787,
-    anim_0788,
-    anim_0789,
-    anim_0790,
-    anim_0791,
-    anim_0792,
-    anim_0793,
-    anim_0794,
-    anim_0795,
-    anim_0796,
+    kAnimScript0787,
+    kAnimScript0788,
+    kAnimScript0789,
+    kAnimScript0790,
+    kAnimScript0791,
+    kAnimScript0792,
+    kAnimScript0793,
+    kAnimScript0794,
+    kAnimScript0795,
+    kAnimScript0796,
     NULL,
-    anim_0798,
-    anim_0799,
-    anim_0800,
-    anim_0801,
-    anim_0802,
-    anim_0803,
-    anim_0803,
-    anim_0805,
-    anim_0806,
-    anim_0803,
-    anim_0808,
-    anim_0809,
-    anim_0810,
+    kAnimScript0798,
+    kAnimScript0799,
+    kAnimScript0800,
+    kAnimScript0801,
+    kAnimScript0802,
+    kAnimScript0803,
+    kAnimScript0803,
+    kAnimScript0805,
+    kAnimScript0806,
+    kAnimScript0803,
+    kAnimScript0808,
+    kAnimScript0809,
+    kAnimScript0810,
     NULL,
     NULL,
-    anim_0813,
-    anim_0814,
-    anim_0815,
-    anim_0816,
-    anim_0817,
-    anim_0818,
-    anim_0819,
-    anim_0820,
-    anim_0821,
-    anim_0822,
-    anim_0823,
-    anim_0824,
-    anim_0825,
-    anim_0826,
-    anim_0827,
-    anim_0828,
-    anim_0829,
-    anim_0830,
-    anim_0831,
-    anim_0832,
-    anim_0833,
-    anim_0834,
-    anim_0835,
-    anim_0836,
-    anim_0837,
-    anim_0838,
-    anim_0839,
-    anim_0840,
-    anim_0841,
-    anim_0842,
-    anim_0843,
-    anim_0844,
-    anim_0845,
-    anim_0846,
-    anim_0847,
-    anim_0848,
-    anim_0849,
-    anim_0850,
-    anim_0851,
-    anim_0852,
-    anim_0853,
-    anim_0854,
-    anim_0855,
-    anim_0856,
-    anim_0857,
-    anim_0858,
-    anim_0859,
-    anim_0860,
-    anim_0861,
-    anim_0862,
-    anim_0863,
-    anim_0864,
-    anim_0865,
-    anim_0866,
-    anim_0867,
-    anim_0868,
-    anim_0869,
-    anim_0870,
-    anim_0871,
-    anim_0872,
-    anim_0873,
-    anim_0874,
-    anim_0875,
-    anim_0876,
-    anim_0877,
-    anim_0878,
-    anim_0879,
-    anim_0880,
-    anim_0881,
-    anim_0882,
-    anim_0883,
-    anim_0884,
-    anim_0885,
-    anim_0886,
-    anim_0887,
-    anim_0888,
-    anim_0889,
-    anim_0890,
-    anim_0891,
-    anim_0892,
-    anim_0893,
-    anim_0894,
-    anim_0895,
-    anim_0896,
-    anim_0897,
-    anim_0898,
-    anim_0899,
-    anim_0900,
-    anim_0901,
-    anim_0902,
-    anim_0903,
-    anim_0904,
-    anim_0905,
-    anim_0906,
-    anim_0907,
-    anim_0908,
-    anim_0909,
-    anim_0910,
-    anim_0911,
-    anim_0912,
-    anim_0913,
-    anim_0914,
-    anim_0915,
-    anim_0916,
-    anim_0917,
-    anim_0918,
-    anim_0919,
-    anim_0920,
-    anim_0921,
-    anim_0922,
-    anim_0923,
-    anim_0924,
-    anim_0925,
-    anim_0926,
-    anim_0927,
-    anim_0928,
-    anim_0929,
-    anim_0930,
-    anim_0931,
-    anim_0932,
-    anim_0933,
-    anim_0934,
-    anim_0935,
-    anim_0936,
-    anim_0937,
-    anim_0938,
-    anim_0939,
-    anim_0940,
-    anim_0941,
-    anim_0942,
-    anim_0943,
-    anim_0944,
-    anim_0945,
-    anim_0946,
-    anim_0947,
-    anim_0948,
-    anim_0949,
-    anim_0950,
-    anim_0951,
-    anim_0952,
-    anim_0953,
-    anim_0954,
-    anim_0955,
-    anim_0956,
-    anim_0957,
-    anim_0958,
-    anim_0959,
-    anim_0960,
-    anim_0961,
-    anim_0962,
-    anim_0963,
-    anim_0964,
-    anim_0965,
-    anim_0966,
-    anim_0967,
-    anim_0968,
-    anim_0969,
-    anim_0970,
-    anim_0971,
-    anim_0972,
-    anim_0973,
-    anim_0974,
-    anim_0975,
-    anim_0976,
-    anim_0977,
-    anim_0978,
-    anim_0979,
-    anim_0980,
-    anim_0981,
-    anim_0982,
-    anim_0983,
-    anim_0984,
-    anim_0985,
-    anim_0986,
-    anim_0987,
-    anim_0988,
-    anim_0989,
-    anim_0990,
-    anim_0991,
-    anim_0992,
-    anim_0967,
-    anim_0994,
-    anim_0995,
-    anim_0996,
-    anim_0997,
-    anim_0998,
-    anim_0999,
-    anim_1000,
-    anim_1001,
-    anim_1002,
-    anim_1003,
-    anim_1004,
-    anim_1005,
-    anim_1006,
-    anim_1007,
-    anim_1008,
-    anim_1009,
-    anim_1010,
-    anim_1011,
-    anim_1012,
-    anim_1013,
-    anim_1014,
-    anim_1015,
-    anim_1016,
-    anim_1017,
-    anim_1018,
-    anim_1019,
-    anim_1020,
-    anim_1021,
-    anim_1022,
-    anim_1023,
-    anim_1024,
-    anim_1025,
-    anim_1026,
-    anim_1027,
-    anim_1028,
-    anim_1029,
-    anim_1030,
-    anim_1031,
-    anim_1032,
-    anim_1033,
-    anim_1034,
-    anim_1035,
-    anim_1036,
-    anim_1033,
-    anim_1038,
-    anim_1039,
-    anim_1040,
-    anim_1041,
-    anim_1042,
-    anim_1043,
-    anim_1044,
-    anim_1045,
-    anim_1046,
-    anim_1047,
-    anim_1048,
-    anim_1049,
-    anim_1050,
-    anim_1051,
-    anim_1052,
-    anim_1053,
-    anim_1054,
-    anim_1055,
-    anim_1056,
-    anim_1057,
-    anim_1058,
-    anim_1059,
-    anim_1060,
-    anim_1061,
-    anim_1062,
-    anim_1063,
-    anim_1064,
-    anim_1065,
-    anim_1066,
-    anim_1067,
-    anim_1068,
-    anim_1069,
-    anim_1070,
-    anim_1071,
-    anim_1072,
-    anim_1073,
-    anim_1074,
-    anim_1075,
-    anim_1076,
-    anim_1077,
-    anim_1078,
-    anim_1079,
-    anim_1080,
-    anim_1081,
-    anim_1082,
-    anim_1083,
-    anim_1084,
-    anim_1085,
-    anim_1086,
-    anim_1087,
-    anim_1088,
-    anim_1089,
-    anim_1090,
-    anim_1091,
-    anim_1092,
-    anim_1093,
-    anim_1094,
-    anim_1095,
-    anim_1096,
-    anim_1097,
-    anim_1098,
-    anim_1099,
-    anim_1100,
-    anim_1101,
-    anim_1102,
-    anim_1103,
-    anim_1104,
-    anim_1105,
-    anim_1106,
-    anim_1107,
-    anim_1108,
-    anim_1109,
-    anim_1110,
-    anim_1111,
-    anim_1112,
-    anim_1113,
-    anim_1114,
-    anim_1115,
-    anim_1116,
-    anim_1117,
-    anim_1118,
-    anim_1119,
-    anim_1120,
-    anim_1121,
-    anim_1122,
-    anim_1123,
-    anim_1124,
-    anim_1125,
-    anim_1126,
-    anim_1127,
-    anim_1128,
-    anim_1129,
-    anim_1130,
-    anim_1131,
-    anim_1132,
-    anim_1133,
-    anim_1134,
-    anim_1135,
-    anim_1136,
-    anim_1137,
-    anim_1138,
-    anim_1139,
-    anim_1140,
-    anim_1141,
-    anim_1142,
-    anim_1143,
-    anim_1144,
-    anim_1145,
-    anim_1146,
-    anim_1147,
-    anim_1148,
-    anim_1149,
-    anim_1150,
-    anim_1151,
-    anim_1152,
-    anim_1153,
-    anim_1154,
-    anim_1155,
-    anim_1156,
-    anim_1157,
-    anim_1158,
-    anim_1159,
-    anim_1160,
-    anim_1161,
-    anim_1162,
-    anim_1163,
-    anim_1164,
-    anim_1165,
-    anim_1166,
-    anim_1167,
-    anim_1168,
-    anim_1169,
-    anim_1170,
-    anim_1171,
-    anim_1172,
-    anim_1173,
-    anim_1174,
-    anim_1175,
-    anim_1176,
-    anim_1177,
-    anim_1178,
-    anim_1179,
-    anim_1180,
-    anim_1181,
-    anim_1182,
-    anim_1183,
-    anim_1184,
-    anim_1185,
-    anim_1186,
-    anim_1187,
-    anim_1188,
-    anim_1189,
-    anim_1190,
-    anim_1191,
-    anim_1192,
-    anim_1193,
-    anim_1194,
-    anim_1195,
-    anim_1196,
-    anim_1197,
-    anim_1198,
-    anim_1199,
-    anim_1200,
-    anim_1201,
-    anim_1202,
-    anim_1203,
-    anim_1204,
-    anim_1205,
-    anim_1206,
-    anim_1207,
-    anim_1208,
-    anim_1209,
-    anim_1210,
-    anim_1211,
-    anim_1212,
-    anim_1213,
-    anim_1214,
-    anim_1215,
-    anim_1216,
-    anim_1217,
-    anim_1218,
-    anim_1219,
-    anim_1220,
-    anim_1221,
-    anim_1222,
-    anim_1223,
-    anim_1224,
-    anim_1225,
-    anim_1226,
-    anim_1227,
-    anim_1228,
-    anim_1229,
-    anim_1230,
-    anim_1231,
-    anim_1232,
-    anim_1233,
-    anim_1234,
-    anim_1235,
-    anim_1236,
-    anim_1237,
-    anim_1238,
-    anim_1239,
-    anim_1240,
-    anim_1241,
-    anim_1242,
-    anim_1243,
-    anim_1244,
-    anim_1245,
-    anim_1246,
-    anim_1247,
-    anim_1248,
-    anim_1249,
-    anim_1250,
-    anim_1251,
-    anim_1252,
-    anim_1253,
-    anim_1254,
-    anim_1255,
-    anim_1256,
-    anim_1257,
-    anim_1258,
-    anim_1259,
-    anim_1260,
-    anim_1261,
-    anim_1262,
-    anim_1263,
-    anim_1264,
-    anim_1265,
-    anim_1266,
-    anim_1267,
-    anim_1268,
-    anim_1269,
-    anim_1270,
-    anim_1271,
-    anim_1272,
-    anim_1273,
-    anim_1274,
-    anim_1275,
-    anim_1276,
-    anim_1277,
-    anim_1278,
-    anim_1279,
-    anim_1280,
-    anim_1281,
-    anim_1282,
-    anim_1283,
-    anim_1284,
-    anim_1285,
-    anim_1286,
-    anim_1287,
-    anim_1288,
-    anim_1289,
-    anim_1290,
-    anim_1291,
-    anim_1292,
-    anim_1293,
-    anim_1294,
-    anim_1295,
-    anim_1296,
-    anim_1297,
-    anim_1298,
-    anim_1299,
-    anim_1300,
-    anim_1301,
-    anim_1302,
-    anim_1303,
-    anim_1304,
-    anim_1305,
-    anim_1306,
-    anim_1307,
-    anim_1308,
-    anim_1309,
-    anim_1310,
-    anim_1311,
-    anim_1312,
-    anim_1313,
-    anim_1314,
-    anim_1315,
-    anim_1316,
-    anim_1317,
-    anim_1318,
-    anim_1319,
-    anim_1320,
-    anim_1321,
-    anim_1322,
-    anim_1323,
-    anim_1324,
-    anim_1325,
-    anim_1326,
-    anim_1327,
-    anim_1328,
-    anim_1329,
-    anim_1330,
-    anim_1331,
-    anim_1332,
-    anim_1333,
-    anim_1334,
-    anim_1335,
-    anim_1336,
-    anim_1337,
-    anim_1338,
-    anim_1339,
-    anim_1340,
-    anim_1341,
-    anim_1342,
-    anim_1343,
-    anim_1344,
-    anim_1345,
-    anim_1346,
-    anim_1347,
-    anim_1348,
-    anim_1349,
-    anim_1350,
-    anim_1351,
-    anim_1352,
-    anim_1353,
-    anim_1354,
-    anim_1355,
-    anim_1356,
-    anim_1357,
-    anim_1358,
-    anim_1359,
-    anim_1360,
-    anim_1361,
-    anim_1362,
-    anim_1363,
-    anim_1364,
-    anim_1365,
-    anim_1366,
-    anim_1367,
-    anim_1368,
-    anim_1369,
-    anim_1370,
-    anim_1371,
-    anim_1372,
-    anim_1373,
-    anim_1374,
-    anim_1375,
-    anim_1376,
-    anim_1377,
-    anim_1378,
-    anim_1379,
-    anim_1380,
-    anim_1381,
-    anim_1382,
-    anim_1383,
-    anim_1384,
-    anim_1385,
-    anim_1386,
-    anim_1387,
-    anim_1388,
-    anim_1389,
-    anim_1390,
-    anim_1391,
-    anim_1392,
-    anim_1393,
-    anim_1394,
-    anim_1395,
-    anim_1396,
-    anim_1397,
-    anim_1398,
-    anim_1399,
-    anim_1400,
-    anim_1401,
-    anim_1402,
-    anim_1403,
-    anim_1404,
-    anim_1405,
-    anim_1406,
-    anim_1407,
-    anim_1408,
-    anim_1409,
-    anim_1410,
-    anim_1411,
-    anim_1412,
-    anim_1413,
-    anim_1414,
-    anim_1415,
-    anim_1416,
-    anim_1417,
-    anim_1418,
-    anim_1419,
-    anim_1420,
-    anim_1421,
-    anim_1422,
-    anim_1423,
-    anim_1424,
-    anim_1425,
-    anim_1426,
-    anim_1427,
-    anim_1428,
-    anim_1429,
-    anim_1430,
-    anim_1431,
-    anim_1432,
-    anim_1433,
-    anim_1434,
-    anim_1435,
-    anim_1436,
-    anim_1437,
-    anim_1438,
-    anim_1439,
-    anim_1440,
-    anim_1441,
-    anim_1442,
-    anim_1443,
-    anim_1444,
-    anim_1445,
-    anim_1446,
-    anim_1447,
-    anim_1448,
-    anim_1449,
-    anim_1450,
-    anim_1451,
-    anim_1452,
-    anim_1453,
-    anim_1454,
-    anim_1455,
-    anim_1456,
-    anim_1457,
-    anim_1458,
-    anim_1459,
-    anim_1460,
-    anim_1461,
-    anim_1462,
-    anim_1463,
-    anim_1464,
-    anim_1465,
-    anim_1466,
-    anim_1467,
-    anim_1468,
-    anim_1469,
-    anim_1470,
-    anim_1471,
-    anim_1472,
-    anim_1473,
-    anim_1474,
-    anim_1475,
-    anim_1476,
-    anim_1477,
-    anim_1478,
-    anim_1479,
-    anim_1480,
-    anim_1481,
-    anim_1482,
-    anim_1483,
-    anim_1484,
-    anim_1485,
-    anim_1486,
-    anim_1487,
-    anim_1488,
-    anim_1489,
-    anim_1490,
-    anim_1491,
-    anim_1492,
-    anim_1493,
-    anim_1494,
-    anim_1495,
-    anim_1496,
-    anim_1497,
-    anim_1498,
-    anim_1499,
-    anim_1500,
-    anim_1501,
-    anim_1502,
-    anim_1503,
-    anim_1504,
-    anim_1505,
-    anim_1506,
-    anim_1507,
-    anim_1508,
-    anim_1509,
-    anim_1510,
-    anim_1511,
-    anim_1512,
-    anim_1513,
-    anim_1514,
-    anim_1515,
-    anim_1516,
-    anim_1517,
-    anim_1518,
-    anim_1519,
-    anim_1520,
-    anim_1521,
-    anim_1522,
-    anim_1523,
+    kAnimScript0813,
+    kAnimScript0814,
+    kAnimScript0815,
+    kAnimScript0816,
+    kAnimScript0817,
+    kAnimScript0818,
+    kAnimScript0819,
+    kAnimScript0820,
+    kAnimScript0821,
+    kAnimScript0822,
+    kAnimScript0823,
+    kAnimScript0824,
+    kAnimScript0825,
+    kAnimScript0826,
+    kAnimScript0827,
+    kAnimScript0828,
+    kAnimScript0829,
+    kAnimScript0830,
+    kAnimScript0831,
+    kAnimScript0832,
+    kAnimScript0833,
+    kAnimScript0834,
+    kAnimScript0835,
+    kAnimScript0836,
+    kAnimScript0837,
+    kAnimScript0838,
+    kAnimScript0839,
+    kAnimScript0840,
+    kAnimScript0841,
+    kAnimScript0842,
+    kAnimScript0843,
+    kAnimScript0844,
+    kAnimScript0845,
+    kAnimScript0846,
+    kAnimScript0847,
+    kAnimScript0848,
+    kAnimScript0849,
+    kAnimScript0850,
+    kAnimScript0851,
+    kAnimScript0852,
+    kAnimScript0853,
+    kAnimScript0854,
+    kAnimScript0855,
+    kAnimScript0856,
+    kAnimScript0857,
+    kAnimScript0858,
+    kAnimScript0859,
+    kAnimScript0860,
+    kAnimScript0861,
+    kAnimScript0862,
+    kAnimScript0863,
+    kAnimScript0864,
+    kAnimScript0865,
+    kAnimScript0866,
+    kAnimScript0867,
+    kAnimScript0868,
+    kAnimScript0869,
+    kAnimScript0870,
+    kAnimScript0871,
+    kAnimScript0872,
+    kAnimScript0873,
+    kAnimScript0874,
+    kAnimScript0875,
+    kAnimScript0876,
+    kAnimScript0877,
+    kAnimScript0878,
+    kAnimScript0879,
+    kAnimScript0880,
+    kAnimScript0881,
+    kAnimScript0882,
+    kAnimScript0883,
+    kAnimScript0884,
+    kAnimScript0885,
+    kAnimScript0886,
+    kAnimScript0887,
+    kAnimScript0888,
+    kAnimScript0889,
+    kAnimScript0890,
+    kAnimScript0891,
+    kAnimScript0892,
+    kAnimScript0893,
+    kAnimScript0894,
+    kAnimScript0895,
+    kAnimScript0896,
+    kAnimScript0897,
+    kAnimScript0898,
+    kAnimScript0899,
+    kAnimScript0900,
+    kAnimScript0901,
+    kAnimScript0902,
+    kAnimScript0903,
+    kAnimScript0904,
+    kAnimScript0905,
+    kAnimScript0906,
+    kAnimScript0907,
+    kAnimScript0908,
+    kAnimScript0909,
+    kAnimScript0910,
+    kAnimScript0911,
+    kAnimScript0912,
+    kAnimScript0913,
+    kAnimScript0914,
+    kAnimScript0915,
+    kAnimScript0916,
+    kAnimScript0917,
+    kAnimScript0918,
+    kAnimScript0919,
+    kAnimScript0920,
+    kAnimScript0921,
+    kAnimScript0922,
+    kAnimScript0923,
+    kAnimScript0924,
+    kAnimScript0925,
+    kAnimScript0926,
+    kAnimScript0927,
+    kAnimScript0928,
+    kAnimScript0929,
+    kAnimScript0930,
+    kAnimScript0931,
+    kAnimScript0932,
+    kAnimScript0933,
+    kAnimScript0934,
+    kAnimScript0935,
+    kAnimScript0936,
+    kAnimScript0937,
+    kAnimScript0938,
+    kAnimScript0939,
+    kAnimScript0940,
+    kAnimScript0941,
+    kAnimScript0942,
+    kAnimScript0943,
+    kAnimScript0944,
+    kAnimScript0945,
+    kAnimScript0946,
+    kAnimScript0947,
+    kAnimScript0948,
+    kAnimScript0949,
+    kAnimScript0950,
+    kAnimScript0951,
+    kAnimScript0952,
+    kAnimScript0953,
+    kAnimScript0954,
+    kAnimScript0955,
+    kAnimScript0956,
+    kAnimScript0957,
+    kAnimScript0958,
+    kAnimScript0959,
+    kAnimScript0960,
+    kAnimScript0961,
+    kAnimScript0962,
+    kAnimScript0963,
+    kAnimScript0964,
+    kAnimScript0965,
+    kAnimScript0966,
+    kAnimScript0967,
+    kAnimScript0968,
+    kAnimScript0969,
+    kAnimScript0970,
+    kAnimScript0971,
+    kAnimScript0972,
+    kAnimScript0973,
+    kAnimScript0974,
+    kAnimScript0975,
+    kAnimScript0976,
+    kAnimScript0977,
+    kAnimScript0978,
+    kAnimScript0979,
+    kAnimScript0980,
+    kAnimScript0981,
+    kAnimScript0982,
+    kAnimScript0983,
+    kAnimScript0984,
+    kAnimScript0985,
+    kAnimScript0986,
+    kAnimScript0987,
+    kAnimScript0988,
+    kAnimScript0989,
+    kAnimScript0990,
+    kAnimScript0991,
+    kAnimScript0992,
+    kAnimScript0967,
+    kAnimScript0994,
+    kAnimScript0995,
+    kAnimScript0996,
+    kAnimScript0997,
+    kAnimScript0998,
+    kAnimScript0999,
+    kAnimScript1000,
+    kAnimScript1001,
+    kAnimScript1002,
+    kAnimScript1003,
+    kAnimScript1004,
+    kAnimScript1005,
+    kAnimScript1006,
+    kAnimScript1007,
+    kAnimScript1008,
+    kAnimScript1009,
+    kAnimScript1010,
+    kAnimScript1011,
+    kAnimScript1012,
+    kAnimScript1013,
+    kAnimScript1014,
+    kAnimScript1015,
+    kAnimScript1016,
+    kAnimScript1017,
+    kAnimScript1018,
+    kAnimScript1019,
+    kAnimScript1020,
+    kAnimScript1021,
+    kAnimScript1022,
+    kAnimScript1023,
+    kAnimScript1024,
+    kAnimScript1025,
+    kAnimScript1026,
+    kAnimScript1027,
+    kAnimScript1028,
+    kAnimScript1029,
+    kAnimScript1030,
+    kAnimScript1031,
+    kAnimScript1032,
+    kAnimScript1033,
+    kAnimScript1034,
+    kAnimScript1035,
+    kAnimScript1036,
+    kAnimScript1033,
+    kAnimScript1038,
+    kAnimScript1039,
+    kAnimScript1040,
+    kAnimScript1041,
+    kAnimScript1042,
+    kAnimScript1043,
+    kAnimScript1044,
+    kAnimScript1045,
+    kAnimScript1046,
+    kAnimScript1047,
+    kAnimScript1048,
+    kAnimScript1049,
+    kAnimScript1050,
+    kAnimScript1051,
+    kAnimScript1052,
+    kAnimScript1053,
+    kAnimScript1054,
+    kAnimScript1055,
+    kAnimScript1056,
+    kAnimScript1057,
+    kAnimScript1058,
+    kAnimScript1059,
+    kAnimScript1060,
+    kAnimScript1061,
+    kAnimScript1062,
+    kAnimScript1063,
+    kAnimScript1064,
+    kAnimScript1065,
+    kAnimScript1066,
+    kAnimScript1067,
+    kAnimScript1068,
+    kAnimScript1069,
+    kAnimScript1070,
+    kAnimScript1071,
+    kAnimScript1072,
+    kAnimScript1073,
+    kAnimScript1074,
+    kAnimScript1075,
+    kAnimScript1076,
+    kAnimScript1077,
+    kAnimScript1078,
+    kAnimScript1079,
+    kAnimScript1080,
+    kAnimScript1081,
+    kAnimScript1082,
+    kAnimScript1083,
+    kAnimScript1084,
+    kAnimScript1085,
+    kAnimScript1086,
+    kAnimScript1087,
+    kAnimScript1088,
+    kAnimScript1089,
+    kAnimScript1090,
+    kAnimScript1091,
+    kAnimScript1092,
+    kAnimScript1093,
+    kAnimScript1094,
+    kAnimScript1095,
+    kAnimScript1096,
+    kAnimScript1097,
+    kAnimScript1098,
+    kAnimScript1099,
+    kAnimScript1100,
+    kAnimScript1101,
+    kAnimScript1102,
+    kAnimScript1103,
+    kAnimScript1104,
+    kAnimScript1105,
+    kAnimScript1106,
+    kAnimScript1107,
+    kAnimScript1108,
+    kAnimScript1109,
+    kAnimScript1110,
+    kAnimScript1111,
+    kAnimScript1112,
+    kAnimScript1113,
+    kAnimScript1114,
+    kAnimScript1115,
+    kAnimScript1116,
+    kAnimScript1117,
+    kAnimScript1118,
+    kAnimScript1119,
+    kAnimScript1120,
+    kAnimScript1121,
+    kAnimScript1122,
+    kAnimScript1123,
+    kAnimScript1124,
+    kAnimScript1125,
+    kAnimScript1126,
+    kAnimScript1127,
+    kAnimScript1128,
+    kAnimScript1129,
+    kAnimScript1130,
+    kAnimScript1131,
+    kAnimScript1132,
+    kAnimScript1133,
+    kAnimScript1134,
+    kAnimScript1135,
+    kAnimScript1136,
+    kAnimScript1137,
+    kAnimScript1138,
+    kAnimScript1139,
+    kAnimScript1140,
+    kAnimScript1141,
+    kAnimScript1142,
+    kAnimScript1143,
+    kAnimScript1144,
+    kAnimScript1145,
+    kAnimScript1146,
+    kAnimScript1147,
+    kAnimScript1148,
+    kAnimScript1149,
+    kAnimScript1150,
+    kAnimScript1151,
+    kAnimScript1152,
+    kAnimScript1153,
+    kAnimScript1154,
+    kAnimScript1155,
+    kAnimScript1156,
+    kAnimScript1157,
+    kAnimScript1158,
+    kAnimScript1159,
+    kAnimScript1160,
+    kAnimScript1161,
+    kAnimScript1162,
+    kAnimScript1163,
+    kAnimScript1164,
+    kAnimScript1165,
+    kAnimScript1166,
+    kAnimScript1167,
+    kAnimScript1168,
+    kAnimScript1169,
+    kAnimScript1170,
+    kAnimScript1171,
+    kAnimScript1172,
+    kAnimScript1173,
+    kAnimScript1174,
+    kAnimScript1175,
+    kAnimScript1176,
+    kAnimScript1177,
+    kAnimScript1178,
+    kAnimScript1179,
+    kAnimScript1180,
+    kAnimScript1181,
+    kAnimScript1182,
+    kAnimScript1183,
+    kAnimScript1184,
+    kAnimScript1185,
+    kAnimScript1186,
+    kAnimScript1187,
+    kAnimScript1188,
+    kAnimScript1189,
+    kAnimScript1190,
+    kAnimScript1191,
+    kAnimScript1192,
+    kAnimScript1193,
+    kAnimScript1194,
+    kAnimScript1195,
+    kAnimScript1196,
+    kAnimScript1197,
+    kAnimScript1198,
+    kAnimScript1199,
+    kAnimScript1200,
+    kAnimScript1201,
+    kAnimScript1202,
+    kAnimScript1203,
+    kAnimScript1204,
+    kAnimScript1205,
+    kAnimScript1206,
+    kAnimScript1207,
+    kAnimScript1208,
+    kAnimScript1209,
+    kAnimScript1210,
+    kAnimScript1211,
+    kAnimScript1212,
+    kAnimScript1213,
+    kAnimScript1214,
+    kAnimScript1215,
+    kAnimScript1216,
+    kAnimScript1217,
+    kAnimScript1218,
+    kAnimScript1219,
+    kAnimScript1220,
+    kAnimScript1221,
+    kAnimScript1222,
+    kAnimScript1223,
+    kAnimScript1224,
+    kAnimScript1225,
+    kAnimScript1226,
+    kAnimScript1227,
+    kAnimScript1228,
+    kAnimScript1229,
+    kAnimScript1230,
+    kAnimScript1231,
+    kAnimScript1232,
+    kAnimScript1233,
+    kAnimScript1234,
+    kAnimScript1235,
+    kAnimScript1236,
+    kAnimScript1237,
+    kAnimScript1238,
+    kAnimScript1239,
+    kAnimScript1240,
+    kAnimScript1241,
+    kAnimScript1242,
+    kAnimScript1243,
+    kAnimScript1244,
+    kAnimScript1245,
+    kAnimScript1246,
+    kAnimScript1247,
+    kAnimScript1248,
+    kAnimScript1249,
+    kAnimScript1250,
+    kAnimScript1251,
+    kAnimScript1252,
+    kAnimScript1253,
+    kAnimScript1254,
+    kAnimScript1255,
+    kAnimScript1256,
+    kAnimScript1257,
+    kAnimScript1258,
+    kAnimScript1259,
+    kAnimScript1260,
+    kAnimScript1261,
+    kAnimScript1262,
+    kAnimScript1263,
+    kAnimScript1264,
+    kAnimScript1265,
+    kAnimScript1266,
+    kAnimScript1267,
+    kAnimScript1268,
+    kAnimScript1269,
+    kAnimScript1270,
+    kAnimScript1271,
+    kAnimScript1272,
+    kAnimScript1273,
+    kAnimScript1274,
+    kAnimScript1275,
+    kAnimScript1276,
+    kAnimScript1277,
+    kAnimScript1278,
+    kAnimScript1279,
+    kAnimScript1280,
+    kAnimScript1281,
+    kAnimScript1282,
+    kAnimScript1283,
+    kAnimScript1284,
+    kAnimScript1285,
+    kAnimScript1286,
+    kAnimScript1287,
+    kAnimScript1288,
+    kAnimScript1289,
+    kAnimScript1290,
+    kAnimScript1291,
+    kAnimScript1292,
+    kAnimScript1293,
+    kAnimScript1294,
+    kAnimScript1295,
+    kAnimScript1296,
+    kAnimScript1297,
+    kAnimScript1298,
+    kAnimScript1299,
+    kAnimScript1300,
+    kAnimScript1301,
+    kAnimScript1302,
+    kAnimScript1303,
+    kAnimScript1304,
+    kAnimScript1305,
+    kAnimScript1306,
+    kAnimScript1307,
+    kAnimScript1308,
+    kAnimScript1309,
+    kAnimScript1310,
+    kAnimScript1311,
+    kAnimScript1312,
+    kAnimScript1313,
+    kAnimScript1314,
+    kAnimScript1315,
+    kAnimScript1316,
+    kAnimScript1317,
+    kAnimScript1318,
+    kAnimScript1319,
+    kAnimScript1320,
+    kAnimScript1321,
+    kAnimScript1322,
+    kAnimScript1323,
+    kAnimScript1324,
+    kAnimScript1325,
+    kAnimScript1326,
+    kAnimScript1327,
+    kAnimScript1328,
+    kAnimScript1329,
+    kAnimScript1330,
+    kAnimScript1331,
+    kAnimScript1332,
+    kAnimScript1333,
+    kAnimScript1334,
+    kAnimScript1335,
+    kAnimScript1336,
+    kAnimScript1337,
+    kAnimScript1338,
+    kAnimScript1339,
+    kAnimScript1340,
+    kAnimScript1341,
+    kAnimScript1342,
+    kAnimScript1343,
+    kAnimScript1344,
+    kAnimScript1345,
+    kAnimScript1346,
+    kAnimScript1347,
+    kAnimScript1348,
+    kAnimScript1349,
+    kAnimScript1350,
+    kAnimScript1351,
+    kAnimScript1352,
+    kAnimScript1353,
+    kAnimScript1354,
+    kAnimScript1355,
+    kAnimScript1356,
+    kAnimScript1357,
+    kAnimScript1358,
+    kAnimScript1359,
+    kAnimScript1360,
+    kAnimScript1361,
+    kAnimScript1362,
+    kAnimScript1363,
+    kAnimScript1364,
+    kAnimScript1365,
+    kAnimScript1366,
+    kAnimScript1367,
+    kAnimScript1368,
+    kAnimScript1369,
+    kAnimScript1370,
+    kAnimScript1371,
+    kAnimScript1372,
+    kAnimScript1373,
+    kAnimScript1374,
+    kAnimScript1375,
+    kAnimScript1376,
+    kAnimScript1377,
+    kAnimScript1378,
+    kAnimScript1379,
+    kAnimScript1380,
+    kAnimScript1381,
+    kAnimScript1382,
+    kAnimScript1383,
+    kAnimScript1384,
+    kAnimScript1385,
+    kAnimScript1386,
+    kAnimScript1387,
+    kAnimScript1388,
+    kAnimScript1389,
+    kAnimScript1390,
+    kAnimScript1391,
+    kAnimScript1392,
+    kAnimScript1393,
+    kAnimScript1394,
+    kAnimScript1395,
+    kAnimScript1396,
+    kAnimScript1397,
+    kAnimScript1398,
+    kAnimScript1399,
+    kAnimScript1400,
+    kAnimScript1401,
+    kAnimScript1402,
+    kAnimScript1403,
+    kAnimScript1404,
+    kAnimScript1405,
+    kAnimScript1406,
+    kAnimScript1407,
+    kAnimScript1408,
+    kAnimScript1409,
+    kAnimScript1410,
+    kAnimScript1411,
+    kAnimScript1412,
+    kAnimScript1413,
+    kAnimScript1414,
+    kAnimScript1415,
+    kAnimScript1416,
+    kAnimScript1417,
+    kAnimScript1418,
+    kAnimScript1419,
+    kAnimScript1420,
+    kAnimScript1421,
+    kAnimScript1422,
+    kAnimScript1423,
+    kAnimScript1424,
+    kAnimScript1425,
+    kAnimScript1426,
+    kAnimScript1427,
+    kAnimScript1428,
+    kAnimScript1429,
+    kAnimScript1430,
+    kAnimScript1431,
+    kAnimScript1432,
+    kAnimScript1433,
+    kAnimScript1434,
+    kAnimScript1435,
+    kAnimScript1436,
+    kAnimScript1437,
+    kAnimScript1438,
+    kAnimScript1439,
+    kAnimScript1440,
+    kAnimScript1441,
+    kAnimScript1442,
+    kAnimScript1443,
+    kAnimScript1444,
+    kAnimScript1445,
+    kAnimScript1446,
+    kAnimScript1447,
+    kAnimScript1448,
+    kAnimScript1449,
+    kAnimScript1450,
+    kAnimScript1451,
+    kAnimScript1452,
+    kAnimScript1453,
+    kAnimScript1454,
+    kAnimScript1455,
+    kAnimScript1456,
+    kAnimScript1457,
+    kAnimScript1458,
+    kAnimScript1459,
+    kAnimScript1460,
+    kAnimScript1461,
+    kAnimScript1462,
+    kAnimScript1463,
+    kAnimScript1464,
+    kAnimScript1465,
+    kAnimScript1466,
+    kAnimScript1467,
+    kAnimScript1468,
+    kAnimScript1469,
+    kAnimScript1470,
+    kAnimScript1471,
+    kAnimScript1472,
+    kAnimScript1473,
+    kAnimScript1474,
+    kAnimScript1475,
+    kAnimScript1476,
+    kAnimScript1477,
+    kAnimScript1478,
+    kAnimScript1479,
+    kAnimScript1480,
+    kAnimScript1481,
+    kAnimScript1482,
+    kAnimScript1483,
+    kAnimScript1484,
+    kAnimScript1485,
+    kAnimScript1486,
+    kAnimScript1487,
+    kAnimScript1488,
+    kAnimScript1489,
+    kAnimScript1490,
+    kAnimScript1491,
+    kAnimScript1492,
+    kAnimScript1493,
+    kAnimScript1494,
+    kAnimScript1495,
+    kAnimScript1496,
+    kAnimScript1497,
+    kAnimScript1498,
+    kAnimScript1499,
+    kAnimScript1500,
+    kAnimScript1501,
+    kAnimScript1502,
+    kAnimScript1503,
+    kAnimScript1504,
+    kAnimScript1505,
+    kAnimScript1506,
+    kAnimScript1507,
+    kAnimScript1508,
+    kAnimScript1509,
+    kAnimScript1510,
+    kAnimScript1511,
+    kAnimScript1512,
+    kAnimScript1513,
+    kAnimScript1514,
+    kAnimScript1515,
+    kAnimScript1516,
+    kAnimScript1517,
+    kAnimScript1518,
+    kAnimScript1519,
+    kAnimScript1520,
+    kAnimScript1521,
+    kAnimScript1522,
+    kAnimScript1523,
 };

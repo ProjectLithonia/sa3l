@@ -1,17 +1,17 @@
 #include "data/sprite_data.h"
 
-extern const u8 gObjTiles_4bpp[];
-extern const u8 gObjTiles_8bpp[];
-extern const u32 gUnknown_08358528[];
+extern const u8 kSpriteObjTiles4bpp[];
+extern const u8 kSpriteObjTiles8bpp[];
+extern const u32 kSpriteAssetSetAnchor[];
 
-const SpriteTables gSpriteTables = {
-     gAnimations,
-     gSpriteDimensions,
-     (const u16**const)gSpriteOamData,
-     (const u16*)gSpritePalettes,
-     gObjTiles_4bpp,
-     gObjTiles_8bpp,
-#if (GAME == GAME_SA3)
-     gUnknown_08358528
+const SpriteAssetSet kSpriteTableBundle = {
+     kAnimCmdLists,
+     kSpriteOffsetIndex,
+     (const u16**const)kSpriteOamIndex,
+     (const u16*)kSpritePaletteBanks,
+     kSpriteObjTiles4bpp,
+     kSpriteObjTiles8bpp,
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
+     kSpriteAssetSetAnchor
 #endif
 };

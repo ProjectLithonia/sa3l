@@ -4,393 +4,393 @@
 #include "lib/m4a/m4a.h"
 #include "game/player_controls.h"
 #include "game/save.h"
-#include "code_z_1.h"
+#include "palette_filter.h"
 #include "constants/songs.h"
 
 typedef struct {
-    u8 unk0;
-    u8 unk1;
-    u8 unk2;
-    u8 unk3;
-    u8 unk4;
-    u8 *initArg3;
-    u16 unkC[3][3]; // TODO: Not sure whether this is a 2D array of three [3]-arrays
+    u8 language;
+    u8 hasPendingEdit;
+    u8 blinkPhase;
+    u8 blinkInterval;
+    u8 isCommitted;
+    u8 *activeFlagPtr;
+    u16 buttonActions[3][3]; // TODO: Not sure whether this is a 2D array of three [3]-arrays
     s16 highlitButton;
-    s16 unk20;
-    u16 unk22;
-    Vec2_32 unk24[2][3];
-    s32 unk54;
-    s32 unk58;
-    s32 unk5C;
-    s32 unk60;
-    u16 unk64;
-    u16 unk66;
-    u8 *vram68;
-    Sprite spr6C[3];
-    Sprite sprE4[3];
-    Sprite spr15C[2];
-    Sprite spr1AC[2];
-    Sprite spr1FC;
-    Sprite spr224;
-} OptionsButtonConfig; /* 0x24C */
+    s16 draftAction;
+    u16 blinkTimer;
+    PointS32 spritePos[2][3];
+    s32 controlsPosX;
+    s32 controlsPosY;
+    s32 scrollTrackX;
+    s32 reserved60;
+    u16 headlinePosX;
+    u16 headlinePosY;
+    u8 *vramNext;
+    SpriteInstance actionLabelSprites[3];
+    SpriteInstance buttonIconSprites[3];
+    SpriteInstance controlHintSprites[2];
+    SpriteInstance cursorSprites[2];
+    SpriteInstance highlightSprite;
+    SpriteInstance headlineSprite;
+} ButtonConfigScreen; /* 0x24C */
 
-void Options_ButtonConfig(s16 highlitButton, u8 *vramBase, s16 *arg2, u8 *arg3);
+void ButtonConfig_Open(s16 highlitButton, u8 *vramBase, s16 *unusedValuePtr, u8 *activeFlag);
 
-void sub_8091150(OptionsButtonConfig *config);
-void Task_Options_ButtonConfig_Init(void);
-void sub_8091A44(OptionsButtonConfig *config);
-void sub_8091AE0(OptionsButtonConfig *config);
-void sub_8091B78(OptionsButtonConfig *config);
-void sub_8091BC4(OptionsButtonConfig *config);
-void sub_8091C38(OptionsButtonConfig *config);
-void TaskDestructor_Options_ButtonConfig(Task *t);
-void sub_8091CA0(OptionsButtonConfig *config);
-void sub_8091CDC(OptionsButtonConfig *config);
+void ButtonConfig_InitSprites(ButtonConfigScreen *config);
+void ButtonConfig_TaskMain(void);
+void ButtonConfig_UpdateUiPositions(ButtonConfigScreen *config);
+void ButtonConfig_RenderActionLabels(ButtonConfigScreen *config);
+void ButtonConfig_RenderButtonIcons(ButtonConfigScreen *config);
+void ButtonConfig_RenderControlHints(ButtonConfigScreen *config);
+void ButtonConfig_RenderCursor(ButtonConfigScreen *config);
+void ButtonConfig_OnDestroy(TaskNode *t);
+void ButtonConfig_RenderHeadline(ButtonConfigScreen *config);
+void ButtonConfig_RenderButtonHighlight(ButtonConfigScreen *config);
 
-extern const TileInfo2 gUnknown_080D7024[6];
-extern const TileInfo2 gUnknown_080D7234[6];
-extern const TileInfo2 gUnknown_080D7264[23];
-extern const TileInfo2 gUnknown_080D731C[3];
-extern const TileInfo2 gUnknown_080D7334[6];
-extern const TileInfo2 gUnknown_080D736C[2];
-extern const TileInfo2 gUnknown_080D7364;
-extern ColorRaw gUnknown_080D737C[16];
-extern ColorRaw gUnknown_080D739C[16];
-extern u16 gUnknown_080D73C0[3];
-extern const TileInfo2 gUnknown_080D73C8;
+extern const TileLoadEntryAnimFirst kOptionsControlsHintTiles[6];
+extern const TileLoadEntryAnimFirst kButtonConfigResetHintTiles[6];
+extern const TileLoadEntryAnimFirst kButtonConfigActionLabelTiles[23];
+extern const TileLoadEntryAnimFirst kButtonConfigButtonIconTiles[3];
+extern const TileLoadEntryAnimFirst kButtonConfigHeadlineTiles[6];
+extern const TileLoadEntryAnimFirst kButtonConfigCursorTiles[2];
+extern const TileLoadEntryAnimFirst kButtonConfigHighlightTile;
+extern ColorBits kButtonConfigPaletteNormal[16];
+extern ColorBits kButtonConfigPaletteBlink[16];
+extern u16 kButtonConfigButtonMasks[3];
+extern const TileLoadEntryAnimFirst kNameEntryNameFrameTile;
 
-void Options_ButtonConfig(s16 highlitButton, u8 *vramBase, s16 *arg2, u8 *arg3)
+void ButtonConfig_Open(s16 highlitButton, u8 *vramBase, s16 *unusedValuePtr, u8 *activeFlag)
 {
-    u16 sp4[3] = { LOADED_SAVE->buttonConfig.jump, LOADED_SAVE->buttonConfig.attack, LOADED_SAVE->buttonConfig.trick };
-    u8 spC[3] = { 0, 1, 2 };
-    u8 var_r6;
-    struct Task *t;
-    OptionsButtonConfig *config;
+    u16 buttonMasks[3] = { ACTIVE_SAVE_PTR->padBindings.keyJump, ACTIVE_SAVE_PTR->padBindings.attack, ACTIVE_SAVE_PTR->padBindings.keyTrick };
+    u8 actionIndices[3] = { 0, 1, 2 };
+    u8 i;
+    struct TaskNode *t;
+    ButtonConfigScreen *config;
 
 #ifndef NON_MATCHING
     // TODO: Fake-match: shifts agbcc GCSE hash table size to match [sp, #0x18..0x2c] spill slot order
     // (dead-code-eliminated by flow after GCSE; emits 0 instructions)
-    var_r6 = 0; var_r6 = 1; var_r6 = 2; var_r6 = 3; var_r6 = 4; var_r6 = 5; var_r6 = 6; var_r6 = 7;
-    var_r6 = 8; var_r6 = 9; var_r6 = 10; var_r6 = 11; var_r6 = 12; var_r6 = 13; var_r6 = 14; var_r6 = 15;
-    var_r6 = 16; var_r6 = 17; var_r6 = 18; var_r6 = 19; var_r6 = 20; var_r6 = 21; var_r6 = 22; var_r6 = 23;
-    var_r6 = 24; var_r6 = 25; var_r6 = 26; var_r6 = 27; var_r6 = 28; var_r6 = 29; var_r6 = 30; var_r6 = 31;
-    var_r6 = 32; var_r6 = 33; var_r6 = 34; var_r6 = 35; var_r6 = 36; var_r6 = 37; var_r6 = 38; var_r6 = 39;
-    var_r6 = 40;
+    i = 0; i = 1; i = 2; i = 3; i = 4; i = 5; i = 6; i = 7;
+    i = 8; i = 9; i = 10; i = 11; i = 12; i = 13; i = 14; i = 15;
+    i = 16; i = 17; i = 18; i = 19; i = 20; i = 21; i = 22; i = 23;
+    i = 24; i = 25; i = 26; i = 27; i = 28; i = 29; i = 30; i = 31;
+    i = 32; i = 33; i = 34; i = 35; i = 36; i = 37; i = 38; i = 39;
+    i = 40;
 #endif
-    t = TaskCreate(Task_Options_ButtonConfig_Init, sizeof(OptionsButtonConfig), 0x100U, 0U, TaskDestructor_Options_ButtonConfig);
-    config = TASK_DATA(t);
+    t = Tasks_Spawn(ButtonConfig_TaskMain, sizeof(ButtonConfigScreen), 0x100U, 0U, ButtonConfig_OnDestroy);
+    config = TASK_PAYLOAD(t);
 
     config->highlitButton = highlitButton;
-    config->initArg3 = arg3;
-    config->unk20 = 0;
-    config->unk1 = 0;
-    config->unk3 = 2;
-    config->unk2 = 0;
-    config->unk22 = 0;
-    config->unk4 = 1;
+    config->activeFlagPtr = activeFlag;
+    config->draftAction = 0;
+    config->hasPendingEdit = 0;
+    config->blinkInterval = 2;
+    config->blinkPhase = 0;
+    config->blinkTimer = 0;
+    config->isCommitted = 1;
 
-    for (var_r6 = 0; var_r6 < ARRAY_COUNT(sp4); var_r6++) {
-        switch (sp4[var_r6]) {
+    for (i = 0; i < ARRAY_COUNT(buttonMasks); i++) {
+        switch (buttonMasks[i]) {
             case A_BUTTON:
-                config->unkC[2][0] = spC[var_r6];
+                config->buttonActions[2][0] = actionIndices[i];
                 break;
 
             case B_BUTTON:
-                config->unkC[2][1] = spC[var_r6];
+                config->buttonActions[2][1] = actionIndices[i];
                 break;
 
             case R_BUTTON:
-                config->unkC[2][2] = spC[var_r6];
+                config->buttonActions[2][2] = actionIndices[i];
                 break;
         }
     }
 
-    config->unk20 = config->unkC[2][0];
+    config->draftAction = config->buttonActions[2][0];
 
-    for (var_r6 = 0; var_r6 < ARRAY_COUNT(config->unk24[0]); var_r6++) {
-        config->unk24[0][var_r6].x = 0x70 - gBgScrollRegs[1][0];
-        config->unk24[0][var_r6].y = 0x2D - gBgScrollRegs[1][1];
-        config->unk24[1][var_r6].x = config->unk24[0][var_r6].x - 0x46;
-        config->unk24[1][var_r6].y = config->unk24[0][var_r6].y;
-        config->unkC[0][var_r6] = config->unkC[2][var_r6];
-        config->unkC[1][var_r6] = config->unkC[2][var_r6];
+    for (i = 0; i < ARRAY_COUNT(config->spritePos[0]); i++) {
+        config->spritePos[0][i].x = 0x70 - gBgScrollShadow[1][0];
+        config->spritePos[0][i].y = 0x2D - gBgScrollShadow[1][1];
+        config->spritePos[1][i].x = config->spritePos[0][i].x - 0x46;
+        config->spritePos[1][i].y = config->spritePos[0][i].y;
+        config->buttonActions[0][i] = config->buttonActions[2][i];
+        config->buttonActions[1][i] = config->buttonActions[2][i];
     }
 
-    config->unk54 = -gBgScrollRegs[1][0];
-    config->unk58 = -gBgScrollRegs[1][1];
-    config->unk64 = -gBgScrollRegs[1][0] + 100;
-    config->unk66 = -gBgScrollRegs[1][1];
-    config->unk5C = -gBgScrollRegs[1][0];
-    config->unk60 = -gBgScrollRegs[1][1];
-    config->vram68 = vramBase;
-    config->unk0 = LOADED_SAVE->language;
-    sub_8091150(config);
+    config->controlsPosX = -gBgScrollShadow[1][0];
+    config->controlsPosY = -gBgScrollShadow[1][1];
+    config->headlinePosX = -gBgScrollShadow[1][0] + 100;
+    config->headlinePosY = -gBgScrollShadow[1][1];
+    config->scrollTrackX = -gBgScrollShadow[1][0];
+    config->reserved60 = -gBgScrollShadow[1][1];
+    config->vramNext = vramBase;
+    config->language = ACTIVE_SAVE_PTR->language;
+    ButtonConfig_InitSprites(config);
 }
 
-void sub_8091150(OptionsButtonConfig *config)
+void ButtonConfig_InitSprites(ButtonConfigScreen *config)
 {
-    Vec2_32 *sp0;
-    s32 *sp4;
-    Sprite *temp_r0;
-    Sprite *temp_r4;
-    TileInfo2 *var_r0;
-    TileInfo2 *var_r3_2;
-    s32 temp_r3;
-    u16 var_r3;
-    u8 var_r7;
-    void *temp_r3_2;
+    PointS32 *unusedPos;
+    s32 *unusedValues;
+    SpriteInstance *unusedSprite;
+    SpriteInstance *unusedSpriteB;
+    TileLoadEntryAnimFirst *unusedTile;
+    TileLoadEntryAnimFirst *unusedTileB;
+    s32 unusedOffset;
+    u16 unusedWord;
+    u8 i;
+    void *unusedPtr;
 
     {
-        Sprite *s = &config->spr224;
-        s->tiles = config->vram68;
-        config->vram68 += gUnknown_080D7334[config->unk0].numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D7334[config->unk0].anim;
-        s->variant = gUnknown_080D7334[config->unk0].variant;
-        s->prevVariant = 0xFF;
-        s->x = (s16)((u16)config->unk64 >> 8);
-        s->y = (s16)((u16)config->unk66 >> 8);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &config->headlineSprite;
+        s->tiles = config->vramNext;
+        config->vramNext += kButtonConfigHeadlineTiles[config->language].tileCount * TILE_SIZE_4BPP;
+        s->animId = kButtonConfigHeadlineTiles[config->language].animId;
+        s->variant = kButtonConfigHeadlineTiles[config->language].variant;
+        s->lastVariantId = 0xFF;
+        s->x = (s16)((u16)config->headlinePosX >> 8);
+        s->y = (s16)((u16)config->headlinePosY >> 8);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
-    for (var_r7 = 0; var_r7 < ARRAY_COUNT(config->spr6C); var_r7++) {
+    for (i = 0; i < ARRAY_COUNT(config->actionLabelSprites); i++) {
         {
-            Sprite *s = &config->spr6C[var_r7];
-            s->tiles = config->vram68;
-            config->vram68 += gUnknown_080D7264[var_r7 + (config->unk0 * 4)].numTiles * TILE_SIZE_4BPP;
-            s->anim = gUnknown_080D7264[var_r7 + (config->unk0 * 4)].anim;
-            s->variant = gUnknown_080D7264[var_r7 + (config->unk0 * 4)].variant;
-            s->prevVariant = -1;
-            s->x = (config->unk24[0][var_r7].x >> 8);
-            s->y = (config->unk24[0][var_r7].y >> 8);
-            s->oamFlags = 0x40;
-            s->animCursor = 0;
-            s->qAnimDelay = 0;
-            s->animSpeed = 0x10;
-            s->palId = 0;
+            SpriteInstance *s = &config->actionLabelSprites[i];
+            s->tiles = config->vramNext;
+            config->vramNext += kButtonConfigActionLabelTiles[i + (config->language * 4)].tileCount * TILE_SIZE_4BPP;
+            s->animId = kButtonConfigActionLabelTiles[i + (config->language * 4)].animId;
+            s->variant = kButtonConfigActionLabelTiles[i + (config->language * 4)].variant;
+            s->lastVariantId = -1;
+            s->x = (config->spritePos[0][i].x >> 8);
+            s->y = (config->spritePos[0][i].y >> 8);
+            s->oamOrderBits = 0x40;
+            s->scriptPos = 0;
+            s->qFrameTimer = 0;
+            s->playbackRate = 0x10;
+            s->paletteSlot = 0;
             s->frameFlags = 0;
-            s->hitboxes[0].index = -1;
-            UpdateSpriteAnimation(s);
+            s->hitboxSlots[0].index = -1;
+            SpriteAnim_Step(s);
         }
 
         {
-            Sprite *s = &config->sprE4[var_r7];
-            s->tiles = config->vram68;
-            config->vram68 += gUnknown_080D731C[var_r7].numTiles * TILE_SIZE_4BPP;
-            s->anim = gUnknown_080D731C[var_r7].anim;
-            s->variant = gUnknown_080D731C[var_r7].variant;
-            s->prevVariant = -1;
-            s->x = (config->unk24[1][var_r7].x >> 8);
-            s->y = (config->unk24[1][var_r7].y >> 8);
-            s->oamFlags = 0x40;
-            s->animCursor = 0;
-            s->qAnimDelay = 0;
-            s->animSpeed = 0x10;
-            s->palId = 0;
+            SpriteInstance *s = &config->buttonIconSprites[i];
+            s->tiles = config->vramNext;
+            config->vramNext += kButtonConfigButtonIconTiles[i].tileCount * TILE_SIZE_4BPP;
+            s->animId = kButtonConfigButtonIconTiles[i].animId;
+            s->variant = kButtonConfigButtonIconTiles[i].variant;
+            s->lastVariantId = -1;
+            s->x = (config->spritePos[1][i].x >> 8);
+            s->y = (config->spritePos[1][i].y >> 8);
+            s->oamOrderBits = 0x40;
+            s->scriptPos = 0;
+            s->qFrameTimer = 0;
+            s->playbackRate = 0x10;
+            s->paletteSlot = 0;
             s->frameFlags = 0;
-            s->hitboxes[0].index = -1;
-            UpdateSpriteAnimation(s);
+            s->hitboxSlots[0].index = -1;
+            SpriteAnim_Step(s);
         }
     }
 
-    for (var_r7 = 0; var_r7 < ARRAY_COUNT(config->spr1AC); var_r7++) {
-        Sprite *s = &config->spr1AC[var_r7];
-        s->tiles = config->vram68;
-        temp_r3 = var_r7 * 8;
-        config->vram68 += gUnknown_080D736C[var_r7].numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D736C[var_r7].anim;
-        s->variant = gUnknown_080D736C[var_r7].variant;
-        s->prevVariant = -1;
-        s->x = config->unk24[0][config->highlitButton].x - 8;
-        s->y = config->unk24[0][config->highlitButton].y + ((u16)config->highlitButton * 0x10) - 4;
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+    for (i = 0; i < ARRAY_COUNT(config->cursorSprites); i++) {
+        SpriteInstance *s = &config->cursorSprites[i];
+        s->tiles = config->vramNext;
+        unusedOffset = i * 8;
+        config->vramNext += kButtonConfigCursorTiles[i].tileCount * TILE_SIZE_4BPP;
+        s->animId = kButtonConfigCursorTiles[i].animId;
+        s->variant = kButtonConfigCursorTiles[i].variant;
+        s->lastVariantId = -1;
+        s->x = config->spritePos[0][config->highlitButton].x - 8;
+        s->y = config->spritePos[0][config->highlitButton].y + ((u16)config->highlitButton * 0x10) - 4;
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = &config->spr1FC;
-        s->tiles = config->vram68;
-        config->vram68 += gUnknown_080D7364.numTiles << 5;
-        s->anim = gUnknown_080D7364.anim;
-        s->variant = gUnknown_080D7364.variant;
-        s->prevVariant |= ~0;
-        s->x = config->unk24[0][config->highlitButton].x - 8;
-        s->y = config->unk24[0][config->highlitButton].y + ((u16)config->highlitButton * 0x10) - 4;
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &config->highlightSprite;
+        s->tiles = config->vramNext;
+        config->vramNext += kButtonConfigHighlightTile.tileCount << 5;
+        s->animId = kButtonConfigHighlightTile.animId;
+        s->variant = kButtonConfigHighlightTile.variant;
+        s->lastVariantId |= ~0;
+        s->x = config->spritePos[0][config->highlitButton].x - 8;
+        s->y = config->spritePos[0][config->highlitButton].y + ((u16)config->highlitButton * 0x10) - 4;
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
-    for (var_r7 = 0; var_r7 < ARRAY_COUNT(config->spr15C); var_r7++) {
-        Sprite *s = &config->spr15C[var_r7];
-        s->tiles = config->vram68;
-        if (var_r7 == 0) {
-            config->vram68 += gUnknown_080D7024[config->unk0].numTiles * TILE_SIZE_4BPP;
-            s->anim = gUnknown_080D7024[config->unk0].anim;
-            s->variant = gUnknown_080D7024[config->unk0].variant;
+    for (i = 0; i < ARRAY_COUNT(config->controlHintSprites); i++) {
+        SpriteInstance *s = &config->controlHintSprites[i];
+        s->tiles = config->vramNext;
+        if (i == 0) {
+            config->vramNext += kOptionsControlsHintTiles[config->language].tileCount * TILE_SIZE_4BPP;
+            s->animId = kOptionsControlsHintTiles[config->language].animId;
+            s->variant = kOptionsControlsHintTiles[config->language].variant;
         } else {
-            config->vram68 += gUnknown_080D7234[config->unk0].numTiles * TILE_SIZE_4BPP;
-            s->anim = gUnknown_080D7234[config->unk0].anim;
-            s->variant = gUnknown_080D7234[config->unk0].variant;
+            config->vramNext += kButtonConfigResetHintTiles[config->language].tileCount * TILE_SIZE_4BPP;
+            s->animId = kButtonConfigResetHintTiles[config->language].animId;
+            s->variant = kButtonConfigResetHintTiles[config->language].variant;
         }
-        s->prevVariant = -1;
-        s->x = I(config->unk54);
-        s->y = I(config->unk58);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->lastVariantId = -1;
+        s->x = I(config->controlsPosX);
+        s->y = I(config->controlsPosY);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 }
 
-void Task_Options_ButtonConfig_Init(void)
+void ButtonConfig_TaskMain(void)
 {
-    OptionsButtonConfig *config = TASK_DATA(gCurTask);
+    ButtonConfigScreen *config = TASK_PAYLOAD(gRunningTask);
     u8 i;
 
-    sub_8091A44(config);
-    sub_8091AE0(config);
-    sub_8091CA0(config);
-    sub_8091BC4(config);
-    sub_8091CDC(config);
-    sub_8091B78(config);
-    sub_8091C38(config);
+    ButtonConfig_UpdateUiPositions(config);
+    ButtonConfig_RenderActionLabels(config);
+    ButtonConfig_RenderHeadline(config);
+    ButtonConfig_RenderControlHints(config);
+    ButtonConfig_RenderButtonHighlight(config);
+    ButtonConfig_RenderButtonIcons(config);
+    ButtonConfig_RenderCursor(config);
 
-    if (((s32)gBgScrollRegs[1][0] <= -200) && ((s64)(config->unk5C) <= -gBgScrollRegs[1][0])) {
-        config->unk4 = 1;
-        *config->initArg3 = 0;
-        if (0x20000 & gFlags) {
-            CopyObjPaletteMasked(gUnknown_080D737C, 0U, 0x10U);
+    if (((s32)gBgScrollShadow[1][0] <= -200) && ((s64)(config->scrollTrackX) <= -gBgScrollShadow[1][0])) {
+        config->isCommitted = 1;
+        *config->activeFlagPtr = 0;
+        if (0x20000 & gCoreFlags) {
+            PaletteFilter_UploadObjThroughMap(kButtonConfigPaletteNormal, 0U, 0x10U);
         } else {
-            DmaCopy16(3, gUnknown_080D737C, gObjPalette, 0x20);
-            gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+            DmaCopy16(3, kButtonConfigPaletteNormal, gObjPaletteShadow, 0x20);
+            gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
         }
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    config->unk5C = -gBgScrollRegs[1][0];
+    config->scrollTrackX = -gBgScrollShadow[1][0];
 
-    if (gBgScrollRegs[1][0] == 0) {
-        if (A_BUTTON & gPressedKeys) {
-            u8 a = config->unkC[1][config->highlitButton];
+    if (gBgScrollShadow[1][0] == 0) {
+        if (A_BUTTON & gKeysDown) {
+            u8 a = config->buttonActions[1][config->highlitButton];
 
             for (i = 0; i < 3; i++) {
                 if (i != config->highlitButton) {
-                    if (a == config->unkC[1][i]) {
-                        config->unkC[1][i] = config->unkC[2][config->highlitButton];
+                    if (a == config->buttonActions[1][i]) {
+                        config->buttonActions[1][i] = config->buttonActions[2][config->highlitButton];
                     }
                 }
             }
 
             for (i = 0; i < 3; i++) {
-                config->unkC[2][i] = config->unkC[1][i];
+                config->buttonActions[2][i] = config->buttonActions[1][i];
 
-                switch (config->unkC[2][i]) {
+                switch (config->buttonActions[2][i]) {
                     case 0:
-                        LOADED_SAVE->buttonConfig.jump = gUnknown_080D73C0[i];
+                        ACTIVE_SAVE_PTR->padBindings.keyJump = kButtonConfigButtonMasks[i];
                         break;
                     case 1:
-                        LOADED_SAVE->buttonConfig.attack = gUnknown_080D73C0[i];
+                        ACTIVE_SAVE_PTR->padBindings.attack = kButtonConfigButtonMasks[i];
                         break;
                     case 2:
-                        LOADED_SAVE->buttonConfig.trick = gUnknown_080D73C0[i];
+                        ACTIVE_SAVE_PTR->padBindings.keyTrick = kButtonConfigButtonMasks[i];
                         break;
                 }
 
-                config->unkC[0][i] = config->unkC[2][i];
+                config->buttonActions[0][i] = config->buttonActions[2][i];
             }
 
-            config->unk20 = config->unkC[2][config->highlitButton];
-            config->unk1 = 0;
-            config->unk4 = 1;
-            if (gFlags & 0x20000) {
-                CopyObjPaletteMasked(gUnknown_080D737C, 0U, 0x10U);
+            config->draftAction = config->buttonActions[2][config->highlitButton];
+            config->hasPendingEdit = 0;
+            config->isCommitted = 1;
+            if (gCoreFlags & 0x20000) {
+                PaletteFilter_UploadObjThroughMap(kButtonConfigPaletteNormal, 0U, 0x10U);
             } else {
-                DmaCopy16(3, gUnknown_080D737C, gObjPalette, 0x20);
-                gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+                DmaCopy16(3, kButtonConfigPaletteNormal, gObjPaletteShadow, 0x20);
+                gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
             }
         }
-        if ((gBgScrollRegs[1][0] == 0) && (SELECT_BUTTON & gPressedKeys)) {
-            m4aSongNumStart(SE_ABORT);
+        if ((gBgScrollShadow[1][0] == 0) && (SELECT_BUTTON & gKeysDown)) {
+            m4aSongNumStart(SFX_ABORT);
 
             for (i = 0; i < 3; i++) {
-                config->unkC[2][i] = i;
-                config->unkC[1][i] = i;
+                config->buttonActions[2][i] = i;
+                config->buttonActions[1][i] = i;
 
-                switch (config->unkC[2][i]) {
+                switch (config->buttonActions[2][i]) {
                     case 0:
-                        LOADED_SAVE->buttonConfig.jump = gUnknown_080D73C0[i];
+                        ACTIVE_SAVE_PTR->padBindings.keyJump = kButtonConfigButtonMasks[i];
                         break;
                     case 1:
-                        LOADED_SAVE->buttonConfig.attack = gUnknown_080D73C0[i];
+                        ACTIVE_SAVE_PTR->padBindings.attack = kButtonConfigButtonMasks[i];
                         break;
                     case 2:
-                        LOADED_SAVE->buttonConfig.trick = gUnknown_080D73C0[i];
+                        ACTIVE_SAVE_PTR->padBindings.keyTrick = kButtonConfigButtonMasks[i];
                         break;
                 }
             }
 
-            config->unk4 = 1;
-            config->unk20 = config->unkC[2][config->highlitButton];
-            if (0x20000 & gFlags) {
-                CopyObjPaletteMasked(gUnknown_080D737C, 0U, 0x10U);
+            config->isCommitted = 1;
+            config->draftAction = config->buttonActions[2][config->highlitButton];
+            if (0x20000 & gCoreFlags) {
+                PaletteFilter_UploadObjThroughMap(kButtonConfigPaletteNormal, 0U, 0x10U);
             } else {
-                DmaCopy16(3, gUnknown_080D737C, gObjPalette, 0x20);
-                gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+                DmaCopy16(3, kButtonConfigPaletteNormal, gObjPaletteShadow, 0x20);
+                gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
             }
         }
     }
-    if (2 & gPressedKeys) {
-        if (config->unk1 != 0) {
+    if (2 & gKeysDown) {
+        if (config->hasPendingEdit != 0) {
             for (i = 0; i < 3; i++) {
-                config->unkC[2][i] = config->unkC[0][i];
-                config->unkC[1][i] = config->unkC[0][i];
+                config->buttonActions[2][i] = config->buttonActions[0][i];
+                config->buttonActions[1][i] = config->buttonActions[0][i];
             }
 
-            config->unk20 = config->unkC[2][config->highlitButton];
+            config->draftAction = config->buttonActions[2][config->highlitButton];
         }
-        config->unk1 = 0;
-        config->unk4 = 1;
+        config->hasPendingEdit = 0;
+        config->isCommitted = 1;
 
-        if (gFlags & 0x20000) {
-            CopyObjPaletteMasked(gUnknown_080D737C, 0U, 0x10U);
+        if (gCoreFlags & 0x20000) {
+            PaletteFilter_UploadObjThroughMap(kButtonConfigPaletteNormal, 0U, 0x10U);
         } else {
-            DmaCopy16(3, gUnknown_080D737C, gObjPalette, 0x20);
-            gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+            DmaCopy16(3, kButtonConfigPaletteNormal, gObjPaletteShadow, 0x20);
+            gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
         }
     }
 
-    if (gBgScrollRegs[1][0] == 0) {
-        if (0xC0 & gRepeatedKeys) {
-            if (0x40 & gRepeatedKeys) {
+    if (gBgScrollShadow[1][0] == 0) {
+        if (0xC0 & gKeysAutoRepeat) {
+            if (0x40 & gKeysAutoRepeat) {
                 if (config->highlitButton == 0) {
                     config->highlitButton = 2;
                 } else {
                     config->highlitButton -= 1;
                 }
-            } else if (0x80 & gRepeatedKeys) {
+            } else if (0x80 & gKeysAutoRepeat) {
                 if (config->highlitButton == 2) {
                     config->highlitButton = 0;
                 } else {
@@ -399,165 +399,165 @@ void Task_Options_ButtonConfig_Init(void)
             }
 
             for (i = 0; i < 3; i++) {
-                config->unkC[1][i] = config->unkC[2][i];
+                config->buttonActions[1][i] = config->buttonActions[2][i];
             }
 
-            config->unk20 = config->unkC[2][config->highlitButton];
-            config->unk4 = 1;
-            if (gFlags & 0x20000) {
-                CopyObjPaletteMasked(gUnknown_080D737C, 0U, 0x10U);
+            config->draftAction = config->buttonActions[2][config->highlitButton];
+            config->isCommitted = 1;
+            if (gCoreFlags & 0x20000) {
+                PaletteFilter_UploadObjThroughMap(kButtonConfigPaletteNormal, 0U, 0x10U);
             } else {
-                DmaCopy16(3, gUnknown_080D737C, gObjPalette, 0x20);
-                gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+                DmaCopy16(3, kButtonConfigPaletteNormal, gObjPaletteShadow, 0x20);
+                gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
             }
         }
-        if ((gBgScrollRegs[1][0] == 0) && (0x30 & gRepeatedKeys)) {
-            if (0x20 & gRepeatedKeys) {
-                if (--config->unk20 < 0) {
-                    config->unk20 = 2;
+        if ((gBgScrollShadow[1][0] == 0) && (0x30 & gKeysAutoRepeat)) {
+            if (0x20 & gKeysAutoRepeat) {
+                if (--config->draftAction < 0) {
+                    config->draftAction = 2;
                 }
-            } else if (0x10 & gRepeatedKeys) {
-                if (++config->unk20 > 2) {
-                    config->unk20 = 0;
+            } else if (0x10 & gKeysAutoRepeat) {
+                if (++config->draftAction > 2) {
+                    config->draftAction = 0;
                 }
             }
-            config->unkC[1][config->highlitButton] = config->unk20;
-            config->unk1 = 1;
-            config->unk4 = 0;
+            config->buttonActions[1][config->highlitButton] = config->draftAction;
+            config->hasPendingEdit = 1;
+            config->isCommitted = 0;
         }
     }
-    if (config->unk4 == 0) {
-        if (config->unk22 >= config->unk3) {
-            if (config->unk2 == 0) {
-                if (0x20000 & gFlags) {
-                    CopyObjPaletteMasked(gUnknown_080D737C, 0U, 0x10U);
+    if (config->isCommitted == 0) {
+        if (config->blinkTimer >= config->blinkInterval) {
+            if (config->blinkPhase == 0) {
+                if (0x20000 & gCoreFlags) {
+                    PaletteFilter_UploadObjThroughMap(kButtonConfigPaletteNormal, 0U, 0x10U);
                 } else {
-                    DmaCopy16(3, gUnknown_080D737C, gObjPalette, 0x20);
-                    gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+                    DmaCopy16(3, kButtonConfigPaletteNormal, gObjPaletteShadow, 0x20);
+                    gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
                 }
-                config->unk2 = 1;
+                config->blinkPhase = 1;
             } else {
-                if (0x20000 & gFlags) {
-                    CopyObjPaletteMasked(gUnknown_080D739C, 0U, 0x10U);
+                if (0x20000 & gCoreFlags) {
+                    PaletteFilter_UploadObjThroughMap(kButtonConfigPaletteBlink, 0U, 0x10U);
                 } else {
-                    DmaCopy16(3, gUnknown_080D739C, gObjPalette, 0x20);
-                    gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+                    DmaCopy16(3, kButtonConfigPaletteBlink, gObjPaletteShadow, 0x20);
+                    gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
                 }
-                config->unk2 = 0;
+                config->blinkPhase = 0;
             }
 
-            config->unk22 = 0;
+            config->blinkTimer = 0;
         }
-        config->unk22 += 1;
+        config->blinkTimer += 1;
     }
 }
 
-void sub_8091A44(OptionsButtonConfig *config)
+void ButtonConfig_UpdateUiPositions(ButtonConfigScreen *config)
 {
     u8 i;
 
     for (i = 0; i < 3; i++) {
-        s32 var0;
-        config->unk24[0][i].x = 112 - gBgScrollRegs[1][0];
-        config->unk24[0][i].y = 45 - gBgScrollRegs[1][1] + (i * 0x10) + i * 8;
-        config->unk24[1][i].x = config->unk24[0][i].x - 70;
-        config->unk24[1][i].y = config->unk24[0][i].y;
+        s32 unusedValue;
+        config->spritePos[0][i].x = 112 - gBgScrollShadow[1][0];
+        config->spritePos[0][i].y = 45 - gBgScrollShadow[1][1] + (i * 0x10) + i * 8;
+        config->spritePos[1][i].x = config->spritePos[0][i].x - 70;
+        config->spritePos[1][i].y = config->spritePos[0][i].y;
     }
 
-    config->unk54 = 120 - gBgScrollRegs[1][0];
-    config->unk58 = 123 - gBgScrollRegs[1][1];
-    config->unk64 = 120 - gBgScrollRegs[1][0];
-    config->unk66 = 30 - gBgScrollRegs[1][1];
+    config->controlsPosX = 120 - gBgScrollShadow[1][0];
+    config->controlsPosY = 123 - gBgScrollShadow[1][1];
+    config->headlinePosX = 120 - gBgScrollShadow[1][0];
+    config->headlinePosY = 30 - gBgScrollShadow[1][1];
 }
 
-void sub_8091AE0(OptionsButtonConfig *config)
+void ButtonConfig_RenderActionLabels(ButtonConfigScreen *config)
 {
-    u8 temp_r1;
-    u8 var_r6;
+    u8 actionIndex;
+    u8 i;
 
-    for (var_r6 = 0; var_r6 < 3; var_r6++) {
-        Sprite *s;
-        s = &config->spr6C[var_r6];
-        temp_r1 = config->unkC[1][var_r6];
-        s->anim = gUnknown_080D7264[temp_r1 + (config->unk0 * 4)].anim;
-        s->variant = gUnknown_080D7264[temp_r1 + (config->unk0 * 4)].variant;
-        s->x = config->unk24[0][var_r6].x;
-        s->y = config->unk24[0][var_r6].y;
+    for (i = 0; i < 3; i++) {
+        SpriteInstance *s;
+        s = &config->actionLabelSprites[i];
+        actionIndex = config->buttonActions[1][i];
+        s->animId = kButtonConfigActionLabelTiles[actionIndex + (config->language * 4)].animId;
+        s->variant = kButtonConfigActionLabelTiles[actionIndex + (config->language * 4)].variant;
+        s->x = config->spritePos[0][i].x;
+        s->y = config->spritePos[0][i].y;
 
-        if (var_r6 == config->highlitButton) {
-            s->palId = 0;
+        if (i == config->highlitButton) {
+            s->paletteSlot = 0;
         } else {
-            s->palId = 1;
+            s->paletteSlot = 1;
         }
         s->frameFlags |= 0x40000;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8091B78(OptionsButtonConfig *config)
+void ButtonConfig_RenderButtonIcons(ButtonConfigScreen *config)
 {
     u8 i;
 
     for (i = 0; i < 3; i++) {
-        Sprite *s = &config->sprE4[i];
-        s->anim = gUnknown_080D731C[i].anim;
-        s->variant = gUnknown_080D731C[i].variant;
-        s->x = config->unk24[1][i].x;
-        s->y = config->unk24[1][i].y;
-        DisplaySprite(s);
+        SpriteInstance *s = &config->buttonIconSprites[i];
+        s->animId = kButtonConfigButtonIconTiles[i].animId;
+        s->variant = kButtonConfigButtonIconTiles[i].variant;
+        s->x = config->spritePos[1][i].x;
+        s->y = config->spritePos[1][i].y;
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8091BC4(OptionsButtonConfig *config)
+void ButtonConfig_RenderControlHints(ButtonConfigScreen *config)
 {
-    TileInfo2 *var_r0;
-    u8 var_r5;
+    TileLoadEntryAnimFirst *unusedTileInfo;
+    u8 i;
 
-    for (var_r5 = 0; var_r5 < 2; var_r5++) {
-        Sprite *s = &config->spr15C[var_r5];
-        if (var_r5 == 0) {
-            s->anim = gUnknown_080D7024[config->unk0].anim;
-            s->variant = gUnknown_080D7024[config->unk0].variant;
+    for (i = 0; i < 2; i++) {
+        SpriteInstance *s = &config->controlHintSprites[i];
+        if (i == 0) {
+            s->animId = kOptionsControlsHintTiles[config->language].animId;
+            s->variant = kOptionsControlsHintTiles[config->language].variant;
         } else {
-            s->anim = gUnknown_080D7234[config->unk0].anim;
-            s->variant = gUnknown_080D7234[config->unk0].variant;
+            s->animId = kButtonConfigResetHintTiles[config->language].animId;
+            s->variant = kButtonConfigResetHintTiles[config->language].variant;
         }
-        s->x = config->unk54 + (var_r5 * 2);
-        s->y = config->unk58 + (var_r5 * 8) + (var_r5 * 4);
-        DisplaySprite(s);
+        s->x = config->controlsPosX + (i * 2);
+        s->y = config->controlsPosY + (i * 8) + (i * 4);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_8091C38(OptionsButtonConfig *config)
+void ButtonConfig_RenderCursor(ButtonConfigScreen *config)
 {
-    u8 var_r5;
+    u8 i;
 
-    for (var_r5 = 0; var_r5 < ARRAY_COUNT(config->spr1AC); var_r5++) {
-        Sprite *s = &config->spr1AC[var_r5];
-        s->x = config->unk24[0][config->highlitButton].x - 0x12 + (var_r5 * 64) + (var_r5 * 0x10) + (var_r5 * 8) + (var_r5 * 4);
-        s->y = config->unk24[0][config->highlitButton].y + 4;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+    for (i = 0; i < ARRAY_COUNT(config->cursorSprites); i++) {
+        SpriteInstance *s = &config->cursorSprites[i];
+        s->x = config->spritePos[0][config->highlitButton].x - 0x12 + (i * 64) + (i * 0x10) + (i * 8) + (i * 4);
+        s->y = config->spritePos[0][config->highlitButton].y + 4;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_Options_ButtonConfig(Task *t) { }
+void ButtonConfig_OnDestroy(TaskNode *t) { }
 
-void sub_8091CA0(OptionsButtonConfig *config)
+void ButtonConfig_RenderHeadline(ButtonConfigScreen *config)
 {
-    Sprite *s = &config->spr224;
-    s->anim = gUnknown_080D7334[config->unk0].anim;
-    s->variant = gUnknown_080D7334[config->unk0].variant;
-    s->x = (s16)config->unk64;
-    s->y = (s16)config->unk66;
-    DisplaySprite(s);
+    SpriteInstance *s = &config->headlineSprite;
+    s->animId = kButtonConfigHeadlineTiles[config->language].animId;
+    s->variant = kButtonConfigHeadlineTiles[config->language].variant;
+    s->x = (s16)config->headlinePosX;
+    s->y = (s16)config->headlinePosY;
+    SpriteDraw_Emit(s);
 }
 
-void sub_8091CDC(OptionsButtonConfig *config)
+void ButtonConfig_RenderButtonHighlight(ButtonConfigScreen *config)
 {
-    Sprite *s = &config->spr1FC;
-    s->x = config->unk24[1][config->highlitButton].x - 8;
-    s->y = config->unk24[1][config->highlitButton].y - 4;
-    DisplaySprite(s);
+    SpriteInstance *s = &config->highlightSprite;
+    s->x = config->spritePos[1][config->highlitButton].x - 8;
+    s->y = config->spritePos[1][config->highlitButton].y - 4;
+    SpriteDraw_Emit(s);
 }

@@ -1,7 +1,7 @@
 #include "global.h"
 #include "malloc_vram.h"
 #include "sprite.h"
-#include "multi_sio_stuff.h" // sub_80275B8
+#include "mp_link_sync.h" // MpSync_QueueWarpRingEvent
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/player_callbacks.h"
@@ -13,122 +13,122 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ s16 worldX;
     /* 0x36 */ s16 worldY;
-} FinalZoneRing; /* size: 0x38 */
+} FinalZoneRingEntity; /* size: 0x38 */
 
-void Task_FinalZoneRing(void);
-void sub_804F4E4(void);
-void TaskDestructor_FinalZoneRing(struct Task *t);
-void InitFinalZoneRingSprite(Sprite *s);
+void FinalZoneRing_TaskAwaitTouch(void);
+void FinalZoneRing_RenderOrDespawn(void);
+void FinalZoneRing_OnDestroy(struct TaskNode *t);
+void FinalZoneRing_InitSprite(SpriteInstance *s);
 
-void CreateEntity_FinalZoneRing(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void FinalZoneRing_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    if (LOADED_SAVE->unlockedZones > ZONE_FINAL) {
-        struct Task *t = TaskCreate(Task_FinalZoneRing, sizeof(FinalZoneRing), 0x2100, 0, TaskDestructor_FinalZoneRing);
-        FinalZoneRing *ring = TASK_DATA(t);
-        Sprite *s;
+    if (ACTIVE_SAVE_PTR->zoneUnlockCount > ZONE_INDEX_FINALE) {
+        struct TaskNode *t = Tasks_Spawn(FinalZoneRing_TaskAwaitTouch, sizeof(FinalZoneRingEntity), 0x2100, 0, FinalZoneRing_OnDestroy);
+        FinalZoneRingEntity *ring = TASK_PAYLOAD(t);
+        SpriteInstance *s;
 
         ring->base.regionX = regionX;
         ring->base.regionY = regionY;
-        ring->base.me = me;
-        ring->base.meX = me->x;
+        ring->base.placement = me;
+        ring->base.savedPlacementX = me->x;
         ring->base.id = id;
-        ring->worldX = TO_WORLD_POS(me->x, regionX);
-        ring->worldY = TO_WORLD_POS(me->y, regionY);
+        ring->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+        ring->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
         s = &ring->s;
-        s->x = ring->worldX - gCamera.x;
-        s->y = ring->worldY - gCamera.y;
-        InitFinalZoneRingSprite(s);
+        s->x = ring->worldX - gCameraState.x;
+        s->y = ring->worldY - gCameraState.y;
+        FinalZoneRing_InitSprite(s);
     }
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_FinalZoneRing(void)
+void FinalZoneRing_TaskAwaitTouch(void)
 {
-    FinalZoneRing *ring = TASK_DATA(gCurTask);
-    Player *p = &gPlayers[gStageData.playerIndex];
-    Player *partner;
+    FinalZoneRingEntity *ring = TASK_PAYLOAD(gRunningTask);
+    PlayerActor *p = &gPlayers[gStageData.playerIndex];
+    PlayerActor *partner;
 
-    if (!(p->moveState & (MOVESTATE_1000000 | MOVESTATE_200 | MOVESTATE_DEAD))) {
-        if (gStageData.playerIndex == CHARACTER_SONIC) {
-            Sprite *s = &ring->s;
+    if (!(p->moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_EXITING_ACT | MOVE_FLAG_DEAD))) {
+        if (gStageData.playerIndex == PLAYABLE_SONIC) {
+            SpriteInstance *s = &ring->s;
 
-            if (sub_8020700(s, ring->worldX, ring->worldY, 0, p, 0)) {
-                sub_8016F28(p);
+            if (Player_HitboxOverlapsSprite(s, ring->worldX, ring->worldY, 0, p, 0)) {
+                PlayerTag_AbortCharge(p);
 
-                gStageData.nextMapIndex = STAGE_ALTAR_EMERALD;
-                gStageData.unkC = 0;
+                gStageData.nextMapIndex = LEVEL_ID_ALTAR_EMERALD;
+                gStageData.nextWarpId = 0;
 
-                SetPlayerCallback(p, Player_800AD24);
+                PlayerState_AssignHandler(p, PlayerGimmick_EnterWarpRing);
 
-                partner = &gPlayers[p->charFlags.partnerIndex];
+                partner = &gPlayers[p->identityBits.partnerIndex];
 
-                if (partner->charFlags.someIndex == 0x2) {
-                    SetPlayerCallback(partner, Player_800AD24);
+                if (partner->identityBits.inputSource == 0x2) {
+                    PlayerState_AssignHandler(partner, PlayerGimmick_EnterWarpRing);
                 }
 
-                Player_PlaySong(p, SE_BIG_WARP_RING);
+                PlayerSfx_Start(p, SFX_BIG_WARP_RING);
 
-                if (GAME_MODE_IS_MULTI_PLAYER(CURRENT_GAME_MODE)) {
-                    if (p->charFlags.someIndex == 0x1) {
+                if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
+                    if (p->identityBits.inputSource == 0x1) {
                         u8 maybeStageId = 71;
-                        sub_80275B8(maybeStageId, 0, gStageData.unkC);
+                        MpSync_QueueWarpRingEvent(maybeStageId, 0, gStageData.nextWarpId);
                     }
                 }
             }
         }
     }
 
-    sub_804F4E4();
+    FinalZoneRing_RenderOrDespawn();
 }
 
-void sub_804F4E4(void)
+void FinalZoneRing_RenderOrDespawn(void)
 {
-    FinalZoneRing *ring = TASK_DATA(gCurTask);
-    Sprite *s = &ring->s;
-    MapEntity *me = ring->base.me;
+    FinalZoneRingEntity *ring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ring->s;
+    EntityPlacement *me = ring->base.placement;
     s32 worldX, worldY;
 
     worldX = ring->worldX;
     worldY = ring->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        me->x = ring->base.meX;
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        me->x = ring->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_FinalZoneRing(struct Task *t)
+void FinalZoneRing_OnDestroy(struct TaskNode *t)
 {
-    FinalZoneRing *ring = TASK_DATA(t);
+    FinalZoneRingEntity *ring = TASK_PAYLOAD(t);
 
-    VramFree(ring->s.tiles);
+    VramHeap_Release(ring->s.tiles);
 }
 
-void InitFinalZoneRingSprite(Sprite *s)
+void FinalZoneRing_InitSprite(SpriteInstance *s)
 {
-    // TODO: Use ALLOC_TILES() here with the proper anim!
-    s->tiles = VramMalloc(36);
-    s->anim = ANIM_FINALZONE_RING;
+    // TODO: Use ANIM_VRAM_RESERVE() here with the proper anim!
+    s->tiles = VramHeap_Acquire(36);
+    s->animId = ANIMATION_FINALZONE_RING;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }

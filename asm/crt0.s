@@ -15,7 +15,7 @@ start_vector:
 	ldr r1, =INTR_VECTOR
 	adr r0, IntrMain
 	str r0, [r1]
-	ldr r1, =AgbMain
+	ldr r1, =Boot_RunEntry
 	mov lr, pc
 	bx r1
 	b start_vector
@@ -71,7 +71,7 @@ IntrMain: @ 0x080000FC
 	ands r0, r1, #INTR_FLAG_GAMEPAK
 IntrMain_FoundIntr:
 	strh r0, [r3, #2]
-	ldr r1, =gIntrTable
+	ldr r1, =gIrqVectorTable
 	add r1, r1, r2
 	ldr r0, [r1]
 	bx r0

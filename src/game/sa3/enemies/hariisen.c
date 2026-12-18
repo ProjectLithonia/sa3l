@@ -3,138 +3,138 @@
 #include "flags.h"
 #include "trig.h"
 #include "malloc_vram.h"
-#include "code_z_1.h"
+#include "palette_filter.h"
 #include "game/shared/stage/camera.h"
 #include "game/enemies/hariisen.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/shared/stage/entity.h"
 #include "game/sa3/stage/stage.h"
 
-void CreateEntity_Hariisen(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Hariisen_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Hariisen *enemy;
+    HariisenState *enemy;
     u8 i;
 
-    enemy = TASK_DATA(TaskCreate(Task_HariisenMain, sizeof(Hariisen), 0x2100U, 0U, TaskDestructor_Hariisen));
+    enemy = TASK_PAYLOAD(Tasks_Spawn(Hariisen_TaskIdle, sizeof(HariisenState), 0x2100U, 0U, Hariisen_OnDestroy));
     enemy->id = id;
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntity = me;
+    enemy->entityXKey = me->x;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
     enemy->qPos.x = Q(me->x * TILE_WIDTH);
     enemy->qPos.y = Q(me->y * TILE_WIDTH);
 
-    for (i = 0; i < HSEN_COUNT_A; i++) {
-        enemy->qUnk2C[i].x = 0;
-        enemy->qUnk2C[i].y = 0;
-        enemy->unk10[i] = 0;
+    for (i = 0; i < HARIISEN_VERT_NEEDLE_COUNT; i++) {
+        enemy->qVertNeedleOffsets[i].x = 0;
+        enemy->qVertNeedleOffsets[i].y = 0;
+        enemy->vertNeedleProgress[i] = 0;
     }
 
-    for (i = 0; i < HSEN_COUNT_B; i++) {
-        enemy->qUnk3C[i].x = 0;
-        enemy->qUnk3C[i].y = 0;
-        enemy->unk14[i] = 0;
+    for (i = 0; i < HARIISEN_DIAG_NEEDLE_COUNT; i++) {
+        enemy->qDiagNeedleOffsets[i].x = 0;
+        enemy->qDiagNeedleOffsets[i].y = 0;
+        enemy->diagNeedleProgress[i] = 0;
     }
 
-    enemy->qUnk1C.x = enemy->qPos.x;
-    enemy->qUnk1C.y = enemy->qPos.y;
-    enemy->unkA = 0;
-    enemy->unkC[0] = 0;
-    enemy->unkC[1] = 0;
+    enemy->qSpawnPos.x = enemy->qPos.x;
+    enemy->qSpawnPos.y = enemy->qPos.y;
+    enemy->stateTimer = 0;
+    enemy->flashState[0] = 0;
+    enemy->flashState[1] = 0;
 
-    CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(enemy->s.hitboxes[1].b));
-    CpuFill16(0, &enemy->s2.hitboxes[1].b, sizeof(enemy->s2.hitboxes[1].b));
-    CpuFill16(0, &enemy->s3.hitboxes[1].b, sizeof(enemy->s3.hitboxes[1].b));
+    CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->sprVertNeedle.hitboxSlots[1].bounds, sizeof(enemy->sprVertNeedle.hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->sprDiagNeedle.hitboxSlots[1].bounds, sizeof(enemy->sprDiagNeedle.hitboxSlots[1].bounds));
 
-    sub_806132C(enemy);
+    Hariisen_InitSprites(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_806132C(Hariisen *enemy)
+void Hariisen_InitSprites(HariisenState *enemy)
 {
-    u8 *vram = VramMalloc(18);
-    Sprite2 *s = &enemy->s;
+    u8 *vram = VramHeap_Acquire(18);
+    SpriteInstanceHb2 *s = &enemy->s;
 
     s->tiles = vram;
-    vram += (gUnknown_080D2044[0].numTiles * TILE_SIZE_4BPP);
-    s->anim = gUnknown_080D2044[0].anim;
-    s->variant = gUnknown_080D2044[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    vram += (kHariisenSprites[0].tileCount * TILE_SIZE_4BPP);
+    s->animId = kHariisenSprites[0].animId;
+    s->variant = kHariisenSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation((Sprite *)s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step((SpriteInstance *)s);
 
-    s = &enemy->s2;
+    s = &enemy->sprVertNeedle;
     s->tiles = vram;
-    vram += (gUnknown_080D2044[3].numTiles * TILE_SIZE_4BPP);
-    s->anim = gUnknown_080D2044[3].anim;
-    s->variant = gUnknown_080D2044[3].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x4C0;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    vram += (kHariisenSprites[3].tileCount * TILE_SIZE_4BPP);
+    s->animId = kHariisenSprites[3].animId;
+    s->variant = kHariisenSprites[3].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x4C0;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation((Sprite *)s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step((SpriteInstance *)s);
 
-    s = &enemy->s3;
+    s = &enemy->sprDiagNeedle;
     s->tiles = vram;
-    s->anim = gUnknown_080D2044[4].anim;
-    s->variant = gUnknown_080D2044[4].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x4C0;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->animId = kHariisenSprites[4].animId;
+    s->variant = kHariisenSprites[4].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x4C0;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation((Sprite *)s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step((SpriteInstance *)s);
 }
 
-void Task_HariisenMain()
+void Hariisen_TaskIdle()
 {
-    Sprite2 *s;
-    s32 temp_r6;
-    u32 *temp_r1_2;
-    u32 *temp_r1_3;
+    SpriteInstanceHb2 *s;
+    s32 needlesReady;
+    u32 *unusedPtrA;
+    u32 *unusedPtrB;
 
-    Hariisen *enemy = TASK_DATA(gCurTask);
+    HariisenState *enemy = TASK_PAYLOAD(gRunningTask);
 
-    temp_r6 = sub_80617E0(enemy, 0U);
+    needlesReady = Hariisen_ExtendNeedles(enemy, 0U);
 
-    sub_8061AC8(enemy);
-    sub_806253C(enemy);
-    sub_8061BD4(enemy);
+    Hariisen_CheckNeedleContact(enemy);
+    Hariisen_UpdateBodySprite(enemy);
+    Hariisen_UpdateNeedleSprites(enemy);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        if ((sub_806172C(enemy) == 1) && (temp_r6 == 1)) {
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if ((Hariisen_IsPlayerNearby(enemy) == 1) && (needlesReady == 1)) {
             s = &enemy->s;
-            s->anim = gUnknown_080D2044[1].anim;
-            s->variant = gUnknown_080D2044[1].variant;
+            s->animId = kHariisenSprites[1].animId;
+            s->variant = kHariisenSprites[1].variant;
             s->frameFlags |= 0x40000;
-            enemy->s2.frameFlags |= 0x40000;
-            enemy->s3.frameFlags |= 0x40000;
-            gCurTask->main = Task_806152C;
+            enemy->sprVertNeedle.frameFlags |= 0x40000;
+            enemy->sprDiagNeedle.frameFlags |= 0x40000;
+            gRunningTask->entryFn = Hariisen_TaskInflate;
             return;
         }
     }
 
-    if (sub_8062580(enemy) == 1) {
-        TaskDestroy(gCurTask);
+    if (Hariisen_CheckDefeatOrDespawn(enemy) == 1) {
+        Tasks_Kill(gRunningTask);
     }
 }

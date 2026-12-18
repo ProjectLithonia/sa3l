@@ -4,61 +4,61 @@
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/terrain_collision.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 hasFired;
     /* 0x07 */ s8 direction;
-    /* 0x08 */ Vec2_u16 region;
-    /* 0x0C */ Vec2_32 qUnkC;
-    /* 0x14 */ Vec2_32 qPos;
-    /* 0x1C */ s32 unk1C;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ Sprite s;
-    /* 0x4C */ u8 filler4C[0x4];
-    /* 0x50 */ u16 unk50[2]; // TODO: type
-} Takkon; /* size: 0x54 */
+    /* 0x08 */ PointU16 region;
+    /* 0x0C */ PointS32 qSpawnPos;
+    /* 0x14 */ PointS32 qPos;
+    /* 0x1C */ s32 qLeft;
+    /* 0x20 */ s32 qRight;
+    /* 0x24 */ SpriteInstance s;
+    /* 0x4C */ u8 pad4C[0x4];
+    /* 0x50 */ u16 reserved50[2]; // TODO: type
+} TakkonBadnik; /* size: 0x54 */
 
 typedef struct {
-    /* 0x00 */ Vec2_u16 region;
-    /* 0x04 */ Vec2_32 qPos;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Hitbox reserved;
-} TakkonProjectile; /* size: 0x3C */
+    /* 0x00 */ PointU16 region;
+    /* 0x04 */ PointS32 qPos;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ HitboxSlot reserved;
+} TakkonShot; /* size: 0x3C */
 
-void Task_Takkon(void);
-void sub_805B3AC(Takkon *enemy);
-void Task_805B4E4(void);
-bool32 sub_805B670(TakkonProjectile *proj);
-void sub_805B738(Takkon *enemy);
-AnimCmdResult sub_805B77C(Takkon *enemy);
-bool32 sub_805B7C0(Takkon *enemy);
-bool32 sub_805B844(Takkon *enemy);
-void Task_Proj_805B8EC(void);
-static void UpdateProjectilePos(TakkonProjectile *proj);
-AnimCmdResult sub_Proj_805B928(TakkonProjectile *proj);
-void TaskDestructor_Takkon(struct Task *t);
-void CreateTakkonProjectile(s32 param0, s32 param1, u16 param2, u16 param3);
-void TaskDestructor_TakkonProjectile(struct Task *t);
+void Takkon_TaskPatrol(void);
+void Takkon_InitSprite(TakkonBadnik *enemy);
+void Takkon_TaskShoot(void);
+bool32 TakkonProjectile_CheckPlayerCollision(TakkonShot *proj);
+void Takkon_StepPatrol(TakkonBadnik *enemy);
+AnimStepResult Takkon_UpdateSprite(TakkonBadnik *enemy);
+bool32 Takkon_CheckPlayerAhead(TakkonBadnik *enemy);
+bool32 Takkon_HandleDefeatOrDespawn(TakkonBadnik *enemy);
+void TakkonProjectile_TaskExplode(void);
+static void TakkonProjectile_UpdatePosition(TakkonShot *proj);
+AnimStepResult TakkonProjectile_UpdateSprite(TakkonShot *proj);
+void Takkon_OnDestroy(struct TaskNode *t);
+void TakkonProjectile_Create(s32 param0, s32 param1, u16 param2, u16 param3);
+void TakkonProjectile_OnDestroy(struct TaskNode *t);
 
-extern const TileInfo2 gUnknown_080D1F0C[4]; // Takkon
-extern const TileInfo2 gUnknown_080D1F1C[4]; // proj
+extern const TileLoadEntryAnimFirst kTakkonSprites[4]; // TakkonBadnik
+extern const TileLoadEntryAnimFirst kTakkonProjectileSprites[4]; // proj
 
-void CreateEntity_Takkon(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Takkon_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Takkon, sizeof(Takkon), 0x2100, 0, TaskDestructor_Takkon);
-    Takkon *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Takkon_TaskPatrol, sizeof(TakkonBadnik), 0x2100, 0, Takkon_OnDestroy);
+    TakkonBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region.x = regionX;
     enemy->region.y = regionY;
@@ -68,202 +68,202 @@ void CreateEntity_Takkon(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnkC.x = qX;
-    enemy->qUnkC.y = qY;
-    enemy->unk1C = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->unk20 = enemy->unk1C + Q(me->d.uData[2] * TILE_WIDTH);
+    enemy->qSpawnPos.x = qX;
+    enemy->qSpawnPos.y = qY;
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    CpuFill16(0, &enemy->unk50, sizeof(enemy->unk50));
+    CpuFill16(0, &enemy->reserved50, sizeof(enemy->reserved50));
 
-    sub_805B3AC(enemy);
+    Takkon_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_805B3AC(Takkon *enemy)
+void Takkon_InitSprite(TakkonBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_TAKKON);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_TAKKON);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1F0C[0].anim;
-    s->variant = gUnknown_080D1F0C[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region.x) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region.y) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kTakkonSprites[0].animId;
+    s->variant = kTakkonSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region.x) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region.y) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     if (enemy->direction < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_Takkon(void)
+void Takkon_TaskPatrol(void)
 {
-    Takkon *enemy = TASK_DATA(gCurTask);
+    TakkonBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    if (sub_805B844(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Takkon_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_805B77C(enemy);
+    Takkon_UpdateSprite(enemy);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_805B738(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Takkon_StepPatrol(enemy);
 
-        if ((sub_805B7C0(enemy) == TRUE) && (enemy->unk6 == 0)) {
-            Sprite *s = &enemy->s;
-            s->anim = gUnknown_080D1F0C[1].anim;
-            s->variant = gUnknown_080D1F0C[1].variant;
-            gCurTask->main = Task_805B4E4;
+        if ((Takkon_CheckPlayerAhead(enemy) == TRUE) && (enemy->hasFired == 0)) {
+            SpriteInstance *s = &enemy->s;
+            s->animId = kTakkonSprites[1].animId;
+            s->variant = kTakkonSprites[1].variant;
+            gRunningTask->entryFn = Takkon_TaskShoot;
             return;
         }
     }
 
-    if ((enemy->qPos.x <= enemy->unk1C) || (enemy->qPos.x >= enemy->unk20)) {
-        Sprite *s = &enemy->s;
+    if ((enemy->qPos.x <= enemy->qLeft) || (enemy->qPos.x >= enemy->qRight)) {
+        SpriteInstance *s = &enemy->s;
 
-        if (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
-            s->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
+        if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
+            s->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
         } else {
-            s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+            s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
         }
 
-        enemy->unk6 = 0;
+        enemy->hasFired = 0;
     }
 }
 
-void Task_805B4E4(void)
+void Takkon_TaskShoot(void)
 {
-    Takkon *enemy = TASK_DATA(gCurTask);
+    TakkonBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = sub_805B77C(enemy);
+    AnimStepResult acmdRes = Takkon_UpdateSprite(enemy);
 
-    if (sub_805B844(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Takkon_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4) && acmdRes == ACMD_RESULT__ENDED) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1F0C[0].anim;
-        s->variant = gUnknown_080D1F0C[0].variant;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN) && acmdRes == ANIM_STEP_FINISHED) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kTakkonSprites[0].animId;
+        s->variant = kTakkonSprites[0].variant;
 
-        enemy->unk6 = 1;
+        enemy->hasFired = 1;
 
-        CreateTakkonProjectile(enemy->qPos.x, enemy->qPos.y + Q(5), enemy->region.x, enemy->region.y);
+        TakkonProjectile_Create(enemy->qPos.x, enemy->qPos.y + Q(5), enemy->region.x, enemy->region.y);
 
-        gCurTask->main = Task_Takkon;
+        gRunningTask->entryFn = Takkon_TaskPatrol;
     }
 }
 
-void sub_805B568(TakkonProjectile *proj)
+void TakkonProjectile_InitSprite(TakkonShot *proj)
 {
-    void *tiles = VramMalloc(MAX_TILES_VARIANT(ANIM_TAKKON_PROJ, 0) + MAX_TILES_VARIANT(ANIM_TAKKON_PROJ, 4));
-    Sprite *s = &proj->s;
+    void *tiles = VramHeap_Acquire(ANIM_TILE_BUDGET_VARIANT(ANIMATION_TAKKON_PROJ, 0) + ANIM_TILE_BUDGET_VARIANT(ANIMATION_TAKKON_PROJ, 4));
+    SpriteInstance *s = &proj->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1F1C[0].anim;
-    s->variant = gUnknown_080D1F1C[0].variant;
-    s->prevVariant = -1;
-    s->x = I(proj->qPos.x) - gCamera.x;
-    s->y = I(proj->qPos.y) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(19);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 2);
+    s->animId = kTakkonProjectileSprites[0].animId;
+    s->variant = kTakkonProjectileSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = I(proj->qPos.x) - gCameraState.x;
+    s->y = I(proj->qPos.y) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 2);
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_TakkonProjectileInit(void)
+void TakkonProjectile_TaskFall(void)
 {
-    TakkonProjectile *proj = TASK_DATA(gCurTask);
-    bool32 r5 = FALSE;
+    TakkonShot *proj = TASK_PAYLOAD(gRunningTask);
+    bool32 shouldExplode = FALSE;
     s32 worldX, worldY;
     s32 res;
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        UpdateProjectilePos(proj);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        TakkonProjectile_UpdatePosition(proj);
     }
 
-    sub_Proj_805B928(proj);
+    TakkonProjectile_UpdateSprite(proj);
 
-    if (sub_805B670(proj) == TRUE) {
-        r5 = TRUE;
+    if (TakkonProjectile_CheckPlayerCollision(proj) == TRUE) {
+        shouldExplode = TRUE;
     }
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region.x);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region.y);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region.x);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region.y);
 
-    res = sa2__sub_801F07C(worldY, worldX, 1, +8, 0, sa2__sub_801EE64);
+    res = Terrain_MeasureTileDistanceAngle(worldY, worldX, 1, +8, 0, Terrain_ProbeTileAngleAlongY);
 
     if (res < 0) {
-        r5 = TRUE;
+        shouldExplode = TRUE;
     }
 
-    if (r5 == TRUE) {
-        Sprite *s = &proj->s;
+    if (shouldExplode == TRUE) {
+        SpriteInstance *s = &proj->s;
 
-        s->anim = gUnknown_080D1F1C[1].anim;
-        s->variant = gUnknown_080D1F1C[1].variant;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
+        s->animId = kTakkonProjectileSprites[1].animId;
+        s->variant = kTakkonProjectileSprites[1].variant;
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
 
-        gCurTask->main = Task_Proj_805B8EC;
+        gRunningTask->entryFn = TakkonProjectile_TaskExplode;
     }
 }
 
-bool32 sub_805B670(TakkonProjectile *proj)
+bool32 TakkonProjectile_CheckPlayerCollision(TakkonShot *proj)
 {
-    Sprite *s;
+    SpriteInstance *s;
     s32 worldX, worldY;
     u8 i;
 
-    Player *p = NULL;
+    PlayerActor *p = NULL;
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region.x);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region.y);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region.x);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region.y);
 
     s = &proj->s;
 
-    s->hitboxes[1].b.left = -3;
-    s->hitboxes[1].b.top = -4;
-    s->hitboxes[1].b.right = +3;
-    s->hitboxes[1].b.bottom = +4;
-    s->hitboxes[1].index = HITBOX_STATE_INACTIVE - 2;
+    s->hitboxSlots[1].bounds.xMin = -3;
+    s->hitboxSlots[1].bounds.yMin = -4;
+    s->hitboxSlots[1].bounds.xMax = +3;
+    s->hitboxSlots[1].bounds.yMax = +4;
+    s->hitboxSlots[1].index = HITBOX_SLOT_EMPTY - 2;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if ((!sub_802C080(p)) && sub_8020700(s, worldX, worldY, 1, p, 0)) {
-            if (p->framesInvincible == 0) {
-                sub_8020CE0(s, worldX, worldY, 1, p);
+        if ((!EntitiesManager_IsPlayerOutOfLocalPlay(p)) && Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0)) {
+            if (p->starPowerFrames == 0) {
+                Player_HurtOnSpriteHitbox(s, worldX, worldY, 1, p);
             }
 
             return TRUE;
@@ -273,60 +273,60 @@ bool32 sub_805B670(TakkonProjectile *proj)
     return FALSE;
 }
 
-void sub_805B738(Takkon *enemy)
+void Takkon_StepPatrol(TakkonBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
+    SpriteInstance *s = &enemy->s;
 
-    if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
-        if (enemy->qPos.x < enemy->unk20) {
+    if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
+        if (enemy->qPos.x < enemy->qRight) {
             enemy->qPos.x += Q(1);
 
-            if (enemy->qPos.x > enemy->unk20) {
-                enemy->qPos.x = enemy->unk20;
+            if (enemy->qPos.x > enemy->qRight) {
+                enemy->qPos.x = enemy->qRight;
             }
         }
     } else {
-        if (enemy->qPos.x >= enemy->unk1C) {
+        if (enemy->qPos.x >= enemy->qLeft) {
             enemy->qPos.x -= Q(1);
 
-            if (enemy->qPos.x < enemy->unk1C) {
-                enemy->qPos.x = enemy->unk1C;
+            if (enemy->qPos.x < enemy->qLeft) {
+                enemy->qPos.x = enemy->qLeft;
             }
         }
     }
 }
 
-AnimCmdResult sub_805B77C(Takkon *enemy)
+AnimStepResult Takkon_UpdateSprite(TakkonBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region.x) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region.y) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region.x) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region.y) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_805B7C0(Takkon *enemy)
+bool32 Takkon_CheckPlayerAhead(TakkonBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
+    SpriteInstance *s = &enemy->s;
     s32 worldX;
     u8 i;
 
     worldX = I(enemy->qPos.x);
-    worldX = TO_WORLD_POS_RAW(worldX, enemy->region.x);
+    worldX = WORLD_FROM_REGION_PX(worldX, enemy->region.x);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
         s32 wx;
 
-        Player *p = EUC_GetPlayer(i);
+        PlayerActor *p = Badnik_GetPlayer(i);
         if (p == NULL)
             break;
 
-        if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+        if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
             wx = I(p->qWorldX) - worldX;
         } else {
             wx = worldX - I(p->qWorldX);
@@ -340,89 +340,89 @@ bool32 sub_805B7C0(Takkon *enemy)
     return FALSE;
 }
 
-bool32 sub_805B818(Takkon *enemy, EnemyUnknownStruc0 *param1)
+bool32 Takkon_CheckPlayerHit(TakkonBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region.x;
-    param1->regionY = enemy->region.y;
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region.x;
+    ctx->regionY = enemy->region.y;
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_805B844(Takkon *enemy)
+bool32 Takkon_HandleDefeatOrDespawn(TakkonBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_805B818(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnkC.x;
-    unk.posY = enemy->qUnkC.y;
-    unk.regionX = enemy->region.x;
-    unk.regionY = enemy->region.y;
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Takkon_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qSpawnPos.x;
+    ctx.posY = enemy->qSpawnPos.y;
+    ctx.regionX = enemy->region.x;
+    ctx.regionY = enemy->region.y;
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Takkon(struct Task *t)
+void Takkon_OnDestroy(struct TaskNode *t)
 {
-    Takkon *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    TakkonBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }
 
-void CreateTakkonProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY)
+void TakkonProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY)
 {
-    struct Task *t = TaskCreate(Task_TakkonProjectileInit, sizeof(TakkonProjectile), 0x4040, 0, TaskDestructor_TakkonProjectile);
-    TakkonProjectile *proj = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(TakkonProjectile_TaskFall, sizeof(TakkonShot), 0x4040, 0, TakkonProjectile_OnDestroy);
+    TakkonShot *proj = TASK_PAYLOAD(t);
 
     proj->qPos.x = qPosX;
     proj->qPos.y = qPosY;
     proj->region.x = regionX;
     proj->region.y = regionY;
-    sub_805B568(proj);
+    TakkonProjectile_InitSprite(proj);
 }
 
-void Task_Proj_805B8EC(void)
+void TakkonProjectile_TaskExplode(void)
 {
-    TakkonProjectile *proj = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes = sub_Proj_805B928(proj);
+    TakkonShot *proj = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes = TakkonProjectile_UpdateSprite(proj);
 
-    sub_805B670(proj);
+    TakkonProjectile_CheckPlayerCollision(proj);
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        TaskDestroy(gCurTask);
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-static void UpdateProjectilePos(TakkonProjectile *proj) { proj->qPos.y += Q(3); }
+static void TakkonProjectile_UpdatePosition(TakkonShot *proj) { proj->qPos.y += Q(3); }
 
-AnimCmdResult sub_Proj_805B928(TakkonProjectile *proj)
+AnimStepResult TakkonProjectile_UpdateSprite(TakkonShot *proj)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &proj->s;
-    s->x = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region.x) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region.y) - gCamera.y;
+    SpriteInstance *s = &proj->s;
+    s->x = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region.x) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region.y) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-void TaskDestructor_TakkonProjectile(struct Task *t)
+void TakkonProjectile_OnDestroy(struct TaskNode *t)
 {
-    TakkonProjectile *proj = TASK_DATA(t);
-    VramFree(proj->s.tiles);
+    TakkonShot *proj = TASK_PAYLOAD(t);
+    VramHeap_Release(proj->s.tiles);
 }

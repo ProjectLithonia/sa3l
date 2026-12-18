@@ -11,88 +11,88 @@
 #include "constants/move_states.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    u8 filler34[8];
-    /* 0x3C */ u8 unk3C;
-    /* 0x3D */ u8 unk3D;
-    /* 0x3E */ u16 unk3E;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    u8 pad34[8];
+    /* 0x3C */ u8 direction;
+    /* 0x3D */ u8 modeOrOutDirection;
+    /* 0x3E */ u16 reserved3E;
     /* 0x40 */ s16 worldX;
     /* 0x42 */ s16 worldY;
-} Maze; /* 0x44 */
+} MazeEntity; /* 0x44 */
 
-void Task_MazeEnter(void);
-void TaskDestructor_Maze(struct Task *);
-void Task_MazeCorner(void);
-void TaskDestructor_MazeCorner(struct Task *);
-void Task_Interactable138Main(void);
-void TaskDestructor_Interactable138(struct Task *);
-void sub_804D08C(Sprite *, s16 i);
-void sub_804D114(void);
-void ApplyMazeCornerDirection(Player *p, u8 kind, s16 worldX, s16 worldY);
-void sub_804D360(Sprite *, s16 i, s16 a);
-void sub_804D3FC(void);
-void sub_804D658(Sprite *, s16 i); // like sub_804D08C, but for MazeC
-void sub_804D6D8(void);
-void sub_804D7F0(Player *p, u8 kind, s16 worldX, s16 worldY);
-void ApplyMazeEndDirection(Player *p, u8 kind, s16 worldX, s16 worldY);
-void sub_800B6C4(Player *p);
-void sub_800B748(Player *p);
+void MazeEnter_TaskCapturePlayers(void);
+void MazeEnter_OnDestroy(struct TaskNode *);
+void MazeCorner_TaskSteerPlayers(void);
+void MazeCorner_OnDestroy(struct TaskNode *);
+void MazeExit_TaskWatchPlayers(void);
+void MazeExit_OnDestroy(struct TaskNode *);
+void MazeEnter_InitSprite(SpriteInstance *, s16 i);
+void MazeEnter_Draw(void);
+void MazeCorner_SetPlayerDirection(PlayerActor *p, u8 kind, s16 worldX, s16 worldY);
+void MazeCorner_InitSprite(SpriteInstance *, s16 i, s16 a);
+void MazeCorner_Draw(void);
+void MazeExit_InitSprite(SpriteInstance *, s16 i); // like MazeEnter_InitSprite, but for MazeC
+void MazeExit_Draw(void);
+void MazeEnter_CapturePlayer(PlayerActor *p, u8 kind, s16 worldX, s16 worldY);
+void MazeExit_SetPlayerDirection(PlayerActor *p, u8 kind, s16 worldX, s16 worldY);
+void sub_800B6C4(PlayerActor *p);
+void sub_800B748(PlayerActor *p);
 
-void CreateEntity_MazeEnter(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void MazeEnter_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_MazeEnter, sizeof(Maze), 0x2100, 0, TaskDestructor_Maze);
-    Maze *maze = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(MazeEnter_TaskCapturePlayers, sizeof(MazeEntity), 0x2100, 0, MazeEnter_OnDestroy);
+    MazeEntity *maze = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 i;
 
     maze->base.regionX = regionX;
     maze->base.regionY = regionY;
-    maze->base.me = me;
-    maze->base.meX = me->x;
+    maze->base.placement = me;
+    maze->base.savedPlacementX = me->x;
     maze->base.id = id;
 
-    i = GetFirstSetBitIndex(me->d.uData[4], 4);
+    i = FIRST_SET_BIT(me->params.rawParams[4], 4);
 
-    maze->unk3C = i;
-    maze->unk3D = 0;
-    maze->unk3E = 0;
+    maze->direction = i;
+    maze->modeOrOutDirection = 0;
+    maze->reserved3E = 0;
 
-    maze->worldX = TO_WORLD_POS(me->x, regionX);
-    maze->worldY = TO_WORLD_POS(me->y, regionY);
+    maze->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    maze->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     s = &maze->s;
-    s->x = maze->worldX - gCamera.x;
-    s->y = maze->worldY - gCamera.y;
+    s->x = maze->worldX - gCameraState.x;
+    s->y = maze->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_804D08C(s, i);
+    MazeEnter_InitSprite(s, i);
 }
 
-void CreateEntity_MazeCorner(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void MazeCorner_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_MazeCorner, sizeof(Maze), 0x2100, 0, TaskDestructor_MazeCorner);
-    Maze *maze = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(MazeCorner_TaskSteerPlayers, sizeof(MazeEntity), 0x2100, 0, MazeCorner_OnDestroy);
+    MazeEntity *maze = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 i;
 
     maze->base.regionX = regionX;
     maze->base.regionY = regionY;
-    maze->base.me = me;
-    maze->base.meX = me->x;
+    maze->base.placement = me;
+    maze->base.savedPlacementX = me->x;
     maze->base.id = id;
 
-    i = GetFirstSetBitIndex(me->d.uData[4], 4);
+    i = FIRST_SET_BIT(me->params.rawParams[4], 4);
 
-    maze->unk3C = i;
+    maze->direction = i;
 
     i = ({
         s16 bit;
         ({
             s32 res;
             for (bit = 0; bit < 4; bit++) {
-                if (GetBit(me->d.uData[4], bit + 4)) {
+                if (BIT_EXTRACT(me->params.rawParams[4], bit + 4)) {
                     break;
                 }
             }
@@ -100,99 +100,99 @@ void CreateEntity_MazeCorner(MapEntity *me, u16 regionX, u16 regionY, u8 id)
         });
     });
 
-    maze->unk3D = i;
-    maze->unk3E = 0;
-    maze->worldX = TO_WORLD_POS(me->x, regionX);
-    maze->worldY = TO_WORLD_POS(me->y, regionY);
+    maze->modeOrOutDirection = i;
+    maze->reserved3E = 0;
+    maze->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    maze->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
     s = &maze->s;
-    s->x = maze->worldX - gCamera.x;
-    s->y = maze->worldY - gCamera.y;
+    s->x = maze->worldX - gCameraState.x;
+    s->y = maze->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_804D360(s, maze->unk3C, maze->unk3D);
+    MazeCorner_InitSprite(s, maze->direction, maze->modeOrOutDirection);
 }
 
-void CreateEntity_MazeExit(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void MazeExit_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Interactable138Main, sizeof(Maze), 0x2100, 0, TaskDestructor_Interactable138);
-    Maze *maze = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(MazeExit_TaskWatchPlayers, sizeof(MazeEntity), 0x2100, 0, MazeExit_OnDestroy);
+    MazeEntity *maze = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 i;
 
     maze->base.regionX = regionX;
     maze->base.regionY = regionY;
-    maze->base.me = me;
-    maze->base.meX = me->x;
+    maze->base.placement = me;
+    maze->base.savedPlacementX = me->x;
     maze->base.id = id;
 
-    i = GetFirstSetBitIndex(me->d.uData[4], 4);
+    i = FIRST_SET_BIT(me->params.rawParams[4], 4);
 
-    maze->unk3C = i;
-    maze->unk3E = 0;
+    maze->direction = i;
+    maze->reserved3E = 0;
 
-    maze->worldX = TO_WORLD_POS(me->x, regionX);
-    maze->worldY = TO_WORLD_POS(me->y, regionY);
+    maze->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    maze->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     s = &maze->s;
-    s->x = maze->worldX - gCamera.x;
-    s->y = maze->worldY - gCamera.y;
+    s->x = maze->worldX - gCameraState.x;
+    s->y = maze->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_804D658(s, i);
+    MazeExit_InitSprite(s, i);
 }
 
-void Task_MazeEnter(void)
+void MazeEnter_TaskCapturePlayers(void)
 {
-    Maze *maze = TASK_DATA(gCurTask);
-    Sprite *s = &maze->s;
+    MazeEntity *maze = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &maze->s;
     s16 worldX = maze->worldX;
     s16 worldY = maze->worldY;
     s16 i;
 
-    maze->unk3D = ((maze->unk3D + 1) % 256u) % 16u;
+    maze->modeOrOutDirection = ((maze->modeOrOutDirection + 1) % 256u) % 16u;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-            if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+        if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                 p->qWorldY -= Q(2);
             } else {
                 p->qWorldY += Q(2);
             }
         }
 
-        if (!sub_802C080(p)) {
-            if ((p->callback == Player_800B5A4) || (p->callback == Player_800DD44) || (p->callback == Player_800DDD0)) {
-                if (p->charFlags.someIndex == 1) {
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+            if ((p->stateFn == PlayerGimmick_StateMazeEntryVertical) || (p->stateFn == PlayerGimmick_StateMazeAimHorizontal) || (p->stateFn == PlayerGimmick_StateMazeTravel)) {
+                if (p->identityBits.inputSource == 1) {
                     if ((p->qSpeedAirX < 0) || (p->qSpeedAirY < 0)) {
-                        maze->unk3D &= 0xF;
-                        maze->unk3D |= 0x10;
+                        maze->modeOrOutDirection &= 0xF;
+                        maze->modeOrOutDirection |= 0x10;
                     } else {
-                        maze->unk3D &= 0xF;
-                        maze->unk3D |= 0x20;
+                        maze->modeOrOutDirection &= 0xF;
+                        maze->modeOrOutDirection |= 0x20;
                     }
                 }
 
                 continue;
-            } else if (sub_8020700(s, worldX, worldY, 1, p, 0)) {
-                sub_804D7F0(p, maze->unk3C, worldX, worldY);
+            } else if (Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0)) {
+                MazeEnter_CapturePlayer(p, maze->direction, worldX, worldY);
                 continue;
             }
         }
 
-        if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-            if (!sub_802C0D4(p)) {
-                u32 res = sub_8020950(s, worldX, worldY, p, 0);
+        if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                u32 res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
                 if (res & 0x10000) {
                     p->qWorldY += Q_8_8(res);
                 } else if (res & 0x20000) {
                     p->qWorldY += Q_8_8(res);
 
-                    if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                         p->qWorldY -= Q(1);
                     } else {
                         p->qWorldY += Q(1);
@@ -212,45 +212,45 @@ void Task_MazeEnter(void)
         }
     }
 
-    sub_804D114();
+    MazeEnter_Draw();
 }
 
-void sub_804D08C(Sprite *s, s16 i)
+void MazeEnter_InitSprite(SpriteInstance *s, s16 i)
 {
     u32 flags = 0;
     if (i & 0x2) {
         // Horizontal
-        s->tiles = ALLOC_TILES_VARIANT(ANIM_MAZE, 3);
-        s->anim = ANIM_MAZE;
+        s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_MAZE, 3);
+        s->animId = ANIMATION_MAZE;
         s->variant = 3;
-        flags |= ((i & 0x1) ? SPRITE_FLAG(Y_FLIP, 1) : SPRITE_FLAG(Y_FLIP, 0));
+        flags |= ((i & 0x1) ? FRAME_BIT_FIELD(Y_FLIP, 1) : FRAME_BIT_FIELD(Y_FLIP, 0));
     } else {
         // Vertical
-        s->tiles = ALLOC_TILES_VARIANT(ANIM_MAZE, 0);
-        s->anim = ANIM_MAZE;
+        s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_MAZE, 0);
+        s->animId = ANIMATION_MAZE;
         s->variant = 0;
 
-        flags |= ((i & 0x1) ? SPRITE_FLAG(X_FLIP, 1) : SPRITE_FLAG(X_FLIP, 0));
+        flags |= ((i & 0x1) ? FRAME_BIT_FIELD(X_FLIP, 1) : FRAME_BIT_FIELD(X_FLIP, 0));
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    s->hitboxes[1].index = -1;
-    s->frameFlags = flags | SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    s->hitboxSlots[1].index = -1;
+    s->frameFlags = flags | FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void sub_804D114(void)
+void MazeEnter_Draw(void)
 {
-    Maze *maze = TASK_DATA(gCurTask);
-    Sprite *s = &maze->s;
-    MapEntity *me = maze->base.me;
+    MazeEntity *maze = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &maze->s;
+    EntityPlacement *me = maze->base.placement;
     s16 worldX, worldY;
     s32 kind;
     u8 variant;
@@ -258,68 +258,68 @@ void sub_804D114(void)
     worldX = maze->worldX;
     worldY = maze->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, maze->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, maze->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    kind = maze->unk3D >> 4;
+    kind = maze->modeOrOutDirection >> 4;
     switch (kind) {
         case 0: {
             // Entry
-            s->variant = (maze->unk3C & 0x2) ? 3 : 0;
+            s->variant = (maze->direction & 0x2) ? 3 : 0;
         } break;
 
         case 1: {
             // Corner
-            s->variant = (maze->unk3C & 0x2) ? 4 : 1;
+            s->variant = (maze->direction & 0x2) ? 4 : 1;
         } break;
 
         case 2: {
             // Exit
-            s->variant = (maze->unk3C & 0x2) ? 5 : 2;
+            s->variant = (maze->direction & 0x2) ? 5 : 2;
         } break;
     }
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void Task_MazeCorner(void)
+void MazeCorner_TaskSteerPlayers(void)
 {
-    Maze *maze = TASK_DATA(gCurTask);
-    Sprite *s = &maze->s;
+    MazeEntity *maze = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &maze->s;
     s16 worldX, worldY;
     s16 i;
 
     worldX = maze->worldX;
     worldY = maze->worldY;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C080(p)) {
-            // TODO/BUG: Either this should only check for Player_800DDD0
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+            // TODO/BUG: Either this should only check for PlayerGimmick_StateMazeTravel
             //           or the 2nd part is inverted.
-            if ((p->callback == Player_800DDD0) && (p->callback != Player_800B628)) {
-                if (sub_8020700(s, worldX, worldY, 1, p, 0)) {
-                    ApplyMazeCornerDirection(p, maze->unk3D, worldX, worldY);
+            if ((p->stateFn == PlayerGimmick_StateMazeTravel) && (p->stateFn != PlayerGimmick_StateMazeCornerTurn)) {
+                if (Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0)) {
+                    MazeCorner_SetPlayerDirection(p, maze->modeOrOutDirection, worldX, worldY);
                 }
             }
         }
     }
 
-    sub_804D3FC();
+    MazeCorner_Draw();
 }
 
-void ApplyMazeCornerDirection(Player *p, u8 direction, s16 worldX, s16 worldY)
+void MazeCorner_SetPlayerDirection(PlayerActor *p, u8 direction, s16 worldX, s16 worldY)
 {
-    p->qUnk70 = Q(worldX);
-    p->qUnk74 = Q(worldY);
+    p->qAnchorX = Q(worldX);
+    p->qAnchorY = Q(worldY);
     p->qSpeedGround = Q(0);
 
     switch (direction) {
@@ -344,111 +344,111 @@ void ApplyMazeCornerDirection(Player *p, u8 direction, s16 worldX, s16 worldY)
         } break;
     }
 
-    SetPlayerCallback(p, Player_800DDB4);
+    PlayerState_AssignHandler(p, PlayerGimmick_EnterMazeCorner);
 }
 
-void sub_804D360(Sprite *s, s16 i, s16 param2)
+void MazeCorner_InitSprite(SpriteInstance *s, s16 i, s16 outDirection)
 {
     u32 flags = 0;
 
     switch (i) {
         case 0: {
-            flags |= SPRITE_FLAG(X_FLIP, 1);
-            if (param2 == 2) {
-                flags |= SPRITE_FLAG(Y_FLIP, 1);
+            flags |= FRAME_BIT_FIELD(X_FLIP, 1);
+            if (outDirection == 2) {
+                flags |= FRAME_BIT_FIELD(Y_FLIP, 1);
             }
         } break;
 
         case 1: {
-            if (param2 == 2) {
-                flags |= SPRITE_FLAG(Y_FLIP, 1);
+            if (outDirection == 2) {
+                flags |= FRAME_BIT_FIELD(Y_FLIP, 1);
             }
         } break;
 
         case 2: {
-            flags |= SPRITE_FLAG(Y_FLIP, 1);
+            flags |= FRAME_BIT_FIELD(Y_FLIP, 1);
 
-            if (param2 == 0) {
-                flags |= SPRITE_FLAG(X_FLIP, 1);
+            if (outDirection == 0) {
+                flags |= FRAME_BIT_FIELD(X_FLIP, 1);
             }
         } break;
 
         case 3: {
-            if (param2 == 0) {
-                flags |= SPRITE_FLAG(X_FLIP, 1);
+            if (outDirection == 0) {
+                flags |= FRAME_BIT_FIELD(X_FLIP, 1);
             }
         } break;
     }
 
-    s->tiles = ALLOC_TILES_VARIANT(ANIM_MAZE, 6);
-    s->anim = ANIM_MAZE;
+    s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_MAZE, 6);
+    s->animId = ANIMATION_MAZE;
     s->variant = 6;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    s->frameFlags = flags | SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    s->frameFlags = flags | FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void sub_804D3FC(void)
+void MazeCorner_Draw(void)
 {
-    Maze *maze = TASK_DATA(gCurTask);
-    Sprite *s = &maze->s;
-    MapEntity *me = maze->base.me;
+    MazeEntity *maze = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &maze->s;
+    EntityPlacement *me = maze->base.placement;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(maze->base.meX, maze->base.regionX);
-    worldY = TO_WORLD_POS(me->y, maze->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(maze->base.savedPlacementX, maze->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, maze->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, maze->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, maze->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
 // TODO: Match without goto!
-void Task_Interactable138Main(void)
+void MazeExit_TaskWatchPlayers(void)
 {
-    Maze *maze = TASK_DATA(gCurTask);
-    Sprite *s = &maze->s;
+    MazeEntity *maze = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &maze->s;
     s16 worldX = maze->worldX;
     s16 worldY = maze->worldY;
     s16 i;
 
-    maze->unk3D = ((maze->unk3D + 1) % 256u) % 16u;
+    maze->modeOrOutDirection = ((maze->modeOrOutDirection + 1) % 256u) % 16u;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-            if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+        if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                 p->qWorldY -= Q(2);
             } else {
                 p->qWorldY += Q(2);
             }
         }
 
-        if (!sub_802C080(p)) {
-            if (p->callback != Player_800DDD0) {
-                if ((p->callback != Player_800B6C4) && (p->callback != Player_800B748)) {
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+            if (p->stateFn != PlayerGimmick_StateMazeTravel) {
+                if ((p->stateFn != PlayerGimmick_StateMazeExitApproach) && (p->stateFn != PlayerGimmick_StateMazeExitPop)) {
                     goto lbl;
                 } else {
                     continue;
                 }
             } else {
-                if (sub_8020700(s, worldX, worldY, 0, p, 0)) {
-                    ApplyMazeEndDirection(p, maze->unk3C, worldX, worldY);
+                if (Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0)) {
+                    MazeExit_SetPlayerDirection(p, maze->direction, worldX, worldY);
                 }
 
                 continue;
@@ -456,16 +456,16 @@ void Task_Interactable138Main(void)
         }
     lbl:
 
-        if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-            if (!sub_802C0D4(p)) {
-                u32 res = sub_8020950(s, worldX, worldY, p, 0);
+        if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                u32 res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
                 if (res & 0x10000) {
                     p->qWorldY += Q_8_8(res);
                 } else if (res & 0x20000) {
                     p->qWorldY += Q_8_8(res);
 
-                    if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                         p->qWorldY -= Q(1);
                     } else {
                         p->qWorldY += Q(1);
@@ -485,88 +485,88 @@ void Task_Interactable138Main(void)
         }
     }
 
-    sub_804D6D8();
+    MazeExit_Draw();
 }
 
-void sub_804D658(Sprite *s, s16 i)
+void MazeExit_InitSprite(SpriteInstance *s, s16 i)
 {
     u32 flags = 0;
     if (i & 0x2) {
         // Horizontal
-        s->tiles = ALLOC_TILES_VARIANT(ANIM_MAZE, 7);
-        s->anim = ANIM_MAZE;
+        s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_MAZE, 7);
+        s->animId = ANIMATION_MAZE;
         s->variant = 7;
-        flags |= ((i & 0x1) ? SPRITE_FLAG(Y_FLIP, 0) : SPRITE_FLAG(Y_FLIP, 1));
+        flags |= ((i & 0x1) ? FRAME_BIT_FIELD(Y_FLIP, 0) : FRAME_BIT_FIELD(Y_FLIP, 1));
     } else {
         // Vertical
-        s->tiles = ALLOC_TILES_VARIANT(ANIM_MAZE, 8);
-        s->anim = ANIM_MAZE;
+        s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_MAZE, 8);
+        s->animId = ANIMATION_MAZE;
         s->variant = 8;
 
-        flags |= ((i & 0x1) ? SPRITE_FLAG(X_FLIP, 0) : SPRITE_FLAG(X_FLIP, 1));
+        flags |= ((i & 0x1) ? FRAME_BIT_FIELD(X_FLIP, 0) : FRAME_BIT_FIELD(X_FLIP, 1));
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    s->frameFlags = flags | SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    s->frameFlags = flags | FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void sub_804D6D8(void)
+void MazeExit_Draw(void)
 {
-    Maze *maze = TASK_DATA(gCurTask);
-    Sprite *s = &maze->s;
-    MapEntity *me = maze->base.me;
+    MazeEntity *maze = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &maze->s;
+    EntityPlacement *me = maze->base.placement;
     s16 worldX, worldY;
     s16 i;
 
-    worldX = TO_WORLD_POS(maze->base.meX, maze->base.regionX);
-    worldY = TO_WORLD_POS(me->y, maze->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(maze->base.savedPlacementX, maze->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, maze->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
         for (i = 0; i < 2; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, maze->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, maze->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_Maze(struct Task *t)
+void MazeEnter_OnDestroy(struct TaskNode *t)
 {
-    Maze *maze = TASK_DATA(t);
-    VramFree(maze->s.tiles);
+    MazeEntity *maze = TASK_PAYLOAD(t);
+    VramHeap_Release(maze->s.tiles);
 }
-void TaskDestructor_MazeCorner(struct Task *t)
+void MazeCorner_OnDestroy(struct TaskNode *t)
 {
-    Maze *maze = TASK_DATA(t);
-    VramFree(maze->s.tiles);
+    MazeEntity *maze = TASK_PAYLOAD(t);
+    VramHeap_Release(maze->s.tiles);
 }
-void TaskDestructor_Interactable138(struct Task *t)
+void MazeExit_OnDestroy(struct TaskNode *t)
 {
-    Maze *maze = TASK_DATA(t);
-    VramFree(maze->s.tiles);
+    MazeEntity *maze = TASK_PAYLOAD(t);
+    VramHeap_Release(maze->s.tiles);
 }
 
-void sub_804D7F0(Player *p, u8 kind, s16 worldX, s16 worldY)
+void MazeEnter_CapturePlayer(PlayerActor *p, u8 kind, s16 worldX, s16 worldY)
 {
-    p->qUnk70 = Q(worldX);
-    p->qUnk74 = Q(worldY);
+    p->qAnchorX = Q(worldX);
+    p->qAnchorY = Q(worldY);
 
     p->qSpeedGround = Q(0);
     p->qSpeedAirX = Q(0);
@@ -575,20 +575,20 @@ void sub_804D7F0(Player *p, u8 kind, s16 worldX, s16 worldY)
     switch (kind) {
         case 0:
         case 1: {
-            SetPlayerCallback(p, Player_800DD0C);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterMazeAimVertical);
         } break;
 
         case 2:
         case 3: {
-            SetPlayerCallback(p, Player_800DD28);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterMazeAimHorizontal);
         } break;
     }
 }
 
-void ApplyMazeEndDirection(Player *p, u8 direction, s16 worldX, s16 worldY)
+void MazeExit_SetPlayerDirection(PlayerActor *p, u8 direction, s16 worldX, s16 worldY)
 {
-    p->qUnk70 = Q(worldX);
-    p->qUnk74 = Q(worldY);
+    p->qAnchorX = Q(worldX);
+    p->qAnchorY = Q(worldY);
 
     switch (direction) {
         case 0: {
@@ -612,5 +612,5 @@ void ApplyMazeEndDirection(Player *p, u8 direction, s16 worldX, s16 worldY)
         } break;
     }
 
-    SetPlayerCallback(p, Player_800DE48);
+    PlayerState_AssignHandler(p, PlayerGimmick_EnterMazeExit);
 }

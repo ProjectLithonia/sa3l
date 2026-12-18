@@ -5,257 +5,257 @@
 /* NOTE: Module basically identical to options_difficulty */
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x04 */ u8 *initArg3;
-    /* 0x08 */ s16 timeUpValue;
-    /* 0x0C */ Vec2_32 unkC[2];
-    /* 0x1C */ Vec2_32 posControls;
-    /* 0x24 */ Vec2_32 unk24;
-    /* 0x2C */ Vec2_32 unk2C;
-    /* 0x38 */ u16 unk34;
-    /* 0x38 */ u16 unk36;
-    /* 0x38 */ u8 *vram38; // <- param1 on creation
-    /* 0x3C */ Sprite buttons[2];
-    /* 0x8C */ Sprite controls;
-    /* 0xB4 */ Sprite outline;
-    /* 0xDC */ Sprite headline;
-} OptionsTimeUp; /* 0x104 */
+    /* 0x00 */ u8 language;
+    /* 0x04 */ u8 *activeFlagPtr;
+    /* 0x08 */ s16 chosenTimeLimit;
+    /* 0x0C */ PointS32 buttonPos[2];
+    /* 0x1C */ PointS32 controlsPos;
+    /* 0x24 */ PointS32 scrollTrackPos;
+    /* 0x2C */ PointS32 outlinePos;
+    /* 0x38 */ u16 headlinePosX;
+    /* 0x38 */ u16 headlinePosY;
+    /* 0x38 */ u8 *vramNext; // <- param1 on creation
+    /* 0x3C */ SpriteInstance buttonSprites[2];
+    /* 0x8C */ SpriteInstance controlsSprite;
+    /* 0xB4 */ SpriteInstance outlineSprite;
+    /* 0xDC */ SpriteInstance headlineSprite;
+} TimeUpSettingScreen; /* 0x104 */
 
-static void Task_Options_TimeUp(void);
-static void InitSprites(OptionsTimeUp *timeUp);
-static void TaskDestructor_Options_TimeUp(struct Task *t);
+static void TimeUpSetting_TaskMain(void);
+static void TimeUpSetting_InitSprites(TimeUpSettingScreen *timeUp);
+static void TimeUpSetting_OnDestroy(struct TaskNode *t);
 
-static void UpdateUiPositions(OptionsTimeUp *timeUp);
-static void RenderButtons(OptionsTimeUp *timeUp);
-static void RenderHeadline(OptionsTimeUp *timeUp);
-static void RenderControls(OptionsTimeUp *timeUp);
-static void RenderButtonsOutline(OptionsTimeUp *timeUp);
+static void TimeUpSetting_UpdateUiPositions(TimeUpSettingScreen *timeUp);
+static void TimeUpSetting_RenderButtons(TimeUpSettingScreen *timeUp);
+static void TimeUpSetting_RenderHeadline(TimeUpSettingScreen *timeUp);
+static void TimeUpSetting_RenderControls(TimeUpSettingScreen *timeUp);
+static void TimeUpSetting_RenderButtonsOutline(TimeUpSettingScreen *timeUp);
 
-extern const TileInfo2 gUnknown_080D6B48[12];
-extern const TileInfo2 gUnknown_080D7024[6];
-extern const TileInfo2 gUnknown_080D71FC[6];
-extern const TileInfo2 gUnknown_080D722C[1];
+extern const TileLoadEntryAnimFirst kTimeUpSettingButtonTiles[12];
+extern const TileLoadEntryAnimFirst kOptionsControlsHintTiles[6];
+extern const TileLoadEntryAnimFirst kTimeUpSettingHeadlineTiles[6];
+extern const TileLoadEntryAnimFirst kTimeUpSettingOutlineTiles[1];
 
-void Options_TimeUp(s16 timeUpValue, u8 *vramBase, s32 unused, u8 *arg3);
+void TimeUpSetting_Open(s16 timeUpValue, u8 *vramBase, s32 unused, u8 *activeFlag);
 
-void Options_TimeUp(s16 timeUpValue, u8 *vramBase, s32 unused, u8 *arg3)
+void TimeUpSetting_Open(s16 timeUpValue, u8 *vramBase, s32 unused, u8 *activeFlag)
 {
-    u8 *sp4;
-    s32 temp_r1;
+    u8 *unusedBytePtr;
+    s32 unusedValue;
     u8 i;
-    Task *t = TaskCreate(Task_Options_TimeUp, sizeof(OptionsTimeUp), 0x100U, 0U, TaskDestructor_Options_TimeUp);
-    OptionsTimeUp *timeUp = TASK_DATA(t);
+    TaskNode *t = Tasks_Spawn(TimeUpSetting_TaskMain, sizeof(TimeUpSettingScreen), 0x100U, 0U, TimeUpSetting_OnDestroy);
+    TimeUpSettingScreen *timeUp = TASK_PAYLOAD(t);
 
-    timeUp->timeUpValue = timeUpValue;
-    timeUp->initArg3 = arg3;
+    timeUp->chosenTimeLimit = timeUpValue;
+    timeUp->activeFlagPtr = activeFlag;
 
-    for (i = 0; i < ARRAY_COUNT(timeUp->unkC); i++) {
-        timeUp->unkC[i].x = 55 - gBgScrollRegs[1][0];
-        timeUp->unkC[i].y = 70 - gBgScrollRegs[1][1];
+    for (i = 0; i < ARRAY_COUNT(timeUp->buttonPos); i++) {
+        timeUp->buttonPos[i].x = 55 - gBgScrollShadow[1][0];
+        timeUp->buttonPos[i].y = 70 - gBgScrollShadow[1][1];
     }
 
-    timeUp->posControls.x = -gBgScrollRegs[1][0];
-    timeUp->posControls.y = -gBgScrollRegs[1][1];
-    timeUp->unk34 = -gBgScrollRegs[1][0] + 100;
-    timeUp->unk36 = -gBgScrollRegs[1][1];
-    timeUp->unk24.x = -gBgScrollRegs[1][0];
-    timeUp->unk24.y = -gBgScrollRegs[1][1];
-    timeUp->vram38 = vramBase;
-    timeUp->unk0 = LOADED_SAVE->language;
+    timeUp->controlsPos.x = -gBgScrollShadow[1][0];
+    timeUp->controlsPos.y = -gBgScrollShadow[1][1];
+    timeUp->headlinePosX = -gBgScrollShadow[1][0] + 100;
+    timeUp->headlinePosY = -gBgScrollShadow[1][1];
+    timeUp->scrollTrackPos.x = -gBgScrollShadow[1][0];
+    timeUp->scrollTrackPos.y = -gBgScrollShadow[1][1];
+    timeUp->vramNext = vramBase;
+    timeUp->language = ACTIVE_SAVE_PTR->language;
 
-    InitSprites(timeUp);
+    TimeUpSetting_InitSprites(timeUp);
 }
 
-static void InitSprites(OptionsTimeUp *timeUp)
+static void TimeUpSetting_InitSprites(TimeUpSettingScreen *timeUp)
 {
     u8 i;
-    Sprite *s = &timeUp->headline;
+    SpriteInstance *s = &timeUp->headlineSprite;
 
-    s->tiles = timeUp->vram38;
-    timeUp->vram38 += gUnknown_080D71FC[timeUp->unk0].numTiles * TILE_SIZE_4BPP;
-    s->anim = gUnknown_080D71FC[timeUp->unk0].anim;
-    s->variant = gUnknown_080D71FC[timeUp->unk0].variant;
-    s->prevVariant = -1;
-    s->x = I(timeUp->unk34);
-    s->y = I(timeUp->unk36);
-    s->oamFlags = SPRITE_OAM_ORDER(0);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->tiles = timeUp->vramNext;
+    timeUp->vramNext += kTimeUpSettingHeadlineTiles[timeUp->language].tileCount * TILE_SIZE_4BPP;
+    s->animId = kTimeUpSettingHeadlineTiles[timeUp->language].animId;
+    s->variant = kTimeUpSettingHeadlineTiles[timeUp->language].variant;
+    s->lastVariantId = -1;
+    s->x = I(timeUp->headlinePosX);
+    s->y = I(timeUp->headlinePosY);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(0);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation(s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step(s);
 
-    for (i = 0; i < ARRAY_COUNT(timeUp->buttons); i++) {
-        Sprite *s = &timeUp->buttons[i];
-        s->tiles = timeUp->vram38;
-        timeUp->vram38 += gUnknown_080D6B48[i + timeUp->unk0 * 2].numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D6B48[i + timeUp->unk0 * 2].anim;
-        s->variant = gUnknown_080D6B48[i + timeUp->unk0 * 2].variant;
-        s->prevVariant = 0xFF;
-        s->x = I(timeUp->unkC[i].x);
-        s->y = I(timeUp->unkC[i].y);
-        s->oamFlags = SPRITE_OAM_ORDER(1);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+    for (i = 0; i < ARRAY_COUNT(timeUp->buttonSprites); i++) {
+        SpriteInstance *s = &timeUp->buttonSprites[i];
+        s->tiles = timeUp->vramNext;
+        timeUp->vramNext += kTimeUpSettingButtonTiles[i + timeUp->language * 2].tileCount * TILE_SIZE_4BPP;
+        s->animId = kTimeUpSettingButtonTiles[i + timeUp->language * 2].animId;
+        s->variant = kTimeUpSettingButtonTiles[i + timeUp->language * 2].variant;
+        s->lastVariantId = 0xFF;
+        s->x = I(timeUp->buttonPos[i].x);
+        s->y = I(timeUp->buttonPos[i].y);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(1);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = &timeUp->controls;
-        s->tiles = timeUp->vram38;
-        timeUp->vram38 += gUnknown_080D7024[timeUp->unk0].numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D7024[timeUp->unk0].anim;
-        s->variant = gUnknown_080D7024[timeUp->unk0].variant;
-        s->prevVariant = -1;
-        s->x = I(timeUp->posControls.x);
-        s->y = I(timeUp->posControls.y);
-        s->oamFlags = SPRITE_OAM_ORDER(0);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &timeUp->controlsSprite;
+        s->tiles = timeUp->vramNext;
+        timeUp->vramNext += kOptionsControlsHintTiles[timeUp->language].tileCount * TILE_SIZE_4BPP;
+        s->animId = kOptionsControlsHintTiles[timeUp->language].animId;
+        s->variant = kOptionsControlsHintTiles[timeUp->language].variant;
+        s->lastVariantId = -1;
+        s->x = I(timeUp->controlsPos.x);
+        s->y = I(timeUp->controlsPos.y);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(0);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = &timeUp->outline;
-        s->tiles = timeUp->vram38;
-        timeUp->vram38 += gUnknown_080D722C[0].numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D722C[0].anim;
-        s->variant = gUnknown_080D722C[0].variant;
-        s->prevVariant = -1;
-        s->x = I(timeUp->unk2C.x);
-        s->y = I(timeUp->unk2C.y);
-        s->oamFlags = SPRITE_OAM_ORDER(0);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &timeUp->outlineSprite;
+        s->tiles = timeUp->vramNext;
+        timeUp->vramNext += kTimeUpSettingOutlineTiles[0].tileCount * TILE_SIZE_4BPP;
+        s->animId = kTimeUpSettingOutlineTiles[0].animId;
+        s->variant = kTimeUpSettingOutlineTiles[0].variant;
+        s->lastVariantId = -1;
+        s->x = I(timeUp->outlinePos.x);
+        s->y = I(timeUp->outlinePos.y);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(0);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 }
 
-static void Task_Options_TimeUp(void)
+static void TimeUpSetting_TaskMain(void)
 {
-    OptionsTimeUp *timeUp = TASK_DATA(gCurTask);
+    TimeUpSettingScreen *timeUp = TASK_PAYLOAD(gRunningTask);
 
-    UpdateUiPositions(timeUp);
-    RenderButtons(timeUp);
-    RenderHeadline(timeUp);
-    RenderControls(timeUp);
-    RenderButtonsOutline(timeUp);
+    TimeUpSetting_UpdateUiPositions(timeUp);
+    TimeUpSetting_RenderButtons(timeUp);
+    TimeUpSetting_RenderHeadline(timeUp);
+    TimeUpSetting_RenderControls(timeUp);
+    TimeUpSetting_RenderButtonsOutline(timeUp);
 
-    if ((gBgScrollRegs[1][0] == 0) && (A_BUTTON & gPressedKeys)) {
-        switch (timeUp->timeUpValue) {
+    if ((gBgScrollShadow[1][0] == 0) && (A_BUTTON & gKeysDown)) {
+        switch (timeUp->chosenTimeLimit) {
             case 0:
-                LOADED_SAVE->disableTimeLimit = 0;
+                ACTIVE_SAVE_PTR->disableTimeLimit = 0;
                 break;
 
             case 1:
-                LOADED_SAVE->disableTimeLimit = 1;
+                ACTIVE_SAVE_PTR->disableTimeLimit = 1;
                 break;
         }
     } else {
-        if ((gBgScrollRegs[1][0] <= -200) && (timeUp->unk24.x <= -gBgScrollRegs[1][0])) {
-            *timeUp->initArg3 = 0;
-            TaskDestroy(gCurTask);
+        if ((gBgScrollShadow[1][0] <= -200) && (timeUp->scrollTrackPos.x <= -gBgScrollShadow[1][0])) {
+            *timeUp->activeFlagPtr = 0;
+            Tasks_Kill(gRunningTask);
             return;
         }
 
-        timeUp->unk24.x = -gBgScrollRegs[1][0];
+        timeUp->scrollTrackPos.x = -gBgScrollShadow[1][0];
 
-        if ((gBgScrollRegs[1][0] == 0) && (DPAD_SIDEWAYS & gRepeatedKeys)) {
-            if (DPAD_RIGHT & gRepeatedKeys) {
-                if (timeUp->timeUpValue == 0) {
-                    timeUp->timeUpValue = 1;
+        if ((gBgScrollShadow[1][0] == 0) && (DPAD_SIDEWAYS & gKeysAutoRepeat)) {
+            if (DPAD_RIGHT & gKeysAutoRepeat) {
+                if (timeUp->chosenTimeLimit == 0) {
+                    timeUp->chosenTimeLimit = 1;
                 } else {
-                    timeUp->timeUpValue--;
+                    timeUp->chosenTimeLimit--;
                 }
-            } else if (DPAD_LEFT & gRepeatedKeys) {
-                if (timeUp->timeUpValue == 1) {
-                    timeUp->timeUpValue = 0;
+            } else if (DPAD_LEFT & gKeysAutoRepeat) {
+                if (timeUp->chosenTimeLimit == 1) {
+                    timeUp->chosenTimeLimit = 0;
                 } else {
-                    timeUp->timeUpValue++;
+                    timeUp->chosenTimeLimit++;
                 }
             }
         }
     }
 }
 
-static void RenderButtons(OptionsTimeUp *timeUp)
+static void TimeUpSetting_RenderButtons(TimeUpSettingScreen *timeUp)
 {
-    Sprite *s;
+    SpriteInstance *s;
     u8 i;
 
-    for (i = 0; i < ARRAY_COUNT(timeUp->buttons); i++) {
-        s = &timeUp->buttons[i];
-        s->anim = gUnknown_080D6B48[i + (timeUp->unk0 * 2)].anim;
-        s->variant = gUnknown_080D6B48[i + (timeUp->unk0 * 2)].variant;
-        s->x = timeUp->unkC[i].x + (i * 64);
-        s->y = timeUp->unkC[i].y;
+    for (i = 0; i < ARRAY_COUNT(timeUp->buttonSprites); i++) {
+        s = &timeUp->buttonSprites[i];
+        s->animId = kTimeUpSettingButtonTiles[i + (timeUp->language * 2)].animId;
+        s->variant = kTimeUpSettingButtonTiles[i + (timeUp->language * 2)].variant;
+        s->x = timeUp->buttonPos[i].x + (i * 64);
+        s->y = timeUp->buttonPos[i].y;
 
-        if (i != timeUp->timeUpValue) {
-            s->palId = 1;
+        if (i != timeUp->chosenTimeLimit) {
+            s->paletteSlot = 1;
         } else {
-            s->palId = 0;
+            s->paletteSlot = 0;
         }
 
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-static void UpdateUiPositions(OptionsTimeUp *timeUp)
+static void TimeUpSetting_UpdateUiPositions(TimeUpSettingScreen *timeUp)
 {
     u8 i;
 
-    for (i = 0; i < ARRAY_COUNT(timeUp->unkC); i++) {
-        timeUp->unkC[i].x = 55 - gBgScrollRegs[1][0];
-        timeUp->unkC[i].y = 70 - gBgScrollRegs[1][1];
+    for (i = 0; i < ARRAY_COUNT(timeUp->buttonPos); i++) {
+        timeUp->buttonPos[i].x = 55 - gBgScrollShadow[1][0];
+        timeUp->buttonPos[i].y = 70 - gBgScrollShadow[1][1];
     }
 
-    timeUp->posControls.x = 120 - gBgScrollRegs[1][0];
-    timeUp->posControls.y = 135 - gBgScrollRegs[1][1];
-    timeUp->unk34 = 120 - gBgScrollRegs[1][0];
-    timeUp->unk36 = 30 - gBgScrollRegs[1][1];
+    timeUp->controlsPos.x = 120 - gBgScrollShadow[1][0];
+    timeUp->controlsPos.y = 135 - gBgScrollShadow[1][1];
+    timeUp->headlinePosX = 120 - gBgScrollShadow[1][0];
+    timeUp->headlinePosY = 30 - gBgScrollShadow[1][1];
 }
 
-static void RenderHeadline(OptionsTimeUp *timeUp)
+static void TimeUpSetting_RenderHeadline(TimeUpSettingScreen *timeUp)
 {
-    Sprite *s = &timeUp->headline;
-    s->anim = gUnknown_080D71FC[timeUp->unk0].anim;
-    s->variant = gUnknown_080D71FC[timeUp->unk0].variant;
-    s->x = timeUp->unk34;
-    s->y = timeUp->unk36;
-    DisplaySprite(s);
+    SpriteInstance *s = &timeUp->headlineSprite;
+    s->animId = kTimeUpSettingHeadlineTiles[timeUp->language].animId;
+    s->variant = kTimeUpSettingHeadlineTiles[timeUp->language].variant;
+    s->x = timeUp->headlinePosX;
+    s->y = timeUp->headlinePosY;
+    SpriteDraw_Emit(s);
 }
 
-static void RenderControls(OptionsTimeUp *timeUp)
+static void TimeUpSetting_RenderControls(TimeUpSettingScreen *timeUp)
 {
-    Sprite *s = &timeUp->controls;
-    s->anim = gUnknown_080D7024[timeUp->unk0].anim;
-    s->variant = gUnknown_080D7024[timeUp->unk0].variant;
-    s->x = timeUp->posControls.x;
-    s->y = timeUp->posControls.y;
-    DisplaySprite(s);
+    SpriteInstance *s = &timeUp->controlsSprite;
+    s->animId = kOptionsControlsHintTiles[timeUp->language].animId;
+    s->variant = kOptionsControlsHintTiles[timeUp->language].variant;
+    s->x = timeUp->controlsPos.x;
+    s->y = timeUp->controlsPos.y;
+    SpriteDraw_Emit(s);
 }
 
-static void RenderButtonsOutline(OptionsTimeUp *timeUp)
+static void TimeUpSetting_RenderButtonsOutline(TimeUpSettingScreen *timeUp)
 {
-    Sprite *s = &timeUp->outline;
-    s->x = timeUp->unkC[timeUp->timeUpValue].x + (timeUp->timeUpValue << 6) - 3;
-    s->y = timeUp->unkC[timeUp->timeUpValue].y;
-    DisplaySprite(s);
+    SpriteInstance *s = &timeUp->outlineSprite;
+    s->x = timeUp->buttonPos[timeUp->chosenTimeLimit].x + (timeUp->chosenTimeLimit << 6) - 3;
+    s->y = timeUp->buttonPos[timeUp->chosenTimeLimit].y;
+    SpriteDraw_Emit(s);
 }
 
-static void TaskDestructor_Options_TimeUp(Task *t) { }
+static void TimeUpSetting_OnDestroy(TaskNode *t) { }

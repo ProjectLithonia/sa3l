@@ -18,63 +18,63 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ s16 worldX;
     /* 0x36 */ s16 worldY;
-    /* 0x38 */ u8 unk38;
-    /* 0x39 */ u8 unk39;
-} Ramp;
+    /* 0x38 */ u8 shape;
+    /* 0x39 */ u8 mirrored;
+} RampEntity;
 
-void sub_803213C(u8 unk38, u8 unk39, Sprite *s);
-void Task_Ramp(void);
-void TaskDestructor_Ramp(struct Task *t);
-bool32 sub_803205C(Ramp *ramp, Player *p);
-void sub_80322D8(Player *p, u8 param1, u8 param2, u8 param3);
+void Ramp_InitSprite(u8 rampShape, u8 flipX, SpriteInstance *s);
+void Ramp_TaskGuidePlayers(void);
+void Ramp_OnDestroy(struct TaskNode *t);
+bool32 Ramp_SnapPlayerToSurface(RampEntity *ramp, PlayerActor *p);
+void Ramp_LaunchPlayer(PlayerActor *p, u8 flipX, u8 rampShape, u8 launchMode);
 
-extern s8 gUnknown_080CF51C[2][40];
-extern s16 gUnknown_080CF56C[6][2];
+extern s8 kRampSurfaceHeights[2][40];
+extern s16 kRampLaunchSpeeds[6][2];
 
-void CreateEntity_Ramp(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Ramp_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Ramp, sizeof(Ramp), 0x2100, 0, TaskDestructor_Ramp);
-    Ramp *ramp = TASK_DATA(t);
-    Sprite *s = &ramp->s;
+    struct TaskNode *t = Tasks_Spawn(Ramp_TaskGuidePlayers, sizeof(RampEntity), 0x2100, 0, Ramp_OnDestroy);
+    RampEntity *ramp = TASK_PAYLOAD(t);
+    SpriteInstance *s = &ramp->s;
 
     ramp->base.regionX = regionX;
     ramp->base.regionY = regionY;
-    ramp->base.me = me;
-    ramp->base.meX = me->x;
+    ramp->base.placement = me;
+    ramp->base.savedPlacementX = me->x;
     ramp->base.id = id;
 
-    ramp->worldX = TO_WORLD_POS(me->x, regionX);
-    ramp->worldY = TO_WORLD_POS(me->y, regionY);
+    ramp->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    ramp->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
-        ramp->unk38 = me->d.uData[4] & 0x1;
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+        ramp->shape = me->params.rawParams[4] & 0x1;
     } else {
-        ramp->unk38 = 0;
+        ramp->shape = 0;
     }
 
-    ramp->unk39 = (me->d.uData[4] >> 1) & 0x1;
+    ramp->mirrored = (me->params.rawParams[4] >> 1) & 0x1;
 
-    s->x = ramp->worldX - gCamera.x;
-    s->y = ramp->worldY - gCamera.y;
+    s->x = ramp->worldX - gCameraState.x;
+    s->y = ramp->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_803213C(ramp->unk38, ramp->unk39, s);
+    Ramp_InitSprite(ramp->shape, ramp->mirrored, s);
 }
 
 // Used by player.c
-u8 sub_8031BAC(Player *p)
+u8 Ramp_GetRideDirection(PlayerActor *p)
 {
-    if (!(p->moveState & MOVESTATE_COLLIDING_ENT) || (p->sprColliding == NULL) || (p->sprColliding->anim != ANIM_RAMP)
-        || (p->sprColliding->variant > 1)) {
+    if (!(p->moveState & MOVE_FLAG_ON_ENTITY) || (p->touchedSprite == NULL) || (p->touchedSprite->animId != ANIMATION_RAMP)
+        || (p->touchedSprite->variant > 1)) {
         return 0;
-    } else if (p->charFlags.state0_subCount <= 1) {
+    } else if (p->identityBits.stateStep <= 1) {
         return 1;
-    } else if (p->sprColliding->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+    } else if (p->touchedSprite->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
         if (p->qSpeedGround > 0) {
             return 1;
         } else {
@@ -90,11 +90,11 @@ u8 sub_8031BAC(Player *p)
     }
 }
 
-void sub_8031C10(u8 param0)
+void Ramp_UpdatePlayers(u8 flipX)
 {
-    Ramp *ramp = TASK_DATA(gCurTask);
-    Sprite *s = &ramp->s;
-    Player *p;
+    RampEntity *ramp = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ramp->s;
+    PlayerActor *p;
     s16 worldX, worldY;
     s32 qWorldX, qWorldY;
     u8 i;
@@ -104,22 +104,22 @@ void sub_8031C10(u8 param0)
 
     // Original code checks (i == 0), effectively running once for player 0
     for (i = 0; (i == 0); i++) {
-        if ((CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) && (i != 0)) {
+        if ((ACTIVE_PLAY_MODE == PLAY_MODE_MP_ONE_CART) && (i != 0)) {
             continue;
         }
 
-        p = GET_SP_PLAYER_V1(i);
+        p = PLAYER_FROM_SLOT_B(i);
 
-        if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) && !sub_802C0D4(p)) {
+        if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) && !EntitiesManager_IsPlayerIntangible(p)) {
             // _08031CBA
-            if (!(p->moveState & (MOVESTATE_COLLIDING_ENT | MOVESTATE_IN_AIR))) {
-                u32 res = sub_8020874(s, worldX, worldY, 0, p, 0, 0);
+            if (!(p->moveState & (MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR))) {
+                u32 res = Player_GetSpriteHitboxContact(s, worldX, worldY, 0, p, 0, 0);
 
-                if (param0) {
+                if (flipX) {
                     if (res & 0x80000) {
-                        if (p->keyInput & DPAD_RIGHT) {
+                        if (p->heldKeys & DPAD_RIGHT) {
                             p->qWorldX += Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
 
                         p->qWorldX += (s16)(res & 0xFF00);
@@ -130,9 +130,9 @@ void sub_8031C10(u8 param0)
                 } else {
                     // _08031D28
                     if (res & 0x40000) {
-                        if (p->keyInput & DPAD_LEFT) {
+                        if (p->heldKeys & DPAD_LEFT) {
                             p->qWorldX -= Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
 
                         p->qWorldX += (s16)(res & 0xFF00);
@@ -144,19 +144,19 @@ void sub_8031C10(u8 param0)
             }
             // _08031D68
 
-            if (!sub_803205C(ramp, p)) {
+            if (!Ramp_SnapPlayerToSurface(ramp, p)) {
                 // _08031D76
-                if (!(p->moveState & MOVESTATE_COLLIDING_ENT) || (p->sprColliding != s)) {
+                if (!(p->moveState & MOVE_FLAG_ON_ENTITY) || (p->touchedSprite != s)) {
                     continue;
                 }
                 // _08031D8C
 
-                if ((p->charFlags.state0_subCount > 1)
-                    && (((I(p->qWorldX) < worldX) && param0 && (p->qSpeedGround < 0))
-                        || ((I(p->qWorldX) > worldX) && !param0 && (p->qSpeedGround > 0)))) {
+                if ((p->identityBits.stateStep > 1)
+                    && (((I(p->qWorldX) < worldX) && flipX && (p->qSpeedGround < 0))
+                        || ((I(p->qWorldX) > worldX) && !flipX && (p->qSpeedGround > 0)))) {
                     // _08031DCC
-                    sub_80322D8(p, ramp->unk39, ramp->unk38, 0);
-                    p->moveState &= ~MOVESTATE_COLLIDING_ENT;
+                    Ramp_LaunchPlayer(p, ramp->mirrored, ramp->shape, 0);
+                    p->moveState &= ~MOVE_FLAG_ON_ENTITY;
                     continue;
                 } else {
                     // _08031DEA
@@ -164,7 +164,7 @@ void sub_8031C10(u8 param0)
                         s16 dx = I(p->qWorldX) - ramp->worldX;
                         s32 x;
 
-                        if (ramp->unk39 != 0) {
+                        if (ramp->mirrored != 0) {
                             dx = -dx;
                         }
 
@@ -176,43 +176,43 @@ void sub_8031C10(u8 param0)
                         else if (dx > 39)
                             dx = 39;
 
-                        x = ramp->worldY + gUnknown_080CF51C[ramp->unk38][dx];
+                        x = ramp->worldY + kRampSurfaceHeights[ramp->shape][dx];
                         p->qWorldY = Q(x - p->spriteOffsetY);
                     } else {
                         // _08031E74
-                        p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                        p->sprColliding = NULL;
+                        p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+                        p->touchedSprite = NULL;
                     }
                 }
 
                 continue;
-            } else if (!(p->moveState & MOVESTATE_COLLIDING_ENT) || (p->sprColliding != s)) {
+            } else if (!(p->moveState & MOVE_FLAG_ON_ENTITY) || (p->touchedSprite != s)) {
                 // _08031E94
-                p->moveState |= MOVESTATE_COLLIDING_ENT;
-                p->sprColliding = s;
+                p->moveState |= MOVE_FLAG_ON_ENTITY;
+                p->touchedSprite = s;
 
-                if (p->moveState & MOVESTATE_IN_AIR) {
+                if (p->moveState & MOVE_FLAG_IN_AIR) {
                     p->qSpeedGround = p->qSpeedAirX;
                 }
                 // _08031EA8
 
-                if (p->moveState & MOVESTATE_TAG_ACTION_CHARGED) {
-                    SetPlayerCallback(p, Player_80077CC);
+                if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
+                    PlayerState_AssignHandler(p, Player_EnterTagChargedGround);
                 } else {
-                    SetPlayerCallback(p, Player_8005528);
+                    PlayerState_AssignHandler(p, Player_EnterWalk);
                 }
             }
             // _08031ECC
 
-            if ((p->qSpeedAirY >= 0) && !(gStageData.buttonConfig.jump & p->keyInput2) && !(p->moveState & MOVESTATE_IN_AIR)
-                && ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s))
+            if ((p->qSpeedAirY >= 0) && !(gStageData.padLayout.keyJump & p->newKeys) && !(p->moveState & MOVE_FLAG_IN_AIR)
+                && ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s))
                 && (ABS(I(p->qWorldX) - worldX) < 20)) {
                 s16 dx;
                 s32 x;
 
                 dx = I(p->qWorldX) - ramp->worldX;
 
-                if (ramp->unk39 != 0) {
+                if (ramp->mirrored != 0) {
                     dx = -dx;
                 }
 
@@ -224,7 +224,7 @@ void sub_8031C10(u8 param0)
                 else if (dx > 39)
                     dx = 39;
 
-                x = ramp->worldY + gUnknown_080CF51C[ramp->unk38][dx];
+                x = ramp->worldY + kRampSurfaceHeights[ramp->shape][dx];
                 p->qWorldY = Q(x - p->spriteOffsetY);
             }
             // _08031F86
@@ -240,22 +240,22 @@ void sub_8031C10(u8 param0)
             }
             // _08031FB8
 
-            if ((p->keyInput2 & gStageData.buttonConfig.jump) && (p->charFlags.state0_subCount > 1)) {
-                if (ramp->unk39 == 0) {
+            if ((p->newKeys & gStageData.padLayout.keyJump) && (p->identityBits.stateStep > 1)) {
+                if (ramp->mirrored == 0) {
                     if (p->qSpeedGround > 0) {
                         if (ramp->worldX >= I(p->qWorldX)) {
-                            sub_80322D8(p, ramp->unk39, ramp->unk38, 2);
+                            Ramp_LaunchPlayer(p, ramp->mirrored, ramp->shape, 2);
                         } else {
-                            sub_80322D8(p, ramp->unk39, ramp->unk38, 1);
+                            Ramp_LaunchPlayer(p, ramp->mirrored, ramp->shape, 1);
                         }
                     }
                 } else {
                     // _08032008
                     if (p->qSpeedGround < 0) {
                         if (ramp->worldX > I(p->qWorldX)) {
-                            sub_80322D8(p, ramp->unk39, ramp->unk38, 1);
+                            Ramp_LaunchPlayer(p, ramp->mirrored, ramp->shape, 1);
                         } else {
-                            sub_80322D8(p, ramp->unk39, ramp->unk38, 2);
+                            Ramp_LaunchPlayer(p, ramp->mirrored, ramp->shape, 2);
                         }
                     }
                 }
@@ -264,29 +264,29 @@ void sub_8031C10(u8 param0)
     }
 }
 
-bool32 sub_803205C(Ramp *ramp, Player *p)
+bool32 Ramp_SnapPlayerToSurface(RampEntity *ramp, PlayerActor *p)
 {
-    Sprite *s = &ramp->s;
+    SpriteInstance *s = &ramp->s;
     s16 dx, dy;
-    s16 r0, r6;
-    s32 r2;
-    s8 r2_8;
-    s32 unk39;
+    s16 feetY, relFeetY;
+    s32 relX;
+    s8 surfaceY;
+    s32 flipX;
 
-    if (!sub_8020700(s, ramp->worldX, ramp->worldY, 0, p, 0)) {
+    if (!Player_HitboxOverlapsSprite(s, ramp->worldX, ramp->worldY, 0, p, 0)) {
         return 0;
     }
 
     dx = I(p->qWorldX);
     dy = I(p->qWorldY);
 
-    r0 = p->spriteOffsetY + I(p->qWorldY);
+    feetY = p->spriteOffsetY + I(p->qWorldY);
 
     dx -= ramp->worldX;
-    dy = r0 - ramp->worldY;
+    dy = feetY - ramp->worldY;
 
-    r6 = dy;
-    r2 = dx;
+    relFeetY = dy;
+    relX = dx;
 
     dx += 19;
 
@@ -294,34 +294,34 @@ bool32 sub_803205C(Ramp *ramp, Player *p)
         return 0;
     }
 
-    unk39 = ramp->unk39;
-    if (ramp->unk38) {
-        if (unk39) {
-            r2_8 = gUnknown_080CF51C[0][20 - r2];
-            if (r2_8 > r6) {
+    flipX = ramp->mirrored;
+    if (ramp->shape) {
+        if (flipX) {
+            surfaceY = kRampSurfaceHeights[0][20 - relX];
+            if (surfaceY > relFeetY) {
                 return 0;
             }
         } else {
-            r2_8 = gUnknown_080CF51C[0][r2 + 20];
-            if (r2_8 > r6) {
+            surfaceY = kRampSurfaceHeights[0][relX + 20];
+            if (surfaceY > relFeetY) {
                 return 0;
             }
         }
     } else {
-        if (unk39) {
-            r2_8 = gUnknown_080CF51C[1][20 - r2];
-            if (r2_8 > r6) {
+        if (flipX) {
+            surfaceY = kRampSurfaceHeights[1][20 - relX];
+            if (surfaceY > relFeetY) {
                 return 0;
             }
         } else {
-            r2_8 = gUnknown_080CF51C[1][r2 + 20];
-            if (r2_8 > r6) {
+            surfaceY = kRampSurfaceHeights[1][relX + 20];
+            if (surfaceY > relFeetY) {
                 return 0;
             }
         }
     }
 
-    p->qWorldY = Q(ramp->worldY + r2_8 - p->spriteOffsetY);
+    p->qWorldY = Q(ramp->worldY + surfaceY - p->spriteOffsetY);
 
     if (p->qSpeedAirY > 0) {
         p->qSpeedAirY = 0;
@@ -330,95 +330,95 @@ bool32 sub_803205C(Ramp *ramp, Player *p)
     return 1;
 }
 
-void sub_803213C(u8 unk38, u8 unk39, Sprite *s)
+void Ramp_InitSprite(u8 rampShape, u8 flipX, SpriteInstance *s)
 {
-    u32 mask = (unk39 & 0x1) ? SPRITE_FLAG(X_FLIP, 1) : 0;
+    u32 mask = (flipX & 0x1) ? FRAME_BIT_FIELD(X_FLIP, 1) : 0;
 
-    if (CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) {
-        if (unk38 != 0) {
-            s->tiles = ALLOC_TILES(ANIM_RAMP);
-            s->anim = ANIM_RAMP;
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+        if (rampShape != 0) {
+            s->tiles = ANIM_VRAM_RESERVE(ANIMATION_RAMP);
+            s->animId = ANIMATION_RAMP;
             s->variant = 0;
         } else {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_RAMP, 1);
-            s->anim = ANIM_RAMP;
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_RAMP, 1);
+            s->animId = ANIMATION_RAMP;
             s->variant = 1;
         }
     } else {
-        s->tiles = ALLOC_TILES_VARIANT(ANIM_RAMP, 1);
-        s->anim = ANIM_RAMP;
+        s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_RAMP, 1);
+        s->animId = ANIMATION_RAMP;
         s->variant = 1;
-        mask |= SPRITE_FLAG(MOSAIC, 1);
+        mask |= FRAME_BIT_FIELD(MOSAIC, 1);
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1) | mask;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1) | mask;
 }
 
-void sub_80321D8(void)
+void Ramp_Display(void)
 {
-    Ramp *ramp = TASK_DATA(gCurTask);
-    Sprite *s = &ramp->s;
-    MapEntity *me = ramp->base.me;
+    RampEntity *ramp = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &ramp->s;
+    EntityPlacement *me = ramp->base.placement;
     s16 worldX, worldY;
     s16 i;
 
     worldX = ramp->worldX;
     worldY = ramp->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
-            ResolvePlayerSpriteCollision(s, p);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, ramp->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, ramp->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        s->x = worldX - gCamera.x - 0;
-        s->y = worldY - gCamera.y - 2;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = worldX - gCameraState.x - 0;
+        s->y = worldY - gCameraState.y - 2;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_Ramp(struct Task *t)
+void Ramp_OnDestroy(struct TaskNode *t)
 {
-    Ramp *ramp = TASK_DATA(t);
-    VramFree(ramp->s.tiles);
+    RampEntity *ramp = TASK_PAYLOAD(t);
+    VramHeap_Release(ramp->s.tiles);
 }
 
-void Task_Ramp(void)
+void Ramp_TaskGuidePlayers(void)
 {
-    Ramp *ramp = TASK_DATA(gCurTask);
-    sub_8031C10(ramp->unk39);
-    sub_80321D8();
+    RampEntity *ramp = TASK_PAYLOAD(gRunningTask);
+    Ramp_UpdatePlayers(ramp->mirrored);
+    Ramp_Display();
 }
 
-void sub_80322D8(Player *p, u8 param1, u8 param2, u8 param3)
+void Ramp_LaunchPlayer(PlayerActor *p, u8 flipX, u8 rampShape, u8 launchMode)
 {
     s16 arr[6][2];
-    s16 r3, r2;
-    memcpy(arr, gUnknown_080CF56C, sizeof(arr));
+    s16 launchVelX, launchVelY;
+    memcpy(arr, kRampLaunchSpeeds, sizeof(arr));
 
-    r3 = arr[((param2 * 3) + param3)][0];
-    r2 = arr[((param2 * 3) + param3)][1];
+    launchVelX = arr[((rampShape * 3) + launchMode)][0];
+    launchVelY = arr[((rampShape * 3) + launchMode)][1];
 
-    if (param1) {
-        r3 = -r3;
-        p->moveState |= MOVESTATE_FACING_LEFT;
+    if (flipX) {
+        launchVelX = -launchVelX;
+        p->moveState |= MOVE_FLAG_FACING_LEFT;
     } else {
-        p->moveState &= ~MOVESTATE_FACING_LEFT;
+        p->moveState &= ~MOVE_FLAG_FACING_LEFT;
     }
 
-    p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-    p->sprColliding = NULL;
-    Player_8009F7C(p, r3, r2);
+    p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+    p->touchedSprite = NULL;
+    PlayerGimmick_LaunchFromRamp(p, launchVelX, launchVelY);
 }

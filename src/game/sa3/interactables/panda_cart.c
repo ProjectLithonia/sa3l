@@ -17,83 +17,83 @@
 #include "constants/zones.h"
 
 typedef enum {
-    SPTI_PATTERN = 0,
-    SPTI_NUM_TILES = 1,
+    STAR_TILE_COL_VARIANT = 0,
+    STAR_TILE_COL_SIZE = 1,
 
-    SPTI_COUNT
-} EStarParticleTileInfo;
+    STAR_TILE_COLUMN_COUNT
+} PandaCartStarTileCol;
 
-#define PANDA_STARPART_COUNT 8
+#define PANDA_SPARK_COUNT 8
 
 typedef struct {
-    /* 0x00 */ SpriteBase2 base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Hitbox reserved;
+    /* 0x00 */ EntitySpawnRefCounter base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ HitboxSlot reserved;
     /* 0x3C */ s32 qWorldX;
     /* 0x40 */ s32 qWorldY;
-    /* 0x44 */ s32 unk44;
-    /* 0x48 */ s32 unk48;
-    /* 0x4C */ s32 unk4C;
-    /* 0x50 */ Player *player;
-    /* 0x54 */ bool8 moveLeftwards;
-    /* 0x55 */ u8 unk55;
-    /* 0x56 */ u8 unk56;
-    /* 0x57 */ u8 unk57;
-    /* 0x58 */ Vec2_16 qStarPartAccel[PANDA_STARPART_COUNT];
-    /* 0x78 */ Vec2_32 qStarPartSpeed[PANDA_STARPART_COUNT];
-    /* 0xB8 */ Sprite sprB8[3];
-} PandaCart; /* 0x6C */
+    /* 0x44 */ s32 qSpeed;
+    /* 0x48 */ s32 qVelX;
+    /* 0x4C */ s32 qVelY;
+    /* 0x50 */ PlayerActor *player;
+    /* 0x54 */ bool8 travelsLeft;
+    /* 0x55 */ u8 rotation;
+    /* 0x56 */ u8 phase;
+    /* 0x57 */ u8 subPhase;
+    /* 0x58 */ PointS16 qSparkVel[PANDA_SPARK_COUNT];
+    /* 0x78 */ PointS32 qSparkPos[PANDA_SPARK_COUNT];
+    /* 0xB8 */ SpriteInstance sparkSprites[3];
+} PandaCartEntity; /* 0x6C */
 
-void Task_PandaCartInit(void);
-void Task_804891C(void);
-void sub_8048A50(void);
-void sub_8048C18(void);
-void Task_8048D0C(void);
-void sub_8048E74(PandaCart *cart, u8 param1);
-void TaskDestructor_PandaCart(struct Task *t);
+void PandaCart_TaskAwaitRider(void);
+void PandaCart_TaskRide(void);
+void PandaCart_SnapToTrack(void);
+void PandaCart_UpdateDisplay(void);
+void PandaCart_TaskCrashed(void);
+void PandaCart_UpdateStarParticles(PandaCartEntity *cart, u8 simulate);
+void PandaCart_OnDestroy(struct TaskNode *t);
 
-void sub_8048D98(PandaCart *);
-void sub_8048F70(PandaCart *);
-void sub_8048FF8(Sprite *);
+void PandaCart_InitStarSprites(PandaCartEntity *);
+void PandaCart_DisplayStarParticles(PandaCartEntity *);
+void PandaCart_InitSprite(SpriteInstance *);
 
-void CreateEntity_PandaCart(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void PandaCart_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_PandaCartInit, sizeof(PandaCart), 0x2100, 0, TaskDestructor_PandaCart);
-    PandaCart *cart = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(PandaCart_TaskAwaitRider, sizeof(PandaCartEntity), 0x2100, 0, PandaCart_OnDestroy);
+    PandaCartEntity *cart = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     cart->base.regionX = regionX;
     cart->base.regionY = regionY;
-    cart->base.me = me;
-    cart->base.meX = me->x;
+    cart->base.placement = me;
+    cart->base.savedPlacementX = me->x;
     cart->base.id = id;
 
-    cart->qWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    cart->qWorldY = Q(TO_WORLD_POS(me->y, regionY));
+    cart->qWorldX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    cart->qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
 
-    cart->unk44 = 0;
-    cart->unk48 = 0;
-    cart->unk4C = 0;
+    cart->qSpeed = 0;
+    cart->qVelX = 0;
+    cart->qVelY = 0;
     cart->player = NULL;
-    cart->moveLeftwards = me->d.uData[4] & 0x1;
-    cart->unk55 = 0;
-    cart->unk56 = 0;
-    cart->unk57 = 0;
+    cart->travelsLeft = me->params.rawParams[4] & 0x1;
+    cart->rotation = 0;
+    cart->phase = 0;
+    cart->subPhase = 0;
 
     s = &cart->s;
-    s->x = I(cart->qWorldX) - gCamera.x;
-    s->y = I(cart->qWorldY) - gCamera.y;
+    s->x = I(cart->qWorldX) - gCameraState.x;
+    s->y = I(cart->qWorldY) - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_8048FF8(s);
-    sub_8048D98(cart);
+    PandaCart_InitSprite(s);
+    PandaCart_InitStarSprites(cart);
 }
 
-void Task_PandaCartInit(void)
+void PandaCart_TaskAwaitRider(void)
 {
-    PandaCart *cart = TASK_DATA(gCurTask);
-    Sprite *s = &cart->s;
+    PandaCartEntity *cart = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cart->s;
     s32 worldX, worldY;
     s32 res;
     s16 i, j;
@@ -101,39 +101,39 @@ void Task_PandaCartInit(void)
     worldX = I(cart->qWorldX);
     worldY = I(cart->qWorldY);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
-        if (!sub_802C0D4(p) && (p->callback != Player_8008A8C) && (p->callback != Player_800ED80)) {
-            if ((p->callback != Player_800DCB4) && (res = sub_8020700(s, worldX, worldY, 1, p, 0))) {
-                sub_8016F28(p);
-                SetPlayerCallback(p, Player_800DB7C);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
+        if (!EntitiesManager_IsPlayerIntangible(p) && (p->stateFn != PlayerMp_StateTeleportAwaitSync) && (p->stateFn != PlayerMp_StateTeleportCountdown)) {
+            if ((p->stateFn != PlayerGimmick_StatePandaCart) && (res = Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0))) {
+                PlayerTag_AbortCharge(p);
+                PlayerState_AssignHandler(p, PlayerGimmick_EnterPandaCart);
 
-                p->moveState |= MOVESTATE_COLLIDING_ENT;
-                p->sprColliding = s;
+                p->moveState |= MOVE_FLAG_ON_ENTITY;
+                p->touchedSprite = s;
                 cart->player = p;
 
                 // Remove Cart collision from other players
-                for (j = 0; j < NUM_MULTI_PLAYER_CHARS; j++) {
-                    Player *chkPlayer = &gPlayers[j];
-                    if ((chkPlayer != p) && (chkPlayer->moveState & MOVESTATE_COLLIDING_ENT) && (chkPlayer->sprColliding == s)) {
-                        chkPlayer->moveState &= ~MOVESTATE_COLLIDING_ENT;
-                        chkPlayer->sprColliding = NULL;
+                for (j = 0; j < MULTI_ROSTER_SIZE; j++) {
+                    PlayerActor *chkPlayer = &gPlayers[j];
+                    if ((chkPlayer != p) && (chkPlayer->moveState & MOVE_FLAG_ON_ENTITY) && (chkPlayer->touchedSprite == s)) {
+                        chkPlayer->moveState &= ~MOVE_FLAG_ON_ENTITY;
+                        chkPlayer->touchedSprite = NULL;
                     }
                 }
 
-                cart->unk44 = Q(IA_PANDA_CART_START_SPEED);
+                cart->qSpeed = Q(IA_PANDA_CART_LAUNCH_SPEED);
 
-                if (cart->moveLeftwards) {
-                    NEGATE(cart->unk44);
+                if (cart->travelsLeft) {
+                    FLIP_SIGN(cart->qSpeed);
                 }
 
-                cart->unk55 = 0;
-                cart->unk56 = 1;
+                cart->rotation = 0;
+                cart->phase = 1;
                 s->variant = 1;
-                gCurTask->main = Task_804891C;
+                gRunningTask->entryFn = PandaCart_TaskRide;
                 return;
             } else {
-                res = sub_8020950(s, worldX, worldY, p, 0);
+                res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
                 if (res & 0x10000) {
                     p->qWorldY += Q_8_8(res);
                 } else if (res & 0x20000) {
@@ -143,14 +143,14 @@ void Task_PandaCartInit(void)
 
                 if (res & 0xC0000) {
                     if (res & 0x80000) {
-                        if (p->keyInput & DPAD_RIGHT) {
+                        if (p->heldKeys & DPAD_RIGHT) {
                             p->qWorldX += Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
                     } else {
-                        if (p->keyInput & DPAD_LEFT) {
+                        if (p->heldKeys & DPAD_LEFT) {
                             p->qWorldX -= Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
                     }
 
@@ -162,60 +162,60 @@ void Task_PandaCartInit(void)
         }
     }
 
-    sub_8048C18();
+    PandaCart_UpdateDisplay();
 }
 
-void Task_804891C(void)
+void PandaCart_TaskRide(void)
 {
-    PandaCart *cart = TASK_DATA(gCurTask);
-    Sprite *s = &cart->s;
-    Player *p;
+    PandaCartEntity *cart = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cart->s;
+    PlayerActor *p;
 
-    sub_8048A50();
+    PandaCart_SnapToTrack();
 
-    if (cart->unk56 == 2) {
-        s16 theta = cart->unk55;
+    if (cart->phase == 2) {
+        s16 theta = cart->rotation;
 
         if ((theta != 0) && (theta <= +Q(0.25))) {
-            cart->unk44 += Q(16. / 256.);
+            cart->qSpeed += Q(16. / 256.);
         } else if (theta >= (u8)-Q(0.25)) {
-            cart->unk44 -= Q(16. / 256.);
+            cart->qSpeed -= Q(16. / 256.);
         }
 
-        if (ABS(cart->unk44) > Q(8)) {
-            if (cart->unk44 < 0) {
-                cart->unk44 = -Q(8);
+        if (ABS(cart->qSpeed) > Q(8)) {
+            if (cart->qSpeed < 0) {
+                cart->qSpeed = -Q(8);
             } else {
-                cart->unk44 = +Q(8);
+                cart->qSpeed = +Q(8);
             }
         }
         {
-            s32 scalar = cart->unk44;
-            cart->unk48 = Q_MUL(COS_24_8(theta * 4), scalar);
-            cart->unk4C = Q_MUL(SIN_24_8(theta * 4), scalar) + Q(2);
+            s32 scalar = cart->qSpeed;
+            cart->qVelX = FIXED_MUL_8(COS_AS_Q8(theta * 4), scalar);
+            cart->qVelY = FIXED_MUL_8(SIN_AS_Q8(theta * 4), scalar) + Q(2);
         }
-    } else if ((cart->unk56 == 3) || (cart->unk56 == 1)) {
-        cart->unk4C += Q(32. / 256.);
+    } else if ((cart->phase == 3) || (cart->phase == 1)) {
+        cart->qVelY += Q(32. / 256.);
     }
 
-    cart->qWorldX += cart->unk48;
-    cart->qWorldY += cart->unk4C;
+    cart->qWorldX += cart->qVelX;
+    cart->qWorldY += cart->qVelY;
 
     p = cart->player;
     if (p != NULL) {
-        if ((p->callback == Player_8008A8C) || (p->callback == Player_800ED80)) {
+        if ((p->stateFn == PlayerMp_StateTeleportAwaitSync) || (p->stateFn == PlayerMp_StateTeleportCountdown)) {
         lbl:
-            Player_StopSong(p, SE_PANDA_CART);
+            PlayerSfx_Stop(p, SFX_PANDA_CART);
             cart->player = NULL;
         } else {
-            if ((gStageData.unk4 == 0x5) || (gStageData.unk4 == 0x6)) {
-                if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
+            if ((gStageData.stageState == STAGE_STATE_FINISHED) || (gStageData.stageState == STAGE_STATE_RESULTS)) {
+                if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
                     // TODO: Remove goto
                     goto lbl;
                 }
             }
 
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
                 // TODO: Remove cast
                 p->qWorldX = *(volatile s32 *)&cart->qWorldX;
                 p->qWorldY = cart->qWorldY;
@@ -225,290 +225,290 @@ void Task_804891C(void)
         }
     }
 
-    sub_8048C18();
+    PandaCart_UpdateDisplay();
 }
 
-void sub_8048A50(void)
+void PandaCart_SnapToTrack(void)
 {
-    PandaCart *cart = TASK_DATA(gCurTask);
-    s32 r2, r7;
-    u8 sp08;
+    PandaCartEntity *cart = TASK_PAYLOAD(gRunningTask);
+    s32 offsetY, offsetX;
+    u8 surfaceAngle;
     s32 res;
     u8 idx;
 
-    sp08 = cart->unk55;
+    surfaceAngle = cart->rotation;
 
-    r7 = -(SIN(sp08 * 4) * 24) >> 6;
-    r2 = +(COS(sp08 * 4) * 24) >> 6;
+    offsetX = -(SIN(surfaceAngle * 4) * 24) >> 6;
+    offsetY = +(COS(surfaceAngle * 4) * 24) >> 6;
 
-    sp08 = (u8)(sp08 + 0x20);
-    idx = sp08 >> 6;
-    switch (sp08 >> 6) {
+    surfaceAngle = (u8)(surfaceAngle + 0x20);
+    idx = surfaceAngle >> 6;
+    switch (surfaceAngle >> 6) {
         case 0: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldY + r2), I(cart->qWorldX + r7), 1, +8, &sp08, sa2__sub_801EE64);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldY + offsetY), I(cart->qWorldX + offsetX), 1, +8, &surfaceAngle, Terrain_ProbeTileAngleAlongY);
 
             if (res < 8) {
                 cart->qWorldY += Q(res);
 
-                if (!(sp08 & 0x1)) {
-                    cart->unk55 = sp08;
+                if (!(surfaceAngle & 0x1)) {
+                    cart->rotation = surfaceAngle;
                 }
             }
         } break;
 
         case 1: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldX + r7), I(cart->qWorldY + r2), 1, -8, &sp08, sa2__sub_801ED24);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldX + offsetX), I(cart->qWorldY + offsetY), 1, -8, &surfaceAngle, Terrain_ProbeTileAngleAlongX);
 
             if (res < 8) {
                 cart->qWorldX -= Q(res);
 
-                if (!(sp08 & 0x1)) {
-                    cart->unk55 = sp08;
+                if (!(surfaceAngle & 0x1)) {
+                    cart->rotation = surfaceAngle;
                 }
             }
         } break;
 
         case 2: {
-            cart->unk55 = 0;
+            cart->rotation = 0;
         } break;
 
         case 3: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldX + r7), I(cart->qWorldY + r2), 1, +8, &sp08, sa2__sub_801ED24);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldX + offsetX), I(cart->qWorldY + offsetY), 1, +8, &surfaceAngle, Terrain_ProbeTileAngleAlongX);
 
             if (res < 8) {
                 cart->qWorldX += Q(res);
 
-                if (!(sp08 & 0x1)) {
-                    cart->unk55 = sp08;
+                if (!(surfaceAngle & 0x1)) {
+                    cart->rotation = surfaceAngle;
                 }
             }
         } break;
     }
 
     if (res > 8) {
-        if (cart->unk56 == 2) {
-            cart->unk56 = 3;
+        if (cart->phase == 2) {
+            cart->phase = 3;
 
-            if (cart->unk57 == 0) {
-                cart->unk48 = Q(IA_PANDA_CART_START_SPEED);
+            if (cart->subPhase == 0) {
+                cart->qVelX = Q(IA_PANDA_CART_LAUNCH_SPEED);
 
-                if (cart->moveLeftwards) {
-                    NEGATE(cart->unk48);
+                if (cart->travelsLeft) {
+                    FLIP_SIGN(cart->qVelX);
                 }
 
-                cart->unk4C = -Q(6);
+                cart->qVelY = -Q(6);
             }
 
-            if (cart->unk57 < 8) {
-                cart->unk57++;
+            if (cart->subPhase < 8) {
+                cart->subPhase++;
             } else {
-                cart->unk55 = 0;
+                cart->rotation = 0;
             }
 
-            Player_StopSong(cart->player, SE_PANDA_CART);
+            PlayerSfx_Stop(cart->player, SFX_PANDA_CART);
         }
     } else {
-        if (cart->unk56 == 1) {
-            cart->unk56 = 2;
-        } else if (cart->unk56 == 3) {
-            cart->unk56 = 4;
+        if (cart->phase == 1) {
+            cart->phase = 2;
+        } else if (cart->phase == 3) {
+            cart->phase = 4;
         }
 
-        cart->unk57 = 0;
+        cart->subPhase = 0;
     }
 }
 
-void sub_8048C18(void)
+void PandaCart_UpdateDisplay(void)
 {
-    PandaCart *cart = TASK_DATA(gCurTask);
-    Sprite *s = &cart->s;
-    Player *p;
-    MapEntity *me = cart->base.me;
+    PandaCartEntity *cart = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cart->s;
+    PlayerActor *p;
+    EntityPlacement *me = cart->base.placement;
     s16 worldX, worldY;
 
     worldX = I(cart->qWorldX);
     worldY = I(cart->qWorldY);
 
-    if (cart->unk56 == 4) {
+    if (cart->phase == 4) {
         if (cart->player != NULL) {
             p = cart->player;
-            p->moveState &= ~MOVESTATE_COLLIDING_ENT;
+            p->moveState &= ~MOVE_FLAG_ON_ENTITY;
             cart->player = NULL;
-            Player_PlaySong(p, SE_MINECART_DESTROYED);
+            PlayerSfx_Start(p, SFX_MINECART_DESTROYED);
         }
 
-        cart->unk57 = 0;
-        gCurTask->main = Task_8048D0C;
+        cart->subPhase = 0;
+        gRunningTask->entryFn = PandaCart_TaskCrashed;
     }
 
-    if (!IsWorldPtActive(worldX, worldY)) {
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
         if (cart->player != NULL) {
             p = cart->player;
-            p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-            p->sprColliding = NULL;
+            p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+            p->touchedSprite = NULL;
             p->qSpeedAirX = 0;
             p->qSpeedAirY = 0;
             p->qSpeedGround = 0;
-            SetPlayerCallback(p, Player_8005380);
+            PlayerState_AssignHandler(p, Player_EnterIdle);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, cart->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, cart->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void Task_8048D0C(void)
+void PandaCart_TaskCrashed(void)
 {
-    PandaCart *cart = TASK_DATA(gCurTask);
-    MapEntity *me = cart->base.me;
+    PandaCartEntity *cart = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = cart->base.placement;
 
-    switch (cart->unk57) {
+    switch (cart->subPhase) {
         case 0: {
-            cart->unk57 = 10;
-            cart->base.unk8 = 30;
-            sub_8048E74(cart, 0);
+            cart->subPhase = 10;
+            cart->base.counter = 30;
+            PandaCart_UpdateStarParticles(cart, 0);
         } break;
 
         case 10: {
-            if (--cart->base.unk8 == 0) {
-                cart->base.unk8 = 60;
-                cart->unk57 = 20;
+            if (--cart->base.counter == 0) {
+                cart->base.counter = 60;
+                cart->subPhase = 20;
             }
 
-            sub_8048E74(cart, 1);
+            PandaCart_UpdateStarParticles(cart, 1);
         } break;
 
         case 20: {
-            if (--cart->base.unk8 == 0) {
-                cart->unk57 = 100;
+            if (--cart->base.counter == 0) {
+                cart->subPhase = 100;
             }
 
-            sub_8048E74(cart, 1);
+            PandaCart_UpdateStarParticles(cart, 1);
         } break;
 
         case 100: {
-            SET_MAP_ENTITY_NOT_INITIALIZED(me, cart->base.meX);
-            TaskDestroy(gCurTask);
+            MARK_PLACEMENT_PENDING(me, cart->base.savedPlacementX);
+            Tasks_Kill(gRunningTask);
             return;
         } break;
     }
 
-    sub_8048F70(cart);
+    PandaCart_DisplayStarParticles(cart);
 }
 
-void sub_8048D98(PandaCart *cart)
+void PandaCart_InitStarSprites(PandaCartEntity *cart)
 {
-    u8 tileInfo[4][SPTI_COUNT] = { { 1, MAX_TILES_VARIANT(ANIM_ROCKET, 1) },
-                                   { 2, MAX_TILES_VARIANT(ANIM_ROCKET, 2) },
-                                   { 3, MAX_TILES_VARIANT(ANIM_ROCKET, 3) },
+    u8 tileInfo[4][STAR_TILE_COLUMN_COUNT] = { { 1, ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 1) },
+                                   { 2, ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 2) },
+                                   { 3, ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 3) },
                                    { 0, 0 } };
     u8 i;
     void *tiles;
 
-    for (i = 0; i < PANDA_STARPART_COUNT; i++) {
-        cart->qStarPartAccel[i].x = 0;
-        cart->qStarPartAccel[i].y = 0;
-        cart->qStarPartSpeed[i].x = cart->qWorldX;
-        cart->qStarPartSpeed[i].y = cart->qWorldY;
+    for (i = 0; i < PANDA_SPARK_COUNT; i++) {
+        cart->qSparkVel[i].x = 0;
+        cart->qSparkVel[i].y = 0;
+        cart->qSparkPos[i].x = cart->qWorldX;
+        cart->qSparkPos[i].y = cart->qWorldY;
     }
 
     tiles = cart->s.tiles;
 
-    for (i = 0; i < (s32)ARRAY_COUNT(cart->sprB8); i++) {
-        Sprite *s = &cart->sprB8[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(cart->sparkSprites); i++) {
+        SpriteInstance *s = &cart->sparkSprites[i];
 
         s->tiles = tiles;
-        s->anim = ANIM_ROCKET;
-        s->variant = tileInfo[i][SPTI_PATTERN];
-        s->oamFlags = SPRITE_OAM_ORDER(8);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-        s->palId = 0;
-        s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
+        s->animId = ANIMATION_ROCKET;
+        s->variant = tileInfo[i][STAR_TILE_COL_VARIANT];
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(8);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
 
-        s->x = I(cart->qWorldX) - gCamera.x;
-        s->y = I(cart->qWorldY) - gCamera.y;
-        UpdateSpriteAnimation(s);
+        s->x = I(cart->qWorldX) - gCameraState.x;
+        s->y = I(cart->qWorldY) - gCameraState.y;
+        SpriteAnim_Step(s);
 
-        tiles += tileInfo[i][SPTI_NUM_TILES] * TILE_SIZE_4BPP;
+        tiles += tileInfo[i][STAR_TILE_COL_SIZE] * TILE_SIZE_4BPP;
     }
 }
 
-void sub_8048E74(PandaCart *cart, u8 param1)
+void PandaCart_UpdateStarParticles(PandaCartEntity *cart, u8 simulate)
 {
     u8 i;
 
-    if (param1 == 0) {
-        for (i = 0; i < PANDA_STARPART_COUNT; i++) {
-            u16 theta = (PseudoRandom32() % 256u) + (s32)(0.625 * SIN_PERIOD);
+    if (simulate == 0) {
+        for (i = 0; i < PANDA_SPARK_COUNT; i++) {
+            u16 theta = (LCG_NEXT_U32() % 256u) + (s32)(0.625 * TRIG_STEPS_PER_TURN);
             u16 index = (i % 2u) + 3;
-            cart->qStarPartAccel[i].x = ((COS(theta) * index) / 64);
-            cart->qStarPartAccel[i].y = ((SIN(theta) * index) / 64);
-            cart->qStarPartSpeed[i].x = cart->qWorldX;
-            cart->qStarPartSpeed[i].y = cart->qWorldY;
+            cart->qSparkVel[i].x = ((COS(theta) * index) / 64);
+            cart->qSparkVel[i].y = ((SIN(theta) * index) / 64);
+            cart->qSparkPos[i].x = cart->qWorldX;
+            cart->qSparkPos[i].y = cart->qWorldY;
         }
     } else {
-        for (i = 0; i < PANDA_STARPART_COUNT; i++) {
-            cart->qStarPartAccel[i].y += Q(32. / 256.);
+        for (i = 0; i < PANDA_SPARK_COUNT; i++) {
+            cart->qSparkVel[i].y += Q(32. / 256.);
 
-            cart->qStarPartSpeed[i].x += cart->qStarPartAccel[i].x;
-            cart->qStarPartSpeed[i].y += cart->qStarPartAccel[i].y;
+            cart->qSparkPos[i].x += cart->qSparkVel[i].x;
+            cart->qSparkPos[i].y += cart->qSparkVel[i].y;
         }
     }
 }
 
-void sub_8048F70(PandaCart *cart)
+void PandaCart_DisplayStarParticles(PandaCartEntity *cart)
 {
-    u8 ip;
+    u8 particleIndex;
     u8 is;
 
-    for (ip = 0, is = 0; ip < (s32)ARRAY_COUNT(cart->qStarPartSpeed); ip++) {
-        Sprite *s = &cart->sprB8[is];
+    for (particleIndex = 0, is = 0; particleIndex < (s32)ARRAY_COUNT(cart->qSparkPos); particleIndex++) {
+        SpriteInstance *s = &cart->sparkSprites[is];
 
-        s->x = I(cart->qStarPartSpeed[ip].x) - gCamera.x;
-        s->y = I(cart->qStarPartSpeed[ip].y) - gCamera.y;
+        s->x = I(cart->qSparkPos[particleIndex].x) - gCameraState.x;
+        s->y = I(cart->qSparkPos[particleIndex].y) - gCameraState.y;
 
-        if (ip < 3) {
-            UpdateSpriteAnimation(s);
+        if (particleIndex < 3) {
+            SpriteAnim_Step(s);
         }
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
 
-        if (++is >= ARRAY_COUNT(cart->sprB8))
+        if (++is >= ARRAY_COUNT(cart->sparkSprites))
             is = 0;
     }
 }
 
-void TaskDestructor_PandaCart(struct Task *t)
+void PandaCart_OnDestroy(struct TaskNode *t)
 {
-    PandaCart *cart = TASK_DATA(t);
-    VramFree(cart->s.tiles);
+    PandaCartEntity *cart = TASK_PAYLOAD(t);
+    VramHeap_Release(cart->s.tiles);
 }
 
-void sub_8048FF8(Sprite *s)
+void PandaCart_InitSprite(SpriteInstance *s)
 {
-    s->tiles = VramMalloc(MAX_TILES(ANIM_PANDA_CART) //
-                          + MAX_TILES_VARIANT(ANIM_ROCKET, 1) //
-                          + MAX_TILES_VARIANT(ANIM_ROCKET, 2) //
-                          + MAX_TILES_VARIANT(ANIM_ROCKET, 3));
-    s->anim = ANIM_PANDA_CART;
+    s->tiles = VramHeap_Acquire(ANIM_TILE_BUDGET(ANIMATION_PANDA_CART) //
+                          + ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 1) //
+                          + ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 2) //
+                          + ANIM_TILE_BUDGET_VARIANT(ANIMATION_ROCKET, 3));
+    s->animId = ANIMATION_PANDA_CART;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->hitboxes[1].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->hitboxSlots[1].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }

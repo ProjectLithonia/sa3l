@@ -21,325 +21,325 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Sprite s2;
-    /* 0x5C */ Player *player;
-    /* 0x60 */ u8 unk60;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ SpriteInstance textSprite;
+    /* 0x5C */ PlayerActor *player;
+    /* 0x60 */ u8 boxTimer;
     /* 0x61 */ u8 textId;
-    /* 0x62 */ u8 unk62;
-    /* 0x64 */ NotificationText *notifText;
-} Omochao; /* 0x68 */
+    /* 0x62 */ u8 pickerMask;
+    /* 0x64 */ NotifTextState *notifText;
+} OmochaoEntity; /* 0x68 */
 
-#define TXTBOX_X      (DISPLAY_CENTER_X - 88)
-#define TXTBOX_Y      (DISPLAY_CENTER_Y - 56)
-#define TXTBOX_WIDTH  (176)
-#define TXTBOX_HEIGHT (64)
-#define TXTBOX_RIGHT  (TXTBOX_X + TXTBOX_WIDTH)
-#define TXTBOX_BOTTOM (TXTBOX_Y + TXTBOX_HEIGHT)
+#define OMOCHAO_BOX_LEFT      (DISPLAY_CENTER_X - 88)
+#define OMOCHAO_BOX_TOP      (DISPLAY_CENTER_Y - 56)
+#define OMOCHAO_BOX_W  (176)
+#define OMOCHAO_BOX_H (64)
+#define OMOCHAO_BOX_RIGHT  (OMOCHAO_BOX_LEFT + OMOCHAO_BOX_W)
+#define OMOCHAO_BOX_BOTTOM (OMOCHAO_BOX_TOP + OMOCHAO_BOX_H)
 
 // NOTE: It checks for the GAME_MODE twice, making the entire last condition redundant!
 //       Modern compilers optimize that out.
-#define SHOULD_SPAWN(_id)                                                                                                                  \
-    ((CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER)                                                                                        \
-     && (((_id != 44) || (LOADED_SAVE->unlockedZones > ZONE_FINAL))                                                                        \
-         && ((me->d.uData[4] != 3 && me->d.uData[4] != 8 && me->d.uData[4] != 9) || (CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER))))
+#define OMOCHAO_CAN_SPAWN(_id)                                                                                                                  \
+    ((ACTIVE_PLAY_MODE == PLAY_MODE_SOLO)                                                                                        \
+     && (((_id != 44) || (ACTIVE_SAVE_PTR->zoneUnlockCount > ZONE_INDEX_FINALE))                                                                        \
+         && ((me->params.rawParams[4] != 3 && me->params.rawParams[4] != 8 && me->params.rawParams[4] != 9) || (ACTIVE_PLAY_MODE == PLAY_MODE_SOLO))))
 
-void Task_OmochaoInit(void);
-void Task_8037F8C(void);
-void Task_8038058(void);
-void Task_80380FC(void);
-bool32 OmochaoPickUp(void);
-void sub_80384B0(Sprite *s, Sprite *s2);
-bool32 sub_8038548(void);
-void TaskDestructor_Omochao(struct Task *t);
+void Omochao_TaskAwaitPlayer(void);
+void Omochao_TaskOpenTextBox(void);
+void Omochao_TaskShowText(void);
+void Omochao_TaskCloseTextBox(void);
+bool32 Omochao_TryPickUp(void);
+void Omochao_InitSprites(SpriteInstance *s, SpriteInstance *s2);
+bool32 Omochao_UpdateDisplay(void);
+void Omochao_OnDestroy(struct TaskNode *t);
 
-// const AnimId gUnknown_080CF690[NUM_CHARACTERS] = {ANIM_OMOCHAO1, ANIM_OMOCHAO2, ANIM_OMOCHAO3, ANIM_OMOCHAO4, ANIM_OMOCHAO5 };
-extern const AnimId gUnknown_080CF690[NUM_CHARACTERS];
+// const AnimIndex kOmochaoPickupAnims[PLAYABLE_COUNT] = {ANIMATION_OMOCHAO1, ANIMATION_OMOCHAO2, ANIMATION_OMOCHAO3, ANIMATION_OMOCHAO4, ANIMATION_OMOCHAO5 };
+extern const AnimIndex kOmochaoPickupAnims[PLAYABLE_COUNT];
 
 // (100.00%) https://decomp.me/scratch/8EpcD
-void CreateEntity_Omochao(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Omochao_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    u8 textId = me->d.uData[4];
+    u8 textId = me->params.rawParams[4];
 
 #ifndef NON_MATCHING
     // TODO: Fake-match
-    if ((CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER)
+    if ((ACTIVE_PLAY_MODE == PLAY_MODE_SOLO)
         && ((({
                  register u32 r0_id asm("r0");
                  asm("mov %0, %1" : "=r"(r0_id) : "r"(textId));
                  r0_id;
              }) != 44)
-            || (LOADED_SAVE->unlockedZones > ZONE_FINAL))
-        && ((me->d.uData[4] != 3 && me->d.uData[4] != 8 && me->d.uData[4] != 9) || (CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER))) {
-        struct Task *t = TaskCreate(Task_OmochaoInit, sizeof(Omochao), 0x2100, 0, TaskDestructor_Omochao);
-        Omochao *omochao = TASK_DATA(t);
-        Sprite *s;
-        Sprite *s2;
+            || (ACTIVE_SAVE_PTR->zoneUnlockCount > ZONE_INDEX_FINALE))
+        && ((me->params.rawParams[4] != 3 && me->params.rawParams[4] != 8 && me->params.rawParams[4] != 9) || (ACTIVE_PLAY_MODE == PLAY_MODE_SOLO))) {
+        struct TaskNode *t = Tasks_Spawn(Omochao_TaskAwaitPlayer, sizeof(OmochaoEntity), 0x2100, 0, Omochao_OnDestroy);
+        OmochaoEntity *omochao = TASK_PAYLOAD(t);
+        SpriteInstance *s;
+        SpriteInstance *s2;
         {
-            register u32 r2_off asm("r2") = IWRAM_START + offsetof(Omochao, s);
+            register u32 r2_off asm("r2") = IWRAM_START + offsetof(OmochaoEntity, s);
             asm("" : "+r"(r2_off));
-            s = (Sprite *)(t->data + r2_off);
+            s = (SpriteInstance *)(t->data + r2_off);
         }
         {
-            register u32 r0_off asm("r0") = IWRAM_START + offsetof(Omochao, s2);
+            register u32 r0_off asm("r0") = IWRAM_START + offsetof(OmochaoEntity, textSprite);
             asm("" : "+r"(r0_off));
-            s2 = (Sprite *)(t->data + r0_off);
+            s2 = (SpriteInstance *)(t->data + r0_off);
         }
 #else
-    if (SHOULD_SPAWN(textId)) {
-        struct Task *t = TaskCreate(Task_OmochaoInit, sizeof(Omochao), 0x2100, 0, TaskDestructor_Omochao);
-        Omochao *omochao = TASK_DATA(t);
-        Sprite *s = &omochao->s;
-        Sprite *s2 = &omochao->s2;
+    if (OMOCHAO_CAN_SPAWN(textId)) {
+        struct TaskNode *t = Tasks_Spawn(Omochao_TaskAwaitPlayer, sizeof(OmochaoEntity), 0x2100, 0, Omochao_OnDestroy);
+        OmochaoEntity *omochao = TASK_PAYLOAD(t);
+        SpriteInstance *s = &omochao->s;
+        SpriteInstance *s2 = &omochao->textSprite;
 #endif
 
-        omochao->notifText = EwramMalloc(0xCAC);
+        omochao->notifText = EwramHeap_Acquire(0xCAC);
 
         omochao->base.regionX = regionX;
         omochao->base.regionY = regionY;
-        omochao->base.me = me;
-        omochao->base.meX = me->x;
+        omochao->base.placement = me;
+        omochao->base.savedPlacementX = me->x;
         omochao->base.id = id;
         omochao->textId = textId;
-        omochao->unk60 = 0x10;
-        omochao->unk62 = 0;
+        omochao->boxTimer = 0x10;
+        omochao->pickerMask = 0;
         omochao->player = NULL;
 
         // NOTE: This should be screen pos, not world pos
-        s->x = TO_WORLD_POS(me->x, regionX);
-        s->y = TO_WORLD_POS(me->y, regionY);
+        s->x = WORLD_FROM_REGION_TILE(me->x, regionX);
+        s->y = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-        sub_80384B0(s, s2);
+        Omochao_InitSprites(s, s2);
     }
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_OmochaoInit(void)
+void Omochao_TaskAwaitPlayer(void)
 {
-    Omochao *omochao = TASK_DATA(gCurTask);
+    OmochaoEntity *omochao = TASK_PAYLOAD(gRunningTask);
 
-    if (OmochaoPickUp()) {
-        gCurTask->main = Task_8037F8C;
+    if (Omochao_TryPickUp()) {
+        gRunningTask->entryFn = Omochao_TaskOpenTextBox;
 
-        omochao->unk60 = 0x10;
-        gStageData.unk4 = 4;
-        SetSoleBit(gStageData.unkB9, gStageData.playerIndex);
-        gStageData.unk85 = 1;
+        omochao->boxTimer = 0x10;
+        gStageData.stageState = STAGE_STATE_FROZEN;
+        BIT_ASSIGN_ONLY(gStageData.pauseOwnerMask, gStageData.playerIndex);
+        gStageData.hudHidden = 1;
 
-        sub_8003DF0(SE_PICKUP_OMOCHAO_1);
+        StageAudio_PlaySong(SFX_PICKUP_OMOCHAO_1);
 
-        if (omochao->player->unk56 < 6) {
-            sub_80299FC();
+        if (omochao->player->airLeft < 6) {
+            MusManager_StopAndSuspend();
         }
     }
 
-    sub_8038548();
+    Omochao_UpdateDisplay();
 }
 
-void Task_8037F8C(void)
+void Omochao_TaskOpenTextBox(void)
 {
-    Omochao *omochao;
-    Player *p;
+    OmochaoEntity *omochao;
+    PlayerActor *p;
 
-    gStageData.unk4 = 4;
-    SetSoleBit(gStageData.unkB9, gStageData.playerIndex);
-    gStageData.unk85 = 1;
+    gStageData.stageState = STAGE_STATE_FROZEN;
+    BIT_ASSIGN_ONLY(gStageData.pauseOwnerMask, gStageData.playerIndex);
+    gStageData.hudHidden = 1;
 
-    omochao = TASK_DATA(gCurTask);
+    omochao = TASK_PAYLOAD(gRunningTask);
     p = &gPlayers[gStageData.playerIndex];
-    p->qCamOffsetY -= Q(0.25);
+    p->qLookShiftY -= Q(0.25);
 
-    if (--omochao->unk60 == 0) {
-        gCurTask->main = Task_8038058;
+    if (--omochao->boxTimer == 0) {
+        gRunningTask->entryFn = Omochao_TaskShowText;
     }
 
-    gDispCnt |= DISPCNT_WIN1_ON;
-    gDispCnt &= ~DISPCNT_WIN0_ON;
+    gDisplayControl |= DISPCNT_WIN1_ON;
+    gDisplayControl &= ~DISPCNT_WIN0_ON;
 
-    gWinRegs[WINREG_WIN1H] = WIN_RANGE(TXTBOX_X, TXTBOX_RIGHT);
-    gWinRegs[WINREG_WIN1V] = WIN_RANGE((omochao->unk60 * 2 + 24), (88 - omochao->unk60 * 2));
+    gWindowRegs[WINREG_WIN1H] = WIN_RANGE(OMOCHAO_BOX_LEFT, OMOCHAO_BOX_RIGHT);
+    gWindowRegs[WINREG_WIN1V] = WIN_RANGE((omochao->boxTimer * 2 + 24), (88 - omochao->boxTimer * 2));
 
-    gWinRegs[WINREG_WININ] = (WININ_WIN1_ALL | (WININ_WIN0_ALL & ~WININ_WIN0_CLR));
-    gWinRegs[WINREG_WINOUT] = (WINOUT_WIN01_ALL & ~WINOUT_WIN01_CLR);
+    gWindowRegs[WINREG_WININ] = (WININ_WIN1_ALL | (WININ_WIN0_ALL & ~WININ_WIN0_CLR));
+    gWindowRegs[WINREG_WINOUT] = (WINOUT_WIN01_ALL & ~WINOUT_WIN01_CLR);
 
-    gBldRegs.bldCnt = 0x3FAF;
-    gBldRegs.bldY = 8 - (omochao->unk60 / 2);
+    gBlendRegs.ctrlBits = 0x3FAF;
+    gBlendRegs.fadeAmount = 8 - (omochao->boxTimer / 2);
 
-    sub_8038548();
+    Omochao_UpdateDisplay();
 }
 
-void Task_8038058(void)
+void Omochao_TaskShowText(void)
 {
-    Omochao *omochao;
-    Player *p;
-    NotificationText *notifText;
+    OmochaoEntity *omochao;
+    PlayerActor *p;
+    NotifTextState *notifText;
 
-    gStageData.unk4 = 4;
-    SetSoleBit(gStageData.unkB9, gStageData.playerIndex);
-    gStageData.unk85 = 1;
+    gStageData.stageState = STAGE_STATE_FROZEN;
+    BIT_ASSIGN_ONLY(gStageData.pauseOwnerMask, gStageData.playerIndex);
+    gStageData.hudHidden = 1;
 
-    omochao = TASK_DATA(gCurTask);
+    omochao = TASK_PAYLOAD(gRunningTask);
     notifText = omochao->notifText;
 
     p = &gPlayers[gStageData.playerIndex];
 
-    gWinRegs[WINREG_WIN1H] = WIN_RANGE(TXTBOX_X, TXTBOX_RIGHT);
-    gWinRegs[WINREG_WIN1V] = WIN_RANGE(TXTBOX_Y, TXTBOX_BOTTOM);
+    gWindowRegs[WINREG_WIN1H] = WIN_RANGE(OMOCHAO_BOX_LEFT, OMOCHAO_BOX_RIGHT);
+    gWindowRegs[WINREG_WIN1V] = WIN_RANGE(OMOCHAO_BOX_TOP, OMOCHAO_BOX_BOTTOM);
 
-    gBldRegs.bldY = 8;
+    gBlendRegs.fadeAmount = 8;
 
-    p->qCamOffsetY = -Q(4);
+    p->qLookShiftY = -Q(4);
 
-    if (sub_8038548()) {
-        if (sub_8023734(notifText)) {
-            omochao->unk60 = 0x10;
-            gCurTask->main = Task_80380FC;
+    if (Omochao_UpdateDisplay()) {
+        if (NotificationText_Update(notifText)) {
+            omochao->boxTimer = 0x10;
+            gRunningTask->entryFn = Omochao_TaskCloseTextBox;
         }
 
-        sub_80239A8(notifText);
+        NotificationText_Draw(notifText);
     }
 }
 
-void Task_80380FC(void)
+void Omochao_TaskCloseTextBox(void)
 {
-    Omochao *omochao;
-    Player *p;
-    NotificationText *notifText;
+    OmochaoEntity *omochao;
+    PlayerActor *p;
+    NotifTextState *notifText;
     u8 i;
 
-    gStageData.unk4 = 4;
-    SetSoleBit(gStageData.unkB9, gStageData.playerIndex);
-    gStageData.unk85 = 1;
+    gStageData.stageState = STAGE_STATE_FROZEN;
+    BIT_ASSIGN_ONLY(gStageData.pauseOwnerMask, gStageData.playerIndex);
+    gStageData.hudHidden = 1;
 
-    omochao = TASK_DATA(gCurTask);
+    omochao = TASK_PAYLOAD(gRunningTask);
     p = &gPlayers[gStageData.playerIndex];
-    p->qCamOffsetY += Q(0.25);
+    p->qLookShiftY += Q(0.25);
 
-    if (omochao->unk60 == 0x10) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V1(i);
+    if (omochao->boxTimer == 0x10) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_B(i);
 
-            if (GetBit(omochao->unk62, i)) {
-                Player_800ED34(p);
+            if (BIT_EXTRACT(omochao->pickerMask, i)) {
+                PlayerGimmick_EnterOmochaoSitDown(p);
             }
         }
     }
 
-    if (--omochao->unk60 == 0) {
-        gDispCnt &= ~DISPCNT_WIN1_ON;
-        gBldRegs.bldCnt = 0;
-        gBldRegs.bldY = 0;
+    if (--omochao->boxTimer == 0) {
+        gDisplayControl &= ~DISPCNT_WIN1_ON;
+        gBlendRegs.ctrlBits = 0;
+        gBlendRegs.fadeAmount = 0;
 
-        gCamera.shakeOffsetY = 0;
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V1(i);
+        gCameraState.shakeOffsetY = 0;
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_B(i);
 
-            p->moveState &= ~MOVESTATE_10000000;
+            p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
 
-            if (GetBit(omochao->unk62, i)) {
-                SetPlayerCallback(p, Player_8005380);
+            if (BIT_EXTRACT(omochao->pickerMask, i)) {
+                PlayerState_AssignHandler(p, Player_EnterIdle);
             }
         }
 
-        if (omochao->player->unk56 < 6) {
-            sub_8029A18(MUS_DROWNING);
+        if (omochao->player->airLeft < 6) {
+            MusManager_ResumeWithSong(BGM_DROWNING);
         }
 
-        gCurTask->main = Task_OmochaoInit;
+        gRunningTask->entryFn = Omochao_TaskAwaitPlayer;
         omochao->player = NULL;
 
-        omochao->s.anim = ANIM_OMOCHAO0;
+        omochao->s.animId = ANIMATION_OMOCHAO0;
         omochao->s.variant = 1;
-        omochao->s.frameFlags = SPRITE_FLAG(PRIORITY, 1);
-        omochao->s.oamFlags = SPRITE_OAM_ORDER(24);
+        omochao->s.frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+        omochao->s.oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
 
-        gStageData.unk4 = 3;
-        gStageData.unkB9 = 0;
-        gStageData.unk85 = 0;
+        gStageData.stageState = STAGE_STATE_PLAYING;
+        gStageData.pauseOwnerMask = 0;
+        gStageData.hudHidden = 0;
     } else {
-        gWinRegs[WINREG_WIN1H] = WIN_RANGE(TXTBOX_X, TXTBOX_RIGHT);
-        gWinRegs[WINREG_WIN1V] = WIN_RANGE((24 + (16 - omochao->unk60) * 2), (88 - (16 - omochao->unk60) * 2));
+        gWindowRegs[WINREG_WIN1H] = WIN_RANGE(OMOCHAO_BOX_LEFT, OMOCHAO_BOX_RIGHT);
+        gWindowRegs[WINREG_WIN1V] = WIN_RANGE((24 + (16 - omochao->boxTimer) * 2), (88 - (16 - omochao->boxTimer) * 2));
 
-        gBldRegs.bldY = omochao->unk60 / 2;
+        gBlendRegs.fadeAmount = omochao->boxTimer / 2;
     }
 
-    sub_8038548();
+    Omochao_UpdateDisplay();
 }
 
 // (100.00%) https://decomp.me/scratch/qgAUG
 // Result
 // - TRUE: Picked up
-bool32 OmochaoPickUp(void)
+bool32 Omochao_TryPickUp(void)
 {
-    Player *p = NULL;
-    u8 sb = 0;
+    PlayerActor *p = NULL;
+    u8 claimMask = 0;
 #ifndef NON_MATCHING
     // TODO: Fake-match
-    Omochao *omochao;
-    Sprite *s;
-    MapEntity *me;
+    OmochaoEntity *omochao;
+    SpriteInstance *s;
+    EntityPlacement *me;
     s16 worldX, worldY;
     u8 i;
     {
-        u16 data = gCurTask->data;
+        u16 data = gRunningTask->data;
         register u32 r0_iwram asm("r0") = IWRAM_START;
-        omochao = (Omochao *)(data + r0_iwram);
+        omochao = (OmochaoEntity *)(data + r0_iwram);
         asm("add %0, #12" : "+r"(r0_iwram));
-        s = (Sprite *)(r0_iwram + data);
+        s = (SpriteInstance *)(r0_iwram + data);
     }
-    me = omochao->base.me;
+    me = omochao->base.placement;
 #else
-    Omochao *omochao = TASK_DATA(gCurTask);
-    Sprite *s = &omochao->s;
-    MapEntity *me = omochao->base.me;
+    OmochaoEntity *omochao = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &omochao->s;
+    EntityPlacement *me = omochao->base.placement;
     s16 worldX, worldY;
     u8 i;
 #endif
 
-    worldX = TO_WORLD_POS(omochao->base.meX, omochao->base.regionX);
-    worldY = TO_WORLD_POS(me->y, omochao->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(omochao->base.savedPlacementX, omochao->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, omochao->base.regionY);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_B(i);
 
-        if ((p->charFlags.someIndex != 2) && (p->charFlags.someIndex != 5) && !(p->moveState & MOVESTATE_IN_AIR)
-            && (p->charFlags.anim0 == 0) && !(p->moveState & MOVESTATE_COLLIDING_ENT) && !sub_802C080(p)
-            && sub_8020700(s, worldX, worldY, 0, p, 0) && (p->keyInput2 & DPAD_UP)) {
-            SetSoleBit(sb, i);
+        if ((p->identityBits.inputSource != 2) && (p->identityBits.inputSource != 5) && !(p->moveState & MOVE_FLAG_IN_AIR)
+            && (p->identityBits.animState == PAS_IDLE) && !(p->moveState & MOVE_FLAG_ON_ENTITY) && !EntitiesManager_IsPlayerOutOfLocalPlay(p)
+            && Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0) && (p->newKeys & DPAD_UP)) {
+            BIT_ASSIGN_ONLY(claimMask, i);
         }
     }
 
-    if (sb != 0) {
-        omochao->unk62 = sb;
-        sub_80236C8(&omochao->s2, omochao->textId, omochao->notifText);
+    if (claimMask != 0) {
+        omochao->pickerMask = claimMask;
+        NotificationText_Init(&omochao->textSprite, omochao->textId, omochao->notifText);
 
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
             // _08038404
-            p = GET_SP_PLAYER_V1(i);
+            p = PLAYER_FROM_SLOT_B(i);
 
-            if (GetBit(sb, i)) {
-                sub_8016F28(p);
-                Player_800ED14(p);
+            if (BIT_EXTRACT(claimMask, i)) {
+                PlayerTag_AbortCharge(p);
+                PlayerGimmick_EnterOmochaoPickUp(p);
 
                 omochao->player = p;
 
-                omochao->s.anim = gUnknown_080CF690[p->charFlags.character];
+                omochao->s.animId = kOmochaoPickupAnims[p->identityBits.character];
                 omochao->s.variant = 0;
 
-                omochao->s.oamFlags = p->spriteInfoBody->s.oamFlags + SPRITE_OAM_ORDER(1);
-                omochao->s.frameFlags = p->spriteInfoBody->s.frameFlags & SPRITE_FLAG_MASK_PRIORITY;
+                omochao->s.oamOrderBits = p->bodyDraw->s.oamOrderBits + SPRITE_OAM_ORDER_BITS(1);
+                omochao->s.frameFlags = p->bodyDraw->s.frameFlags & FRAME_BIT_MASK_PRIORITY;
 
-                if (!(p->moveState & MOVESTATE_FACING_LEFT)) {
-                    SPRITE_FLAG_SET(&omochao->s, X_FLIP);
+                if (!(p->moveState & MOVE_FLAG_FACING_LEFT)) {
+                    FRAME_BIT_RAISE(&omochao->s, X_FLIP);
                 } else {
-                    SPRITE_FLAG_CLEAR(&omochao->s, X_FLIP);
+                    FRAME_BIT_LOWER(&omochao->s, X_FLIP);
                 }
 
-                Player_PlaySong(p, SE_PICKUP_OMOCHAO_2);
+                PlayerSfx_Start(p, SFX_PICKUP_OMOCHAO_2);
             } else {
-                p->moveState |= MOVESTATE_10000000;
+                p->moveState |= MOVE_FLAG_OBJECT_CONTROLLED;
             }
         }
 
@@ -349,69 +349,69 @@ bool32 OmochaoPickUp(void)
     return FALSE;
 }
 
-void sub_80384B0(Sprite *s, Sprite *s2)
+void Omochao_InitSprites(SpriteInstance *s, SpriteInstance *s2)
 {
-    s->tiles = ALLOC_TILES(ANIM_OMOCHAO0);
-    s->anim = ANIM_OMOCHAO0;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_OMOCHAO0);
+    s->animId = ANIMATION_OMOCHAO0;
     s->variant = 1;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 
-    s2->tiles = ALLOC_TILES(ANIM_UI_PROMPT_BUTTON);
-    s2->anim = ANIM_UI_PROMPT_BUTTON;
+    s2->tiles = ANIM_VRAM_RESERVE(ANIMATION_UI_PROMPT_BUTTON);
+    s2->animId = ANIMATION_UI_PROMPT_BUTTON;
     s2->variant = 0;
-    s2->oamFlags = SPRITE_OAM_ORDER(0);
-    s2->animCursor = 0;
-    s2->qAnimDelay = 0;
-    s2->prevVariant = -1;
-    s2->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s2->palId = 15;
-    s2->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s2->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-    UpdateSpriteAnimation(s2);
+    s2->oamOrderBits = SPRITE_OAM_ORDER_BITS(0);
+    s2->scriptPos = 0;
+    s2->qFrameTimer = 0;
+    s2->lastVariantId = -1;
+    s2->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s2->paletteSlot = 15;
+    s2->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s2->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+    SpriteAnim_Step(s2);
 }
 
-bool32 sub_8038548(void)
+bool32 Omochao_UpdateDisplay(void)
 {
-    Omochao *omochao = TASK_DATA(gCurTask);
-    Sprite *s = &omochao->s;
-    MapEntity *me = omochao->base.me;
+    OmochaoEntity *omochao = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &omochao->s;
+    EntityPlacement *me = omochao->base.placement;
     s16 worldX, worldY;
 
-    worldX = TO_WORLD_POS(omochao->base.meX, omochao->base.regionX);
-    worldY = TO_WORLD_POS(me->y, omochao->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(omochao->base.savedPlacementX, omochao->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, omochao->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, omochao->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, omochao->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return FALSE;
     }
 
     if (omochao->player) {
-        s->x = I(omochao->player->qWorldX) - gCamera.x;
-        s->y = I(omochao->player->qWorldY) - gCamera.y;
+        s->x = I(omochao->player->qWorldX) - gCameraState.x;
+        s->y = I(omochao->player->qWorldY) - gCameraState.y;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
     }
 
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return TRUE;
 }
 
-void TaskDestructor_Omochao(struct Task *t)
+void Omochao_OnDestroy(struct TaskNode *t)
 {
-    Omochao *omochao = TASK_DATA(t);
-    VramFree(omochao->s.tiles);
-    VramFree(omochao->s2.tiles);
-    EwramFree(omochao->notifText);
+    OmochaoEntity *omochao = TASK_PAYLOAD(t);
+    VramHeap_Release(omochao->s.tiles);
+    VramHeap_Release(omochao->textSprite.tiles);
+    EwramHeap_Release(omochao->notifText);
 }

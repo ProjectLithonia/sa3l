@@ -4,157 +4,157 @@
 #include "task.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 
 #include "constants/anim_sizes.h"
 #include "constants/animations.h"
 
 typedef struct {
-    // TODO: This resembles struct SpriteBase,
+    // TODO: This resembles struct EntitySpawnRef,
     //       but it is not the same (id / meX).
-    //       SpriteBase gets used by IA 060 with the SA1/SA2 layout,
+    //       EntitySpawnRef gets used by IA 060 with the SA1/SA2 layout,
     //       so it might be specifically for enemies?
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
+    /* 0x05 */ u8 savedEntryX;
     /* 0x06 */ u16 regionX;
     /* 0x08 */ u16 regionY;
 
-    /* 0x0C */ s32 unkX;
-    /* 0x10 */ s32 unkY;
+    /* 0x0C */ s32 qSpawnX;
+    /* 0x10 */ s32 qSpawnY;
     /* 0x14 */ s32 posX;
     /* 0x18 */ s32 posY;
-    /* 0x1C */ Sprite s;
-    /* 0x44 */ Hitbox reserved;
-} Spinner; /* size: 0x4C */
+    /* 0x1C */ SpriteInstance s;
+    /* 0x44 */ HitboxSlot reserved;
+} SpinnerBadnik; /* size: 0x4C */
 
-void Task_SpinnerMain(void);
-bool32 sub_8058DF4(Spinner *);
-s32 sub_8058DB0(Spinner *);
-bool32 sub_8058E30(Spinner *, EnemyUnknownStruc0 *);
-void TaskDestructor_Spinner(struct Task *);
+void Spinner_TaskMain(void);
+bool32 Spinner_CheckDefeatOrDespawn(SpinnerBadnik *);
+s32 Spinner_UpdateSprite(SpinnerBadnik *);
+bool32 Spinner_CheckPlayerContact(SpinnerBadnik *, BadnikHitContext *);
+void Spinner_OnDestroy(struct TaskNode *);
 
-void sub_8058C74(Spinner *spinner)
+void Spinner_InitSprite(SpinnerBadnik *spinner)
 {
-    Sprite *s;
+    SpriteInstance *s;
     void *tiles;
     s32 screenX, screenY;
 
-    tiles = ALLOC_TILES(ANIM_SPINNER);
+    tiles = ANIM_VRAM_RESERVE(ANIMATION_SPINNER);
     s = &spinner->s;
     s->tiles = tiles;
-    s->anim = ANIM_SPINNER;
+    s->animId = ANIMATION_SPINNER;
     s->variant = 0;
-    s->prevVariant = -1;
+    s->lastVariantId = -1;
 
-    screenX = I(spinner->posX) + (spinner->regionX * CAM_REGION_WIDTH);
-    s->x = screenX - gCamera.x;
+    screenX = I(spinner->posX) + (spinner->regionX * STAGE_REGION_PX);
+    s->x = screenX - gCameraState.x;
 
-    screenY = I(spinner->posY) + (spinner->regionY * CAM_REGION_WIDTH);
-    s->y = screenY - gCamera.y;
+    screenY = I(spinner->posY) + (spinner->regionY * STAGE_REGION_PX);
+    s->y = screenY - gCameraState.y;
 
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void CreateEntity_Spinner(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Spinner_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_SpinnerMain, sizeof(Spinner), 0x2100, 0, TaskDestructor_Spinner);
-    Spinner *spinner = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Spinner_TaskMain, sizeof(SpinnerBadnik), 0x2100, 0, Spinner_OnDestroy);
+    SpinnerBadnik *spinner = TASK_PAYLOAD(t);
     u16 zero;
 
     spinner->id = id;
-    spinner->me = me;
-    spinner->meX = me->x;
+    spinner->mapEntry = me;
+    spinner->savedEntryX = me->x;
     spinner->regionX = regionX;
     spinner->regionY = regionY;
 
-    spinner->posX = (me->x * TILE_WIDTH) * CAM_REGION_WIDTH;
-    spinner->posY = (me->y * TILE_WIDTH) * CAM_REGION_WIDTH;
+    spinner->posX = (me->x * TILE_WIDTH) * STAGE_REGION_PX;
+    spinner->posY = (me->y * TILE_WIDTH) * STAGE_REGION_PX;
 
-    spinner->unkX = spinner->posX;
-    spinner->unkY = spinner->posY;
+    spinner->qSpawnX = spinner->posX;
+    spinner->qSpawnY = spinner->posY;
 
-    CpuFill16(0, &spinner->reserved.b, 4);
+    CpuFill16(0, &spinner->reserved.bounds, 4);
 
-    sub_8058C74(spinner);
+    Spinner_InitSprite(spinner);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_SpinnerMain(void)
+void Spinner_TaskMain(void)
 {
-    Spinner *spinner = TASK_DATA(gCurTask);
+    SpinnerBadnik *spinner = TASK_PAYLOAD(gRunningTask);
 
-    if (sub_8058DF4(spinner) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Spinner_CheckDefeatOrDespawn(spinner) == TRUE) {
+        Tasks_Kill(gRunningTask);
     } else {
-        sub_8058DB0(spinner);
+        Spinner_UpdateSprite(spinner);
     }
 }
 
-s32 sub_8058DB0(Spinner *spinner)
+s32 Spinner_UpdateSprite(SpinnerBadnik *spinner)
 {
     s32 result;
-    Sprite *s = &spinner->s;
+    SpriteInstance *s = &spinner->s;
     s32 screenX, screenY;
 
-    screenX = I(spinner->posX) + (spinner->regionX * CAM_REGION_WIDTH);
-    s->x = screenX - gCamera.x;
+    screenX = I(spinner->posX) + (spinner->regionX * STAGE_REGION_PX);
+    s->x = screenX - gCameraState.x;
 
-    screenY = I(spinner->posY) + (spinner->regionY * CAM_REGION_WIDTH);
-    s->y = screenY - gCamera.y;
+    screenY = I(spinner->posY) + (spinner->regionY * STAGE_REGION_PX);
+    s->y = screenY - gCameraState.y;
 
-    result = UpdateSpriteAnimation(s);
+    result = SpriteAnim_Step(s);
 
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 
     return result;
 }
 
-bool32 sub_8058DF4(Spinner *spinner)
+bool32 Spinner_CheckDefeatOrDespawn(SpinnerBadnik *spinner)
 {
-    Sprite *s;
-    EnemyUnknownStruc0 unk;
+    SpriteInstance *s;
+    BadnikHitContext hitCtx;
 
-    unk.unk4 = sub_8058E30(spinner, &unk);
-    unk.spr = &spinner->s;
-    unk.posX = spinner->unkX;
-    unk.posY = spinner->unkY;
-    unk.regionX = spinner->regionX;
-    unk.regionY = spinner->regionY;
-    unk.me = spinner->me;
-    unk.meX = spinner->meX;
+    hitCtx.defeated = Spinner_CheckPlayerContact(spinner, &hitCtx);
+    hitCtx.spr = &spinner->s;
+    hitCtx.posX = spinner->qSpawnX;
+    hitCtx.posY = spinner->qSpawnY;
+    hitCtx.regionX = spinner->regionX;
+    hitCtx.regionY = spinner->regionY;
+    hitCtx.mapEntity = spinner->mapEntry;
+    hitCtx.mapEntityX = spinner->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&hitCtx);
 }
 
-bool32 sub_8058E30(Spinner *spinner, EnemyUnknownStruc0 *unk)
+bool32 Spinner_CheckPlayerContact(SpinnerBadnik *spinner, BadnikHitContext *hitCtx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    unk->me = NULL;
-    unk->meX = 0;
-    unk->unk4 = 0;
+    hitCtx->mapEntity = NULL;
+    hitCtx->mapEntityX = 0;
+    hitCtx->defeated = 0;
 
-    unk->spr = &spinner->s;
-    unk->posX = spinner->posX;
-    unk->posY = spinner->posY;
-    unk->regionX = spinner->regionX;
-    unk->regionY = spinner->regionY;
+    hitCtx->spr = &spinner->s;
+    hitCtx->posX = spinner->posX;
+    hitCtx->posY = spinner->posY;
+    hitCtx->regionX = spinner->regionX;
+    hitCtx->regionY = spinner->regionY;
 
-    return sub_805C63C(unk);
+    return Badnik_HandlePlayerContact(hitCtx);
 }
 
-void TaskDestructor_Spinner(struct Task *t)
+void Spinner_OnDestroy(struct TaskNode *t)
 {
-    Spinner *spinner = TASK_DATA(t);
-    VramFree(spinner->s.tiles);
+    SpinnerBadnik *spinner = TASK_PAYLOAD(t);
+    VramHeap_Release(spinner->s.tiles);
 }

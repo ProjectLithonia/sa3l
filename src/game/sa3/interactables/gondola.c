@@ -14,130 +14,130 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ s16 qTrajectoryX;
-    /* 0x36 */ s16 qTrajectoryY;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ s16 qStepX;
+    /* 0x36 */ s16 qStepY;
     /* 0x38 */ s16 worldX;
     /* 0x3A */ s16 worldY;
     /* 0x3C */ s32 qWorldX;
     /* 0x40 */ s32 qWorldY;
-    /* 0x44 */ s16 unk44;
-    /* 0x46 */ s16 unk46;
-    /* 0x48 */ u8 unk48;
-    /* 0x49 */ u8 unk49;
-    /* 0x4A */ u8 unk4A;
-} Gondola; /* size: 0x4C */
+    /* 0x44 */ s16 endWorldX;
+    /* 0x46 */ s16 reserved46;
+    /* 0x48 */ u8 reserved48;
+    /* 0x49 */ u8 phase;
+    /* 0x4A */ u8 movesLeft;
+} GondolaEntity; /* size: 0x4C */
 
-void sub_80499B8(Sprite *s);
-void Task_Gondola(void);
-void sub_80497FC(void);
-void sub_80498B4(void);
-void TaskDestructor_Gondola(struct Task *t);
+void Gondola_InitSprite(SpriteInstance *s);
+void Gondola_TaskCarry(void);
+void Gondola_UpdateMotion(void);
+void Gondola_UpdateDisplay(void);
+void Gondola_OnDestroy(struct TaskNode *t);
 
-void CreateEntity_Gondola(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Gondola_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Gondola, sizeof(Gondola), 0x2100, 0, TaskDestructor_Gondola);
-    Gondola *gond = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(Gondola_TaskCarry, sizeof(GondolaEntity), 0x2100, 0, Gondola_OnDestroy);
+    GondolaEntity *gond = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     gond->base.regionX = regionX;
     gond->base.regionY = regionY;
-    gond->base.me = me;
-    gond->base.meX = me->x;
+    gond->base.placement = me;
+    gond->base.savedPlacementX = me->x;
     gond->base.id = id;
 
-    gond->qTrajectoryX = Q(2);
-    gond->qTrajectoryY = Q(0.5);
+    gond->qStepX = Q(2);
+    gond->qStepY = Q(0.5);
 
-    gond->worldX = TO_WORLD_POS(me->x, regionX);
-    gond->worldY = TO_WORLD_POS(me->y, regionY);
+    gond->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    gond->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     gond->qWorldX = Q(gond->worldX);
     gond->qWorldY = Q(gond->worldY);
 
-    gond->unk44 = gond->worldX;
-    gond->unk46 = gond->worldY + Q(0.75);
-    gond->unk48 = 0;
-    gond->unk4A = GetBit(me->d.uData[4], 0);
-    gond->unk49 = 0;
+    gond->endWorldX = gond->worldX;
+    gond->reserved46 = gond->worldY + Q(0.75);
+    gond->reserved48 = 0;
+    gond->movesLeft = BIT_EXTRACT(me->params.rawParams[4], 0);
+    gond->phase = 0;
 
-    if (gond->unk4A) {
-        gond->qTrajectoryX *= -1;
-        gond->unk44 -= Q(3);
+    if (gond->movesLeft) {
+        gond->qStepX *= -1;
+        gond->endWorldX -= Q(3);
     } else {
-        gond->unk44 += Q(3);
+        gond->endWorldX += Q(3);
     }
 
     s = &gond->s;
-    s->x = gond->worldX - gCamera.x;
-    s->y = gond->worldY - gCamera.y;
+    s->x = gond->worldX - gCameraState.x;
+    s->y = gond->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_80499B8(s);
+    Gondola_InitSprite(s);
 }
 
-void Task_Gondola(void)
+void Gondola_TaskCarry(void)
 {
-    Gondola *gond = TASK_DATA(gCurTask);
-    Sprite *s = &gond->s;
-    Player *p;
+    GondolaEntity *gond = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &gond->s;
+    PlayerActor *p;
     s16 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
         // If player is standing on the platform, move player
-        if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-            p->qWorldX += gond->qTrajectoryX;
+        if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+            p->qWorldX += gond->qStepX;
 
             // NOTE/BUG(?): Shouldn't this be +gond->qTrajectoryY instead of X?
             // It seems like the Q(4) acts sort of like a brake?
-            p->qWorldY += Q(4) + gond->qTrajectoryX;
+            p->qWorldY += Q(4) + gond->qStepX;
         }
 
-        if (!sub_802C0D4(p)) {
-            u32 mask = sub_8020950(s, I(gond->qWorldX), I(gond->qWorldY), p, 0);
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            u32 mask = Player_CollideSolidSprite(s, I(gond->qWorldX), I(gond->qWorldY), p, 0);
             if (mask & 0x10000) {
                 s16 qDY = Q(mask & 0x00FF);
                 p->qWorldY += qDY;
                 p->qSpeedAirY = 0;
 
-                if (gond->unk49 == 0) {
-                    gond->unk49 = 1;
+                if (gond->phase == 0) {
+                    gond->phase = 1;
                 }
             }
         }
     }
 
-    sub_80497FC();
-    sub_80498B4();
+    Gondola_UpdateMotion();
+    Gondola_UpdateDisplay();
 }
 
-void sub_80497FC(void)
+void Gondola_UpdateMotion(void)
 {
-    Gondola *gond = TASK_DATA(gCurTask);
+    GondolaEntity *gond = TASK_PAYLOAD(gRunningTask);
 
-    switch (gond->unk49) {
+    switch (gond->phase) {
         case 0: {
             ;
         } break;
 
         case 1: {
-            gond->qWorldX += gond->qTrajectoryX;
-            gond->qWorldY += gond->qTrajectoryY;
+            gond->qWorldX += gond->qStepX;
+            gond->qWorldY += gond->qStepY;
 
-            sub_8003E0C(SE_GONDOLA);
+            StageAudio_PlaySongOrContinue(SFX_GONDOLA);
 
-            if (((gond->unk4A == 0) && (I(gond->qWorldX) >= gond->unk44)) || ((gond->unk4A == 1) && (I(gond->qWorldX) <= gond->unk44))) {
-                gond->unk48 = 120; // TODO: Is it (DISPLAY_WIDTH/2)?
-                gond->unk49 = 2;
+            if (((gond->movesLeft == 0) && (I(gond->qWorldX) >= gond->endWorldX)) || ((gond->movesLeft == 1) && (I(gond->qWorldX) <= gond->endWorldX))) {
+                gond->reserved48 = 120; // TODO: Is it (DISPLAY_WIDTH/2)?
+                gond->phase = 2;
 
-                gond->qTrajectoryY = 0;
-                gond->qTrajectoryX = 0;
+                gond->qStepY = 0;
+                gond->qStepX = 0;
 
-                sub_8003E28(SE_GONDOLA);
+                StageAudio_StopSong(SFX_GONDOLA);
             }
         } break;
 
@@ -146,8 +146,8 @@ void sub_80497FC(void)
         } break;
 
         case 3: {
-            gond->qTrajectoryY += Q(4. / 256.);
-            gond->qWorldY += gond->qTrajectoryY;
+            gond->qStepY += Q(4. / 256.);
+            gond->qWorldY += gond->qStepY;
         } break;
 
         default: {
@@ -156,71 +156,71 @@ void sub_80497FC(void)
     }
 }
 
-void sub_80498B4(void)
+void Gondola_UpdateDisplay(void)
 {
-    Gondola *gond = TASK_DATA(gCurTask);
-    MapEntity *me = gond->base.me;
-    Sprite *s = &gond->s;
-    Player *p;
+    GondolaEntity *gond = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = gond->base.placement;
+    SpriteInstance *s = &gond->s;
+    PlayerActor *p;
     s16 worldX, worldY;
     s16 i;
 
     worldX = I(gond->qWorldX);
     worldY = I(gond->qWorldY);
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        sub_8003E28(SE_GONDOLA);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        StageAudio_StopSong(SFX_GONDOLA);
 
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = GET_SP_PLAYER_V1(i);
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = PLAYER_FROM_SLOT_B(i);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, gond->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, gond->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
         u8 variant = 0;
 
-        if (gond->unk49 == 1) {
+        if (gond->phase == 1) {
             variant = 1;
         }
         s->variant = variant;
 
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
 
-        if (IsScreenPtActive32px(s->x, s->y) == 1) {
-            DisplaySprite(s);
+        if (EntitiesManager_IsScreenPosInNarrowMargin(s->x, s->y) == 1) {
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void TaskDestructor_Gondola(struct Task *t)
+void Gondola_OnDestroy(struct TaskNode *t)
 {
-    Gondola *gond = TASK_DATA(t);
-    VramFree(gond->s.tiles);
+    GondolaEntity *gond = TASK_PAYLOAD(t);
+    VramHeap_Release(gond->s.tiles);
 }
 
-void sub_80499B8(Sprite *s)
+void Gondola_InitSprite(SpriteInstance *s)
 {
     // TODO/NOTE:
-    // Usually we want to use ALLOC_TILES() instead,
+    // Usually we want to use ANIM_VRAM_RESERVE() instead,
     // but for this IA, tiles are stored in a "pseudo-compressed" way,
     // so we have to come up with a different macro.
-    s->tiles = VramMalloc(26);
-    s->anim = ANIM_GONDOLA;
+    s->tiles = VramHeap_Acquire(26);
+    s->animId = ANIMATION_GONDOLA;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }

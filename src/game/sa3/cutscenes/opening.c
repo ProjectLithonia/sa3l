@@ -3,11 +3,11 @@
 #include "flags.h"
 #include "lib/m4a/m4a.h"
 #include "malloc_ewram.h"
-#include "game/code_1_3.h" // DmaIoData
-#include "code_0_1.h" // WarpToMap
+#include "game/stage_clear_results.h" // BossClearFloorAffine
+#include "stage_entry.h" // StageEntry_WarpToLevel
 #include "game/game.h"
 #include "game/save.h"
-#include "game/special_stage.h" // sub_808ADF0
+#include "game/special_stage.h" // TitleScreen_Relaunch
 #include "game/sa3/cutscenes/opening.h"
 #include "game/sa3/stage/stage.h"
 #include "constants/animations.h"
@@ -16,319 +16,319 @@
 #include "constants/tilemaps.h"
 
 typedef struct {
-    /* 0x00 */ Sprite spr0;
-    /* 0x28 */ Sprite spr28;
-    /* 0x50 */ SpriteTransform tf50;
-    /* 0x50 */ SpriteTransform tf5C;
-    /* 0x68 */ Background bg68;
-    /* 0x0A8 */ Background bgA8;
-    /* 0x0E8 */ Background bgE8;
-    /* 0x128 */ s16 unk128;
-    /* 0x12C */ DmaIoData *ewramData12C;
-    /* 0x130 */ u32 *ewramData130;
-    /* 0x134 */ s16 unk134;
-    /* 0x136 */ s16 unk136;
-    /* 0x138 */ u16 unk138;
-    /* 0x13A */ u16 unk13A;
-    /* 0x13C */ s16 unk13C;
-    /* 0x13E */ s16 unk13E;
-    /* 0x140 */ s16 unk140;
-    /* 0x142 */ s16 unk142;
-    /* 0x144 */ s16 unk144;
-    /* 0x146 */ s16 unk146;
-    /* 0x148 */ s16 unk148;
-    /* 0x14A */ s16 unk14A;
-    /* 0x14A */ s16 unk14C;
-    /* 0x14A */ ColorRaw palette[PALETTE_LEN_4BPP];
-} Opening170;
+    /* 0x00 */ SpriteInstance sprRunnerA;
+    /* 0x28 */ SpriteInstance sprRunnerB;
+    /* 0x50 */ SpriteAffineParams tfRunnerA;
+    /* 0x50 */ SpriteAffineParams tfRunnerB;
+    /* 0x68 */ BgLayerState bgLayerA;
+    /* 0x0A8 */ BgLayerState bgLayerB;
+    /* 0x0E8 */ BgLayerState bgLayerC;
+    /* 0x128 */ s16 introState;
+    /* 0x12C */ BossClearFloorAffine *dmaBuffer;
+    /* 0x130 */ u32 *hblankTable;
+    /* 0x134 */ s16 floorCenterX;
+    /* 0x136 */ s16 horizonY;
+    /* 0x138 */ u16 floorScrollX;
+    /* 0x13A */ u16 floorScrollY;
+    /* 0x13C */ s16 phaseTimer;
+    /* 0x13E */ s16 runProgress;
+    /* 0x140 */ s16 floorScrollSpeedX;
+    /* 0x142 */ s16 floorScrollSpeedY;
+    /* 0x144 */ s16 reserved144;
+    /* 0x146 */ s16 reserved146;
+    /* 0x148 */ s16 reserved148;
+    /* 0x14A */ s16 reserved14A;
+    /* 0x14A */ s16 rampFrame;
+    /* 0x14A */ ColorBits floorPalette[PAL_BANK_COLORS];
+} OpeningRunState;
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x01 */ u8 unk1;
-    /* 0x02 */ u8 filler2[0x2];
-    /* 0x04 */ u16 unk4;
-    /* 0x04 */ u16 unk6;
-    /* 0x04 */ u16 unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 unk18;
-    /* 0x1C */ s32 unk1C;
-    /* 0x20 */ Background bg20;
-    /* 0x60 */ Background bg60;
-} OpeningA0;
+    /* 0x00 */ u8 isNewGameIntro;
+    /* 0x01 */ u8 scrollSpeed;
+    /* 0x02 */ u8 pad02[0x2];
+    /* 0x04 */ u16 delayFrames;
+    /* 0x04 */ u16 reserved6;
+    /* 0x04 */ u16 reserved8;
+    /* 0x0C */ s32 qWindowHeight;
+    /* 0x10 */ s32 pad10;
+    /* 0x14 */ s32 qWindowTop;
+    /* 0x18 */ s32 qScrollX;
+    /* 0x1C */ s32 qScrollY;
+    /* 0x20 */ BgLayerState bgLayerA;
+    /* 0x60 */ BgLayerState bgLayerB;
+} OpeningPanState;
 
 typedef struct {
-    /* 0x000 */ u8 initArg0;
-    /* 0x001 */ u8 unk1;
-    /* 0x002 */ u16 unk2;
-    /* 0x004 */ u16 unk4;
-    /* 0x006 */ u16 unk6;
-    /* 0x008 */ s32 unk8;
-    /* 0x00C */ s32 unkC;
-    /* 0x010 */ s32 unk10;
-    /* 0x014 */ s32 bg2ScrollX;
-    /* 0x018 */ s32 bg2ScrollY;
-    /* 0x01C */ s32 unk1C;
-    /* 0x020 */ s32 unk20;
-    /* 0x020 */ s32 unk24;
-    /* 0x020 */ s32 unk28;
-    /* 0x02C */ Background bg2C;
-    /* 0x06C */ Background bg6C;
-    /* 0x0AC */ Sprite sprAC;
-    /* 0x0D4 */ Sprite spritesD4[2];
-    /* 0x124 */ Sprite sprites124[2];
-} OpeningEggman; /* 0x174 */
+    /* 0x000 */ u8 startMode;
+    /* 0x001 */ u8 speed;
+    /* 0x002 */ u16 frameCounter;
+    /* 0x004 */ u16 qFadeY;
+    /* 0x006 */ u16 phaseSetupDone;
+    /* 0x008 */ s32 qWindowHeight;
+    /* 0x00C */ s32 pad0C;
+    /* 0x010 */ s32 qWindowTop;
+    /* 0x014 */ s32 qBgScrollX;
+    /* 0x018 */ s32 qBgScrollY;
+    /* 0x01C */ s32 qHandX;
+    /* 0x020 */ s32 qHandY;
+    /* 0x020 */ s32 qNameTagX;
+    /* 0x020 */ s32 qNameTagY;
+    /* 0x02C */ BgLayerState bgLayerA;
+    /* 0x06C */ BgLayerState bgLayerB;
+    /* 0x0AC */ SpriteInstance sprMain;
+    /* 0x0D4 */ SpriteInstance sprPairA[2];
+    /* 0x124 */ SpriteInstance sprPairB[2];
+} OpeningEggmanState; /* 0x174 */
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x01 */ u8 unk1;
-    /* 0x01 */ u16 unk2;
-    /* 0x01 */ u16 unk4;
-    /* 0x01 */ u16 unk6;
-    /* 0x01 */ s32 unk8;
-    /* 0x01 */ s32 unkC;
-    /* 0x01 */ s32 unk10;
-    /* 0x54 */ Background bg14;
-    /* 0x54 */ Background bg54;
-} Opening94_A;
+    /* 0x00 */ u8 isNewGameIntro;
+    /* 0x01 */ u8 pad01;
+    /* 0x01 */ u16 frameCounter;
+    /* 0x01 */ u16 qFadeY;
+    /* 0x01 */ u16 phaseSetupDone;
+    /* 0x01 */ s32 qWindowHeight;
+    /* 0x01 */ s32 pad0C;
+    /* 0x01 */ s32 qWindowTop;
+    /* 0x54 */ BgLayerState bgLayerA;
+    /* 0x54 */ BgLayerState bgLayerB;
+} OpeningBackdropState;
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x01 */ u8 unk1;
-    /* 0x02 */ u8 tagIndex; // Used for looking up name-tag GFX of characters
-    /* 0x03 */ s8 unk3;
-    /* 0x04 */ u16 unk4;
-    /* 0x06 */ u16 unk6;
-    /* 0x08 */ u16 unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ s32 unk14;
-    /* 0x18 */ s32 unk18;
-    /* 0x1C */ s32 unk1C;
-    /* 0x20 */ s32 unk20;
-    /* 0x24 */ s32 unk24;
-    /* 0x24 */ u8 *vram28;
-    /* 0x2C */ Sprite spr2C;
-    /* 0x54 */ Background bg54;
-} Opening94_B;
+    /* 0x00 */ u8 slideSpeed;
+    /* 0x01 */ u8 characterState;
+    /* 0x02 */ u8 nameTagIndex; // Used for looking up name-tag GFX of characters
+    /* 0x03 */ s8 slideDirection;
+    /* 0x04 */ u16 frameCounter;
+    /* 0x06 */ u16 reserved6;
+    /* 0x08 */ u16 phaseSetupDone;
+    /* 0x0C */ s32 qWindowHeight;
+    /* 0x10 */ s32 pad10;
+    /* 0x14 */ s32 qWindowTop;
+    /* 0x18 */ s32 qCharacterX;
+    /* 0x1C */ s32 qCharacterY;
+    /* 0x20 */ s32 qNameTagX;
+    /* 0x24 */ s32 qNameTagY;
+    /* 0x24 */ u8 *tileVram;
+    /* 0x2C */ SpriteInstance sprNameTag;
+    /* 0x54 */ BgLayerState bgLayer;
+} OpeningCharacterSlideState;
 
 typedef struct {
-    /* 0x00 */ u8 initArg0;
-    /* 0x01 */ u8 unk1;
-    /* 0x02 */ u16 unk2;
-    /* 0x02 */ u16 unk4;
-    /* 0x02 */ u16 unk6;
-    /* 0x08 */ s32 unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ Background bg;
-} Opening54;
+    /* 0x00 */ u8 startMode;
+    /* 0x01 */ u8 pad01;
+    /* 0x02 */ u16 reserved2;
+    /* 0x02 */ u16 qFadeY;
+    /* 0x02 */ u16 reserved6;
+    /* 0x08 */ s32 qWindowHeight;
+    /* 0x0C */ s32 pad0C;
+    /* 0x10 */ s32 qWindowTop;
+    /* 0x14 */ BgLayerState bg;
+} OpeningFadeState;
 
-void sub_80A217C(Opening170 *strc170);
-void sub_80A22E0(Opening170 *strc170);
-void sub_80A23A4(void);
-void Task_170_GameIntroInit(void);
-void Task_170_80A2700(void);
-void Task_170_80A2774(void);
-void Task_170_80A27EC(void);
-void sub_80A2978(s16 param0);
-void sub_80A2A40(s16 param0);
-void Task_170_80A2A9C(void);
-void Task_170_80A2B54(void);
-void Task_170_80A2C60(void);
-void TaskDestructor_GameIntro(Task *t);
-void Task_170_80A2D34(void);
-void sub_80A2D80(void);
-s16 sub_80A2DD8(void);
-void CreateOpeningStrcA0(u8 param0);
-void sub_80A2F0C(OpeningA0 *strcA0);
-void Task_A0_80A2FF4(void);
-void Task_A0_80A3074(void);
-void CreateIntroEggmanCutscene(u8 param0);
-void sub_80A3228(OpeningEggman *opEggman);
-void sub_80A3354(OpeningEggman *opEggman);
-void Task_OpEggman_80A3444(void);
-void Task_OpEggman_80A3564(void);
-void Task_OpEggman_80A3664(void);
-void Task_OpEggman_80A3710(void);
-void Task_OpEggman_80A37B8(void);
-void Task_OpEggman_80A3844(void);
-void CreateOpeningStrc94_A(u8 param0);
-void sub_80A398C(Opening94_A *strc94_A);
-void Task_94_A_80A39FC(void);
-void Task_94_A_80A3A7C(void);
-void Task_94_A_80A3B64(void);
-void CreateOpeningStrc54(u8 param0);
-void sub_80A3CC8(Opening54 *strc54);
-void Task_54_80A3D3C(void);
-void Task_54_80A3DAC(void);
-void TaskDestructor_A0_80A3E34(Task *t);
-void TaskDestructor_OpEggman_80A3E38(Task *t);
-bool32 sub_80A3E3C(OpeningEggman *opEggman);
-bool32 sub_80A3E60(OpeningEggman *opEggman);
-void sub_80A3E90(OpeningEggman *opEggman);
-void sub_80A3EAC(OpeningEggman *opEggman);
-void sub_80A3EDC(OpeningEggman *opEggman);
-void TaskDestructor_94_A_80A3F10(Task *t);
-void TaskDestructor_54_80A3F14(Task *t);
-void CreateOpeningStrc94_B(void);
-void sub_80A3FDC(Opening94_B *strc94_B);
-void Task_94_B_80A40A0(void);
-void Task_94_B_80A41AC(void);
-void Task_94_B_80A4228(void);
-void Task_94_B_80A429C(void);
-void Task_94_B_80A4384(void);
-void TaskDestructor_94_B_80A43DC(Task *t);
-bool32 sub_80A43E0(Opening94_B *strc94_B);
-bool32 sub_80A4440(Opening94_B *strc94_B);
-bool32 sub_80A4494(Opening94_B *strc94_B);
-bool32 sub_80A44E8(Opening94_B *strc94_B); // TODO: Unused. Inline?
-bool32 sub_80A453C(Opening94_B *strc94_B);
-void sub_80A4598(Opening94_B *strc94_B);
+void OpeningRun_InitBackgrounds(OpeningRunState *strc170);
+void OpeningRun_InitSprites(OpeningRunState *strc170);
+void OpeningRun_UpdateFloorAffine(void);
+void OpeningRun_TaskInit(void);
+void OpeningRun_TaskWaitStart(void);
+void OpeningRun_TaskPaletteRamp(void);
+void OpeningRun_TaskRunAndFadeOut(void);
+void OpeningRun_PositionRunners(s16 progress);
+void OpeningRun_LoadFloorPalette(s16 param0);
+void OpeningRun_TaskWaitBeforeBlend(void);
+void OpeningRun_TaskCrossfade(void);
+void OpeningRun_TaskSpawnNextScene(void);
+void OpeningRun_OnDestroy(TaskNode *t);
+void OpeningRun_TaskExit(void);
+void OpeningRun_DisplayRunners(void);
+s16 OpeningRun_CheckSkip(void);
+void OpeningPan_Create(u8 param0);
+void OpeningPan_InitBackgrounds(OpeningPanState *strcA0);
+void OpeningPan_TaskInit(void);
+void OpeningPan_TaskScroll(void);
+void OpeningEggman_Create(u8 param0);
+void OpeningEggman_InitSprites(OpeningEggmanState *opEggman);
+void OpeningEggman_InitBackgrounds(OpeningEggmanState *opEggman);
+void OpeningEggman_TaskOpenWindow(void);
+void OpeningEggman_TaskScrollBackdrop(void);
+void OpeningEggman_TaskShowNameTag(void);
+void OpeningEggman_TaskFadeOut(void);
+void OpeningEggman_TaskRaiseHand(void);
+void OpeningEggman_TaskPressButton(void);
+void OpeningBackdrop_Create(u8 param0);
+void OpeningBackdrop_InitBackground(OpeningBackdropState *strc94_A);
+void OpeningBackdrop_TaskInit(void);
+void OpeningBackdrop_TaskReveal(void);
+void OpeningBackdrop_TaskFadeOut(void);
+void OpeningCard_Create(u8 param0);
+void OpeningCard_InitBackground(OpeningFadeState *strc54);
+void OpeningCard_TaskInit(void);
+void OpeningCard_TaskFadeToRun(void);
+void OpeningPan_OnDestroy(TaskNode *t);
+void OpeningEggman_OnDestroy(TaskNode *t);
+bool32 OpeningEggman_ScrollBackdrop(OpeningEggmanState *opEggman);
+bool32 OpeningEggman_RaiseHand(OpeningEggmanState *opEggman);
+void OpeningEggman_DisplayNameTag(OpeningEggmanState *opEggman);
+void OpeningEggman_DisplayHand(OpeningEggmanState *opEggman);
+void OpeningEggman_DisplayHandPressed(OpeningEggmanState *opEggman);
+void OpeningBackdrop_OnDestroy(TaskNode *t);
+void OpeningCard_OnDestroy(TaskNode *t);
+void OpeningCast_Create(void);
+void OpeningCast_InitGraphics(OpeningCharacterSlideState *strc94_B);
+void OpeningCast_TaskOpenWindow(void);
+void OpeningCast_TaskEnter(void);
+void OpeningCast_TaskHold(void);
+void OpeningCast_TaskNextCharacter(void);
+void OpeningCast_TaskFinish(void);
+void OpeningCast_OnDestroy(TaskNode *t);
+bool32 OpeningCast_MoveCharacterIn(OpeningCharacterSlideState *strc94_B);
+bool32 OpeningCast_DriftCharacter(OpeningCharacterSlideState *strc94_B);
+bool32 OpeningCast_MoveCharacterOut(OpeningCharacterSlideState *strc94_B);
+bool32 OpeningCast_MoveNameTagOut(OpeningCharacterSlideState *strc94_B); // TODO: Unused. Inline?
+bool32 OpeningCast_MoveNameTagIn(OpeningCharacterSlideState *strc94_B);
+void OpeningCast_DisplayNameTag(OpeningCharacterSlideState *strc94_B);
 
-void *CreateSomeTask_809BF3C(void *param0, void *param1, void *param2, void *param3, void *tiles);
-extern ColorRaw sub_80C4C0C(ColorRaw color);
-extern ColorRaw Palette_unknown_424[16 * 16];
-extern const TileInfo2 sTileInfoOpeningEggman[5]; // TODO: 4 for Eggman's Hand + Button, 1 for Eggman's Nametag
-extern const TileInfo2 sTileInfoOpeningCharacterNameTags[NUM_CHARACTERS];
+void *CharPortrait_Create(void *charListIndexPtr, void *selectStatePtr, void *qPosXPtr, void *qPosYPtr, void *vramStart);
+extern ColorBits PaletteFilter_MapColor(ColorBits color);
+extern ColorBits kOpeningCharacterPalettes[16 * 16];
+extern const TileLoadEntryAnimFirst kOpeningEggmanTileLoads[5]; // TODO: 4 for Eggman's Hand + Button, 1 for Eggman's Nametag
+extern const TileLoadEntryAnimFirst kOpeningNameTagTileLoads[PLAYABLE_COUNT];
 
-void CreateGameIntroState(s16 state)
+void OpeningRun_Create(s16 state)
 {
-    Opening170 *strc170 = TASK_DATA(TaskCreate(Task_170_GameIntroInit, sizeof(Opening170), 0x1000U, 0U, TaskDestructor_GameIntro));
+    OpeningRunState *strc170 = TASK_PAYLOAD(Tasks_Spawn(OpeningRun_TaskInit, sizeof(OpeningRunState), 0x1000U, 0U, OpeningRun_OnDestroy));
 
     if (state == 1 || state == 2) {
-        gStageData.unk7 = 0;
+        gStageData.openingSkippable = 0;
     } else {
-        gStageData.unk7 = 1;
+        gStageData.openingSkippable = 1;
     }
-    strc170->unk134 = -240;
-    strc170->unk136 = 0x8C;
-    strc170->unk138 = 0;
-    strc170->unk13A = 0;
-    strc170->unk13C = 0;
-    strc170->unk13E = 0;
-    strc170->unk140 = 0;
-    strc170->unk142 = -48;
-    strc170->unk144 = 0x10;
-    strc170->unk146 = 0x10;
-    strc170->unk148 = 0;
-    strc170->unk14A = 0;
-    strc170->unk128 = state;
-    gBldRegs.bldCnt = 0xFF;
-    gBldRegs.bldAlpha = 0;
-    gBldRegs.bldY = 0x10;
+    strc170->floorCenterX = -240;
+    strc170->horizonY = 0x8C;
+    strc170->floorScrollX = 0;
+    strc170->floorScrollY = 0;
+    strc170->phaseTimer = 0;
+    strc170->runProgress = 0;
+    strc170->floorScrollSpeedX = 0;
+    strc170->floorScrollSpeedY = -48;
+    strc170->reserved144 = 0x10;
+    strc170->reserved146 = 0x10;
+    strc170->reserved148 = 0;
+    strc170->reserved14A = 0;
+    strc170->introState = state;
+    gBlendRegs.ctrlBits = 0xFF;
+    gBlendRegs.alphaWeights = 0;
+    gBlendRegs.fadeAmount = 0x10;
 }
 
-void sub_80A217C(Opening170 *strc170)
+void OpeningRun_InitBackgrounds(OpeningRunState *strc170)
 {
-    Background *bg2 = &strc170->bg68;
+    BgLayerState *bg2 = &strc170->bgLayerA;
 
-    gDispCnt = DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_2;
+    gDisplayControl = DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_2;
     // TODO: BG0 and BG1 are unused in Mode 2... does the mode get changed later?
-    gBgCntRegs[0] = BGCNT_SCREENBASE(31) | BGCNT_CHARBASE(3) | BGCNT_TXT256x256 | BGCNT_16COLOR | BGCNT_PRIORITY(0);
-    gBgCntRegs[1] = BGCNT_SCREENBASE(23) | BGCNT_CHARBASE(2) | BGCNT_TXT256x256 | BGCNT_16COLOR | BGCNT_PRIORITY(0);
-    gBgCntRegs[2] = BGCNT_SCREENBASE(11) | BGCNT_CHARBASE(0) | BGCNT_AFF256x256 | BGCNT_WRAP | BGCNT_256COLOR | BGCNT_PRIORITY(1);
-    gBgScrollRegs[0][0] = 0;
-    gBgScrollRegs[0][1] = 0;
-    gBgScrollRegs[1][0] = 16;
-    gBgScrollRegs[1][1] = 116;
-    gBgScrollRegs[2][0] = 0;
-    gBgScrollRegs[2][1] = 0;
-    gBgScrollRegs[3][0] = 0;
-    gBgScrollRegs[3][1] = 0;
+    gBgControlRegs[0] = BGCNT_SCREENBASE(31) | BGCNT_CHARBASE(3) | BGCNT_TXT256x256 | BGCNT_16COLOR | BGCNT_PRIORITY(0);
+    gBgControlRegs[1] = BGCNT_SCREENBASE(23) | BGCNT_CHARBASE(2) | BGCNT_TXT256x256 | BGCNT_16COLOR | BGCNT_PRIORITY(0);
+    gBgControlRegs[2] = BGCNT_SCREENBASE(11) | BGCNT_CHARBASE(0) | BGCNT_AFF256x256 | BGCNT_WRAP | BGCNT_256COLOR | BGCNT_PRIORITY(1);
+    gBgScrollShadow[0][0] = 0;
+    gBgScrollShadow[0][1] = 0;
+    gBgScrollShadow[1][0] = 16;
+    gBgScrollShadow[1][1] = 116;
+    gBgScrollShadow[2][0] = 0;
+    gBgScrollShadow[2][1] = 0;
+    gBgScrollShadow[3][0] = 0;
+    gBgScrollShadow[3][1] = 0;
     {
-        bg2->graphics.dest = BG_CHAR_ADDR(0);
-        bg2->graphics.anim = 0;
-        bg2->layoutVram = BG_SCREEN_ADDR(11);
-        bg2->unk18 = 0;
-        bg2->unk1A = 0;
-        bg2->tilemapId = TM_UNKNOWN_424;
-        bg2->unk1E = 0;
-        bg2->unk20 = 0;
-        bg2->unk22 = 0;
-        bg2->unk24 = 0;
-        bg2->targetTilesX = 0x20;
-        bg2->targetTilesY = 0x20;
+        bg2->tileGfx.dstAddr = BG_CHAR_ADDR(0);
+        bg2->tileGfx.animId = 0;
+        bg2->vramMap = BG_SCREEN_ADDR(11);
+        bg2->reserved18 = 0;
+        bg2->reserved1A = 0;
+        bg2->mapAssetId = TILEMAP_OPENING_BG2_D;
+        bg2->srcTileX = 0;
+        bg2->srcTileY = 0;
+        bg2->destTileX = 0;
+        bg2->destTileY = 0;
+        bg2->viewTilesX = 0x20;
+        bg2->viewTilesY = 0x20;
         bg2->paletteOffset = 0;
-        bg2->animFrameCounter = 0;
-        bg2->animDelayCounter = 0;
-        bg2->flags = BACKGROUND_FLAG_4 | BACKGROUND_FLAGS_BG_ID(2);
+        bg2->animFrameIdx = 0;
+        bg2->animTicksLeft = 0;
+        bg2->flags = BGLAYER_FLAG_AFFINE_HINT | BGLAYER_FLAGS_SLOT(2);
         bg2->scrollX = 0;
         bg2->scrollY = 0;
-        DrawBackground(bg2);
+        BgLayer_RenderTilemap(bg2);
     }
 
-    if ((strc170->unk128 == 3) || (strc170->unk128 == 5)) {
-        Background *bg1 = &strc170->bgE8;
-        bg1->graphics.dest = BG_CHAR_ADDR(2);
-        bg1->graphics.anim = 0;
-        bg1->layoutVram = BG_SCREEN_ADDR(23);
-        bg1->unk18 = 0;
-        bg1->unk1A = 0;
-        bg1->tilemapId = TM_UNKNOWN_423;
-        bg1->unk1E = 0;
-        bg1->unk20 = 0;
-        bg1->unk22 = 0;
-        bg1->unk24 = 0;
-        bg1->targetTilesX = 0x20;
-        bg1->targetTilesY = 0x20;
+    if ((strc170->introState == 3) || (strc170->introState == 5)) {
+        BgLayerState *bg1 = &strc170->bgLayerC;
+        bg1->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+        bg1->tileGfx.animId = 0;
+        bg1->vramMap = BG_SCREEN_ADDR(23);
+        bg1->reserved18 = 0;
+        bg1->reserved1A = 0;
+        bg1->mapAssetId = TILEMAP_OPENING_BG1_C;
+        bg1->srcTileX = 0;
+        bg1->srcTileY = 0;
+        bg1->destTileX = 0;
+        bg1->destTileY = 0;
+        bg1->viewTilesX = 0x20;
+        bg1->viewTilesY = 0x20;
         bg1->paletteOffset = 0;
-        bg1->animFrameCounter = 0;
-        bg1->animDelayCounter = 0;
-        bg1->flags = BACKGROUND_DISABLE_PALETTE_UPDATE | BACKGROUND_FLAGS_BG_ID(1);
+        bg1->animFrameIdx = 0;
+        bg1->animTicksLeft = 0;
+        bg1->flags = BGLAYER_SKIP_PALETTE_UPLOAD | BGLAYER_FLAGS_SLOT(1);
         bg1->scrollX = 0;
         bg1->scrollY = 0;
-        DrawBackground(bg1);
+        BgLayer_RenderTilemap(bg1);
     }
 
-    if (strc170->unk128 == 1 || strc170->unk128 == 2) {
-        Background *bg0 = &strc170->bgA8;
-        bg0->graphics.dest = BG_CHAR_ADDR(3);
-        bg0->graphics.anim = 0;
-        bg0->layoutVram = BG_SCREEN_ADDR(31);
-        bg0->unk18 = 0;
-        bg0->unk1A = 0;
-        if (strc170->unk128 == 1) {
-            bg0->tilemapId = TM_UNKNOWN_425;
+    if (strc170->introState == 1 || strc170->introState == 2) {
+        BgLayerState *bg0 = &strc170->bgLayerB;
+        bg0->tileGfx.dstAddr = BG_CHAR_ADDR(3);
+        bg0->tileGfx.animId = 0;
+        bg0->vramMap = BG_SCREEN_ADDR(31);
+        bg0->reserved18 = 0;
+        bg0->reserved1A = 0;
+        if (strc170->introState == 1) {
+            bg0->mapAssetId = TILEMAP_OPENING_BG0_B;
         } else {
-            bg0->tilemapId = TM_UNKNOWN_426;
+            bg0->mapAssetId = TILEMAP_OPENING_BG0_C;
         }
-        bg0->unk1E = 0;
-        bg0->unk20 = 0;
-        bg0->unk22 = 0;
-        bg0->unk24 = 0;
-        bg0->targetTilesX = 0x20;
-        bg0->targetTilesY = 0x20;
+        bg0->srcTileX = 0;
+        bg0->srcTileY = 0;
+        bg0->destTileX = 0;
+        bg0->destTileY = 0;
+        bg0->viewTilesX = 0x20;
+        bg0->viewTilesY = 0x20;
         bg0->paletteOffset = 0;
-        bg0->animFrameCounter = 0;
-        bg0->animDelayCounter = 0;
-        bg0->flags = BACKGROUND_FLAGS_BG_ID(0);
+        bg0->animFrameIdx = 0;
+        bg0->animTicksLeft = 0;
+        bg0->flags = BGLAYER_FLAGS_SLOT(0);
         bg0->scrollX = 0;
         bg0->scrollY = 0;
-        DrawBackground(bg0);
+        BgLayer_RenderTilemap(bg0);
     }
 }
 
-void sub_80A22E0(Opening170 *strc170)
+void OpeningRun_InitSprites(OpeningRunState *strc170)
 {
 
-    SpriteTransform *tf = &strc170->tf50;
-    Sprite *s = &strc170->spr0;
+    SpriteAffineParams *tf = &strc170->tfRunnerA;
+    SpriteInstance *s = &strc170->sprRunnerA;
     {
         s->tiles = OBJ_VRAM0;
         s->frameFlags = 0x1020;
-        s->anim = (SONIC * 163 + CHAR_ANIM_PERSPECTIVE_RUN); // TODO: 163 : Number of anims per character
+        s->animId = (CHARACTER_SONIC * 163 + CHAR_ANIM_DEPTH_RUN); // TODO: 163 : Number of anims per character
         s->x = 130;
         s->y = 140;
-        s->oamFlags = SPRITE_OAM_ORDER(17);
-        s->qAnimDelay = 0;
-        s->prevAnim = -1;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(17);
+        s->qFrameTimer = 0;
+        s->lastAnimId = -1;
         s->variant = 3;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         tf->rotation = 0;
         tf->qScaleX = -Q(0.875);
         tf->qScaleY = +Q(0.875);
@@ -336,21 +336,21 @@ void sub_80A22E0(Opening170 *strc170)
         tf->y = s->y;
     }
     {
-        s = &strc170->spr28;
-        tf = &strc170->tf5C;
+        s = &strc170->sprRunnerB;
+        tf = &strc170->tfRunnerB;
         s->tiles = OBJ_VRAM0 + (64 * TILE_SIZE_4BPP);
         s->frameFlags = 0x1021;
-        s->anim = (TAILS * 163 + CHAR_ANIM_PERSPECTIVE_RUN); // TODO: 163 : Number of anims per character
+        s->animId = (CHARACTER_TAILS * 163 + CHAR_ANIM_DEPTH_RUN); // TODO: 163 : Number of anims per character
         s->x = 100;
         s->y = 140;
-        s->oamFlags = SPRITE_OAM_ORDER(16);
-        s->qAnimDelay = 0;
-        s->prevAnim = -1;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(16);
+        s->qFrameTimer = 0;
+        s->lastAnimId = -1;
         s->variant = 4;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 1;
-        s->hitboxes[0].index = -1;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 1;
+        s->hitboxSlots[0].index = -1;
         tf->rotation = 0;
         tf->qScaleX = -Q(1);
         tf->qScaleY = +Q(1);
@@ -360,278 +360,278 @@ void sub_80A22E0(Opening170 *strc170)
 }
 
 // TODO: Fake-match!
-void sub_80A23A4(void)
+void OpeningRun_UpdateFloorAffine(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    s16 temp_r1;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    s16 distFromHorizon;
     s16 scanline;
-    u16 var_r3;
+    u16 rowShift;
 #ifndef NON_MATCHING
-    register DmaIoData *bgAffine asm("r4");
+    register BossClearFloorAffine *bgAffine asm("r4");
 #else
-    DmaIoData *bgAffine;
+    BossClearFloorAffine *bgAffine;
 #endif
 
-    gHBlankCopySize = sizeof(*strc170->ewramData12C);
-    gHBlankCopyTarget = (void *)&REG_BG2PA;
-    gBgOffsetsHBlankPrimary = bgAffine = strc170->ewramData12C;
-    gFlags |= FLAGS_EXECUTE_HBLANK_COPY;
-    strc170->unk138 += strc170->unk140;
-    strc170->unk138 &= 0xFFF;
-    strc170->unk13A += strc170->unk142;
-    strc170->unk13A &= 0x7FF;
-    strc170->unk148 += strc170->unk144;
-    strc170->unk14A += strc170->unk146;
+    gHBlankDmaBytes = sizeof(*strc170->dmaBuffer);
+    gHBlankDmaDest = (void *)&REG_BG2PA;
+    gHBlankScrollFront = bgAffine = strc170->dmaBuffer;
+    gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
+    strc170->floorScrollX += strc170->floorScrollSpeedX;
+    strc170->floorScrollX &= 0xFFF;
+    strc170->floorScrollY += strc170->floorScrollSpeedY;
+    strc170->floorScrollY &= 0x7FF;
+    strc170->reserved148 += strc170->reserved144;
+    strc170->reserved14A += strc170->reserved146;
 
     for (scanline = 0; scanline < DISPLAY_HEIGHT; scanline++, bgAffine++) {
-        temp_r1 = ABS(scanline - strc170->unk136);
-        var_r3 = (strc170->ewramData130[temp_r1] * temp_r1 * 2) + (strc170->unk13A * 0x10);
-        if (scanline < strc170->unk136) {
-            if ((s16)var_r3 < 0) {
-                s32 temp_r3 = var_r3 - Q(128);
-                var_r3 = temp_r3;
+        distFromHorizon = ABS(scanline - strc170->horizonY);
+        rowShift = (strc170->hblankTable[distFromHorizon] * distFromHorizon * 2) + (strc170->floorScrollY * 0x10);
+        if (scanline < strc170->horizonY) {
+            if ((s16)rowShift < 0) {
+                s32 shiftedValue = rowShift - Q(128);
+                rowShift = shiftedValue;
             }
-        } else if ((s16)var_r3 >= 0) {
-            var_r3 += Q(128);
+        } else if ((s16)rowShift >= 0) {
+            rowShift += Q(128);
         }
-        bgAffine->bg2pa = strc170->ewramData130[temp_r1] / 4;
-        bgAffine->bg2x_l = (((strc170->ewramData130[temp_r1] * strc170->unk134) >> 2) + (strc170->unk138 * 0x10));
-        bgAffine->bg2y_l = var_r3;
+        bgAffine->affineA = strc170->hblankTable[distFromHorizon] / 4;
+        bgAffine->originXLow = (((strc170->hblankTable[distFromHorizon] * strc170->floorCenterX) >> 2) + (strc170->floorScrollX * 0x10));
+        bgAffine->originYLow = rowShift;
     }
 }
 
-void Task_170_GameIntroInit(void)
+void OpeningRun_TaskInit(void)
 {
-    s16 *var_r1;
-    s16 temp_r0_3;
-    s16 temp_r1_2;
-    s16 temp_r2_2;
-    s16 temp_r4_2;
-    s16 var_r5_2;
-    s16 var_r5_3;
-    s16 var_r5_4;
-    u16 temp_r1;
-    u16 temp_r2;
-    u16 temp_r4;
-    u32 temp_r0_2;
-    s16 var_r5;
-    void (*var_r0)(Opening170 *);
-    void *temp_r0;
-    DmaIoData *affineRegs;
+    s16 *unusedPtr;
+    s16 unusedShortA;
+    s16 unusedShortB;
+    s16 unusedShortC;
+    s16 unusedShortD;
+    s16 unusedIndexA;
+    s16 unusedIndexB;
+    s16 unusedIndexC;
+    u16 unusedWordA;
+    u16 unusedWordB;
+    u16 unusedWordC;
+    u32 unusedLong;
+    s16 loopIndex;
+    void (*unusedFn)(OpeningRunState *);
+    void *unusedPtrB;
+    BossClearFloorAffine *affineRegs;
 #ifndef NON_MATCHING
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    DmaIoData affineSrc;
-    DmaIoData *pAffineSrc = &affineSrc;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    BossClearFloorAffine affineSrc;
+    BossClearFloorAffine *pAffineSrc = &affineSrc;
     memset(pAffineSrc, 0, sizeof(*pAffineSrc));
-    pAffineSrc->bg2pa = 0x100;
-    pAffineSrc->bg2pd = 0x100;
+    pAffineSrc->affineA = 0x100;
+    pAffineSrc->affineD = 0x100;
 #else
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    DmaIoData affineSrc = { 0 };
-    affineSrc.bg2pa = 0x100;
-    affineSrc.bg2pd = 0x100;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    BossClearFloorAffine affineSrc = { 0 };
+    affineSrc.affineA = 0x100;
+    affineSrc.affineD = 0x100;
 #endif
 
-    gDispCnt = DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_2;
-    sub_80A217C(strc170);
-    sub_80A22E0(strc170);
-    strc170->ewramData12C = EwramMalloc(DISPLAY_HEIGHT * sizeof(DmaIoData));
+    gDisplayControl = DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_2;
+    OpeningRun_InitBackgrounds(strc170);
+    OpeningRun_InitSprites(strc170);
+    strc170->dmaBuffer = EwramHeap_Acquire(DISPLAY_HEIGHT * sizeof(BossClearFloorAffine));
 
-    affineRegs = strc170->ewramData12C;
-    for (var_r5 = 0; var_r5 < DISPLAY_HEIGHT; var_r5++, affineRegs++) {
+    affineRegs = strc170->dmaBuffer;
+    for (loopIndex = 0; loopIndex < DISPLAY_HEIGHT; loopIndex++, affineRegs++) {
         CpuCopy16(&affineSrc, affineRegs, sizeof(*affineRegs));
     }
-    strc170->ewramData130 = EwramMalloc(256 * sizeof(*strc170->ewramData130));
+    strc170->hblankTable = EwramHeap_Acquire(256 * sizeof(*strc170->hblankTable));
 
-    for (var_r5 = 0; var_r5 < 256; var_r5++) {
-        strc170->ewramData130[var_r5] = 0x100000 / (s32)((var_r5 * 0x10) + 0x400);
+    for (loopIndex = 0; loopIndex < 256; loopIndex++) {
+        strc170->hblankTable[loopIndex] = 0x100000 / (s32)((loopIndex * 0x10) + 0x400);
     }
-    for (var_r5 = 0; var_r5 < 16; var_r5++) {
-        gBgPalette[0x50 + var_r5] = sub_80C4C0C(0U);
+    for (loopIndex = 0; loopIndex < 16; loopIndex++) {
+        gBgPaletteShadow[0x50 + loopIndex] = PaletteFilter_MapColor(0U);
     }
-    gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
-    gBldRegs.bldCnt = 0x1D42;
-    gBldRegs.bldAlpha = BLDALPHA_BLEND(0x10, 0x10);
-    gBldRegs.bldY = 0;
-    strc170->unk14C = 0;
-    for (var_r5 = 0; var_r5 < 16; var_r5++) {
-        strc170->palette[var_r5] = 0;
+    gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
+    gBlendRegs.ctrlBits = 0x1D42;
+    gBlendRegs.alphaWeights = BLDALPHA_BLEND(0x10, 0x10);
+    gBlendRegs.fadeAmount = 0;
+    strc170->rampFrame = 0;
+    for (loopIndex = 0; loopIndex < 16; loopIndex++) {
+        strc170->floorPalette[loopIndex] = 0;
     }
 
     // TODO: Can this switch be matched without fallthrough?
-    switch (strc170->unk128) {
+    switch (strc170->introState) {
         case 0:
-            gCurTask->main = Task_170_80A2A9C;
+            gRunningTask->entryFn = OpeningRun_TaskWaitBeforeBlend;
             break;
         case 1:
             m4aMPlayAllStop();
-            m4aSongNumStart(MUS_INTRO);
+            m4aSongNumStart(BGM_INTRO);
         case 2: // FALLTHROUGH!
-            strc170->unk13C = 10;
-            gCurTask->main = Task_170_80A2A9C;
+            strc170->phaseTimer = 10;
+            gRunningTask->entryFn = OpeningRun_TaskWaitBeforeBlend;
             break;
         case 3:
-            strc170->unk13C = 0;
-            gCurTask->main = Task_170_80A2700;
+            strc170->phaseTimer = 0;
+            gRunningTask->entryFn = OpeningRun_TaskWaitStart;
             break;
         case 4:
-            gCurTask->main = Task_170_80A2A9C;
+            gRunningTask->entryFn = OpeningRun_TaskWaitBeforeBlend;
             break;
         case 5:
-            strc170->unk13C = 0;
-            gCurTask->main = Task_170_80A2700;
+            strc170->phaseTimer = 0;
+            gRunningTask->entryFn = OpeningRun_TaskWaitStart;
             break;
     }
 }
 
-void Task_170_80A2700(void)
+void OpeningRun_TaskWaitStart(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    s16 temp_r4;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    s16 unusedValue;
 
-    gDispCnt = 0x1641;
+    gDisplayControl = 0x1641;
 
-    if (sub_80A2DD8() == 0) {
-        sub_80A2978(strc170->unk13E);
-        sub_80A2A40(0);
-        sub_80A2D80();
-        sub_80A23A4();
-        if (strc170->unk13C > 0) {
-            strc170->unk13C -= 1;
+    if (OpeningRun_CheckSkip() == 0) {
+        OpeningRun_PositionRunners(strc170->runProgress);
+        OpeningRun_LoadFloorPalette(0);
+        OpeningRun_DisplayRunners();
+        OpeningRun_UpdateFloorAffine();
+        if (strc170->phaseTimer > 0) {
+            strc170->phaseTimer -= 1;
             return;
         }
-        strc170->unk13C = 0;
-        gCurTask->main = Task_170_80A2774;
+        strc170->phaseTimer = 0;
+        gRunningTask->entryFn = OpeningRun_TaskPaletteRamp;
     }
 }
 
-void Task_170_80A2774(void)
+void OpeningRun_TaskPaletteRamp(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    s16 temp_r0_2;
-    u16 temp_r0;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    s16 unusedSigned;
+    u16 unusedUnsigned;
 
-    if (sub_80A2DD8() == 0) {
-        sub_80A2978(strc170->unk13E >> 1);
-        sub_80A2A40(strc170->unk13C >> 3);
-        sub_80A2D80();
-        sub_80A23A4();
-        if (++strc170->unk13C <= 0x3F) {
-            if (strc170->unk13C > 0x20) {
-                strc170->unk13E = (u16)(strc170->unk13E + 1);
+    if (OpeningRun_CheckSkip() == 0) {
+        OpeningRun_PositionRunners(strc170->runProgress >> 1);
+        OpeningRun_LoadFloorPalette(strc170->phaseTimer >> 3);
+        OpeningRun_DisplayRunners();
+        OpeningRun_UpdateFloorAffine();
+        if (++strc170->phaseTimer <= 0x3F) {
+            if (strc170->phaseTimer > 0x20) {
+                strc170->runProgress = (u16)(strc170->runProgress + 1);
             }
         } else {
-            strc170->unk13E = (u16)(strc170->unk13E + 1);
-            sub_80A2A40(7);
-            gCurTask->main = Task_170_80A27EC;
+            strc170->runProgress = (u16)(strc170->runProgress + 1);
+            OpeningRun_LoadFloorPalette(7);
+            gRunningTask->entryFn = OpeningRun_TaskRunAndFadeOut;
         }
     }
 }
 
-void Task_170_80A27EC(void)
+void OpeningRun_TaskRunAndFadeOut(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
     s16 i;
 
-    strc170->unk14C = (strc170->unk14C + 1) & 0xFF;
+    strc170->rampFrame = (strc170->rampFrame + 1) & 0xFF;
 
-    if (sub_80A2DD8() == 0) {
-        sub_80A2978(strc170->unk13E >> 1);
-        strc170->unk13C += 1;
-        strc170->unk13E += 1;
-        if (strc170->unk14C == 0) {
-            for (i = 0; i < (s32)ARRAY_COUNT(strc170->palette); i++) {
-                strc170->palette[i] = 0;
+    if (OpeningRun_CheckSkip() == 0) {
+        OpeningRun_PositionRunners(strc170->runProgress >> 1);
+        strc170->phaseTimer += 1;
+        strc170->runProgress += 1;
+        if (strc170->rampFrame == 0) {
+            for (i = 0; i < (s32)ARRAY_COUNT(strc170->floorPalette); i++) {
+                strc170->floorPalette[i] = 0;
             }
         }
-        for (i = 0; i < (s32)ARRAY_COUNT(strc170->palette); i++) {
-            if (strc170->unk14C > (i * 4)) {
-                s16 chan = strc170->unk14C - (i * 4);
-                s16 mask = COLOR_MASK;
-                strc170->palette[i] = (chan > mask) ? mask : chan;
+        for (i = 0; i < (s32)ARRAY_COUNT(strc170->floorPalette); i++) {
+            if (strc170->rampFrame > (i * 4)) {
+                s16 chan = strc170->rampFrame - (i * 4);
+                s16 mask = CHANNEL_VALUE_MASK;
+                strc170->floorPalette[i] = (chan > mask) ? mask : chan;
             }
         }
 
-        for (i = 0; i < (s32)PALETTE_LEN_4BPP; i++) {
-            s32 color = COLOR_MASK & strc170->palette[i];
-            gBgPalette[0x50 + i] = sub_80C4C0C((color << R_SHIFT) | (color << G_SHIFT) | (color << B_SHIFT));
+        for (i = 0; i < (s32)PAL_BANK_COLORS; i++) {
+            s32 color = CHANNEL_VALUE_MASK & strc170->floorPalette[i];
+            gBgPaletteShadow[0x50 + i] = PaletteFilter_MapColor((color << COLOR_RED_SHIFT) | (color << COLOR_GREEN_SHIFT) | (color << COLOR_BLUE_SHIFT));
         }
-        gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
-        sub_80A2D80();
-        sub_80A23A4();
+        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
+        OpeningRun_DisplayRunners();
+        OpeningRun_UpdateFloorAffine();
 
-        if (strc170->unk14C == 0x95) {
+        if (strc170->rampFrame == 0x95) {
             m4aMPlayFadeOut(&gMPlayInfo_BGM, 5U);
             m4aMPlayFadeOut(&gMPlayInfo_SE1, 5U);
             m4aMPlayFadeOut(&gMPlayInfo_SE2, 5U);
             m4aMPlayFadeOut(&gMPlayInfo_SE3, 5U);
         }
 
-        if (strc170->unk14C > 0x9F) {
-            gBldRegs.bldCnt = 0xBF;
-            gBldRegs.bldAlpha = 0;
-            gBldRegs.bldY = 0x10;
-            gFlags &= ~4;
-            gCurTask->main = Task_170_80A2D34;
+        if (strc170->rampFrame > 0x9F) {
+            gBlendRegs.ctrlBits = 0xBF;
+            gBlendRegs.alphaWeights = 0;
+            gBlendRegs.fadeAmount = 0x10;
+            gCoreFlags &= ~4;
+            gRunningTask->entryFn = OpeningRun_TaskExit;
         }
     }
 }
 
 // TODO: Fake-match!
-void sub_80A2978(s16 param0)
+void OpeningRun_PositionRunners(s16 progress)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    Sprite *s = &strc170->spr0;
-    s32 temp_r1_3;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    s16 temp_r0_2;
-    s16 temp_r0_4;
-    s16 temp_r0_5;
-    s32 temp_r0_6;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &strc170->sprRunnerA;
+    s32 tailsX;
+    s32 halfProgress;
+    s32 combinedOffset;
+    s16 sonicScale;
+    s16 tailsScaleRaw;
+    s16 tailsScale;
+    s32 tailsXBase;
 
-    if (param0 < 256) {
+    if (progress < 256) {
 #ifndef NON_MATCHING
-        register s32 r0 asm("r0");
+        register s32 rowOffset asm("r0");
 #else
-        s32 r0;
+        s32 rowOffset;
 #endif
-        s16 *pUnk136 = &strc170->unk136;
-        r0 = ((param0 + 32) >> 4) - 4;
-        strc170->spr0.y = (u16)*pUnk136 - (r0);
-        strc170->tf50.y = strc170->spr0.y;
-        r0 = ((param0 >> 4) - 4);
+        s16 *pUnk136 = &strc170->horizonY;
+        rowOffset = ((progress + 32) >> 4) - 4;
+        strc170->sprRunnerA.y = (u16)*pUnk136 - (rowOffset);
+        strc170->tfRunnerA.y = strc170->sprRunnerA.y;
+        rowOffset = ((progress >> 4) - 4);
 
-        strc170->tf5C.y = strc170->spr28.y = *pUnk136 - r0;
-        temp_r2 = (param0 >> 1);
-        strc170->spr0.x = (temp_r2 + 0x82);
-        strc170->spr0.x += param0;
-        strc170->tf50.x = strc170->spr0.x;
-        temp_r2_2 = temp_r2 + param0;
-        temp_r0_2 = 0xE0 - temp_r2_2;
-        if (temp_r0_2 > 0) {
-            strc170->tf50.qScaleX = -temp_r0_2;
-            strc170->tf50.qScaleY = +temp_r0_2;
+        strc170->tfRunnerB.y = strc170->sprRunnerB.y = *pUnk136 - rowOffset;
+        halfProgress = (progress >> 1);
+        strc170->sprRunnerA.x = (halfProgress + 0x82);
+        strc170->sprRunnerA.x += progress;
+        strc170->tfRunnerA.x = strc170->sprRunnerA.x;
+        combinedOffset = halfProgress + progress;
+        sonicScale = 0xE0 - combinedOffset;
+        if (sonicScale > 0) {
+            strc170->tfRunnerA.qScaleX = -sonicScale;
+            strc170->tfRunnerA.qScaleY = +sonicScale;
         }
-        temp_r1_3 = (param0 * 2);
-        temp_r0_6 = (param0 >> 2);
-        temp_r0_6 -= 100;
-        temp_r1_3 -= temp_r0_6;
-        strc170->spr28.x = temp_r1_3;
-        strc170->tf5C.x = temp_r1_3;
-        temp_r0_4 = 0x100 - temp_r2_2;
-        temp_r0_5 = (s16)temp_r0_4;
-        if (temp_r0_5 > 0) {
-            strc170->tf5C.qScaleX = -temp_r0_5;
-            strc170->tf5C.qScaleY = +temp_r0_4;
+        tailsX = (progress * 2);
+        tailsXBase = (progress >> 2);
+        tailsXBase -= 100;
+        tailsX -= tailsXBase;
+        strc170->sprRunnerB.x = tailsX;
+        strc170->tfRunnerB.x = tailsX;
+        tailsScaleRaw = 0x100 - combinedOffset;
+        tailsScale = (s16)tailsScaleRaw;
+        if (tailsScale > 0) {
+            strc170->tfRunnerB.qScaleX = -tailsScale;
+            strc170->tfRunnerB.qScaleY = +tailsScaleRaw;
         }
     }
 }
 
-void sub_80A2A40(s16 palId)
+void OpeningRun_LoadFloorPalette(s16 palId)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    ColorRaw *palette;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    ColorBits *palette;
     s16 i;
 
     if (palId < 0) {
@@ -640,178 +640,178 @@ void sub_80A2A40(s16 palId)
         palId = 7;
     }
 
-    palette = &Palette_unknown_424[palId * (PALETTE_LEN_4BPP * sizeof(ColorRaw))];
+    palette = &kOpeningCharacterPalettes[palId * (PAL_BANK_COLORS * sizeof(ColorBits))];
     for (i = 0; i < 32; i++) {
-        s32 a = sub_80C4C0C(palette[i]);
-        gBgPalette[i] = a;
+        s32 a = PaletteFilter_MapColor(palette[i]);
+        gBgPaletteShadow[i] = a;
     }
-    gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
+    gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
 }
 
-void Task_170_80A2A9C(void)
+void OpeningRun_TaskWaitBeforeBlend(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    s16 temp_r0_3;
-    s32 temp_r0_2;
-    u16 temp_r0;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    s16 stateCopy;
+    s32 unusedValue;
+    u16 unusedWord;
 
-    gDispCnt = 0x1441;
-    gBldRegs.bldCnt = 0;
-    gBldRegs.bldAlpha = 0;
-    gBldRegs.bldY = 0;
-    strc170->unk13C -= 1;
-    if (sub_80A2DD8() == 0) {
-        sub_80A2D80();
-        sub_80A23A4();
-        if (strc170->unk13C <= 0) {
-            strc170->unk13C = 150;
-            temp_r0_3 = strc170->unk128;
-            if ((temp_r0_3 != 0) && ((s32)temp_r0_3 <= 3)) {
-                gDispCnt = 0x1541;
+    gDisplayControl = 0x1441;
+    gBlendRegs.ctrlBits = 0;
+    gBlendRegs.alphaWeights = 0;
+    gBlendRegs.fadeAmount = 0;
+    strc170->phaseTimer -= 1;
+    if (OpeningRun_CheckSkip() == 0) {
+        OpeningRun_DisplayRunners();
+        OpeningRun_UpdateFloorAffine();
+        if (strc170->phaseTimer <= 0) {
+            strc170->phaseTimer = 150;
+            stateCopy = strc170->introState;
+            if ((stateCopy != 0) && ((s32)stateCopy <= 3)) {
+                gDisplayControl = 0x1541;
             }
-            if (strc170->unk128 == 5) {
-                gDispCnt = 0x1541;
+            if (strc170->introState == 5) {
+                gDisplayControl = 0x1541;
             }
-            gBldRegs.bldCnt = 0x3F41;
-            gBldRegs.bldAlpha = 0x1000;
-            gBldRegs.bldY = 0;
-            gCurTask->main = Task_170_80A2B54;
+            gBlendRegs.ctrlBits = 0x3F41;
+            gBlendRegs.alphaWeights = 0x1000;
+            gBlendRegs.fadeAmount = 0;
+            gRunningTask->entryFn = OpeningRun_TaskCrossfade;
         }
     }
 }
 
-void Task_170_80A2B54(void)
+void OpeningRun_TaskCrossfade(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    s16 *var_r1;
-    s16 temp_r0;
-    s16 temp_r2_2;
-    s16 var_r0;
-    s32 temp_r2;
-    u16 unk13C = strc170->unk13C;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    s16 *unusedPtr;
+    s16 timerValue;
+    s16 fadeOutStep;
+    s16 fadeInStep;
+    s32 nextTimer;
+    u16 unk13C = strc170->phaseTimer;
 
-    temp_r2 = unk13C - 1;
-    temp_r0 = (s16)temp_r2;
-    strc170->unk13C = temp_r2;
-    if (temp_r0 > 0x8D) {
-        var_r0 = (0x96 - temp_r2) * 2;
-        gBldRegs.bldAlpha = ((0x10 - var_r0) << 8) | var_r0;
-    } else if (temp_r0 <= 8) {
-        temp_r2_2 = temp_r2 * 2;
-        gBldRegs.bldAlpha = (s16)(((0x10 - temp_r2_2) << 8) | temp_r2_2);
+    nextTimer = unk13C - 1;
+    timerValue = (s16)nextTimer;
+    strc170->phaseTimer = nextTimer;
+    if (timerValue > 0x8D) {
+        fadeInStep = (0x96 - nextTimer) * 2;
+        gBlendRegs.alphaWeights = ((0x10 - fadeInStep) << 8) | fadeInStep;
+    } else if (timerValue <= 8) {
+        fadeOutStep = nextTimer * 2;
+        gBlendRegs.alphaWeights = (s16)(((0x10 - fadeOutStep) << 8) | fadeOutStep);
     } else {
-        var_r0 = 0x10;
-        gBldRegs.bldAlpha = 0x10;
+        fadeInStep = 0x10;
+        gBlendRegs.alphaWeights = 0x10;
     }
 
-    if (sub_80A2DD8() == 0) {
-        sub_80A2D80();
-        sub_80A23A4();
-        if (strc170->unk13C <= 0) {
-            switch (strc170->unk128) {
+    if (OpeningRun_CheckSkip() == 0) {
+        OpeningRun_DisplayRunners();
+        OpeningRun_UpdateFloorAffine();
+        if (strc170->phaseTimer <= 0) {
+            switch (strc170->introState) {
                 case 0:
                     break;
                 case 1:
-                    strc170->unk13C = 10;
+                    strc170->phaseTimer = 10;
                     break;
                 case 2:
-                    strc170->unk13C = 0x78;
-                    gStageData.unk7 = 1;
+                    strc170->phaseTimer = 0x78;
+                    gStageData.openingSkippable = 1;
                     break;
                 case 3:
                 case 4:
                 case 5:
                 default:
-                    strc170->unk13C = 1;
+                    strc170->phaseTimer = 1;
                     break;
             }
-            gDispCnt = 0x1441;
-            gCurTask->main = Task_170_80A2C60;
+            gDisplayControl = 0x1441;
+            gRunningTask->entryFn = OpeningRun_TaskSpawnNextScene;
         }
     }
 }
 
-void Task_170_80A2C60(void)
+void OpeningRun_TaskSpawnNextScene(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
 
-    strc170->unk13C -= 1;
-    if (sub_80A2DD8() == 0) {
-        if (strc170->unk13C > 0) {
-            sub_80A2D80();
-            sub_80A23A4();
+    strc170->phaseTimer -= 1;
+    if (OpeningRun_CheckSkip() == 0) {
+        if (strc170->phaseTimer > 0) {
+            OpeningRun_DisplayRunners();
+            OpeningRun_UpdateFloorAffine();
             return;
         }
-        gBldRegs.bldCnt = 0xFF;
-        gBldRegs.bldAlpha = 0;
-        gBldRegs.bldY = 0x10;
+        gBlendRegs.ctrlBits = 0xFF;
+        gBlendRegs.alphaWeights = 0;
+        gBlendRegs.fadeAmount = 0x10;
         {
-            switch (strc170->unk128) {
+            switch (strc170->introState) {
                 case 0:
-                    CreateOpeningStrcA0(1);
+                    OpeningPan_Create(1);
                     break;
                 case 1:
-                    CreateOpeningStrcA0(0U);
+                    OpeningPan_Create(0U);
                     break;
                 case 2: {
-                    CreateOpeningStrc94_B();
+                    OpeningCast_Create();
                 } break;
                 case 4:
-                    CreateIntroEggmanCutscene(1);
+                    OpeningEggman_Create(1);
                     break;
             }
         }
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void TaskDestructor_GameIntro(Task *t)
+void OpeningRun_OnDestroy(TaskNode *t)
 {
-    Opening170 *strc170 = TASK_DATA(t);
-    EwramFree(strc170->ewramData12C);
-    EwramFree(strc170->ewramData130);
-    gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
+    OpeningRunState *strc170 = TASK_PAYLOAD(t);
+    EwramHeap_Release(strc170->dmaBuffer);
+    EwramHeap_Release(strc170->hblankTable);
+    gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
 }
 
-void Task_170_80A2D34(void)
+void OpeningRun_TaskExit(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
 
-    switch (strc170->unk128) {
+    switch (strc170->introState) {
         case 3:
-            sub_808ADF0(2U);
+            TitleScreen_Relaunch(2U);
             return;
         case 5:
-            gLoadedSaveGame.unk34 |= 1;
-            sub_8001E58();
-            WarpToMap(2, 0);
+            gLoadedSaveGame.progressFlags |= 1;
+            SaveGame_WriteIfChanged();
+            StageEntry_WarpToLevel(2, 0);
             return;
     }
 }
 
-void sub_80A2D80(void)
+void OpeningRun_DisplayRunners(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    Sprite *temp_r4;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *tailsSprite;
 
-    UpdateSpriteAnimation(&strc170->spr0);
-    TransformSprite(&strc170->spr0, &strc170->tf50);
-    DisplaySprite(&strc170->spr0);
-    temp_r4 = &strc170->spr28;
-    UpdateSpriteAnimation(temp_r4);
-    TransformSprite(temp_r4, &strc170->tf5C);
-    DisplaySprite(temp_r4);
+    SpriteAnim_Step(&strc170->sprRunnerA);
+    SpriteXform_Apply(&strc170->sprRunnerA, &strc170->tfRunnerA);
+    SpriteDraw_Emit(&strc170->sprRunnerA);
+    tailsSprite = &strc170->sprRunnerB;
+    SpriteAnim_Step(tailsSprite);
+    SpriteXform_Apply(tailsSprite, &strc170->tfRunnerB);
+    SpriteDraw_Emit(tailsSprite);
 }
 
-s16 sub_80A2DD8(void)
+s16 OpeningRun_CheckSkip(void)
 {
-    Opening170 *strc170 = TASK_DATA(gCurTask);
-    s16 temp_r0;
+    OpeningRunState *strc170 = TASK_PAYLOAD(gRunningTask);
+    s16 unusedValue;
 
-    if (gStageData.unk7 != 0) {
-        if ((strc170->unk128 != 0) && (strc170->unk128 < 4) && (gPressedKeys & START_BUTTON)) {
-            gFlags &= ~FLAGS_EXECUTE_HBLANK_COPY;
-            sub_808ADF0(2U);
+    if (gStageData.openingSkippable != 0) {
+        if ((strc170->introState != 0) && (strc170->introState < 4) && (gKeysDown & START_BUTTON)) {
+            gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
+            TitleScreen_Relaunch(2U);
             return 1;
         }
     }
@@ -819,1028 +819,1028 @@ s16 sub_80A2DD8(void)
     return 0;
 }
 
-void CreateOpeningStrcA0(u8 param0)
+void OpeningPan_Create(u8 param0)
 {
-    OpeningA0 *strcA0;
-    s32 sp4;
+    OpeningPanState *strcA0;
+    s32 unusedSlot;
 
-    gDispCnt = 0x1040;
-    strcA0 = TASK_DATA(TaskCreate(Task_A0_80A2FF4, sizeof(OpeningA0), 0x100U, 0U, TaskDestructor_A0_80A3E34));
-    strcA0->unk14 = 0x3000;
-    strcA0->unkC = 0x4000;
-    strcA0->unk18 = 0;
-    strcA0->unk1C = 0;
-    strcA0->unk1 = 2;
-    strcA0->unk4 = 0;
-    strcA0->unk0 = param0;
+    gDisplayControl = 0x1040;
+    strcA0 = TASK_PAYLOAD(Tasks_Spawn(OpeningPan_TaskInit, sizeof(OpeningPanState), 0x100U, 0U, OpeningPan_OnDestroy));
+    strcA0->qWindowTop = 0x3000;
+    strcA0->qWindowHeight = 0x4000;
+    strcA0->qScrollX = 0;
+    strcA0->qScrollY = 0;
+    strcA0->scrollSpeed = 2;
+    strcA0->delayFrames = 0;
+    strcA0->isNewGameIntro = param0;
     DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(0), 0x40);
-    gBgSprites_Unknown1[1] = 0;
-    gBgSprites_Unknown2[1][0] = 0;
-    gBgSprites_Unknown2[1][1] = 0;
-    gBgSprites_Unknown2[1][2] = 0xFF;
-    gBgSprites_Unknown2[1][3] = 0x40;
-    gBgSprites_Unknown1[2] = 0;
-    gBgSprites_Unknown2[2][0] = 0;
-    gBgSprites_Unknown2[2][1] = 0;
-    gBgSprites_Unknown2[2][2] = -1;
-    gBgSprites_Unknown2[2][3] = 0x40;
-    sub_80A2F0C(strcA0);
-    gBgPalette[0] = sub_80C4C0C(0U);
-    gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
+    gBgFillTiles[1] = 0;
+    gBgFillRects[1][0] = 0;
+    gBgFillRects[1][1] = 0;
+    gBgFillRects[1][2] = 0xFF;
+    gBgFillRects[1][3] = 0x40;
+    gBgFillTiles[2] = 0;
+    gBgFillRects[2][0] = 0;
+    gBgFillRects[2][1] = 0;
+    gBgFillRects[2][2] = -1;
+    gBgFillRects[2][3] = 0x40;
+    OpeningPan_InitBackgrounds(strcA0);
+    gBgPaletteShadow[0] = PaletteFilter_MapColor(0U);
+    gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
 }
 
-void sub_80A2F0C(OpeningA0 *strcA0)
+void OpeningPan_InitBackgrounds(OpeningPanState *strcA0)
 {
-    u16 *sp0;
+    u16 *unusedDispCntPtr;
 
-    gDispCnt |= 0x200;
-    gBgCntRegs[1] = 0xC81;
-    gBgScrollRegs[1][0] = 0;
-    gBgScrollRegs[1][1] = 0;
+    gDisplayControl |= 0x200;
+    gBgControlRegs[1] = 0xC81;
+    gBgScrollShadow[1][0] = 0;
+    gBgScrollShadow[1][1] = 0;
     {
-        Background *bg1 = &strcA0->bg60;
-        bg1->graphics.dest = BG_CHAR_ADDR(0);
-        bg1->graphics.anim = 0;
-        bg1->layoutVram = BG_SCREEN_ADDR(12);
-        bg1->unk18 = 0;
-        bg1->unk1A = 0;
-        bg1->tilemapId = TM_UNKNOWN_302;
-        bg1->unk1E = 0;
-        bg1->unk20 = 0;
-        bg1->unk22 = 0;
-        bg1->unk24 = 0;
-        bg1->targetTilesX = 0x20;
-        bg1->targetTilesY = 0x20;
+        BgLayerState *bg1 = &strcA0->bgLayerB;
+        bg1->tileGfx.dstAddr = BG_CHAR_ADDR(0);
+        bg1->tileGfx.animId = 0;
+        bg1->vramMap = BG_SCREEN_ADDR(12);
+        bg1->reserved18 = 0;
+        bg1->reserved1A = 0;
+        bg1->mapAssetId = TILEMAP_OPENING_BG1_B;
+        bg1->srcTileX = 0;
+        bg1->srcTileY = 0;
+        bg1->destTileX = 0;
+        bg1->destTileY = 0;
+        bg1->viewTilesX = 0x20;
+        bg1->viewTilesY = 0x20;
         bg1->paletteOffset = 0;
-        bg1->flags = 4 | BACKGROUND_FLAGS_BG_ID(1);
-        sp0 = &gDispCnt;
-        DrawBackground(bg1);
+        bg1->flags = 4 | BGLAYER_FLAGS_SLOT(1);
+        unusedDispCntPtr = &gDisplayControl;
+        BgLayer_RenderTilemap(bg1);
     }
 
-    gDispCnt |= 0x400;
-    gBgCntRegs[2] = 0x5888;
-    gBgScrollRegs[2][0] = 0;
-    gBgScrollRegs[2][1] = 0;
+    gDisplayControl |= 0x400;
+    gBgControlRegs[2] = 0x5888;
+    gBgScrollShadow[2][0] = 0;
+    gBgScrollShadow[2][1] = 0;
     {
-        Background *bg2 = &strcA0->bg20;
-        bg2->graphics.dest = BG_CHAR_ADDR(2);
-        bg2->graphics.anim = 0;
-        bg2->layoutVram = BG_SCREEN_ADDR(24);
-        bg2->unk18 = 0;
-        bg2->unk1A = 0;
-        bg2->tilemapId = TM_UNKNOWN_301;
-        bg2->unk1E = 0;
-        bg2->unk20 = 0;
-        bg2->unk22 = 0;
-        bg2->unk24 = 0;
-        bg2->targetTilesX = 0x20;
-        bg2->targetTilesY = 0x20;
+        BgLayerState *bg2 = &strcA0->bgLayerA;
+        bg2->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+        bg2->tileGfx.animId = 0;
+        bg2->vramMap = BG_SCREEN_ADDR(24);
+        bg2->reserved18 = 0;
+        bg2->reserved1A = 0;
+        bg2->mapAssetId = TILEMAP_OPENING_BG2_B;
+        bg2->srcTileX = 0;
+        bg2->srcTileY = 0;
+        bg2->destTileX = 0;
+        bg2->destTileY = 0;
+        bg2->viewTilesX = 0x20;
+        bg2->viewTilesY = 0x20;
         bg2->paletteOffset = 0;
-        bg2->flags = 4 | BACKGROUND_FLAGS_BG_ID(2);
-        DrawBackground(bg2);
+        bg2->flags = 4 | BGLAYER_FLAGS_SLOT(2);
+        BgLayer_RenderTilemap(bg2);
     }
 }
 
-void Task_A0_80A2FF4(void)
+void OpeningPan_TaskInit(void)
 {
-    OpeningA0 *strcA0 = TASK_DATA(gCurTask);
-    gBldRegs.bldCnt = 0x3FFF;
-    gDispCnt |= 0x6000;
-    gWinRegs[WINREG_WIN0H] = 0xFF;
-    gWinRegs[WINREG_WIN1H] = 0xFF;
-    gWinRegs[WINREG_WIN1V] = 0xFF;
-    gWinRegs[WINREG_WININ] = 0x3117;
-    gWinRegs[WINREG_WINOUT] = 0;
-    gBldRegs.bldY = 0x10;
-    strcA0->unk6 = 0x1000;
-    strcA0->unk8 = 1;
-    gWinRegs[WINREG_WIN0V] = (((s32)strcA0->unk14 >> 8) * WIN_RANGE(1, 1)) + ((s32)strcA0->unkC >> 8);
-    gBldRegs.bldAlpha = 0x1F;
-    gBldRegs.bldY = 0x10;
-    gCurTask->main = Task_A0_80A3074;
+    OpeningPanState *strcA0 = TASK_PAYLOAD(gRunningTask);
+    gBlendRegs.ctrlBits = 0x3FFF;
+    gDisplayControl |= 0x6000;
+    gWindowRegs[WINREG_WIN0H] = 0xFF;
+    gWindowRegs[WINREG_WIN1H] = 0xFF;
+    gWindowRegs[WINREG_WIN1V] = 0xFF;
+    gWindowRegs[WINREG_WININ] = 0x3117;
+    gWindowRegs[WINREG_WINOUT] = 0;
+    gBlendRegs.fadeAmount = 0x10;
+    strcA0->reserved6 = 0x1000;
+    strcA0->reserved8 = 1;
+    gWindowRegs[WINREG_WIN0V] = (((s32)strcA0->qWindowTop >> 8) * WIN_RANGE(1, 1)) + ((s32)strcA0->qWindowHeight >> 8);
+    gBlendRegs.alphaWeights = 0x1F;
+    gBlendRegs.fadeAmount = 0x10;
+    gRunningTask->entryFn = OpeningPan_TaskScroll;
 }
 
-void Task_A0_80A3074(void)
+void OpeningPan_TaskScroll(void)
 {
-    OpeningA0 *strcA0 = TASK_DATA(gCurTask);
-    s32 temp_r0_3;
-    s32 temp_r1;
-    s32 var_r4;
-    u16 temp_r0;
-    u16 temp_r0_2;
+    OpeningPanState *strcA0 = TASK_PAYLOAD(gRunningTask);
+    s32 qScrollXNext;
+    s32 qScrollX;
+    s32 doneFlag;
+    u16 unusedA;
+    u16 unusedB;
 
-    var_r4 = 0;
-    if ((strcA0->unk4 > 4U) || (++strcA0->unk4 > 4U)) {
-        temp_r1 = strcA0->unk18;
-        if (temp_r1 <= 0x4FFF) {
-            temp_r0_3 = temp_r1 + (strcA0->unk1 << 8);
-            strcA0->unk18 = temp_r0_3;
-            if (temp_r0_3 > 0x4FFF) {
-                strcA0->unk18 = 0x5000;
-                var_r4 += 1;
+    doneFlag = 0;
+    if ((strcA0->delayFrames > 4U) || (++strcA0->delayFrames > 4U)) {
+        qScrollX = strcA0->qScrollX;
+        if (qScrollX <= 0x4FFF) {
+            qScrollXNext = qScrollX + (strcA0->scrollSpeed << 8);
+            strcA0->qScrollX = qScrollXNext;
+            if (qScrollXNext > 0x4FFF) {
+                strcA0->qScrollX = 0x5000;
+                doneFlag += 1;
             }
         }
     }
-    gWinRegs[WINREG_WIN0V] = (((s32)strcA0->unk14 >> 8) * WIN_RANGE(1, 1)) + ((s32)strcA0->unkC >> 8);
-    gBgScrollRegs[2][0] = (s16)((s32)strcA0->unk18 >> 8);
-    gBgScrollRegs[2][1] = (s16)((s32)strcA0->unk1C >> 8);
-    if (var_r4 != 0) {
-        if (strcA0->unk0 == 0) {
-            CreateGameIntroState(2U);
+    gWindowRegs[WINREG_WIN0V] = (((s32)strcA0->qWindowTop >> 8) * WIN_RANGE(1, 1)) + ((s32)strcA0->qWindowHeight >> 8);
+    gBgScrollShadow[2][0] = (s16)((s32)strcA0->qScrollX >> 8);
+    gBgScrollShadow[2][1] = (s16)((s32)strcA0->qScrollY >> 8);
+    if (doneFlag != 0) {
+        if (strcA0->isNewGameIntro == 0) {
+            OpeningRun_Create(2U);
         } else {
-            CreateGameIntroState(4U);
+            OpeningRun_Create(4U);
         }
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void CreateIntroEggmanCutscene(u8 param0)
+void OpeningEggman_Create(u8 param0)
 {
-    OpeningEggman *opEggman;
+    OpeningEggmanState *opEggman;
     // TODO: Can we match mask1 and the DispCnt part more cleanly?
     u32 mask1; // NOTE: For matching
-    u16 *pDispCnt = &gDispCnt;
+    u16 *pDispCnt = &gDisplayControl;
     u32 dispCnt = 0x7140;
     *pDispCnt = dispCnt;
 
-    opEggman = TASK_DATA(TaskCreate(Task_OpEggman_80A3444, sizeof(OpeningEggman), 0x100U, 0U, TaskDestructor_OpEggman_80A3E38));
-    opEggman->initArg0 = param0;
-    opEggman->unk10 = 0x4000;
-    opEggman->unk8 = 0x2000;
-    opEggman->bg2ScrollX = 0;
-    opEggman->bg2ScrollY = 0xFFFF9C00;
-    opEggman->unk24 = 0xE600;
-    opEggman->unk28 = 0x8200;
-    opEggman->unk1C = 0xB400;
-    opEggman->unk20 = 0xA000;
+    opEggman = TASK_PAYLOAD(Tasks_Spawn(OpeningEggman_TaskOpenWindow, sizeof(OpeningEggmanState), 0x100U, 0U, OpeningEggman_OnDestroy));
+    opEggman->startMode = param0;
+    opEggman->qWindowTop = 0x4000;
+    opEggman->qWindowHeight = 0x2000;
+    opEggman->qBgScrollX = 0;
+    opEggman->qBgScrollY = 0xFFFF9C00;
+    opEggman->qNameTagX = 0xE600;
+    opEggman->qNameTagY = 0x8200;
+    opEggman->qHandX = 0xB400;
+    opEggman->qHandY = 0xA000;
     mask1 = 1;
-    opEggman->unk1 = 1;
-    opEggman->unk6 = 0;
-    opEggman->unk4 = 0;
-    opEggman->unk2 = 0;
+    opEggman->speed = 1;
+    opEggman->phaseSetupDone = 0;
+    opEggman->qFadeY = 0;
+    opEggman->frameCounter = 0;
     DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(0), 0x40);
-    gBgSprites_Unknown1[1] = 0;
-    gBgSprites_Unknown2[1][0] = 0;
-    gBgSprites_Unknown2[1][1] = 0;
-    gBgSprites_Unknown2[1][2] = -1;
-    gBgSprites_Unknown2[1][3] = 0x40;
-    gBgSprites_Unknown1[2] = 0;
-    gBgSprites_Unknown2[2][0] = 0;
-    gBgSprites_Unknown2[2][1] = 0;
-    gBgSprites_Unknown2[2][2] = -1;
-    gBgSprites_Unknown2[2][3] = 0x40;
-    sub_80A3354(opEggman);
-    gWinRegs[WINREG_WIN0V] = (I(opEggman->unk10) * WIN_RANGE(1, 1)) + I(opEggman->unk8);
-    if (opEggman->initArg0 != 0) {
-        gBgPalette[0] = sub_80C4C0C(0);
+    gBgFillTiles[1] = 0;
+    gBgFillRects[1][0] = 0;
+    gBgFillRects[1][1] = 0;
+    gBgFillRects[1][2] = -1;
+    gBgFillRects[1][3] = 0x40;
+    gBgFillTiles[2] = 0;
+    gBgFillRects[2][0] = 0;
+    gBgFillRects[2][1] = 0;
+    gBgFillRects[2][2] = -1;
+    gBgFillRects[2][3] = 0x40;
+    OpeningEggman_InitBackgrounds(opEggman);
+    gWindowRegs[WINREG_WIN0V] = (I(opEggman->qWindowTop) * WIN_RANGE(1, 1)) + I(opEggman->qWindowHeight);
+    if (opEggman->startMode != 0) {
+        gBgPaletteShadow[0] = PaletteFilter_MapColor(0);
     } else {
-        gBgPalette[0] = sub_80C4C0C(0xFFFF);
+        gBgPaletteShadow[0] = PaletteFilter_MapColor(0xFFFF);
     }
-    gFlags |= mask1;
+    gCoreFlags |= mask1;
 }
 
-void sub_80A3228(OpeningEggman *opEggman)
+void OpeningEggman_InitSprites(OpeningEggmanState *opEggman)
 {
-    s32 temp_r2_2;
-    s32 var_r3_2;
-    u16 var_r3;
-    u8 *var_r7;
-    u8 temp_r4;
-    u8 var_r5;
-    u8 var_r5_2;
-    void *temp_r2_3;
+    s32 unusedA;
+    s32 unusedB;
+    u16 unusedWord;
+    u8 *vramCursor;
+    u8 unusedByteA;
+    u8 spriteIndex;
+    u8 unusedByteB;
+    void *unusedPtr;
 
-    var_r5 = 0;
-    var_r7 = OBJ_VRAM0;
+    spriteIndex = 0;
+    vramCursor = OBJ_VRAM0;
     {
-        Sprite *s = &opEggman->sprAC;
-        s->tiles = var_r7;
-        var_r7 += (sTileInfoOpeningEggman->numTiles << 5);
-        s->anim = sTileInfoOpeningEggman->anim;
-        s->variant = sTileInfoOpeningEggman->variant;
-        s->prevVariant = 0xFF;
-        s->x = (s16)((s32)opEggman->unk24 >> 8);
-        s->y = (s16)((s32)opEggman->unk28 >> 8);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &opEggman->sprMain;
+        s->tiles = vramCursor;
+        vramCursor += (kOpeningEggmanTileLoads->tileCount << 5);
+        s->animId = kOpeningEggmanTileLoads->animId;
+        s->variant = kOpeningEggmanTileLoads->variant;
+        s->lastVariantId = 0xFF;
+        s->x = (s16)((s32)opEggman->qNameTagX >> 8);
+        s->y = (s16)((s32)opEggman->qNameTagY >> 8);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
-    for (var_r5 = 0; var_r5 < 2; var_r5++) {
-        Sprite *s = &opEggman->spritesD4[var_r5];
-        s->tiles = var_r7;
-        var_r7 += (sTileInfoOpeningEggman[var_r5 + 1].numTiles) << 5;
-        s->anim = sTileInfoOpeningEggman[var_r5 + 1].anim;
-        s->variant = sTileInfoOpeningEggman[var_r5 + 1].variant;
-        s->prevVariant = -1;
-        s->x = I(opEggman->unk1C);
-        s->y = I(opEggman->unk20);
-        s->oamFlags = 0x40;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+    for (spriteIndex = 0; spriteIndex < 2; spriteIndex++) {
+        SpriteInstance *s = &opEggman->sprPairA[spriteIndex];
+        s->tiles = vramCursor;
+        vramCursor += (kOpeningEggmanTileLoads[spriteIndex + 1].tileCount) << 5;
+        s->animId = kOpeningEggmanTileLoads[spriteIndex + 1].animId;
+        s->variant = kOpeningEggmanTileLoads[spriteIndex + 1].variant;
+        s->lastVariantId = -1;
+        s->x = I(opEggman->qHandX);
+        s->y = I(opEggman->qHandY);
+        s->oamOrderBits = 0x40;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
-    for (var_r5 = 0; var_r5 < 2; var_r5++) {
-        Sprite *s = &opEggman->sprites124[var_r5];
-        s->tiles = var_r7;
-        var_r7 += sTileInfoOpeningEggman[var_r5 + 3].numTiles << 5;
-        s->anim = sTileInfoOpeningEggman[var_r5 + 3].anim;
-        s->variant = sTileInfoOpeningEggman[var_r5 + 3].variant;
-        s->prevVariant = -1;
-        s->x = I(opEggman->unk1C);
-        s->y = I(opEggman->unk20);
-        s->oamFlags = 0x40;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+    for (spriteIndex = 0; spriteIndex < 2; spriteIndex++) {
+        SpriteInstance *s = &opEggman->sprPairB[spriteIndex];
+        s->tiles = vramCursor;
+        vramCursor += kOpeningEggmanTileLoads[spriteIndex + 3].tileCount << 5;
+        s->animId = kOpeningEggmanTileLoads[spriteIndex + 3].animId;
+        s->variant = kOpeningEggmanTileLoads[spriteIndex + 3].variant;
+        s->lastVariantId = -1;
+        s->x = I(opEggman->qHandX);
+        s->y = I(opEggman->qHandY);
+        s->oamOrderBits = 0x40;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 }
 
-void sub_80A3354(OpeningEggman *opEggman)
+void OpeningEggman_InitBackgrounds(OpeningEggmanState *opEggman)
 {
-    gDispCnt |= DISPCNT_BG2_ON;
-    gBgCntRegs[2] = 0x5888;
-    gBgScrollRegs[2][0] = I(opEggman->bg2ScrollX);
-    gBgScrollRegs[2][1] = I(opEggman->bg2ScrollY);
+    gDisplayControl |= DISPCNT_BG2_ON;
+    gBgControlRegs[2] = 0x5888;
+    gBgScrollShadow[2][0] = I(opEggman->qBgScrollX);
+    gBgScrollShadow[2][1] = I(opEggman->qBgScrollY);
     {
-        Background *bg2 = &opEggman->bg2C;
-        bg2->graphics.dest = BG_CHAR_ADDR(2);
-        bg2->graphics.anim = 0;
-        bg2->layoutVram = BG_SCREEN_ADDR(24);
-        bg2->unk18 = 0;
-        bg2->unk1A = 0;
-        bg2->tilemapId = TM_UNKNOWN_300;
-        bg2->unk1E = 0;
-        bg2->unk20 = 0;
-        bg2->unk22 = 0;
-        bg2->unk24 = 0;
-        bg2->targetTilesX = 0x20;
-        bg2->targetTilesY = 0x20;
+        BgLayerState *bg2 = &opEggman->bgLayerA;
+        bg2->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+        bg2->tileGfx.animId = 0;
+        bg2->vramMap = BG_SCREEN_ADDR(24);
+        bg2->reserved18 = 0;
+        bg2->reserved1A = 0;
+        bg2->mapAssetId = TILEMAP_OPENING_BG2_A;
+        bg2->srcTileX = 0;
+        bg2->srcTileY = 0;
+        bg2->destTileX = 0;
+        bg2->destTileY = 0;
+        bg2->viewTilesX = 0x20;
+        bg2->viewTilesY = 0x20;
         bg2->paletteOffset = 0;
-        bg2->flags = BACKGROUND_FLAG_4 | BACKGROUND_FLAGS_BG_ID(2);
-        DrawBackground(&opEggman->bg2C);
+        bg2->flags = BGLAYER_FLAG_AFFINE_HINT | BGLAYER_FLAGS_SLOT(2);
+        BgLayer_RenderTilemap(&opEggman->bgLayerA);
     }
 
-    gDispCnt |= DISPCNT_BG1_ON;
-    gBgCntRegs[1] = 0x681;
-    gBgScrollRegs[1][0] = 0;
-    gBgScrollRegs[1][1] = 0;
+    gDisplayControl |= DISPCNT_BG1_ON;
+    gBgControlRegs[1] = 0x681;
+    gBgScrollShadow[1][0] = 0;
+    gBgScrollShadow[1][1] = 0;
     {
-        Background *bg1 = &opEggman->bg6C;
-        bg1->graphics.dest = BG_CHAR_ADDR(0);
-        bg1->graphics.anim = 0;
-        bg1->layoutVram = BG_SCREEN_ADDR(6);
-        bg1->unk18 = 0;
-        bg1->unk1A = 0;
-        bg1->tilemapId = TM_UNKNOWN_299;
-        bg1->unk1E = 0;
-        bg1->unk20 = 0;
-        bg1->unk22 = 0;
-        bg1->unk24 = 0;
-        bg1->targetTilesX = 0x20;
-        bg1->targetTilesY = 0x20;
+        BgLayerState *bg1 = &opEggman->bgLayerB;
+        bg1->tileGfx.dstAddr = BG_CHAR_ADDR(0);
+        bg1->tileGfx.animId = 0;
+        bg1->vramMap = BG_SCREEN_ADDR(6);
+        bg1->reserved18 = 0;
+        bg1->reserved1A = 0;
+        bg1->mapAssetId = TILEMAP_OPENING_BG1_A;
+        bg1->srcTileX = 0;
+        bg1->srcTileY = 0;
+        bg1->destTileX = 0;
+        bg1->destTileY = 0;
+        bg1->viewTilesX = 0x20;
+        bg1->viewTilesY = 0x20;
         bg1->paletteOffset = 0;
-        bg1->flags = BACKGROUND_FLAG_4 | BACKGROUND_FLAGS_BG_ID(1);
-        DrawBackground(bg1);
+        bg1->flags = BGLAYER_FLAG_AFFINE_HINT | BGLAYER_FLAGS_SLOT(1);
+        BgLayer_RenderTilemap(bg1);
     }
 }
 
-void Task_OpEggman_80A3444(void)
+void OpeningEggman_TaskOpenWindow(void)
 {
-    OpeningEggman *opEggman = TASK_DATA(gCurTask);
-    u8 var_r6 = 0;
-    if (opEggman->unk6 == 0) {
-        gBldRegs.bldCnt = 0xC2;
-        gDispCnt |= 0x6000;
-        gWinRegs[WINREG_WIN0H] = 0xFF;
-        gWinRegs[WINREG_WIN1H] = 0xFF;
-        gWinRegs[WINREG_WIN1V] = 0xFF;
-        gWinRegs[WINREG_WININ] = 0x1137;
-        gWinRegs[WINREG_WINOUT] = 0;
-        gBldRegs.bldY = 0x10;
-        opEggman->unk4 = 0x1000;
-        opEggman->unk6 = 1;
-        sub_80A3228(opEggman);
-        gDispCnt &= 0xFEFF;
+    OpeningEggmanState *opEggman = TASK_PAYLOAD(gRunningTask);
+    u8 doneCount = 0;
+    if (opEggman->phaseSetupDone == 0) {
+        gBlendRegs.ctrlBits = 0xC2;
+        gDisplayControl |= 0x6000;
+        gWindowRegs[WINREG_WIN0H] = 0xFF;
+        gWindowRegs[WINREG_WIN1H] = 0xFF;
+        gWindowRegs[WINREG_WIN1V] = 0xFF;
+        gWindowRegs[WINREG_WININ] = 0x1137;
+        gWindowRegs[WINREG_WINOUT] = 0;
+        gBlendRegs.fadeAmount = 0x10;
+        opEggman->qFadeY = 0x1000;
+        opEggman->phaseSetupDone = 1;
+        OpeningEggman_InitSprites(opEggman);
+        gDisplayControl &= 0xFEFF;
     }
 
-    if (opEggman->unk10 >= 0x3000) {
-        opEggman->unk10 -= Q(1);
-        if (opEggman->unk10 <= 0x3000) {
-            opEggman->unk10 = 0x3000;
-            var_r6 += 1;
+    if (opEggman->qWindowTop >= 0x3000) {
+        opEggman->qWindowTop -= Q(1);
+        if (opEggman->qWindowTop <= 0x3000) {
+            opEggman->qWindowTop = 0x3000;
+            doneCount += 1;
         }
     }
 
-    if (opEggman->unk8 <= 0x4000) {
-        opEggman->unk8 += 0x200;
-        if (opEggman->unk8 >= 0x4000) {
-            opEggman->unk8 = 0x4000;
-            var_r6 += 1;
+    if (opEggman->qWindowHeight <= 0x4000) {
+        opEggman->qWindowHeight += 0x200;
+        if (opEggman->qWindowHeight >= 0x4000) {
+            opEggman->qWindowHeight = 0x4000;
+            doneCount += 1;
         }
     }
-    if (gBldRegs.bldY != 0) {
-        gBldRegs.bldY = (u16)((u16)opEggman->unk4 >> 8);
-        opEggman->unk4 -= Q(1);
+    if (gBlendRegs.fadeAmount != 0) {
+        gBlendRegs.fadeAmount = (u16)((u16)opEggman->qFadeY >> 8);
+        opEggman->qFadeY -= Q(1);
     } else {
-        var_r6 += 1;
+        doneCount += 1;
     }
-    gWinRegs[WINREG_WIN0V] = (I(opEggman->unk10) * WIN_RANGE(1, 1)) + I(opEggman->unk8);
-    if (var_r6 == 3) {
-        gBldRegs.bldCnt = 0xF0;
-        gWinRegs[WINREG_WININ] = 0x3017;
-        gBldRegs.bldAlpha = 0x1F;
-        gBldRegs.bldY = 0;
-        opEggman->unk6 = 0;
-        opEggman->unk4 = 0;
-        gCurTask->main = Task_OpEggman_80A3564;
+    gWindowRegs[WINREG_WIN0V] = (I(opEggman->qWindowTop) * WIN_RANGE(1, 1)) + I(opEggman->qWindowHeight);
+    if (doneCount == 3) {
+        gBlendRegs.ctrlBits = 0xF0;
+        gWindowRegs[WINREG_WININ] = 0x3017;
+        gBlendRegs.alphaWeights = 0x1F;
+        gBlendRegs.fadeAmount = 0;
+        opEggman->phaseSetupDone = 0;
+        opEggman->qFadeY = 0;
+        gRunningTask->entryFn = OpeningEggman_TaskScrollBackdrop;
     }
 }
 
-void Task_OpEggman_80A3564(void)
+void OpeningEggman_TaskScrollBackdrop(void)
 {
-    OpeningEggman *opEggman = TASK_DATA(gCurTask);
-    u16 temp_r0;
-    u16 temp_r0_2;
+    OpeningEggmanState *opEggman = TASK_PAYLOAD(gRunningTask);
+    u16 unusedA;
+    u16 unusedB;
 
-    sub_80A3E3C(opEggman);
-    if (gBldRegs.bldY < 0x10) {
-        opEggman->unk4 += 0x80;
-        gBldRegs.bldY = I(opEggman->unk4);
+    OpeningEggman_ScrollBackdrop(opEggman);
+    if (gBlendRegs.fadeAmount < 0x10) {
+        opEggman->qFadeY += 0x80;
+        gBlendRegs.fadeAmount = I(opEggman->qFadeY);
     } else {
-        gBgPalette[0] = sub_80C4C0C(0U);
-        gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
+        gBgPaletteShadow[0] = PaletteFilter_MapColor(0U);
+        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
     }
-    opEggman->unk2 += 1;
-    if (opEggman->unk2 > 150) {
-        opEggman->unk4 = 0x1000;
-        opEggman->unk2 = 0;
-        gBldRegs.bldCnt = 0xD0;
-        gWinRegs[WINREG_WININ] = 0x3017;
-        gBldRegs.bldAlpha = 0x1F;
-        gBldRegs.bldY = 0x10;
-        opEggman->unk6 = 0;
-        opEggman->unk4 = 0x1000;
-        gBgPalette[0] = sub_80C4C0C(0U);
-        gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
-        gCurTask->main = Task_OpEggman_80A3664;
+    opEggman->frameCounter += 1;
+    if (opEggman->frameCounter > 150) {
+        opEggman->qFadeY = 0x1000;
+        opEggman->frameCounter = 0;
+        gBlendRegs.ctrlBits = 0xD0;
+        gWindowRegs[WINREG_WININ] = 0x3017;
+        gBlendRegs.alphaWeights = 0x1F;
+        gBlendRegs.fadeAmount = 0x10;
+        opEggman->phaseSetupDone = 0;
+        opEggman->qFadeY = 0x1000;
+        gBgPaletteShadow[0] = PaletteFilter_MapColor(0U);
+        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
+        gRunningTask->entryFn = OpeningEggman_TaskShowNameTag;
         return;
     }
-    gWinRegs[WINREG_WIN0V] = (I(opEggman->unk10) * WIN_RANGE(1, 1)) + I(opEggman->unk8);
-    gBgScrollRegs[2][0] = I(opEggman->bg2ScrollX);
-    gBgScrollRegs[2][1] = I(opEggman->bg2ScrollY);
+    gWindowRegs[WINREG_WIN0V] = (I(opEggman->qWindowTop) * WIN_RANGE(1, 1)) + I(opEggman->qWindowHeight);
+    gBgScrollShadow[2][0] = I(opEggman->qBgScrollX);
+    gBgScrollShadow[2][1] = I(opEggman->qBgScrollY);
 
-    if ((opEggman->initArg0 == 0) && (gPressedKeys & START_BUTTON)) {
-        sub_808ADF0(2U);
+    if ((opEggman->startMode == 0) && (gKeysDown & START_BUTTON)) {
+        TitleScreen_Relaunch(2U);
     }
 }
 
-void Task_OpEggman_80A3664(void)
+void OpeningEggman_TaskShowNameTag(void)
 {
-    OpeningEggman *opEggman = TASK_DATA(gCurTask);
-    u16 temp_r0;
-    u16 temp_r0_2;
-    u16 temp_r1;
+    OpeningEggmanState *opEggman = TASK_PAYLOAD(gRunningTask);
+    u16 unusedA;
+    u16 unusedB;
+    u16 bldYValue;
 
-    if (opEggman->initArg0 == 0) {
-        sub_80A3E90(opEggman);
+    if (opEggman->startMode == 0) {
+        OpeningEggman_DisplayNameTag(opEggman);
     }
-    temp_r1 = gBldRegs.bldY;
-    if (temp_r1 == 0) {
-        gBldRegs.bldY = temp_r1;
-        opEggman->unk2 += 1;
-        if (opEggman->unk2 > 60) {
-            opEggman->unk2 = temp_r1;
-            opEggman->unk4 = temp_r1;
-            gCurTask->main = Task_OpEggman_80A3710;
+    bldYValue = gBlendRegs.fadeAmount;
+    if (bldYValue == 0) {
+        gBlendRegs.fadeAmount = bldYValue;
+        opEggman->frameCounter += 1;
+        if (opEggman->frameCounter > 60) {
+            opEggman->frameCounter = bldYValue;
+            opEggman->qFadeY = bldYValue;
+            gRunningTask->entryFn = OpeningEggman_TaskFadeOut;
             return;
         }
     } else {
-        opEggman->unk4 -= Q(1);
-        gBldRegs.bldY = I(opEggman->unk4);
+        opEggman->qFadeY -= Q(1);
+        gBlendRegs.fadeAmount = I(opEggman->qFadeY);
     }
 
-    gWinRegs[WINREG_WIN0V] = (I(opEggman->unk10) * WIN_RANGE(1, 1)) + I(opEggman->unk8);
-    gBgScrollRegs[2][0] = I(opEggman->bg2ScrollX);
-    gBgScrollRegs[2][1] = I(opEggman->bg2ScrollY);
-    if ((opEggman->initArg0 == 0) && (gPressedKeys & START_BUTTON)) {
-        sub_808ADF0(2U);
+    gWindowRegs[WINREG_WIN0V] = (I(opEggman->qWindowTop) * WIN_RANGE(1, 1)) + I(opEggman->qWindowHeight);
+    gBgScrollShadow[2][0] = I(opEggman->qBgScrollX);
+    gBgScrollShadow[2][1] = I(opEggman->qBgScrollY);
+    if ((opEggman->startMode == 0) && (gKeysDown & START_BUTTON)) {
+        TitleScreen_Relaunch(2U);
     }
 }
 
-void Task_OpEggman_80A3710(void)
+void OpeningEggman_TaskFadeOut(void)
 {
-    OpeningEggman *opEggman = TASK_DATA(gCurTask);
+    OpeningEggmanState *opEggman = TASK_PAYLOAD(gRunningTask);
 
-    if (opEggman->initArg0 == 0) {
-        sub_80A3E90(opEggman);
+    if (opEggman->startMode == 0) {
+        OpeningEggman_DisplayNameTag(opEggman);
     }
-    if (gBldRegs.bldY >= 0x10) {
-        gBldRegs.bldY = 0x10;
-        gWinRegs[WINREG_WININ] = 0x2017;
-        opEggman->unk2 = 0;
-        gCurTask->main = Task_OpEggman_80A37B8;
+    if (gBlendRegs.fadeAmount >= 0x10) {
+        gBlendRegs.fadeAmount = 0x10;
+        gWindowRegs[WINREG_WININ] = 0x2017;
+        opEggman->frameCounter = 0;
+        gRunningTask->entryFn = OpeningEggman_TaskRaiseHand;
         return;
     }
-    opEggman->unk4 += 0x100;
-    gBldRegs.bldY = I(opEggman->unk4);
-    gWinRegs[WINREG_WIN0V] = (I(opEggman->unk10) * WIN_RANGE(1, 1)) + I(opEggman->unk8);
-    gBgScrollRegs[2][0] = I(opEggman->bg2ScrollX);
-    gBgScrollRegs[2][1] = I(opEggman->bg2ScrollY);
-    if ((opEggman->initArg0 == 0) && (gPressedKeys & START_BUTTON)) {
-        sub_808ADF0(2U);
+    opEggman->qFadeY += 0x100;
+    gBlendRegs.fadeAmount = I(opEggman->qFadeY);
+    gWindowRegs[WINREG_WIN0V] = (I(opEggman->qWindowTop) * WIN_RANGE(1, 1)) + I(opEggman->qWindowHeight);
+    gBgScrollShadow[2][0] = I(opEggman->qBgScrollX);
+    gBgScrollShadow[2][1] = I(opEggman->qBgScrollY);
+    if ((opEggman->startMode == 0) && (gKeysDown & START_BUTTON)) {
+        TitleScreen_Relaunch(2U);
     }
 }
 
-void Task_OpEggman_80A37B8(void)
+void OpeningEggman_TaskRaiseHand(void)
 {
-    OpeningEggman *opEggman = TASK_DATA(gCurTask);
+    OpeningEggmanState *opEggman = TASK_PAYLOAD(gRunningTask);
 
-    sub_80A3EAC(opEggman);
-    if (sub_80A3E60(opEggman) == 1) {
-        opEggman->unk2 += 1;
-        if (opEggman->unk2 > 60) {
-            opEggman->unk2 = 0;
-            gCurTask->main = Task_OpEggman_80A3844;
+    OpeningEggman_DisplayHand(opEggman);
+    if (OpeningEggman_RaiseHand(opEggman) == 1) {
+        opEggman->frameCounter += 1;
+        if (opEggman->frameCounter > 60) {
+            opEggman->frameCounter = 0;
+            gRunningTask->entryFn = OpeningEggman_TaskPressButton;
             return;
         }
     }
-    gWinRegs[WINREG_WIN0V] = (I(opEggman->unk10) * WIN_RANGE(1, 1)) + I(opEggman->unk8);
-    gBgScrollRegs[2][0] = I(opEggman->bg2ScrollX);
-    gBgScrollRegs[2][1] = I(opEggman->bg2ScrollY);
-    if ((opEggman->initArg0 == 0) && (gPressedKeys & START_BUTTON)) {
-        sub_808ADF0(2U);
+    gWindowRegs[WINREG_WIN0V] = (I(opEggman->qWindowTop) * WIN_RANGE(1, 1)) + I(opEggman->qWindowHeight);
+    gBgScrollShadow[2][0] = I(opEggman->qBgScrollX);
+    gBgScrollShadow[2][1] = I(opEggman->qBgScrollY);
+    if ((opEggman->startMode == 0) && (gKeysDown & START_BUTTON)) {
+        TitleScreen_Relaunch(2U);
     }
 }
 
-void Task_OpEggman_80A3844(void)
+void OpeningEggman_TaskPressButton(void)
 {
-    OpeningEggman *opEggman = TASK_DATA(gCurTask);
+    OpeningEggmanState *opEggman = TASK_PAYLOAD(gRunningTask);
 
-    sub_80A3EDC(opEggman);
-    if (opEggman->unk2 > 0x13U) {
-        CreateOpeningStrc94_A(opEggman->initArg0);
-        TaskDestroy(gCurTask);
+    OpeningEggman_DisplayHandPressed(opEggman);
+    if (opEggman->frameCounter > 0x13U) {
+        OpeningBackdrop_Create(opEggman->startMode);
+        Tasks_Kill(gRunningTask);
         return;
     }
-    opEggman->unk2 += 1;
-    gWinRegs[WINREG_WIN0V] = (I(opEggman->unk10) * WIN_RANGE(1, 1)) + I(opEggman->unk8);
-    gBgScrollRegs[2][0] = I(opEggman->bg2ScrollX);
-    gBgScrollRegs[2][1] = I(opEggman->bg2ScrollY);
-    if ((opEggman->initArg0 == 0) && (gPressedKeys & START_BUTTON)) {
-        sub_808ADF0(2U);
+    opEggman->frameCounter += 1;
+    gWindowRegs[WINREG_WIN0V] = (I(opEggman->qWindowTop) * WIN_RANGE(1, 1)) + I(opEggman->qWindowHeight);
+    gBgScrollShadow[2][0] = I(opEggman->qBgScrollX);
+    gBgScrollShadow[2][1] = I(opEggman->qBgScrollY);
+    if ((opEggman->startMode == 0) && (gKeysDown & START_BUTTON)) {
+        TitleScreen_Relaunch(2U);
     }
 }
 
-void CreateOpeningStrc94_A(u8 param0)
+void OpeningBackdrop_Create(u8 param0)
 {
-    Opening94_A *strc94_A;
-    s32 sp4;
+    OpeningBackdropState *strc94_A;
+    s32 unusedSlot;
 
-    gDispCnt = 0x1040;
-    strc94_A = TASK_DATA(TaskCreate(Task_94_A_80A39FC, 0x94U, 0x100U, 0U, TaskDestructor_94_A_80A3F10));
-    strc94_A->unk0 = param0;
-    strc94_A->unk10 = 0x3000;
-    strc94_A->unk8 = 0x4000;
-    strc94_A->unk2 = 0;
+    gDisplayControl = 0x1040;
+    strc94_A = TASK_PAYLOAD(Tasks_Spawn(OpeningBackdrop_TaskInit, 0x94U, 0x100U, 0U, OpeningBackdrop_OnDestroy));
+    strc94_A->isNewGameIntro = param0;
+    strc94_A->qWindowTop = 0x3000;
+    strc94_A->qWindowHeight = 0x4000;
+    strc94_A->frameCounter = 0;
     DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(0), 0x40);
-    gBgSprites_Unknown1[1] = 0;
-    gBgSprites_Unknown2[1][0] = 0;
-    gBgSprites_Unknown2[1][1] = 0;
-    gBgSprites_Unknown2[1][2] = 0xFF;
-    gBgSprites_Unknown2[1][3] = 0x40;
-    gBgSprites_Unknown1[2] = 0;
-    gBgSprites_Unknown2[2][0] = 0;
-    gBgSprites_Unknown2[2][1] = 0;
-    gBgSprites_Unknown2[2][2] = -1;
-    gBgSprites_Unknown2[2][3] = 0x40;
-    sub_80A398C(strc94_A);
-    *gBgPalette = sub_80C4C0C(0U);
-    gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
+    gBgFillTiles[1] = 0;
+    gBgFillRects[1][0] = 0;
+    gBgFillRects[1][1] = 0;
+    gBgFillRects[1][2] = 0xFF;
+    gBgFillRects[1][3] = 0x40;
+    gBgFillTiles[2] = 0;
+    gBgFillRects[2][0] = 0;
+    gBgFillRects[2][1] = 0;
+    gBgFillRects[2][2] = -1;
+    gBgFillRects[2][3] = 0x40;
+    OpeningBackdrop_InitBackground(strc94_A);
+    *gBgPaletteShadow = PaletteFilter_MapColor(0U);
+    gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
 }
 
-void sub_80A398C(Opening94_A *strc94_A)
+void OpeningBackdrop_InitBackground(OpeningBackdropState *strc94_A)
 {
-    gDispCnt |= 0x200;
-    gBgCntRegs[1] = 0xD81;
-    gBgScrollRegs[1][0] = 0;
-    gBgScrollRegs[1][1] = 0;
+    gDisplayControl |= 0x200;
+    gBgControlRegs[1] = 0xD81;
+    gBgScrollShadow[1][0] = 0;
+    gBgScrollShadow[1][1] = 0;
     {
-        Background *bg1 = &strc94_A->bg54;
-        bg1->graphics.dest = BG_CHAR_ADDR(0);
-        bg1->graphics.anim = 0;
-        bg1->layoutVram = BG_SCREEN_ADDR(13);
-        bg1->unk18 = 0;
-        bg1->unk1A = 0;
-        bg1->tilemapId = TM_UNKNOWN_302;
-        bg1->unk1E = 0;
-        bg1->unk20 = 0;
-        bg1->unk22 = 0;
-        bg1->unk24 = 0;
-        bg1->targetTilesX = 0x20;
-        bg1->targetTilesY = 0x20;
+        BgLayerState *bg1 = &strc94_A->bgLayerB;
+        bg1->tileGfx.dstAddr = BG_CHAR_ADDR(0);
+        bg1->tileGfx.animId = 0;
+        bg1->vramMap = BG_SCREEN_ADDR(13);
+        bg1->reserved18 = 0;
+        bg1->reserved1A = 0;
+        bg1->mapAssetId = TILEMAP_OPENING_BG1_B;
+        bg1->srcTileX = 0;
+        bg1->srcTileY = 0;
+        bg1->destTileX = 0;
+        bg1->destTileY = 0;
+        bg1->viewTilesX = 0x20;
+        bg1->viewTilesY = 0x20;
         bg1->paletteOffset = 0;
-        bg1->flags = BACKGROUND_FLAG_4 | BACKGROUND_FLAGS_BG_ID(1);
-        DrawBackground(bg1);
+        bg1->flags = BGLAYER_FLAG_AFFINE_HINT | BGLAYER_FLAGS_SLOT(1);
+        BgLayer_RenderTilemap(bg1);
     }
 }
 
-void Task_94_A_80A39FC(void)
+void OpeningBackdrop_TaskInit(void)
 {
-    Opening94_A *strc94_A = TASK_DATA(gCurTask);
-    gBldRegs.bldCnt = 0x3FFF;
-    gDispCnt |= 0x6000;
-    gWinRegs[WINREG_WIN0H] = 0xFF;
-    gWinRegs[WINREG_WIN1H] = 0xFF;
-    gWinRegs[WINREG_WIN1V] = 0xFF;
-    gWinRegs[WINREG_WININ] = 0x3117;
-    gWinRegs[WINREG_WINOUT] = 0;
-    gBldRegs.bldY = 0x10;
-    strc94_A->unk4 = 0x1000;
-    strc94_A->unk6 = 1;
-    gWinRegs[WINREG_WIN0V] = (I(strc94_A->unk10) * WIN_RANGE(1, 1)) + I(strc94_A->unk8);
-    gBldRegs.bldAlpha = 0x1F;
-    gBldRegs.bldY = 0x10;
-    gCurTask->main = Task_94_A_80A3A7C;
+    OpeningBackdropState *strc94_A = TASK_PAYLOAD(gRunningTask);
+    gBlendRegs.ctrlBits = 0x3FFF;
+    gDisplayControl |= 0x6000;
+    gWindowRegs[WINREG_WIN0H] = 0xFF;
+    gWindowRegs[WINREG_WIN1H] = 0xFF;
+    gWindowRegs[WINREG_WIN1V] = 0xFF;
+    gWindowRegs[WINREG_WININ] = 0x3117;
+    gWindowRegs[WINREG_WINOUT] = 0;
+    gBlendRegs.fadeAmount = 0x10;
+    strc94_A->qFadeY = 0x1000;
+    strc94_A->phaseSetupDone = 1;
+    gWindowRegs[WINREG_WIN0V] = (I(strc94_A->qWindowTop) * WIN_RANGE(1, 1)) + I(strc94_A->qWindowHeight);
+    gBlendRegs.alphaWeights = 0x1F;
+    gBlendRegs.fadeAmount = 0x10;
+    gRunningTask->entryFn = OpeningBackdrop_TaskReveal;
 }
 
-void Task_94_A_80A3A7C(void)
+void OpeningBackdrop_TaskReveal(void)
 {
-    Opening94_A *strc94_A = TASK_DATA(gCurTask);
+    OpeningBackdropState *strc94_A = TASK_PAYLOAD(gRunningTask);
 
-    gWinRegs[WINREG_WIN0V] = (I(strc94_A->unk10) * WIN_RANGE(1, 1)) + I(strc94_A->unk8);
+    gWindowRegs[WINREG_WIN0V] = (I(strc94_A->qWindowTop) * WIN_RANGE(1, 1)) + I(strc94_A->qWindowHeight);
 
-    strc94_A->unk2 += 1;
-    if (strc94_A->unk2 == 4) {
-        gDispCnt |= 0x400;
+    strc94_A->frameCounter += 1;
+    if (strc94_A->frameCounter == 4) {
+        gDisplayControl |= 0x400;
     }
-    if (strc94_A->unk2 == 5) {
-        gBgCntRegs[2] = 0x5D88;
-        gBgScrollRegs[2][0] = 0;
-        gBgScrollRegs[2][1] = 0;
+    if (strc94_A->frameCounter == 5) {
+        gBgControlRegs[2] = 0x5D88;
+        gBgScrollShadow[2][0] = 0;
+        gBgScrollShadow[2][1] = 0;
         {
-            Background *bg2 = &strc94_A->bg14;
-            bg2->graphics.dest = BG_CHAR_ADDR(2);
-            bg2->graphics.anim = 0;
-            bg2->layoutVram = BG_SCREEN_ADDR(29);
-            bg2->unk18 = 0;
-            bg2->unk1A = 0;
-            bg2->tilemapId = TM_UNKNOWN_304;
-            bg2->unk1E = 0;
-            bg2->unk20 = 0;
-            bg2->unk22 = 0;
-            bg2->unk24 = 0;
-            bg2->targetTilesX = 0x20;
-            bg2->targetTilesY = 0x20;
+            BgLayerState *bg2 = &strc94_A->bgLayerA;
+            bg2->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+            bg2->tileGfx.animId = 0;
+            bg2->vramMap = BG_SCREEN_ADDR(29);
+            bg2->reserved18 = 0;
+            bg2->reserved1A = 0;
+            bg2->mapAssetId = TILEMAP_OPENING_BG2_C;
+            bg2->srcTileX = 0;
+            bg2->srcTileY = 0;
+            bg2->destTileX = 0;
+            bg2->destTileY = 0;
+            bg2->viewTilesX = 0x20;
+            bg2->viewTilesY = 0x20;
             bg2->paletteOffset = 0;
             bg2->flags = 6;
-            DrawBackground(bg2);
+            BgLayer_RenderTilemap(bg2);
         }
     }
-    if ((u32)strc94_A->unk2 > 0xAU) {
-        strc94_A->unk6 = 0;
-        gCurTask->main = Task_94_A_80A3B64;
+    if ((u32)strc94_A->frameCounter > 0xAU) {
+        strc94_A->phaseSetupDone = 0;
+        gRunningTask->entryFn = OpeningBackdrop_TaskFadeOut;
         return;
     }
-    if ((strc94_A->unk0 == 0) && (gPressedKeys & START_BUTTON)) {
-        sub_808ADF0(2U);
+    if ((strc94_A->isNewGameIntro == 0) && (gKeysDown & START_BUTTON)) {
+        TitleScreen_Relaunch(2U);
     }
 }
 
-void Task_94_A_80A3B64(void)
+void OpeningBackdrop_TaskFadeOut(void)
 {
-    Opening94_A *strc94_A = TASK_DATA(gCurTask);
+    OpeningBackdropState *strc94_A = TASK_PAYLOAD(gRunningTask);
 
-    gWinRegs[WINREG_WIN0V] = (I(strc94_A->unk10) * WIN_RANGE(1, 1)) + I(strc94_A->unk8);
+    gWindowRegs[WINREG_WIN0V] = (I(strc94_A->qWindowTop) * WIN_RANGE(1, 1)) + I(strc94_A->qWindowHeight);
 
-    if (strc94_A->unk6 == 0) {
-        gBldRegs.bldCnt = 0x3FBF;
-        gDispCnt |= 0x6000;
-        gWinRegs[WINREG_WIN0H] = 0xFF;
-        gWinRegs[WINREG_WIN1H] = 0xFF;
-        gWinRegs[WINREG_WIN1V] = 0xFF;
-        gWinRegs[WINREG_WININ] = 0x24;
-        gWinRegs[WINREG_WINOUT] = 0;
-        strc94_A->unk4 = 0;
-        strc94_A->unk6 = 1;
-        gBldRegs.bldY = 0;
+    if (strc94_A->phaseSetupDone == 0) {
+        gBlendRegs.ctrlBits = 0x3FBF;
+        gDisplayControl |= 0x6000;
+        gWindowRegs[WINREG_WIN0H] = 0xFF;
+        gWindowRegs[WINREG_WIN1H] = 0xFF;
+        gWindowRegs[WINREG_WIN1V] = 0xFF;
+        gWindowRegs[WINREG_WININ] = 0x24;
+        gWindowRegs[WINREG_WINOUT] = 0;
+        strc94_A->qFadeY = 0;
+        strc94_A->phaseSetupDone = 1;
+        gBlendRegs.fadeAmount = 0;
     }
-    if ((u32)gBldRegs.bldY <= 0xEU) {
-        strc94_A->unk4 += 0x30;
-        gBldRegs.bldY = I(strc94_A->unk4);
+    if ((u32)gBlendRegs.fadeAmount <= 0xEU) {
+        strc94_A->qFadeY += 0x30;
+        gBlendRegs.fadeAmount = I(strc94_A->qFadeY);
         return;
     }
-    CreateOpeningStrc54(strc94_A->unk0);
-    TaskDestroy(gCurTask);
+    OpeningCard_Create(strc94_A->isNewGameIntro);
+    Tasks_Kill(gRunningTask);
 }
 
-void CreateOpeningStrc54(u8 param0)
+void OpeningCard_Create(u8 param0)
 {
-    Opening54 *strc54;
+    OpeningFadeState *strc54;
 
-    gDispCnt = 0x7040;
-    strc54 = TASK_DATA(TaskCreate(Task_54_80A3D3C, sizeof(Opening54), 0x100U, 0U, TaskDestructor_54_80A3F14));
-    strc54->initArg0 = param0;
-    strc54->unk10 = 0x3000;
-    strc54->unk8 = 0x4000;
-    strc54->unk2 = 0;
+    gDisplayControl = 0x7040;
+    strc54 = TASK_PAYLOAD(Tasks_Spawn(OpeningCard_TaskInit, sizeof(OpeningFadeState), 0x100U, 0U, OpeningCard_OnDestroy));
+    strc54->startMode = param0;
+    strc54->qWindowTop = 0x3000;
+    strc54->qWindowHeight = 0x4000;
+    strc54->reserved2 = 0;
     DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(0), 0x40);
-    gBgSprites_Unknown1[1] = 0;
-    gBgSprites_Unknown2[1][0] = 0;
-    gBgSprites_Unknown2[1][1] = 0;
-    gBgSprites_Unknown2[1][2] = 0xFF;
-    gBgSprites_Unknown2[1][3] = 0x40;
-    gBgSprites_Unknown1[2] = 0;
-    gBgSprites_Unknown2[2][0] = 0;
-    gBgSprites_Unknown2[2][1] = 0;
-    gBgSprites_Unknown2[2][2] = -1;
-    gBgSprites_Unknown2[2][3] = 0x40;
-    sub_80A3CC8(strc54);
-    gBgPalette[0] = sub_80C4C0C(0U);
-    gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
+    gBgFillTiles[1] = 0;
+    gBgFillRects[1][0] = 0;
+    gBgFillRects[1][1] = 0;
+    gBgFillRects[1][2] = 0xFF;
+    gBgFillRects[1][3] = 0x40;
+    gBgFillTiles[2] = 0;
+    gBgFillRects[2][0] = 0;
+    gBgFillRects[2][1] = 0;
+    gBgFillRects[2][2] = -1;
+    gBgFillRects[2][3] = 0x40;
+    OpeningCard_InitBackground(strc54);
+    gBgPaletteShadow[0] = PaletteFilter_MapColor(0U);
+    gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
 }
 
-void sub_80A3CC8(Opening54 *strc54)
+void OpeningCard_InitBackground(OpeningFadeState *strc54)
 {
-    gDispCnt |= 0x100;
-    gBgCntRegs[0] = 0x5888;
-    gBgScrollRegs[0][0] = 0;
-    gBgScrollRegs[0][1] = 0;
+    gDisplayControl |= 0x100;
+    gBgControlRegs[0] = 0x5888;
+    gBgScrollShadow[0][0] = 0;
+    gBgScrollShadow[0][1] = 0;
     {
-        Background *bg0 = &strc54->bg;
-        bg0->graphics.dest = BG_CHAR_ADDR(2);
-        bg0->graphics.anim = 0;
-        bg0->layoutVram = BG_SCREEN_ADDR(24);
-        bg0->unk18 = 0;
-        bg0->unk1A = 0;
-        bg0->tilemapId = TM_UNKNOWN_303;
-        bg0->unk1E = 0;
-        bg0->unk20 = 0;
-        bg0->unk22 = 0;
-        bg0->unk24 = 0;
-        bg0->targetTilesX = 0x20;
-        bg0->targetTilesY = 0x20;
+        BgLayerState *bg0 = &strc54->bg;
+        bg0->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+        bg0->tileGfx.animId = 0;
+        bg0->vramMap = BG_SCREEN_ADDR(24);
+        bg0->reserved18 = 0;
+        bg0->reserved1A = 0;
+        bg0->mapAssetId = TILEMAP_OPENING_BG0_A;
+        bg0->srcTileX = 0;
+        bg0->srcTileY = 0;
+        bg0->destTileX = 0;
+        bg0->destTileY = 0;
+        bg0->viewTilesX = 0x20;
+        bg0->viewTilesY = 0x20;
         bg0->paletteOffset = 0;
         bg0->flags = 4;
-        DrawBackground(bg0);
+        BgLayer_RenderTilemap(bg0);
     }
 }
 
-void Task_54_80A3D3C(void)
+void OpeningCard_TaskInit(void)
 {
-    Opening54 *strc54 = TASK_DATA(gCurTask);
-    gBldRegs.bldCnt = 0x3FBF;
-    gDispCnt |= 0x6000;
-    gWinRegs[WINREG_WIN0H] = 0xFF;
-    gWinRegs[WINREG_WIN1H] = 0xFF;
-    gWinRegs[WINREG_WIN1V] = 0xFF;
-    gWinRegs[WINREG_WININ] = 0x21;
-    gWinRegs[WINREG_WINOUT] = 0;
-    gBldRegs.bldY = 0;
-    strc54->unk4 = 0;
-    strc54->unk6 = 1;
-    gWinRegs[WINREG_WIN0V] = (((s32)strc54->unk10 >> 8) * WIN_RANGE(1, 1)) + ((s32)strc54->unk8 >> 8);
-    gCurTask->main = Task_54_80A3DAC;
+    OpeningFadeState *strc54 = TASK_PAYLOAD(gRunningTask);
+    gBlendRegs.ctrlBits = 0x3FBF;
+    gDisplayControl |= 0x6000;
+    gWindowRegs[WINREG_WIN0H] = 0xFF;
+    gWindowRegs[WINREG_WIN1H] = 0xFF;
+    gWindowRegs[WINREG_WIN1V] = 0xFF;
+    gWindowRegs[WINREG_WININ] = 0x21;
+    gWindowRegs[WINREG_WINOUT] = 0;
+    gBlendRegs.fadeAmount = 0;
+    strc54->qFadeY = 0;
+    strc54->reserved6 = 1;
+    gWindowRegs[WINREG_WIN0V] = (((s32)strc54->qWindowTop >> 8) * WIN_RANGE(1, 1)) + ((s32)strc54->qWindowHeight >> 8);
+    gRunningTask->entryFn = OpeningCard_TaskFadeToRun;
 }
 
-void Task_54_80A3DAC(void)
+void OpeningCard_TaskFadeToRun(void)
 {
-    Opening54 *strc54 = TASK_DATA(gCurTask);
+    OpeningFadeState *strc54 = TASK_PAYLOAD(gRunningTask);
 
-    gWinRegs[WINREG_WIN0V] = (((s32)strc54->unk10 >> 8) * WIN_RANGE(1, 1)) + ((s32)strc54->unk8 >> 8);
-    if (gBldRegs.bldY <= 0xEU) {
-        strc54->unk4 += 0x30;
-        gBldRegs.bldY = I(strc54->unk4);
+    gWindowRegs[WINREG_WIN0V] = (((s32)strc54->qWindowTop >> 8) * WIN_RANGE(1, 1)) + ((s32)strc54->qWindowHeight >> 8);
+    if (gBlendRegs.fadeAmount <= 0xEU) {
+        strc54->qFadeY += 0x30;
+        gBlendRegs.fadeAmount = I(strc54->qFadeY);
     } else {
-        if (strc54->initArg0 != 0) {
-            CreateGameIntroState(5);
+        if (strc54->startMode != 0) {
+            OpeningRun_Create(5);
         } else {
-            CreateGameIntroState(3);
+            OpeningRun_Create(3);
         }
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((strc54->initArg0 == 0) && (gPressedKeys & START_BUTTON)) {
-        sub_808ADF0(2U);
+    if ((strc54->startMode == 0) && (gKeysDown & START_BUTTON)) {
+        TitleScreen_Relaunch(2U);
     }
 }
 
-void TaskDestructor_A0_80A3E34(Task *t) { }
+void OpeningPan_OnDestroy(TaskNode *t) { }
 
-void TaskDestructor_OpEggman_80A3E38(Task *t) { }
+void OpeningEggman_OnDestroy(TaskNode *t) { }
 
-u32 sub_80A3E3C(OpeningEggman *opEggman)
+u32 OpeningEggman_ScrollBackdrop(OpeningEggmanState *opEggman)
 {
-    if (opEggman->bg2ScrollY < 0) {
-        opEggman->bg2ScrollY += (opEggman->unk1 << 8);
-        if (opEggman->bg2ScrollY >= 0) {
-            opEggman->bg2ScrollY = 0;
+    if (opEggman->qBgScrollY < 0) {
+        opEggman->qBgScrollY += (opEggman->speed << 8);
+        if (opEggman->qBgScrollY >= 0) {
+            opEggman->qBgScrollY = 0;
             return 1U;
         }
     }
     return 0U;
 }
 
-u32 sub_80A3E60(OpeningEggman *opEggman)
+u32 OpeningEggman_RaiseHand(OpeningEggmanState *opEggman)
 {
-    if (opEggman->unk20 >= 0x7000) {
-        opEggman->unk20 -= 0x80;
-        opEggman->unk20 -= (opEggman->unk1 << 7);
-        if (opEggman->unk20 <= 0x7000) {
-            opEggman->unk20 = 0x7000;
+    if (opEggman->qHandY >= 0x7000) {
+        opEggman->qHandY -= 0x80;
+        opEggman->qHandY -= (opEggman->speed << 7);
+        if (opEggman->qHandY <= 0x7000) {
+            opEggman->qHandY = 0x7000;
             return 1U;
         }
     }
     return 0U;
 }
 
-void sub_80A3E90(OpeningEggman *opEggman)
+void OpeningEggman_DisplayNameTag(OpeningEggmanState *opEggman)
 {
-    Sprite *s = &opEggman->sprAC;
-    s->x = I(opEggman->unk24);
-    s->y = I(opEggman->unk28);
-    DisplaySprite(s);
+    SpriteInstance *s = &opEggman->sprMain;
+    s->x = I(opEggman->qNameTagX);
+    s->y = I(opEggman->qNameTagY);
+    SpriteDraw_Emit(s);
 }
 
-void sub_80A3EAC(OpeningEggman *opEggman)
+void OpeningEggman_DisplayHand(OpeningEggmanState *opEggman)
 {
-    Sprite *temp_r0;
-    u8 var_r4;
+    SpriteInstance *sprite;
+    u8 spriteSlot;
 
-    var_r4 = 0;
+    spriteSlot = 0;
     do {
-        temp_r0 = &opEggman->spritesD4[var_r4];
-        temp_r0->x = (s16)((s32)opEggman->unk1C >> 8);
-        temp_r0->y = (s16)((s32)opEggman->unk20 >> 8);
-        DisplaySprite(temp_r0);
-        var_r4 += 1;
-    } while ((u32)var_r4 <= 1U);
+        sprite = &opEggman->sprPairA[spriteSlot];
+        sprite->x = (s16)((s32)opEggman->qHandX >> 8);
+        sprite->y = (s16)((s32)opEggman->qHandY >> 8);
+        SpriteDraw_Emit(sprite);
+        spriteSlot += 1;
+    } while ((u32)spriteSlot <= 1U);
 }
 
-void sub_80A3EDC(OpeningEggman *opEggman)
+void OpeningEggman_DisplayHandPressed(OpeningEggmanState *opEggman)
 {
-    Sprite *temp_r0;
-    u8 var_r4;
+    SpriteInstance *sprite;
+    u8 spriteSlot;
 
-    var_r4 = 0;
+    spriteSlot = 0;
     do {
-        temp_r0 = &opEggman->sprites124[var_r4];
-        temp_r0->x = (s16)((s32)opEggman->unk1C >> 8);
-        temp_r0->y = (s16)((s32)opEggman->unk20 >> 8);
-        DisplaySprite(temp_r0);
-        var_r4 += 1;
-    } while ((u32)var_r4 <= 1U);
+        sprite = &opEggman->sprPairB[spriteSlot];
+        sprite->x = (s16)((s32)opEggman->qHandX >> 8);
+        sprite->y = (s16)((s32)opEggman->qHandY >> 8);
+        SpriteDraw_Emit(sprite);
+        spriteSlot += 1;
+    } while ((u32)spriteSlot <= 1U);
 }
 
-void TaskDestructor_94_A_80A3F10(Task *t) { }
+void OpeningBackdrop_OnDestroy(TaskNode *t) { }
 
-void TaskDestructor_54_80A3F14(Task *t) { }
+void OpeningCard_OnDestroy(TaskNode *t) { }
 
-void CreateOpeningStrc94_B(void)
+void OpeningCast_Create(void)
 {
-    gDispCnt = 0x1040;
+    gDisplayControl = 0x1040;
     {
-        Opening94_B *strc94_B = TASK_DATA(TaskCreate(Task_94_B_80A40A0, sizeof(Opening94_B), 0x100U, 0U, TaskDestructor_94_B_80A43DC));
-        strc94_B->unk14 = 0x5000;
-        strc94_B->unkC = 0;
-        strc94_B->unk18 = -0x7800;
-        strc94_B->unk20 = 0x12C00;
-        strc94_B->unk24 = 0x5000;
-        strc94_B->unk1C = 0x5000;
-        strc94_B->unk0 = 4;
-        strc94_B->unk3 = 1;
-        strc94_B->tagIndex = 0;
-        strc94_B->unk1 = 0x19;
-        strc94_B->unk8 = 0;
-        strc94_B->unk6 = 0;
-        strc94_B->unk4 = 0;
-        sub_80A3FDC(strc94_B);
-        *gBgPalette = sub_80C4C0C(0xFFFFU);
-        gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
-        *gBgSprites_Unknown1 = 0;
-        gBgSprites_Unknown2[0][0] = 0;
-        gBgSprites_Unknown2[0][1] = 0;
-        gBgSprites_Unknown2[0][2] = 0xFF;
-        gBgSprites_Unknown2[0][3] = 0x40;
-        gWinRegs[WINREG_WIN0V] = (((s32)strc94_B->unk14 >> 8) * WIN_RANGE(1, 1)) + ((s32)strc94_B->unkC >> 8);
+        OpeningCharacterSlideState *strc94_B = TASK_PAYLOAD(Tasks_Spawn(OpeningCast_TaskOpenWindow, sizeof(OpeningCharacterSlideState), 0x100U, 0U, OpeningCast_OnDestroy));
+        strc94_B->qWindowTop = 0x5000;
+        strc94_B->qWindowHeight = 0;
+        strc94_B->qCharacterX = -0x7800;
+        strc94_B->qNameTagX = 0x12C00;
+        strc94_B->qNameTagY = 0x5000;
+        strc94_B->qCharacterY = 0x5000;
+        strc94_B->slideSpeed = 4;
+        strc94_B->slideDirection = 1;
+        strc94_B->nameTagIndex = 0;
+        strc94_B->characterState = 0x19;
+        strc94_B->phaseSetupDone = 0;
+        strc94_B->reserved6 = 0;
+        strc94_B->frameCounter = 0;
+        OpeningCast_InitGraphics(strc94_B);
+        *gBgPaletteShadow = PaletteFilter_MapColor(0xFFFFU);
+        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
+        *gBgFillTiles = 0;
+        gBgFillRects[0][0] = 0;
+        gBgFillRects[0][1] = 0;
+        gBgFillRects[0][2] = 0xFF;
+        gBgFillRects[0][3] = 0x40;
+        gWindowRegs[WINREG_WIN0V] = (((s32)strc94_B->qWindowTop >> 8) * WIN_RANGE(1, 1)) + ((s32)strc94_B->qWindowHeight >> 8);
     }
 }
 
-void sub_80A3FDC(Opening94_B *strc94_B)
+void OpeningCast_InitGraphics(OpeningCharacterSlideState *strc94_B)
 {
-    u32 tagIndex = strc94_B->tagIndex;
+    u32 tagIndex = strc94_B->nameTagIndex;
     u8 *vram = OBJ_VRAM0;
     {
-        Sprite *s = &strc94_B->spr2C;
+        SpriteInstance *s = &strc94_B->sprNameTag;
         s->tiles = vram;
         vram += 0x680;
-        strc94_B->vram28 = vram;
-        s->anim = sTileInfoOpeningCharacterNameTags[tagIndex].anim;
-        s->variant = sTileInfoOpeningCharacterNameTags[tagIndex].variant;
-        s->prevVariant = -1;
-        s->x = I(strc94_B->unk20);
-        s->y = I(strc94_B->unk24);
-        s->oamFlags = 0x280;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        strc94_B->tileVram = vram;
+        s->animId = kOpeningNameTagTileLoads[tagIndex].animId;
+        s->variant = kOpeningNameTagTileLoads[tagIndex].variant;
+        s->lastVariantId = -1;
+        s->x = I(strc94_B->qNameTagX);
+        s->y = I(strc94_B->qNameTagY);
+        s->oamOrderBits = 0x280;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
-    gDispCnt |= 0x100;
-    gBgCntRegs[0] = 0x5888;
-    gBgScrollRegs[0][0] = 0;
-    gBgScrollRegs[0][1] = 0x6E;
+    gDisplayControl |= 0x100;
+    gBgControlRegs[0] = 0x5888;
+    gBgScrollShadow[0][0] = 0;
+    gBgScrollShadow[0][1] = 0x6E;
 
     {
-        Background *bg0 = &strc94_B->bg54;
-        bg0->graphics.dest = BG_CHAR_ADDR(2);
-        bg0->graphics.anim = 0;
-        bg0->layoutVram = BG_SCREEN_ADDR(24);
-        bg0->unk18 = 0;
-        bg0->unk1A = 0;
-        bg0->tilemapId = TM_UNKNOWN_303;
-        bg0->unk1E = 0;
-        bg0->unk20 = 0;
-        bg0->unk22 = 0;
-        bg0->unk24 = 0;
-        bg0->targetTilesX = 0x20;
-        bg0->targetTilesY = 0x20;
+        BgLayerState *bg0 = &strc94_B->bgLayer;
+        bg0->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+        bg0->tileGfx.animId = 0;
+        bg0->vramMap = BG_SCREEN_ADDR(24);
+        bg0->reserved18 = 0;
+        bg0->reserved1A = 0;
+        bg0->mapAssetId = TILEMAP_OPENING_BG0_A;
+        bg0->srcTileX = 0;
+        bg0->srcTileY = 0;
+        bg0->destTileX = 0;
+        bg0->destTileY = 0;
+        bg0->viewTilesX = 0x20;
+        bg0->viewTilesY = 0x20;
         bg0->paletteOffset = 0;
-        bg0->flags = BACKGROUND_FLAG_4 | BACKGROUND_FLAGS_BG_ID(0);
-        DrawBackground(&strc94_B->bg54);
+        bg0->flags = BGLAYER_FLAG_AFFINE_HINT | BGLAYER_FLAGS_SLOT(0);
+        BgLayer_RenderTilemap(&strc94_B->bgLayer);
     }
 }
 
-void Task_94_B_80A40A0(void)
+void OpeningCast_TaskOpenWindow(void)
 {
-    Opening94_B *strc94_B = TASK_DATA(gCurTask);
-    s32 temp_r0;
-    s32 temp_r1;
-    s32 temp_r1_2;
-    s32 temp_r1_3;
-    u8 var_r6;
+    OpeningCharacterSlideState *strc94_B = TASK_PAYLOAD(gRunningTask);
+    s32 unusedA;
+    s32 unusedB;
+    s32 unusedC;
+    s32 unusedD;
+    u8 doneCount;
 
-    var_r6 = 0;
-    if (strc94_B->unk8 == 0) {
-        gBldRegs.bldCnt = 0x3FFF;
-        gDispCnt |= 0x6000;
-        gWinRegs[WINREG_WIN0H] = 0xFF;
-        gWinRegs[WINREG_WIN1H] = 0xFF;
-        gWinRegs[WINREG_WIN1V] = 0xFF;
-        gWinRegs[WINREG_WININ] = 0x1011;
-        gWinRegs[WINREG_WINOUT] = 0;
-        gBldRegs.bldY = 0x10;
-        strc94_B->unk6 = 0x1000;
-        strc94_B->unk8 = 1;
-        CreateSomeTask_809BF3C(&strc94_B->tagIndex, &strc94_B->unk1, &strc94_B->unk18, &strc94_B->unk1C, strc94_B->vram28);
+    doneCount = 0;
+    if (strc94_B->phaseSetupDone == 0) {
+        gBlendRegs.ctrlBits = 0x3FFF;
+        gDisplayControl |= 0x6000;
+        gWindowRegs[WINREG_WIN0H] = 0xFF;
+        gWindowRegs[WINREG_WIN1H] = 0xFF;
+        gWindowRegs[WINREG_WIN1V] = 0xFF;
+        gWindowRegs[WINREG_WININ] = 0x1011;
+        gWindowRegs[WINREG_WINOUT] = 0;
+        gBlendRegs.fadeAmount = 0x10;
+        strc94_B->reserved6 = 0x1000;
+        strc94_B->phaseSetupDone = 1;
+        CharPortrait_Create(&strc94_B->nameTagIndex, &strc94_B->characterState, &strc94_B->qCharacterX, &strc94_B->qCharacterY, strc94_B->tileVram);
     }
 
-    if (strc94_B->unk14 >= 0x4000) {
-        strc94_B->unk14 -= Q(1);
-        if (strc94_B->unk14 <= 0x4000) {
-            strc94_B->unk14 = 0x4000;
-            var_r6 = 1;
+    if (strc94_B->qWindowTop >= 0x4000) {
+        strc94_B->qWindowTop -= Q(1);
+        if (strc94_B->qWindowTop <= 0x4000) {
+            strc94_B->qWindowTop = 0x4000;
+            doneCount = 1;
         }
     }
-    temp_r1_2 = strc94_B->unkC;
-    if (strc94_B->unkC <= 0x2000) {
-        strc94_B->unkC += 0x200;
-        if (strc94_B->unkC >= 0x2000) {
-            strc94_B->unkC = 0x2000;
-            var_r6 += 1;
+    unusedC = strc94_B->qWindowHeight;
+    if (strc94_B->qWindowHeight <= 0x2000) {
+        strc94_B->qWindowHeight += 0x200;
+        if (strc94_B->qWindowHeight >= 0x2000) {
+            strc94_B->qWindowHeight = 0x2000;
+            doneCount += 1;
         }
     }
-    gWinRegs[WINREG_WIN0V] = (I(strc94_B->unk14) * WIN_RANGE(1, 1)) + I(strc94_B->unkC);
-    if (var_r6 == 2) {
-        gBldRegs.bldCnt = 0x3FFF;
-        gWinRegs[WINREG_WININ] = 0x1011;
-        gBldRegs.bldAlpha = 0;
-        gBldRegs.bldY = 0x10;
-        strc94_B->unk8 = 0;
-        gCurTask->main = Task_94_B_80A41AC;
+    gWindowRegs[WINREG_WIN0V] = (I(strc94_B->qWindowTop) * WIN_RANGE(1, 1)) + I(strc94_B->qWindowHeight);
+    if (doneCount == 2) {
+        gBlendRegs.ctrlBits = 0x3FFF;
+        gWindowRegs[WINREG_WININ] = 0x1011;
+        gBlendRegs.alphaWeights = 0;
+        gBlendRegs.fadeAmount = 0x10;
+        strc94_B->phaseSetupDone = 0;
+        gRunningTask->entryFn = OpeningCast_TaskEnter;
     }
 }
 
-void Task_94_B_80A41AC(void)
+void OpeningCast_TaskEnter(void)
 {
-    Opening94_B *strc94_B = TASK_DATA(gCurTask);
-    u16 temp_r2;
+    OpeningCharacterSlideState *strc94_B = TASK_PAYLOAD(gRunningTask);
+    u16 unusedValue;
 
-    sub_80A4598(strc94_B);
-    gWinRegs[WINREG_WIN0V] = (I(strc94_B->unk14) * WIN_RANGE(1, 1)) + I(strc94_B->unkC);
-    sub_80A43E0(strc94_B);
+    OpeningCast_DisplayNameTag(strc94_B);
+    gWindowRegs[WINREG_WIN0V] = (I(strc94_B->qWindowTop) * WIN_RANGE(1, 1)) + I(strc94_B->qWindowHeight);
+    OpeningCast_MoveCharacterIn(strc94_B);
 
-    if (strc94_B->unk4 > 0x2CU) {
-        strc94_B->unk4 = 0;
-        gCurTask->main = Task_94_B_80A4228;
+    if (strc94_B->frameCounter > 0x2CU) {
+        strc94_B->frameCounter = 0;
+        gRunningTask->entryFn = OpeningCast_TaskHold;
         return;
     }
-    if (gPressedKeys & START_BUTTON) {
-        strc94_B->unk18 = 0x13600;
-        strc94_B->unk1 = 0x1D;
-        sub_808ADF0(2U);
+    if (gKeysDown & START_BUTTON) {
+        strc94_B->qCharacterX = 0x13600;
+        strc94_B->characterState = 0x1D;
+        TitleScreen_Relaunch(2U);
         return;
     }
-    strc94_B->unk4 += 1;
+    strc94_B->frameCounter += 1;
 }
 
-void Task_94_B_80A4228(void)
+void OpeningCast_TaskHold(void)
 {
-    Opening94_B *strc94_B = TASK_DATA(gCurTask);
-    u16 temp_r2;
+    OpeningCharacterSlideState *strc94_B = TASK_PAYLOAD(gRunningTask);
+    u16 frameCount;
 
-    sub_80A4598(strc94_B);
-    if (sub_80A453C(strc94_B) == 1) {
-        strc94_B->unk1 = 0x1B;
+    OpeningCast_DisplayNameTag(strc94_B);
+    if (OpeningCast_MoveNameTagIn(strc94_B) == 1) {
+        strc94_B->characterState = 0x1B;
     }
-    sub_80A4440(strc94_B);
-    temp_r2 = strc94_B->unk4;
-    if ((u32)temp_r2 > 0x77U) {
-        strc94_B->unk4 = 0;
-        gCurTask->main = Task_94_B_80A429C;
+    OpeningCast_DriftCharacter(strc94_B);
+    frameCount = strc94_B->frameCounter;
+    if ((u32)frameCount > 0x77U) {
+        strc94_B->frameCounter = 0;
+        gRunningTask->entryFn = OpeningCast_TaskNextCharacter;
         return;
     }
-    if (gPressedKeys & START_BUTTON) {
-        strc94_B->unk18 = 0x13600;
-        strc94_B->unk1 = 0x1D;
-        sub_808ADF0(2U);
+    if (gKeysDown & START_BUTTON) {
+        strc94_B->qCharacterX = 0x13600;
+        strc94_B->characterState = 0x1D;
+        TitleScreen_Relaunch(2U);
         return;
     }
-    strc94_B->unk4 = temp_r2 + 1;
+    strc94_B->frameCounter = frameCount + 1;
 }
 
 // TODO: Fake-match!
-void Task_94_B_80A429C(void)
+void OpeningCast_TaskNextCharacter(void)
 {
-    Opening94_B *strc94_B = TASK_DATA(gCurTask);
+    OpeningCharacterSlideState *strc94_B = TASK_PAYLOAD(gRunningTask);
 #ifndef NON_MATCHING
-    register s32 r1 asm("r1");
-    register s32 r2 asm("r2") = 0x13600;
+    register s32 poseValue asm("r1");
+    register s32 offscreenX asm("r2") = 0x13600;
 #else
-    s32 r1;
-    s32 r2 = 0x13600;
+    s32 poseValue;
+    s32 offscreenX = 0x13600;
 #endif
     s32 zero;
 
-    strc94_B->unk18 = r2;
+    strc94_B->qCharacterX = offscreenX;
     zero = 0;
-    r1 = 0x1D;
-    strc94_B->unk1 = r1;
-    if (++strc94_B->tagIndex > 4U) {
-        strc94_B->unk4 = zero;
-        gBldRegs.bldCnt = 0xA0;
-        gWinRegs[WINREG_WININ] = 0x3000;
-        gWinRegs[WINREG_WINOUT] = zero;
-        gBldRegs.bldY = 0x10;
-        gBgPalette[0] = sub_80C4C0C(0U);
-        gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
-        gCurTask->main = Task_94_B_80A4384;
+    poseValue = 0x1D;
+    strc94_B->characterState = poseValue;
+    if (++strc94_B->nameTagIndex > 4U) {
+        strc94_B->frameCounter = zero;
+        gBlendRegs.ctrlBits = 0xA0;
+        gWindowRegs[WINREG_WININ] = 0x3000;
+        gWindowRegs[WINREG_WINOUT] = zero;
+        gBlendRegs.fadeAmount = 0x10;
+        gBgPaletteShadow[0] = PaletteFilter_MapColor(0U);
+        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
+        gRunningTask->entryFn = OpeningCast_TaskFinish;
     } else {
-        strc94_B->unk1 = 0x19;
-        strc94_B->unk3 = (strc94_B->unk3 > 0) ? -1 : +1;
-        if (strc94_B->unk3 > 0) {
-            strc94_B->unk18 = -0x7800;
-            strc94_B->unk20 = 0x12C00;
+        strc94_B->characterState = 0x19;
+        strc94_B->slideDirection = (strc94_B->slideDirection > 0) ? -1 : +1;
+        if (strc94_B->slideDirection > 0) {
+            strc94_B->qCharacterX = -0x7800;
+            strc94_B->qNameTagX = 0x12C00;
         } else {
-            strc94_B->unk18 = 0x16800;
-            strc94_B->unk20 = -0x3C00;
+            strc94_B->qCharacterX = 0x16800;
+            strc94_B->qNameTagX = -0x3C00;
         }
         {
-            Sprite *s = &strc94_B->spr2C;
-            s->anim = sTileInfoOpeningCharacterNameTags[strc94_B->tagIndex].anim;
-            s->variant = sTileInfoOpeningCharacterNameTags[strc94_B->tagIndex].variant;
-            s->prevVariant = -1;
-            UpdateSpriteAnimation(s);
+            SpriteInstance *s = &strc94_B->sprNameTag;
+            s->animId = kOpeningNameTagTileLoads[strc94_B->nameTagIndex].animId;
+            s->variant = kOpeningNameTagTileLoads[strc94_B->nameTagIndex].variant;
+            s->lastVariantId = -1;
+            SpriteAnim_Step(s);
         }
-        gCurTask->main = Task_94_B_80A41AC;
+        gRunningTask->entryFn = OpeningCast_TaskEnter;
     }
 }
 
-void Task_94_B_80A4384(void)
+void OpeningCast_TaskFinish(void)
 {
-    Opening94_B *strc94_B = TASK_DATA(gCurTask);
-    ColorRaw *bgPalette = BG_PLTT;
+    OpeningCharacterSlideState *strc94_B = TASK_PAYLOAD(gRunningTask);
+    ColorBits *bgPalette = BG_PLTT;
 
-    gBldRegs.bldCnt = 0xA0;
-    gWinRegs[WINREG_WININ] = 0x3000;
-    gWinRegs[WINREG_WINOUT] = 0;
-    gBldRegs.bldY = 0x10;
-#if (COLOR_RAW_SIZE == 2)
+    gBlendRegs.ctrlBits = 0xA0;
+    gWindowRegs[WINREG_WININ] = 0x3000;
+    gWindowRegs[WINREG_WINOUT] = 0;
+    gBlendRegs.fadeAmount = 0x10;
+#if (COLOR_BITS_BYTES == 2)
     // Writes two colors in one go
     *(u32 *)(&bgPalette[0]) = 0;
 #else
@@ -1848,32 +1848,32 @@ void Task_94_B_80A4384(void)
     bgPalette[1] = 0;
 #endif
 
-    if (strc94_B->unk4 > 2U) {
-        CreateIntroEggmanCutscene(0U);
-        TaskDestroy(gCurTask);
+    if (strc94_B->frameCounter > 2U) {
+        OpeningEggman_Create(0U);
+        Tasks_Kill(gRunningTask);
         return;
     }
-    strc94_B->unk4 += 1;
+    strc94_B->frameCounter += 1;
 }
 
-void TaskDestructor_94_B_80A43DC(Task *t) { }
+void OpeningCast_OnDestroy(TaskNode *t) { }
 
-bool32 sub_80A43E0(Opening94_B *strc94_B)
+bool32 OpeningCast_MoveCharacterIn(OpeningCharacterSlideState *strc94_B)
 {
-    if (strc94_B->unk4 > 0xEU) {
-        if (strc94_B->unk3 > 0) {
-            if (strc94_B->unk18 <= 0x9600) {
-                strc94_B->unk18 += (strc94_B->unk0 << 9);
-                if (strc94_B->unk18 >= 0x9600) {
-                    strc94_B->unk18 = 0x9600;
+    if (strc94_B->frameCounter > 0xEU) {
+        if (strc94_B->slideDirection > 0) {
+            if (strc94_B->qCharacterX <= 0x9600) {
+                strc94_B->qCharacterX += (strc94_B->slideSpeed << 9);
+                if (strc94_B->qCharacterX >= 0x9600) {
+                    strc94_B->qCharacterX = 0x9600;
                     return 1U;
                 }
             }
         } else {
-            if (strc94_B->unk18 >= 0x5A00) {
-                strc94_B->unk18 -= (strc94_B->unk0 << 9);
-                if (strc94_B->unk18 <= 0x5A00) {
-                    strc94_B->unk18 = 0x5A00;
+            if (strc94_B->qCharacterX >= 0x5A00) {
+                strc94_B->qCharacterX -= (strc94_B->slideSpeed << 9);
+                if (strc94_B->qCharacterX <= 0x5A00) {
+                    strc94_B->qCharacterX = 0x5A00;
                     return 1U;
                 }
             }
@@ -1883,21 +1883,21 @@ bool32 sub_80A43E0(Opening94_B *strc94_B)
     return 0U;
 }
 
-u32 sub_80A4440(Opening94_B *strc94_B)
+u32 OpeningCast_DriftCharacter(OpeningCharacterSlideState *strc94_B)
 {
-    if (strc94_B->unk3 > 0) {
-        if (strc94_B->unk18 <= 0xF000) {
-            strc94_B->unk18 += (strc94_B->unk0 << 5);
-            if (strc94_B->unk18 >= 0xF000) {
-                strc94_B->unk18 = 0xF000;
+    if (strc94_B->slideDirection > 0) {
+        if (strc94_B->qCharacterX <= 0xF000) {
+            strc94_B->qCharacterX += (strc94_B->slideSpeed << 5);
+            if (strc94_B->qCharacterX >= 0xF000) {
+                strc94_B->qCharacterX = 0xF000;
                 return 1U;
             }
         }
     } else {
-        if (strc94_B->unk18 >= 0x100) {
-            strc94_B->unk18 -= (strc94_B->unk0 << 5);
-            if (strc94_B->unk18 <= 0x100) {
-                strc94_B->unk18 = 0x100;
+        if (strc94_B->qCharacterX >= 0x100) {
+            strc94_B->qCharacterX -= (strc94_B->slideSpeed << 5);
+            if (strc94_B->qCharacterX <= 0x100) {
+                strc94_B->qCharacterX = 0x100;
                 return 1U;
             }
         }
@@ -1906,21 +1906,21 @@ u32 sub_80A4440(Opening94_B *strc94_B)
     return 0U;
 }
 
-u32 sub_80A4494(Opening94_B *strc94_B)
+u32 OpeningCast_MoveCharacterOut(OpeningCharacterSlideState *strc94_B)
 {
-    if (strc94_B->unk3 > 0) {
-        if (strc94_B->unk18 <= 0x13600) {
-            strc94_B->unk18 += (strc94_B->unk0 << 0xA);
-            if (strc94_B->unk18 >= 0x13600) {
-                strc94_B->unk18 = 0x13600;
+    if (strc94_B->slideDirection > 0) {
+        if (strc94_B->qCharacterX <= 0x13600) {
+            strc94_B->qCharacterX += (strc94_B->slideSpeed << 0xA);
+            if (strc94_B->qCharacterX >= 0x13600) {
+                strc94_B->qCharacterX = 0x13600;
                 return 1U;
             }
         }
     } else {
-        if (strc94_B->unk18 >= -0x4600) {
-            strc94_B->unk18 -= (strc94_B->unk0 << 0xA);
-            if (strc94_B->unk18 <= -0x4600) {
-                strc94_B->unk18 = -0x4600;
+        if (strc94_B->qCharacterX >= -0x4600) {
+            strc94_B->qCharacterX -= (strc94_B->slideSpeed << 0xA);
+            if (strc94_B->qCharacterX <= -0x4600) {
+                strc94_B->qCharacterX = -0x4600;
                 return 1U;
             }
         }
@@ -1929,21 +1929,21 @@ u32 sub_80A4494(Opening94_B *strc94_B)
     return 0U;
 }
 
-bool32 sub_80A44E8(Opening94_B *strc94_B)
+bool32 OpeningCast_MoveNameTagOut(OpeningCharacterSlideState *strc94_B)
 {
-    if (strc94_B->unk3 > 0) {
-        if (strc94_B->unk20 >= -0xC800) {
-            strc94_B->unk20 -= (strc94_B->unk0 << 0xB);
-            if (strc94_B->unk20 <= -0xC800) {
-                strc94_B->unk20 = -0xC800;
+    if (strc94_B->slideDirection > 0) {
+        if (strc94_B->qNameTagX >= -0xC800) {
+            strc94_B->qNameTagX -= (strc94_B->slideSpeed << 0xB);
+            if (strc94_B->qNameTagX <= -0xC800) {
+                strc94_B->qNameTagX = -0xC800;
                 return 1U;
             }
         }
     } else {
-        if (strc94_B->unk20 <= 0x1B800) {
-            strc94_B->unk20 += (strc94_B->unk0 << 0xB);
-            if (strc94_B->unk20 >= 0x1B800) {
-                strc94_B->unk20 = 0x1B800;
+        if (strc94_B->qNameTagX <= 0x1B800) {
+            strc94_B->qNameTagX += (strc94_B->slideSpeed << 0xB);
+            if (strc94_B->qNameTagX >= 0x1B800) {
+                strc94_B->qNameTagX = 0x1B800;
                 return 1U;
             }
         }
@@ -1952,21 +1952,21 @@ bool32 sub_80A44E8(Opening94_B *strc94_B)
     return 0U;
 }
 
-bool32 sub_80A453C(Opening94_B *strc94_B)
+bool32 OpeningCast_MoveNameTagIn(OpeningCharacterSlideState *strc94_B)
 {
-    if (strc94_B->unk3 > 0) {
-        if (strc94_B->unk20 >= 0xA00) {
-            strc94_B->unk20 -= (strc94_B->unk0 << 0xB);
-            if (strc94_B->unk20 <= 0xA00) {
-                strc94_B->unk20 = 0xA00;
+    if (strc94_B->slideDirection > 0) {
+        if (strc94_B->qNameTagX >= 0xA00) {
+            strc94_B->qNameTagX -= (strc94_B->slideSpeed << 0xB);
+            if (strc94_B->qNameTagX <= 0xA00) {
+                strc94_B->qNameTagX = 0xA00;
                 return 1U;
             }
         }
     } else {
-        if (strc94_B->unk20 <= 0xE600) {
-            strc94_B->unk20 += (strc94_B->unk0 << 0xB);
-            if (strc94_B->unk20 >= 0xE600) {
-                strc94_B->unk20 = 0xE600;
+        if (strc94_B->qNameTagX <= 0xE600) {
+            strc94_B->qNameTagX += (strc94_B->slideSpeed << 0xB);
+            if (strc94_B->qNameTagX >= 0xE600) {
+                strc94_B->qNameTagX = 0xE600;
                 return 1U;
             }
         }
@@ -1975,10 +1975,10 @@ bool32 sub_80A453C(Opening94_B *strc94_B)
     return 0U;
 }
 
-void sub_80A4598(Opening94_B *strc94_B)
+void OpeningCast_DisplayNameTag(OpeningCharacterSlideState *strc94_B)
 {
-    Sprite *s = &strc94_B->spr2C;
-    s->x = I(strc94_B->unk20);
-    s->y = I(strc94_B->unk24);
-    DisplaySprite(s);
+    SpriteInstance *s = &strc94_B->sprNameTag;
+    s->x = I(strc94_B->qNameTagX);
+    s->y = I(strc94_B->qNameTagY);
+    SpriteDraw_Emit(s);
 }

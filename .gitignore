@@ -98,5 +98,14 @@ baserom*.gba
 __pycache__/
 *.pyc
 
-# Local planning docs
+# Local planning docs & tooling
 docs/*.md
+/tools/rename/
+/tools/rename_work/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+MEMORY.md
+PLAN.md
+/plan/

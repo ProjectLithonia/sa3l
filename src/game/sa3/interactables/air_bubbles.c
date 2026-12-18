@@ -15,107 +15,107 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u16 regionX;
     /* 0x06 */ u16 regionY;
-    /* 0x08 */ u8 meX;
+    /* 0x08 */ u8 savedEntryX;
     /* 0x09 */ u8 id;
     /* 0x0A */ s16 worldX;
     /* 0x0C */ s16 worldY;
-    /* 0x10 */ Player *ps[NUM_SINGLE_PLAYER_CHARS];
-    /* 0x18 */ Sprite s;
-} AirBubbles; /* 0x40 */
+    /* 0x10 */ PlayerActor *playerRefs[SOLO_TEAM_SIZE];
+    /* 0x18 */ SpriteInstance s;
+} AirBubblesState; /* 0x40 */
 
 typedef struct {
     /* 0x00 */ s32 qWorldX;
     /* 0x04 */ s32 qWorldY;
-    /* 0x08 */ u8 unk8;
-    /* 0x0C */ Player *ps[NUM_SINGLE_PLAYER_CHARS];
-    /* 0x14 */ Sprite s;
-} BigAirBubble; /* 0x3C */
+    /* 0x08 */ u8 ageTicks;
+    /* 0x0C */ PlayerActor *playerRefs[SOLO_TEAM_SIZE];
+    /* 0x14 */ SpriteInstance s;
+} BigAirBubbleState; /* 0x3C */
 
-void Task_AirBubbles(void);
-void sub_8043A00(void);
-void CreateBigAirBubble(s16 worldX, s16 worldY, u8 variant);
-void Task_BigAirBubble(void);
-void TaskDestructor_AirBubbles(struct Task *);
-void sub_8043D98(void);
-void TaskDestructor_BigAirBubble(struct Task *);
+void AirBubbles_TaskEmit(void);
+void AirBubbles_DrawBubbleStream(void);
+void AirBubbles_SpawnBigBubble(s16 worldX, s16 worldY, u8 variant);
+void BigAirBubble_TaskFloat(void);
+void AirBubbles_OnDestroy(struct TaskNode *);
+void BigAirBubble_Draw(void);
+void BigAirBubble_OnDestroy(struct TaskNode *);
 
-void CreateEntity_AirBubbles(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void AirBubbles_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_AirBubbles, sizeof(AirBubbles), 0x2100, 0, TaskDestructor_AirBubbles);
-    AirBubbles *bubbles = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(AirBubbles_TaskEmit, sizeof(AirBubblesState), 0x2100, 0, AirBubbles_OnDestroy);
+    AirBubblesState *bubbles = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     bubbles->regionX = regionX;
     bubbles->regionY = regionY;
-    bubbles->me = me;
-    bubbles->meX = me->x;
+    bubbles->mapEntry = me;
+    bubbles->savedEntryX = me->x;
     bubbles->id = id;
-    bubbles->worldX = TO_WORLD_POS(me->x, regionX);
-    bubbles->worldY = TO_WORLD_POS(me->y, regionY);
-    bubbles->ps[0] = &gPlayers[gStageData.playerIndex];
-    bubbles->ps[1] = &gPlayers[bubbles->ps[0]->charFlags.partnerIndex];
+    bubbles->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    bubbles->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
+    bubbles->playerRefs[0] = &gPlayers[gStageData.playerIndex];
+    bubbles->playerRefs[1] = &gPlayers[bubbles->playerRefs[0]->identityBits.partnerIndex];
 
     s = &bubbles->s;
-    s->tiles = ALLOC_TILES_VARIANT(ANIM_AIR_BUBBLES, 1);
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->anim = ANIM_AIR_BUBBLES;
+    s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_AIR_BUBBLES, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->animId = ANIMATION_AIR_BUBBLES;
     s->variant = 1;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
     s->x = 0;
     s->y = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_AirBubbles(void)
+void AirBubbles_TaskEmit(void)
 {
-    bool32 sb = FALSE;
-    AirBubbles *bubbles = TASK_DATA(gCurTask);
-    MapEntity *me = bubbles->me;
+    bool32 playerNearby = FALSE;
+    AirBubblesState *bubbles = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = bubbles->mapEntry;
     s16 worldX, worldY;
     u8 i;
 
     worldX = bubbles->worldX;
     worldY = bubbles->worldY;
 
-    if (!sub_802C140(worldX, worldY, worldX - gCamera.x, worldY - gCamera.y)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, bubbles->meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldOrScreenPtActive(worldX, worldY, worldX - gCameraState.x, worldY - gCameraState.y)) {
+        MARK_PLACEMENT_PENDING(me, bubbles->savedEntryX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    for (i = 0; i < (s32)ARRAY_COUNT(bubbles->ps); i++) {
-        Player *p = bubbles->ps[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(bubbles->playerRefs); i++) {
+        PlayerActor *p = bubbles->playerRefs[i];
         s16 playerX;
 
         playerX = I(p->qWorldX);
 
         if ((playerX - 40 < worldX) && (playerX + 40 > worldX)) {
-            sb = TRUE;
+            playerNearby = TRUE;
         }
     }
 
-    if (((gStageData.timer % 256u) == 0) && sb) {
-        CreateBigAirBubble(worldX, worldY, 2);
+    if (((gStageData.timer % 256u) == 0) && playerNearby) {
+        AirBubbles_SpawnBigBubble(worldX, worldY, 2);
     } else if ((gStageData.timer % 128u) == 0) {
-        CreateBigAirBubble(worldX, worldY, 1);
+        AirBubbles_SpawnBigBubble(worldX, worldY, 1);
     }
 
-    sub_8043A00();
+    AirBubbles_DrawBubbleStream();
 }
 
-void sub_8043A00(void)
+void AirBubbles_DrawBubbleStream(void)
 {
-    AirBubbles *bubbles = TASK_DATA(gCurTask);
-    Sprite *s = &bubbles->s;
+    AirBubblesState *bubbles = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &bubbles->s;
     u16 timer7;
     u16 timer21;
     s16 screenX, screenY;
@@ -123,101 +123,101 @@ void sub_8043A00(void)
     u16 j;
     u16 k;
 
-    screenX = bubbles->worldX - gCamera.x;
-    screenY = bubbles->worldY - gCamera.y;
+    screenX = bubbles->worldX - gCameraState.x;
+    screenY = bubbles->worldY - gCameraState.y;
 
-    timer7 = CLAMP_SIN_PERIOD(gStageData.timer * 7);
-    timer21 = CLAMP_SIN_PERIOD(gStageData.timer * 21);
+    timer7 = TRIG_WRAP_ANGLE(gStageData.timer * 7);
+    timer21 = TRIG_WRAP_ANGLE(gStageData.timer * 21);
 
     // Required for match??
     timer21 %= 1024u;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     for (k = 0, j = 0, i = 0; i < 8; i++, j += 0x80, k += 0x138) {
         s32 sx, sy;
 
-        sx = (SIN(CLAMP_SIN_PERIOD(timer7 + j)));
+        sx = (SIN(TRIG_WRAP_ANGLE(timer7 + j)));
         s->x = screenX + (sx >> 11);
-        sy = (COS(CLAMP_SIN_PERIOD(timer21 + k)) * 5);
+        sy = (COS(TRIG_WRAP_ANGLE(timer21 + k)) * 5);
         s->y = screenY + (s16)(sy >> 14);
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void CreateBigAirBubble(s16 worldX, s16 worldY, u8 variant)
+void AirBubbles_SpawnBigBubble(s16 worldX, s16 worldY, u8 variant)
 {
-    struct Task *t = TaskCreate(Task_BigAirBubble, sizeof(BigAirBubble), 0x2100, 0, TaskDestructor_BigAirBubble);
-    BigAirBubble *bubble = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(BigAirBubble_TaskFloat, sizeof(BigAirBubbleState), 0x2100, 0, BigAirBubble_OnDestroy);
+    BigAirBubbleState *bubble = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     void *tiles;
 
     bubble->qWorldX = Q(worldX);
     bubble->qWorldY = Q(worldY);
 
-    bubble->ps[0] = &gPlayers[gStageData.playerIndex];
-    bubble->ps[1] = &gPlayers[bubble->ps[0]->charFlags.partnerIndex];
+    bubble->playerRefs[0] = &gPlayers[gStageData.playerIndex];
+    bubble->playerRefs[1] = &gPlayers[bubble->playerRefs[0]->identityBits.partnerIndex];
 
-    bubble->unk8 = 0;
+    bubble->ageTicks = 0;
 
-    tiles = ALLOC_TILES(ANIM_AIR_BUBBLES);
+    tiles = ANIM_VRAM_RESERVE(ANIMATION_AIR_BUBBLES);
     s = &bubble->s;
     s->tiles = tiles;
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->anim = ANIM_AIR_BUBBLES;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->animId = ANIMATION_AIR_BUBBLES;
     s->variant = variant;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
     s->x = 0;
     s->y = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-void Task_BigAirBubble(void)
+void BigAirBubble_TaskFloat(void)
 {
-    BigAirBubble *bubble = TASK_DATA(gCurTask);
-    Sprite *s = &bubble->s;
+    BigAirBubbleState *bubble = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &bubble->s;
     u8 collected = 0;
-    Player *p;
+    PlayerActor *p;
     s16 worldX, worldY;
 
     worldX = I(bubble->qWorldX);
     worldY = I(bubble->qWorldY);
 
     if (s->variant != 1) {
-        if (!IsInWater(worldX, worldY - 8, NULL)) {
-            TaskDestroy(gCurTask);
+        if (!Water_ContainsPoint(worldX, worldY - 8, NULL)) {
+            Tasks_Kill(gRunningTask);
             return;
         }
-        p = bubble->ps[0];
+        p = bubble->playerRefs[0];
 
         {
-            s8 sp0C[4] = { -p->spriteOffsetX, -p->spriteOffsetY, +p->spriteOffsetX, +p->spriteOffsetY };
+            s8 playerBounds[4] = { -p->spriteOffsetX, -p->spriteOffsetY, +p->spriteOffsetX, +p->spriteOffsetY };
 
-            if (!sub_802C080(p) && (p->moveState & MOVESTATE_IN_AIR)) {
-                if (sub_8020A58(s, 0, worldX, worldY, (Rect8 *)&sp0C, p, collected)) {
+            if (!EntitiesManager_IsPlayerOutOfLocalPlay(p) && (p->moveState & MOVE_FLAG_IN_AIR)) {
+                if (Player_CalcHitboxContact(s, 0, worldX, worldY, (HitRect8 *)&playerBounds, p, collected)) {
                     collected = 1;
-                    sub_8016D04(p);
+                    Player_InhaleAirBubble(p);
                 }
             }
         }
         // _08043C82
 
         if (collected == 0) {
-            if (bubble->unk8 < 5) {
-                bubble->unk8++;
+            if (bubble->ageTicks < 5) {
+                bubble->ageTicks++;
 
-                if (bubble->unk8 == 5) {
+                if (bubble->ageTicks == 5) {
                     s->variant = collected;
-                    s->prevVariant = -1;
+                    s->lastVariantId = -1;
                 }
             }
             // _08043CA2
 
-            if (gStageData.unk4 != 4) {
+            if (gStageData.stageState != STAGE_STATE_FROZEN) {
                 // _08043CA2+0x8
                 s8 timeVal = (gStageData.timer * 3);
                 s32 qWorldY = bubble->qWorldY - Q(0.6875);
@@ -225,31 +225,31 @@ void Task_BigAirBubble(void)
 
                 // goto _08043D14_sine
 #ifndef NON_MATCHING
-                // TODO: Fake-match (prevent agbcc from hoisting gSineTable before gStageData.timer)
+                // TODO: Fake-match (prevent agbcc from hoisting kTrigSineSamples before gStageData.timer)
                 {
                     s32 idx = gStageData.timer * 27;
                     asm("" : "+r"(idx));
-                    idx %= SIN_PERIOD;
-                    bubble->qWorldX += SIN_24_8(idx);
+                    idx %= TRIG_STEPS_PER_TURN;
+                    bubble->qWorldX += SIN_AS_Q8(idx);
                 }
 #else
-                bubble->qWorldX += SIN_24_8((gStageData.timer * 27) % SIN_PERIOD);
+                bubble->qWorldX += SIN_AS_Q8((gStageData.timer * 27) % TRIG_STEPS_PER_TURN);
 #endif
             }
         } else {
-            TaskDestroy(gCurTask);
+            Tasks_Kill(gRunningTask);
             return;
         }
     } else {
         // _08043CD4
 
-        if (!IsInWater(worldX, worldY, NULL)) {
-            TaskDestroy(gCurTask);
+        if (!Water_ContainsPoint(worldX, worldY, NULL)) {
+            Tasks_Kill(gRunningTask);
             return;
         }
         // _08043CF0
 
-        if (gStageData.unk4 != 4) {
+        if (gStageData.stageState != STAGE_STATE_FROZEN) {
             // _08043CA2+0x8
             s8 timeVal = (gStageData.timer * 7);
             s32 qWorldY = bubble->qWorldY - Q(0.6875);
@@ -257,15 +257,15 @@ void Task_BigAirBubble(void)
 
             // goto _08043D14_sine
 #ifndef NON_MATCHING
-            // TODO: Fake-match (prevent agbcc from hoisting gSineTable before gStageData.timer)
+            // TODO: Fake-match (prevent agbcc from hoisting kTrigSineSamples before gStageData.timer)
             {
                 s32 idx = gStageData.timer * 57;
                 asm("" : "+r"(idx));
-                idx %= SIN_PERIOD;
-                bubble->qWorldX += SIN_24_8(idx);
+                idx %= TRIG_STEPS_PER_TURN;
+                bubble->qWorldX += SIN_AS_Q8(idx);
             }
 #else
-            bubble->qWorldX += SIN_24_8((gStageData.timer * 57) % SIN_PERIOD);
+            bubble->qWorldX += SIN_AS_Q8((gStageData.timer * 57) % TRIG_STEPS_PER_TURN);
 #endif
         }
     }
@@ -275,33 +275,33 @@ void Task_BigAirBubble(void)
 #ifndef NON_MATCHING
     asm("" : "+r"(worldX), "+r"(worldY));
 #endif
-    if (!sub_802C140(worldX, worldY, worldX - gCamera.x, worldY - gCamera.y)) {
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldOrScreenPtActive(worldX, worldY, worldX - gCameraState.x, worldY - gCameraState.y)) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_8043D98();
+    BigAirBubble_Draw();
 }
 
-void TaskDestructor_AirBubbles(struct Task *t)
+void AirBubbles_OnDestroy(struct TaskNode *t)
 {
-    AirBubbles *bubbles = TASK_DATA(t);
-    VramFree(bubbles->s.tiles);
+    AirBubblesState *bubbles = TASK_PAYLOAD(t);
+    VramHeap_Release(bubbles->s.tiles);
 }
 
-void sub_8043D98()
+void BigAirBubble_Draw()
 {
-    BigAirBubble *bubble = TASK_DATA(gCurTask);
-    Sprite *s = &bubble->s;
+    BigAirBubbleState *bubble = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &bubble->s;
 
-    s->x = I(bubble->qWorldX) - gCamera.x;
-    s->y = I(bubble->qWorldY) - gCamera.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = I(bubble->qWorldX) - gCameraState.x;
+    s->y = I(bubble->qWorldY) - gCameraState.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void TaskDestructor_BigAirBubble(struct Task *t)
+void BigAirBubble_OnDestroy(struct TaskNode *t)
 {
-    BigAirBubble *bubble = TASK_DATA(t);
-    VramFree(bubble->s.tiles);
+    BigAirBubbleState *bubble = TASK_PAYLOAD(t);
+    VramHeap_Release(bubble->s.tiles);
 }

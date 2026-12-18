@@ -4,694 +4,694 @@
 #include "malloc_ewram.h"
 #include "malloc_vram.h"
 #include "lib/m4a/m4a.h"
-#include "code_0_1.h"
-#include "code_z_1.h"
+#include "stage_entry.h"
+#include "palette_filter.h"
 #include "game/game_over.h"
 #include "game/notification_text.h"
-#include "game/save.h" // NUM_LANGUAGES
+#include "game/save.h" // LANG_COUNT
 #include "game/sa3/stage/stage.h" // gStageData
-#include "game/special_stage.h" // sub_808ADF0
+#include "game/special_stage.h" // TitleScreen_Relaunch
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ s32 unk0;
-    /* 0x04 */ s32 unk4;
-    /* 0x08 */ u8 unk8;
-    /* 0x08 */ u8 unk9;
-    /* 0x08 */ u8 unkA;
-    /* 0x08 */ u16 unkC;
-    /* 0x3C */ NotificationText *ewramData10;
-} NewGameOpening14;
+    /* 0x00 */ s32 readyForLine;
+    /* 0x04 */ s32 reserved4;
+    /* 0x08 */ u8 lineIndex;
+    /* 0x08 */ u8 pad09;
+    /* 0x08 */ u8 textId;
+    /* 0x08 */ u16 waitFrames;
+    /* 0x3C */ NotifTextState *textBuffer;
+} NewGameOpeningEndingState;
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x00 */ s16 unk2;
-    /* 0x00 */ s32 unk4;
-    /* 0x00 */ s32 unk8;
-    /* 0x0C */ Sprite2 sprC;
-    /* 0x3C */ Sprite2 spr3C;
-} NewGameOpening6C;
+    /* 0x00 */ u8 phase;
+    /* 0x00 */ s16 waitFrames;
+    /* 0x00 */ s32 qX;
+    /* 0x00 */ s32 qY;
+    /* 0x0C */ SpriteInstanceHb2 sprFirst;
+    /* 0x3C */ SpriteInstanceHb2 sprSecond;
+} NewGameOpeningArrivalAState;
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x00 */ u8 unk1;
-    /* 0x00 */ s16 unk2;
+    /* 0x00 */ u8 phase;
+    /* 0x00 */ u8 pad01;
+    /* 0x00 */ s16 waitFrames;
     /* 0x04 */ s32 qX;
     /* 0x08 */ s32 qY;
-    /* 0x0C */ Sprite2 sprC;
-    /* 0x3C */ Sprite2 spr3C;
-    /* 0x6C */ Sprite2 spr6C;
-} NewGameOpening9C;
+    /* 0x0C */ SpriteInstanceHb2 sprFirst;
+    /* 0x3C */ SpriteInstanceHb2 sprSecond;
+    /* 0x6C */ SpriteInstanceHb2 sprThird;
+} NewGameOpeningArrivalBCState;
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x00 */ u8 unk1;
-    /* 0x00 */ u8 unk2;
-    /* 0x00 */ u8 unk3;
-    /* 0x04 */ u16 unk4;
-    /* 0x08 */ void *vram8;
-    /* 0x0C */ Vec2_32 unkC;
-    /* 0x0C */ Vec2_32 unk14;
-    /* 0x0C */ Vec2_32 qUnk1C;
-    /* 0x14 */ Background bg24;
-    /* 0x14 */ Background bg64;
-} NewGameOpeningA4;
+    /* 0x00 */ u8 language;
+    /* 0x00 */ u8 speakerIndex;
+    /* 0x00 */ u8 pose;
+    /* 0x00 */ u8 fadeSetupPending;
+    /* 0x04 */ u16 qFadeY;
+    /* 0x08 */ void *tileVram;
+    /* 0x0C */ PointS32 qCharacterPos;
+    /* 0x0C */ PointS32 reserved14;
+    /* 0x0C */ PointS32 qBgScroll;
+    /* 0x14 */ BgLayerState bgLayerA;
+    /* 0x14 */ BgLayerState bgLayerB;
+} NewGameOpeningResultState;
 
 // TODO: struct is probably not used?
-// Only used as arg for sub_80AD584(), which is itself unused.
-// But sub_80ACD10() has a similar structure, so maybe it's an inline.
-// sub_80ACD10() gets a (NewGameOpeningB8 *) though, not NewGameOpeningAC.
+// Only used as arg for NewGameOpeningDialog_InitUnusedPanel(), which is itself unused.
+// But NewGameOpeningDialog_InitPanelSprites() has a similar structure, so maybe it's an inline.
+// NewGameOpeningDialog_InitPanelSprites() gets a (NewGameOpeningDialogState *) though, not NewGameOpeningUnusedPanelState.
 typedef struct {
-    /* 0x00 */ u8 filler[0x20];
-    /* 0x20 */ Vec2_32 qUnk20;
-    /* 0x00 */ u8 filler28[0x34];
-    /* 0x5C */ Sprite spr5C;
-    /* 0x84 */ Sprite spr84;
-} NewGameOpeningAC;
+    /* 0x00 */ u8 pad00[0x20];
+    /* 0x20 */ PointS32 qPanelPos;
+    /* 0x00 */ u8 pad28[0x34];
+    /* 0x5C */ SpriteInstance sprPanelA;
+    /* 0x84 */ SpriteInstance sprPanelB;
+} NewGameOpeningUnusedPanelState;
 
 typedef struct {
-    /* 0x00 */ u8 *unk0;
-    /* 0x04 */ s32 *unk4;
-    /* 0x08 */ s32 *unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ s32 unk10;
-    /* 0x14 */ Sprite spr14[4];
-} NewGameOpeningB4;
+    /* 0x00 */ u8 *pPose;
+    /* 0x04 */ s32 *pAnchorX;
+    /* 0x08 */ s32 *pAnchorY;
+    /* 0x0C */ s32 qOffsetX;
+    /* 0x10 */ s32 qOffsetY;
+    /* 0x14 */ SpriteInstance sprParts[4];
+} NewGameOpeningPortraitState;
 
 typedef struct {
-    /* 0x00 */ s32 unk0;
+    /* 0x00 */ s32 readyForLine;
     /* 0x04 */ s32 qX;
     /* 0x08 */ s32 qY;
-    /* 0x10 */ s32 *unkC;
-    /* 0x10 */ u8 unk10;
-    /* 0x14 */ u8 *unk14;
-    /* 0x18 */ u8 unk18;
-    /* 0x19 */ u8 unk19;
-    /* 0x1A */ u8 unk1A;
-    /* 0x1B */ u8 unk1B;
-    /* 0x1B */ u16 unk1C;
-    /* 0x1B */ u16 unk1E;
-    /* 0x28 */ Vec2_32 qUnk20;
-    /* 0x28 */ Vec2_32 qUnk28;
-    /* 0x30 */ void **unk30;
-    /* 0x00 */ Sprite spr34;
-    /* 0x00 */ Sprite spr5C;
-    /* 0x00 */ Sprite spr84;
-    /* 0x00 */ Sprite *pSprAC;
-    /* 0x00 */ Sprite *pSprB0;
-    /* 0xB4 */ NotificationText *ewramDataB4;
-} NewGameOpeningB8;
+    /* 0x10 */ s32 *pTurnFlag;
+    /* 0x10 */ u8 lineIndex;
+    /* 0x14 */ u8 *reserved14;
+    /* 0x18 */ u8 speakerIndex;
+    /* 0x19 */ u8 textId;
+    /* 0x1A */ u8 portraitPose;
+    /* 0x1B */ u8 fadeSetupPending;
+    /* 0x1B */ u16 qFadeY;
+    /* 0x1B */ u16 pauseTimer;
+    /* 0x28 */ PointS32 qPanelPos;
+    /* 0x28 */ PointS32 qPortraitPos;
+    /* 0x30 */ void **reserved30;
+    /* 0x00 */ SpriteInstance sprPanelMain;
+    /* 0x00 */ SpriteInstance sprPanelSecond;
+    /* 0x00 */ SpriteInstance sprPanelThird;
+    /* 0x00 */ SpriteInstance *spriteRefA;
+    /* 0x00 */ SpriteInstance *spriteRefB;
+    /* 0xB4 */ NotifTextState *textBuffer;
+} NewGameOpeningDialogState;
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x00 */ u8 *unk4;
-    /* 0x00 */ u16 unk8;
-    /* 0x00 */ s32 *unkC;
-    /* 0x00 */ s32 *unk10;
-    /* 0x00 */ Vec2_32 qUnk14;
-    /* 0x14 */ Sprite spr1C[4];
-    /* 0x14 */ Sprite sprBC[2];
-    /* 0x14 */ Sprite spr10C;
-} NewGameOpening134;
+    /* 0x00 */ u8 speakerIndex;
+    /* 0x00 */ u8 *pPose;
+    /* 0x00 */ u16 holdFrames;
+    /* 0x00 */ s32 *pAnchorX;
+    /* 0x00 */ s32 *pAnchorY;
+    /* 0x00 */ PointS32 qAccentOffset;
+    /* 0x14 */ SpriteInstance sprBody[4];
+    /* 0x14 */ SpriteInstance sprAccent[2];
+    /* 0x14 */ SpriteInstance sprExtra;
+} NewGameOpeningSpeakerState;
 
-void sub_80ACC40(u8 arg0);
-void Task_B8_80ACDB8(void);
-void sub_80ACD10(NewGameOpeningB8 *strcB8);
-void Task_B8_80ACEA4(void);
-void Task_B8_80ACF48(void);
-void sub_80AD030(NewGameOpeningB8 *arg0);
-void sub_80AD0B0(u8 *param0, Vec2_32 *qPos);
-void sub_80AD190(NewGameOpeningB4 *strcB4);
-void sub_80AD234(u8 *arg0, Vec2_32 *arg1, u8 arg2);
-void sub_80AD408(NewGameOpening134 *strc134);
-void sub_80AD584(NewGameOpeningAC *strcAC);
-void Task_B8_80AD634(void);
-void sub_80AD72C(NewGameOpeningB8 *strcB8);
-void sub_80AD7B4(NotificationText *arg0, u8 arg1, u16 arg2, u16 arg3, u8 *vram);
-void CreateNewGamesaveOpening(void);
-bool32 sub_80AE2C4(NewGameOpeningB8 *strcB8);
-s32 sub_80AE2E8(NewGameOpeningB8 *strcB8);
-void sub_80AE95C(u8 arg0);
-void sub_80AD9E4(void);
-void Task_14_B_80ADB20(void);
-void Task_6C_80ADBA0(void);
-void Task_6C_80ADC74(void);
-void Task_9C_80ADCF8(void);
-void Task_9C_80ADE18(void);
-void Task_9C_80ADF10(void);
-void Task_9C_80AE034(void);
-void sub_80AE174(void); // BUG: make sure to fix one of the VRAM pointers not getting free'd!
-void TaskDestructor_80AE208(Task *t);
-void TaskDestructor_80AE224(Task *t);
-void Task_B8_80AE248(void);
-void TaskDestructor_B4_80AE3D4(Task *t);
-void Task_B4_80AE3E8(void);
-void Task_134_80AE45C(void);
-void Task_B8_80AE53C(void);
-void Task_B8_80AE5C4(void);
-s32 sub_80AE66C(NewGameOpeningB8 *strcB8);
-void Task_80AE69C(void);
-void Task_14_B_80AE720(void);
-void Task_6C_80AE7C4(void);
-bool32 sub_80AE814(NewGameOpening6C *strc6C);
-void Task_9C_80AE884(void);
-void Task_9C_80AE90C(void);
-void Task_A4_80AEBF0(void);
-void Task_A4_80AED80(void);
-void sub_80AEDB8(NewGameOpeningA4 *strcA4);
+void NewGameOpeningDialog_Create(u8 speakerIndex);
+void NewGameOpeningDialog_TaskPrintLine(void);
+void NewGameOpeningDialog_InitPanelSprites(NewGameOpeningDialogState *strcB8);
+void NewGameOpeningDialog_TaskWaitForReply(void);
+void NewGameOpeningDialog_TaskFadeOut(void);
+void NewGameOpeningDialog_DisplayPanel(NewGameOpeningDialogState *dialog);
+void NewGameOpeningPortrait_Create(u8 *pPose, PointS32 *qPos);
+void NewGameOpeningPortrait_Display(NewGameOpeningPortraitState *strcB4);
+void NewGameOpeningSpeaker_Create(u8 *pPose, PointS32 *pAnchor, u8 speakerArg);
+void NewGameOpeningSpeaker_Display(NewGameOpeningSpeakerState *strc134);
+void NewGameOpeningDialog_InitUnusedPanel(NewGameOpeningUnusedPanelState *strcAC);
+void NewGameOpeningReply_TaskPrintLine(void);
+void NewGameOpeningReply_DisplayPanel(NewGameOpeningDialogState *strcB8);
+void NewGameOpening_StartText(NotifTextState *notif, u8 textId, u16 startX, u16 startY, u8 *vram);
+void NewGameOpening_Create(void);
+bool32 NewGameOpeningDialog_SlidePanelIn(NewGameOpeningDialogState *strcB8);
+s32 NewGameOpeningDialog_UpdatePortraitAnchor(NewGameOpeningDialogState *strcB8);
+void NewGameOpeningResult_Create(u8 speakerIndex);
+void NewGameOpeningEnding_Create(void);
+void NewGameOpeningEnding_TaskShowLine(void);
+void NewGameOpeningArrivalA_TaskInit(void);
+void NewGameOpeningArrivalA_TaskFall(void);
+void NewGameOpeningArrivalB_TaskInit(void);
+void NewGameOpeningArrivalB_TaskFall(void);
+void NewGameOpeningArrivalC_TaskInit(void);
+void NewGameOpeningArrivalC_TaskRunIn(void);
+void NewGameOpeningArrivalC_Create(void); // BUG: make sure to fix one of the VRAM pointers not getting free'd!
+void NewGameOpeningArrivalB_OnDestroy(TaskNode *t);
+void NewGameOpeningDialog_OnDestroy(TaskNode *t);
+void NewGameOpeningDialog_TaskSpawnHelpers(void);
+void NewGameOpeningPortrait_OnDestroy(TaskNode *t);
+void NewGameOpeningPortrait_TaskUpdate(void);
+void NewGameOpeningSpeaker_TaskUpdate(void);
+void NewGameOpeningReply_TaskSpawnSpeaker(void);
+void NewGameOpeningReply_TaskWaitForTurn(void);
+s32 NewGameOpeningReply_UpdatePortraitAnchor(NewGameOpeningDialogState *strcB8);
+void NewGameOpening_TaskNextLine(void);
+void NewGameOpeningEnding_TaskWaitAndSave(void);
+void NewGameOpeningArrivalA_TaskWaitThenTalk(void);
+bool32 NewGameOpeningArrivalA_MoveDown(NewGameOpeningArrivalAState *strc6C);
+void NewGameOpeningArrivalB_TaskWaitThenTalk(void);
+void NewGameOpeningArrivalC_TaskWaitThenTalk(void);
+void NewGameOpeningResult_TaskFadeIn(void);
+void NewGameOpeningResult_TaskWaitForButton(void);
+void NewGameOpeningResult_ScrollBackground(NewGameOpeningResultState *strcA4);
 
-void Task_14_A_80AD968(void);
-AnimCmdResult sub_80ADEA0(NewGameOpening9C *strc9C);
-void TaskDestructor_14_A_80AE688(Task *t);
+void NewGameOpening_TaskShowLine(void);
+AnimStepResult NewGameOpeningArrivalB_Display(NewGameOpeningArrivalBCState *strc9C);
+void NewGameOpening_OnDestroy(TaskNode *t);
 
-void TaskDestructor_80AE448(Task *t);
-bool32 sub_80AE63C(NewGameOpeningB8 *arg0);
-void TaskDestructor_14_B_80AE71C(Task *t);
-bool32 sub_80AE8D4(NewGameOpening9C *strc9C);
+void NewGameOpeningSpeaker_OnDestroy(TaskNode *t);
+bool32 NewGameOpeningReply_SlidePanelIn(NewGameOpeningDialogState *reply);
+void NewGameOpeningEnding_OnDestroy(TaskNode *t);
+bool32 NewGameOpeningArrivalB_MoveDown(NewGameOpeningArrivalBCState *strc9C);
 
-bool32 sub_80AE09C(NewGameOpening9C *strc9C);
-AnimCmdResult sub_80AE110(NewGameOpening9C *strc9C);
+bool32 NewGameOpeningArrivalC_MoveRight(NewGameOpeningArrivalBCState *strc9C);
+AnimStepResult NewGameOpeningArrivalC_Display(NewGameOpeningArrivalBCState *strc9C);
 
-void TaskDestructor_9C_80AE1B4(Task *t);
+void NewGameOpeningArrivalC_OnDestroy(TaskNode *t);
 
-void Task_80AE6D8(void);
-void Task_14_B_80AE760(void);
-extern void CreateGameIntroState(u16 state);
-extern void sub_8000804(void);
-extern void sub_80C621C(void);
+void NewGameOpening_TaskStartIntro(void);
+void NewGameOpeningEnding_TaskReturnToTitle(void);
+extern void OpeningRun_Create(u16 state);
+extern void Game_RecordVsResult(void);
+extern void LinkInit_DisableMultiSio(void);
 
-AnimCmdResult sub_80AE850(NewGameOpening6C *strc6C);
-void TaskDestructor_80AE524(Task *t);
-void TaskDestructor_6C_80AE7B0(Task *t);
-void Task_A4_80AEA44(void);
-void TaskDestructor_80AED7C(Task *t);
+AnimStepResult NewGameOpeningArrivalA_Display(NewGameOpeningArrivalAState *strc6C);
+void NewGameOpeningReply_OnDestroy(TaskNode *t);
+void NewGameOpeningArrivalA_OnDestroy(TaskNode *t);
+void NewGameOpeningResult_TaskInit(void);
+void NewGameOpeningResult_OnDestroy(TaskNode *t);
 
-extern void *CreateSomeTask_809BF3C(void *param0, void *param1, void *param2, void *param3, void *tiles);
-extern ColorRaw sub_80C4C0C(ColorRaw color);
+extern void *CharPortrait_Create(void *charListIndexPtr, void *selectStatePtr, void *qPosXPtr, void *qPosYPtr, void *vramStart);
+extern ColorBits PaletteFilter_MapColor(ColorBits color);
 
-extern const u16 gUnknown_080DBD88[4];
-extern const u16 gUnknown_080DBD64[3][6];
-extern const u8 gUnknown_080DBE50[3];
-extern const ColorRaw *gUnknown_08E2EF64[3];
+extern const u16 kNewGameOpeningResultStartY[4];
+extern const u16 kNewGameOpeningResultTilemaps[3][6];
+extern const u8 kNewGameOpeningResultCharacterIds[3];
+extern const ColorBits *kNewGameOpeningResultPalettes[3];
 
-extern TileInfo2 gUnknown_080DBA8C;
-extern const u8 gUnknown_080DBCBE[3][9];
-extern const u8 gUnknown_080DBCD9[3][9];
-extern const u16 gUnknown_080DB994[4];
-extern const u8 gUnknown_080DBCBB[3];
-extern const u8 gUnknown_080DBCB9[2];
-extern u8 gUnknown_080DBCF9[3];
+extern TileLoadEntryAnimFirst kNewGameOpeningSpeakerAccentTile;
+extern const u8 kNewGameOpeningReplyLines[3][9];
+extern const u8 kNewGameOpeningReplyPoses[3][9];
+extern const u16 kNewGameOpeningSpeakerVramTiles[4];
+extern const u8 kNewGameOpeningSpeakerInitialPoses[3];
+extern const u8 kNewGameOpeningSpeakerExtraCounts[2];
+extern u8 kNewGameOpeningEndingTextIds[3];
 
-extern const TileInfo2 gUnknown_080DBA94[2];
-extern const TileInfo2 *gUnknown_080DBAA4[4];
-extern const u8 gUnknown_080DBCAE[4];
-extern u8 gUnknown_080DBCF4[5];
-extern const TileInfo2 gUnknown_080DBD1C[3];
-extern const TileInfo2 gUnknown_080DBD34;
+extern const TileLoadEntryAnimFirst kCreditsLabelAnims[2];
+extern const TileLoadEntryAnimFirst *kNewGameOpeningPortraitTiles[4];
+extern const u8 kNewGameOpeningPortraitSpriteCounts[4];
+extern u8 kNewGameOpeningIntroTextIds[5];
+extern const TileLoadEntryAnimFirst kNewGameOpeningArrivalBTiles[3];
+extern const TileLoadEntryAnimFirst kNewGameOpeningArrivalBAccentTile;
 
-extern const u8 gUnknown_080DBC78[3][9];
-extern const s8 gUnknown_080DBC93[3][9];
-extern TileInfo2 gUnknown_080DBD3C[3];
-extern TileInfo2 gUnknown_080DBD54;
+extern const u8 kNewGameOpeningDialogLines[3][9];
+extern const s8 kNewGameOpeningDialogPoses[3][9];
+extern TileLoadEntryAnimFirst kNewGameOpeningArrivalCTiles[3];
+extern TileLoadEntryAnimFirst kNewGameOpeningArrivalCAccentTile;
 
-extern u8 gUnknown_080DBD5C[8];
+extern u8 kNewGameOpeningArrivalCSpeeds[8];
 
-extern const u8 *gUnknown_08E2EF44[];
-extern const TileInfo2 **gUnknown_08E2EF54[];
+extern const u8 *kNewGameOpeningSpeakerSpriteCounts[];
+extern const TileLoadEntryAnimFirst **kNewGameOpeningSpeakerTiles[];
 
-extern const u16 *(*gNotificationTexts[NUM_LANGUAGES])[256];
+extern const u16 *(*kNotifStringsByLang[LANG_COUNT])[256];
 
-void sub_80ACC40(u8 arg0)
+void NewGameOpeningDialog_Create(u8 speakerIndex)
 {
-    s32 sp4;
-    NotificationText *notifA, *notifB;
-    NewGameOpeningB8 *strcB8;
+    s32 unusedSlot;
+    NotifTextState *notifA, *notifB;
+    NewGameOpeningDialogState *strcB8;
     s32 bufferSize = 0;
 
-    strcB8 = TASK_DATA(TaskCreate(Task_B8_80AE248, sizeof(NewGameOpeningB8), 0x100U, 0U, TaskDestructor_80AE224));
-    strcB8->unk1B = 0;
-    strcB8->unk1C = 0;
-    strcB8->unk10 = 0;
-    strcB8->unk1E = 0;
-    strcB8->unk14 = 0;
-    strcB8->unk18 = arg0;
-    strcB8->unk1A = 0;
-    strcB8->unk0 = 1;
+    strcB8 = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningDialog_TaskSpawnHelpers, sizeof(NewGameOpeningDialogState), 0x100U, 0U, NewGameOpeningDialog_OnDestroy));
+    strcB8->fadeSetupPending = 0;
+    strcB8->qFadeY = 0;
+    strcB8->lineIndex = 0;
+    strcB8->pauseTimer = 0;
+    strcB8->reserved14 = 0;
+    strcB8->speakerIndex = speakerIndex;
+    strcB8->portraitPose = 0;
+    strcB8->readyForLine = 1;
     strcB8->qY = 0;
-    strcB8->unkC = 0;
-    strcB8->unk19 = 0x12;
-    strcB8->qUnk20.x = -0xD200;
-    strcB8->qUnk20.y = +0x1C00;
-    strcB8->qUnk28.x = -0xD200;
-    strcB8->qUnk28.y = +0x4C00;
-    bufferSize = sizeof(NotificationText);
-    notifA = EwramMalloc(bufferSize);
-    strcB8->ewramDataB4 = notifA;
-    notifA->unk6 = 0;
-    strcB8->ewramDataB4->s = NULL;
-    strcB8->ewramDataB4->vram28 = (void *)(OBJ_VRAM0 + 0x2000);
-    CpuFastFill16(0, strcB8->ewramDataB4->vram28, 0xF00);
-    notifB = strcB8->ewramDataB4;
-    notifB->vram24 = notifB->vram28;
-    sub_80ACD10(strcB8);
+    strcB8->pTurnFlag = 0;
+    strcB8->textId = 0x12;
+    strcB8->qPanelPos.x = -0xD200;
+    strcB8->qPanelPos.y = +0x1C00;
+    strcB8->qPortraitPos.x = -0xD200;
+    strcB8->qPortraitPos.y = +0x4C00;
+    bufferSize = sizeof(NotifTextState);
+    notifA = EwramHeap_Acquire(bufferSize);
+    strcB8->textBuffer = notifA;
+    notifA->glyphCount = 0;
+    strcB8->textBuffer->s = NULL;
+    strcB8->textBuffer->glyphTilesBase = (void *)(OBJ_VRAM0 + 0x2000);
+    CpuFastFill16(0, strcB8->textBuffer->glyphTilesBase, 0xF00);
+    notifB = strcB8->textBuffer;
+    notifB->nextGlyphTiles = notifB->glyphTilesBase;
+    NewGameOpeningDialog_InitPanelSprites(strcB8);
     m4aMPlayAllStop();
-    m4aSongNumStart(MUS_DEMO);
+    m4aSongNumStart(BGM_DEMO);
 }
 
-void sub_80ACD10(NewGameOpeningB8 *strcB8)
+void NewGameOpeningDialog_InitPanelSprites(NewGameOpeningDialogState *strcB8)
 {
-    u8 *temp_r0 = VramMalloc(0x36U);
-    Sprite *s = &strcB8->spr5C;
-    u8 *temp_r6;
+    u8 *vramBase = VramHeap_Acquire(0x36U);
+    SpriteInstance *s = &strcB8->sprPanelSecond;
+    u8 *vramSegment;
 
-    s->tiles = temp_r0;
-    temp_r6 = temp_r0 + (gUnknown_080DBA94[1].numTiles * TILE_SIZE_4BPP);
+    s->tiles = vramBase;
+    vramSegment = vramBase + (kCreditsLabelAnims[1].tileCount * TILE_SIZE_4BPP);
 
     {
-        s->anim = gUnknown_080DBA94[1].anim;
-        s->variant = gUnknown_080DBA94[1].variant;
-        s->prevVariant = -1;
-        s->x = (s16)((s32)strcB8->qUnk20.x >> 8);
-        s->y = (s16)((s32)strcB8->qUnk20.y >> 8);
-        s->oamFlags = 0x140;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->animId = kCreditsLabelAnims[1].animId;
+        s->variant = kCreditsLabelAnims[1].variant;
+        s->lastVariantId = -1;
+        s->x = (s16)((s32)strcB8->qPanelPos.x >> 8);
+        s->y = (s16)((s32)strcB8->qPanelPos.y >> 8);
+        s->oamOrderBits = 0x140;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = (Sprite *)&strcB8->spr84;
-        s->tiles = temp_r6;
-        s->anim = gUnknown_080DBA94[0].anim;
-        s->variant = gUnknown_080DBA94[0].variant;
-        s->prevVariant = -1;
-        s->x = (s16)((s32)strcB8->qUnk20.x >> 8);
-        s->y = (s16)((s32)strcB8->qUnk20.y >> 8);
-        s->oamFlags = 0x140;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = (SpriteInstance *)&strcB8->sprPanelThird;
+        s->tiles = vramSegment;
+        s->animId = kCreditsLabelAnims[0].animId;
+        s->variant = kCreditsLabelAnims[0].variant;
+        s->lastVariantId = -1;
+        s->x = (s16)((s32)strcB8->qPanelPos.x >> 8);
+        s->y = (s16)((s32)strcB8->qPanelPos.y >> 8);
+        s->oamOrderBits = 0x140;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 }
 
 // TODO: Fake-match!
-// Probably due to NewGameOpeningB8 maybe being a different 0xB8-sized struct
+// Probably due to NewGameOpeningDialogState maybe being a different 0xB8-sized struct
 // than is used further down below in the file?
-void Task_B8_80ACDB8(void)
+void NewGameOpeningDialog_TaskPrintLine(void)
 {
-    NewGameOpeningB8 *strcB8 = TASK_DATA(gCurTask);
-    NotificationText *temp_r0_2;
-    volatile NotificationText *temp_r1;
-    NotificationText *temp_r1_2;
-    s32 temp_r3;
-    s32 temp_r4;
-    s32 temp_r4_2;
-    u8 temp_r0;
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(gRunningTask);
+    NotifTextState *unusedNotif;
+    volatile NotifTextState *notifVolatile;
+    NotifTextState *notifAfterText;
+    s32 readyState;
+    s32 handoffFlag;
+    s32 unusedFlag;
+    u8 unusedByte;
 
-    sub_80AD030(strcB8);
+    NewGameOpeningDialog_DisplayPanel(strcB8);
 
-    if (sub_80AE2C4(strcB8) == 0) {
-        sub_80AE2E8(strcB8);
+    if (NewGameOpeningDialog_SlidePanelIn(strcB8) == 0) {
+        NewGameOpeningDialog_UpdatePortraitAnchor(strcB8);
         return;
     }
-    strcB8->unk1A = gUnknown_080DBC93[strcB8->unk18][strcB8->unk10];
-    temp_r4 = strcB8->qY;
-    if (temp_r4 == 0) {
-        temp_r3 = strcB8->unk0;
-        if (temp_r3 == 1) {
-            if (gUnknown_080DBC78[strcB8->unk18][strcB8->unk10] != 0) {
-                if (gUnknown_080DBC78[strcB8->unk18][strcB8->unk10] != 0xFE) {
+    strcB8->portraitPose = kNewGameOpeningDialogPoses[strcB8->speakerIndex][strcB8->lineIndex];
+    handoffFlag = strcB8->qY;
+    if (handoffFlag == 0) {
+        readyState = strcB8->readyForLine;
+        if (readyState == 1) {
+            if (kNewGameOpeningDialogLines[strcB8->speakerIndex][strcB8->lineIndex] != 0) {
+                if (kNewGameOpeningDialogLines[strcB8->speakerIndex][strcB8->lineIndex] != 0xFE) {
 #ifndef NON_MATCHING
-                    register volatile NotificationText **notif asm("r2");
+                    register volatile NotifTextState **notif asm("r2");
 #else
-                    volatile NotificationText **notif;
+                    volatile NotifTextState **notif;
 #endif
 
-                    NotificationText *notif0;
-                    strcB8->unk19 = gUnknown_080DBC78[strcB8->unk18][strcB8->unk10];
-                    notif = (volatile NotificationText **)&strcB8->ewramDataB4;
-                    temp_r1 = (volatile NotificationText *)*notif;
-                    temp_r1->vram24 = temp_r1->vram28;
+                    NotifTextState *notif0;
+                    strcB8->textId = kNewGameOpeningDialogLines[strcB8->speakerIndex][strcB8->lineIndex];
+                    notif = (volatile NotifTextState **)&strcB8->textBuffer;
+                    notifVolatile = (volatile NotifTextState *)*notif;
+                    notifVolatile->nextGlyphTiles = notifVolatile->glyphTilesBase;
 
 #ifndef NON_MATCHING
                     asm("ldr %0, [%1]" : "=r"(notif0) : "r"(notif));
                     asm("" ::"r"(notif));
 #else
-                    notif0 = (NotificationText *)*notif;
+                    notif0 = (NotifTextState *)*notif;
 #endif
-                    sub_80AD7B4(notif0, strcB8->unk19, 0x48U, 0x28U, (notif0)->vram28);
-                    strcB8->unk0 = 0;
+                    NewGameOpening_StartText(notif0, strcB8->textId, 0x48U, 0x28U, (notif0)->glyphTilesBase);
+                    strcB8->readyForLine = 0;
                     strcB8->qY = 0;
                 }
             } else {
                 strcB8->qY = 1;
             }
-            strcB8->unk10 += 1;
+            strcB8->lineIndex += 1;
         }
     }
-    if (strcB8->unk0 == 0) {
-        strcB8->unk0 = sub_8023734(strcB8->ewramDataB4);
-        sub_80239A8(strcB8->ewramDataB4);
+    if (strcB8->readyForLine == 0) {
+        strcB8->readyForLine = NotificationText_Update(strcB8->textBuffer);
+        NotificationText_Draw(strcB8->textBuffer);
     }
 
-    if (strcB8->unk0 == 1) {
-        temp_r1_2 = strcB8->ewramDataB4;
-        if (temp_r1_2->unk6 != 0) {
-            sub_80239A8(temp_r1_2);
+    if (strcB8->readyForLine == 1) {
+        notifAfterText = strcB8->textBuffer;
+        if (notifAfterText->glyphCount != 0) {
+            NotificationText_Draw(notifAfterText);
         }
-        strcB8->unk1E = 0;
+        strcB8->pauseTimer = 0;
         strcB8->qY = 1;
-        gCurTask->main = Task_B8_80ACEA4;
+        gRunningTask->entryFn = NewGameOpeningDialog_TaskWaitForReply;
     }
 }
 
-void Task_B8_80ACEA4(void)
+void NewGameOpeningDialog_TaskWaitForReply(void)
 {
-    NewGameOpeningB8 *strcB8 = TASK_DATA(gCurTask);
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(gRunningTask);
 
-    strcB8->unk1E += 1;
+    strcB8->pauseTimer += 1;
 
-    sub_80AD030(strcB8);
-    if (gUnknown_080DBC78[strcB8->unk18][strcB8->unk10] != 0xFE) {
-        sub_80239A8(strcB8->ewramDataB4);
+    NewGameOpeningDialog_DisplayPanel(strcB8);
+    if (kNewGameOpeningDialogLines[strcB8->speakerIndex][strcB8->lineIndex] != 0xFE) {
+        NotificationText_Draw(strcB8->textBuffer);
     } else {
-        strcB8->ewramDataB4->unk6 = 0;
+        strcB8->textBuffer->glyphCount = 0;
     }
     if (strcB8->qY == 0) {
-        strcB8->unk0 = 1;
-        if (gUnknown_080DBC78[strcB8->unk18][strcB8->unk10] == 0xFF) {
+        strcB8->readyForLine = 1;
+        if (kNewGameOpeningDialogLines[strcB8->speakerIndex][strcB8->lineIndex] == 0xFF) {
             strcB8->qY = 1;
-            gCurTask->main = Task_B8_80ACF48;
+            gRunningTask->entryFn = NewGameOpeningDialog_TaskFadeOut;
         } else {
-            gCurTask->main = Task_B8_80ACDB8;
+            gRunningTask->entryFn = NewGameOpeningDialog_TaskPrintLine;
         }
     }
 }
 
-void Task_B8_80ACF48(void)
+void NewGameOpeningDialog_TaskFadeOut(void)
 {
-    NewGameOpeningB8 *strcB8 = TASK_DATA(gCurTask);
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(gRunningTask);
 
     strcB8->qY = 1;
 
-    sub_80AD030(strcB8);
-    sub_80239A8(strcB8->ewramDataB4);
-    if (gStageData.playerIndex == PLAYER_1) {
-        if (strcB8->unk1B != 0) {
-            gDispCnt |= DISPCNT_WIN0_ON;
-            gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-            gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-            gWinRegs[4] |= 0x3F;
-            gWinRegs[5] |= 0x1F;
-            gBldRegs.bldCnt = 0x3FFF;
-            strcB8->unk1C = 0;
-            strcB8->unk1B = 0;
+    NewGameOpeningDialog_DisplayPanel(strcB8);
+    NotificationText_Draw(strcB8->textBuffer);
+    if (gStageData.playerIndex == PLAYER_SLOT_A) {
+        if (strcB8->fadeSetupPending != 0) {
+            gDisplayControl |= DISPCNT_WIN0_ON;
+            gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+            gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+            gWindowRegs[4] |= 0x3F;
+            gWindowRegs[5] |= 0x1F;
+            gBlendRegs.ctrlBits = 0x3FFF;
+            strcB8->qFadeY = 0;
+            strcB8->fadeSetupPending = 0;
         }
-        if (gBldRegs.bldY < 0x10) {
-            gBldRegs.bldY = I(strcB8->unk1C);
-            strcB8->unk1C += 0x100;
+        if (gBlendRegs.fadeAmount < 0x10) {
+            gBlendRegs.fadeAmount = I(strcB8->qFadeY);
+            strcB8->qFadeY += 0x100;
         } else {
-            gBldRegs.bldY = 0x10;
-            sub_8003D2C();
-            TasksDestroyAll();
-            PAUSE_BACKGROUNDS_QUEUE();
-            gBgSpritesCount = 0;
-            PAUSE_GRAPHICS_QUEUE();
-            sub_80AE95C(strcB8->unk18);
+            gBlendRegs.fadeAmount = 0x10;
+            StageController_DestroyPlayersAndCamera();
+            TASKS_DESTROY_EVERY();
+            BG_UPDATE_QUEUE_STALL();
+            gBgSpriteListCount = 0;
+            VRAM_COPY_QUEUE_STALL();
+            NewGameOpeningResult_Create(strcB8->speakerIndex);
         }
     }
 }
 
-void sub_80AD030(NewGameOpeningB8 *arg0)
+void NewGameOpeningDialog_DisplayPanel(NewGameOpeningDialogState *dialog)
 {
-    s32 sp0;
-    Sprite *s;
-    s32 temp_r1;
-    s32 temp_r2;
-    u16 var_r6 = 0;
-    u8 var_r7;
-    for (var_r7 = 0; var_r7 < 3; var_r7++) {
-        Sprite *s = (Sprite *)&arg0->spr84;
-        s->x = I(arg0->qUnk20.x);
-        s->y = I(arg0->qUnk20.y);
-        s->x += var_r6;
+    s32 unusedSlot;
+    SpriteInstance *s;
+    s32 unusedA;
+    s32 unusedB;
+    u16 offsetX = 0;
+    u8 pieceIndex;
+    for (pieceIndex = 0; pieceIndex < 3; pieceIndex++) {
+        SpriteInstance *s = (SpriteInstance *)&dialog->sprPanelThird;
+        s->x = I(dialog->qPanelPos.x);
+        s->y = I(dialog->qPanelPos.y);
+        s->x += offsetX;
         s->frameFlags &= ~0x400;
-        s->palId = 0;
-        DisplaySprite(s);
+        s->paletteSlot = 0;
+        SpriteDraw_Emit(s);
 
-        var_r6 += 0x40;
+        offsetX += 0x40;
     }
 
     {
-        Sprite *s = &arg0->spr5C;
-        s->x = I(arg0->qUnk20.x);
-        s->y = I(arg0->qUnk20.y);
-        s->x += var_r6;
+        SpriteInstance *s = &dialog->sprPanelSecond;
+        s->x = I(dialog->qPanelPos.x);
+        s->y = I(dialog->qPanelPos.y);
+        s->x += offsetX;
         s->frameFlags &= ~0x400;
-        s->palId = 0;
-        DisplaySprite(s);
+        s->paletteSlot = 0;
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_80AD0B0(u8 *param0, Vec2_32 *qPos)
+void NewGameOpeningPortrait_Create(u8 *pPose, PointS32 *qPos)
 {
-    u8 *var_r7 = NULL;
-    u8 var_r4;
-    const TileInfo2 *temp_r2;
-    NewGameOpeningB4 *strcB4 = TASK_DATA(TaskCreate(Task_B4_80AE3E8, sizeof(NewGameOpeningB4), 0x100U, 0U, TaskDestructor_B4_80AE3D4));
+    u8 *vramCursor = NULL;
+    u8 spriteIndex;
+    const TileLoadEntryAnimFirst *unusedTileInfo;
+    NewGameOpeningPortraitState *strcB4 = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningPortrait_TaskUpdate, sizeof(NewGameOpeningPortraitState), 0x100U, 0U, NewGameOpeningPortrait_OnDestroy));
     s32 one;
 
-    strcB4->unk0 = param0;
-    strcB4->unk4 = &qPos->x;
-    strcB4->unk8 = &qPos->y;
-    strcB4->unkC = 0;
-    strcB4->unk10 = 0;
-    var_r7 = VramMalloc(0x49U);
+    strcB4->pPose = pPose;
+    strcB4->pAnchorX = &qPos->x;
+    strcB4->pAnchorY = &qPos->y;
+    strcB4->qOffsetX = 0;
+    strcB4->qOffsetY = 0;
+    vramCursor = VramHeap_Acquire(0x49U);
 
     one = 1;
-    for (var_r4 = 0; var_r4 < gUnknown_080DBCAE[one]; var_r4++) {
-        Sprite *s = &strcB4->spr14[var_r4];
-        s->tiles = var_r7;
-        var_r7 += gUnknown_080DBAA4[one][var_r4].numTiles << 5;
-        s->anim = gUnknown_080DBAA4[one][var_r4].anim;
-        s->variant = gUnknown_080DBAA4[one][var_r4].variant;
-        s->prevVariant = -1;
-        s->x = I(*strcB4->unk4);
-        s->y = I(*strcB4->unk8);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+    for (spriteIndex = 0; spriteIndex < kNewGameOpeningPortraitSpriteCounts[one]; spriteIndex++) {
+        SpriteInstance *s = &strcB4->sprParts[spriteIndex];
+        s->tiles = vramCursor;
+        vramCursor += kNewGameOpeningPortraitTiles[one][spriteIndex].tileCount << 5;
+        s->animId = kNewGameOpeningPortraitTiles[one][spriteIndex].animId;
+        s->variant = kNewGameOpeningPortraitTiles[one][spriteIndex].variant;
+        s->lastVariantId = -1;
+        s->x = I(*strcB4->pAnchorX);
+        s->y = I(*strcB4->pAnchorY);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0x400;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 }
 
-void sub_80AD190(NewGameOpeningB4 *strcB4)
+void NewGameOpeningPortrait_Display(NewGameOpeningPortraitState *strcB4)
 {
-    Sprite *temp_r4;
-    const TileInfo2 *temp_r0_2;
-    s32 temp_r1_2;
-    s32 temp_r2_2;
-    s32 temp_r2_3;
-    u8 *var_r7;
-    u8 temp_r0;
-    u8 temp_r2;
-    u8 var_r3;
-    u8 var_r6;
-    void *temp_r1;
+    SpriteInstance *sprite;
+    const TileLoadEntryAnimFirst *unusedTileInfo;
+    s32 baseX;
+    s32 unusedY;
+    s32 baseY;
+    u8 *vramCursor;
+    u8 unusedByteA;
+    u8 unusedByteB;
+    u8 poseIndex;
+    u8 spriteIndex;
+    void *unusedPtr;
     u32 max;
 
-    if (*strcB4->unk0 != 0xFF) {
-        var_r3 = *strcB4->unk0;
+    if (*strcB4->pPose != 0xFF) {
+        poseIndex = *strcB4->pPose;
     } else {
-        var_r3 = 0;
+        poseIndex = 0;
     }
-    var_r7 = strcB4->spr14[0].tiles;
-    for (var_r6 = 0; var_r6 < gUnknown_080DBCAE[var_r3]; var_r6++) {
+    vramCursor = strcB4->sprParts[0].tiles;
+    for (spriteIndex = 0; spriteIndex < kNewGameOpeningPortraitSpriteCounts[poseIndex]; spriteIndex++) {
         {
-            temp_r4 = &strcB4->spr14[var_r6];
-            temp_r4->tiles = var_r7;
-            var_r7 += gUnknown_080DBAA4[var_r3][var_r6].numTiles << 5;
-            temp_r4->anim = gUnknown_080DBAA4[var_r3][var_r6].anim;
-            temp_r4->variant = gUnknown_080DBAA4[var_r3][var_r6].variant;
-            temp_r4->prevVariant = -1;
-            temp_r1_2 = I(*strcB4->unk4);
-            temp_r4->x = (s16)temp_r1_2;
-            temp_r2_3 = I(*strcB4->unk8);
-            temp_r4->y = (s16)temp_r2_3;
-            temp_r4->x = temp_r1_2 + I(strcB4->unkC);
-            temp_r4->y = temp_r2_3 + I(strcB4->unk10);
-            UpdateSpriteAnimation(temp_r4);
-            DisplaySprite(temp_r4);
+            sprite = &strcB4->sprParts[spriteIndex];
+            sprite->tiles = vramCursor;
+            vramCursor += kNewGameOpeningPortraitTiles[poseIndex][spriteIndex].tileCount << 5;
+            sprite->animId = kNewGameOpeningPortraitTiles[poseIndex][spriteIndex].animId;
+            sprite->variant = kNewGameOpeningPortraitTiles[poseIndex][spriteIndex].variant;
+            sprite->lastVariantId = -1;
+            baseX = I(*strcB4->pAnchorX);
+            sprite->x = (s16)baseX;
+            baseY = I(*strcB4->pAnchorY);
+            sprite->y = (s16)baseY;
+            sprite->x = baseX + I(strcB4->qOffsetX);
+            sprite->y = baseY + I(strcB4->qOffsetY);
+            SpriteAnim_Step(sprite);
+            SpriteDraw_Emit(sprite);
         }
     }
 }
 
-void sub_80AD234(u8 *arg0, Vec2_32 *arg1, u8 arg2)
+void NewGameOpeningSpeaker_Create(u8 *pPose, PointS32 *pAnchor, u8 speakerArg)
 {
-    s32 sp4;
-    Sprite *temp_r0;
-    Sprite *temp_r0_2;
-    TileInfo **temp_r4_2;
-    s32 temp_r1;
-    s32 temp_r3;
-    s32 temp_r3_2;
-    u8 *var_sb = NULL;
-    u8 temp_r4;
-    u8 temp_r4_3;
-    u8 var_r6;
-    u8 var_r6_2;
-    void *temp_r2;
-    void *temp_r2_2;
-    NewGameOpening134 *strc134 = TASK_DATA(TaskCreate(Task_134_80AE45C, sizeof(NewGameOpening134), 0x100U, 0U, TaskDestructor_80AE448));
-    strc134->unk0 = arg2;
-    strc134->unk4 = arg0;
-    strc134->unkC = &arg1->x;
-    strc134->unk10 = &arg1->y;
-    strc134->qUnk14.x = 0x1400;
-    strc134->qUnk14.y = -0x2800;
-    strc134->unk8 = 0;
-    temp_r4 = strc134->unk0;
-    var_sb = VramMalloc(gUnknown_080DB994[temp_r4]);
-    sp4 = gUnknown_080DBCBB[temp_r4];
-    for (var_r6 = 0; var_r6 < gUnknown_08E2EF44[temp_r4][sp4]; var_r6++) {
-        const TileInfo2 **ti;
-        temp_r0 = &strc134->spr1C[var_r6];
-        temp_r0->tiles = var_sb;
-        var_sb += gUnknown_08E2EF54[temp_r4][sp4][var_r6].numTiles << 5;
-        temp_r0->anim = gUnknown_08E2EF54[temp_r4][sp4][var_r6].anim;
-        temp_r0->variant = gUnknown_08E2EF54[temp_r4][sp4][var_r6].variant;
-        temp_r0->prevVariant = -1;
-        temp_r0->x = I(*strc134->unkC);
-        temp_r0->y = I(*strc134->unk10);
-        temp_r0->oamFlags = 0x40;
-        temp_r0->animCursor = 0;
-        temp_r0->qAnimDelay = 0;
-        temp_r0->animSpeed = 0x10;
-        temp_r0->palId = 0;
-        temp_r0->frameFlags = 0;
-        UpdateSpriteAnimation(temp_r0);
+    s32 initialPose;
+    SpriteInstance *bodySprite;
+    SpriteInstance *extraSprite;
+    TileLoadEntry **unusedTilePtr;
+    s32 unusedA;
+    s32 unusedB;
+    s32 unusedC;
+    u8 *vramCursor = NULL;
+    u8 speakerIndex;
+    u8 unusedByte;
+    u8 spriteIndex;
+    u8 unusedIndex;
+    void *unusedPtrA;
+    void *unusedPtrB;
+    NewGameOpeningSpeakerState *strc134 = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningSpeaker_TaskUpdate, sizeof(NewGameOpeningSpeakerState), 0x100U, 0U, NewGameOpeningSpeaker_OnDestroy));
+    strc134->speakerIndex = speakerArg;
+    strc134->pPose = pPose;
+    strc134->pAnchorX = &pAnchor->x;
+    strc134->pAnchorY = &pAnchor->y;
+    strc134->qAccentOffset.x = 0x1400;
+    strc134->qAccentOffset.y = -0x2800;
+    strc134->holdFrames = 0;
+    speakerIndex = strc134->speakerIndex;
+    vramCursor = VramHeap_Acquire(kNewGameOpeningSpeakerVramTiles[speakerIndex]);
+    initialPose = kNewGameOpeningSpeakerInitialPoses[speakerIndex];
+    for (spriteIndex = 0; spriteIndex < kNewGameOpeningSpeakerSpriteCounts[speakerIndex][initialPose]; spriteIndex++) {
+        const TileLoadEntryAnimFirst **ti;
+        bodySprite = &strc134->sprBody[spriteIndex];
+        bodySprite->tiles = vramCursor;
+        vramCursor += kNewGameOpeningSpeakerTiles[speakerIndex][initialPose][spriteIndex].tileCount << 5;
+        bodySprite->animId = kNewGameOpeningSpeakerTiles[speakerIndex][initialPose][spriteIndex].animId;
+        bodySprite->variant = kNewGameOpeningSpeakerTiles[speakerIndex][initialPose][spriteIndex].variant;
+        bodySprite->lastVariantId = -1;
+        bodySprite->x = I(*strc134->pAnchorX);
+        bodySprite->y = I(*strc134->pAnchorY);
+        bodySprite->oamOrderBits = 0x40;
+        bodySprite->scriptPos = 0;
+        bodySprite->qFrameTimer = 0;
+        bodySprite->playbackRate = 0x10;
+        bodySprite->paletteSlot = 0;
+        bodySprite->frameFlags = 0;
+        SpriteAnim_Step(bodySprite);
     }
-    if (strc134->unk0 == 1) {
-        for (var_r6 = 0; var_r6 < 2; var_r6++) {
-            temp_r0_2 = &strc134->sprBC[var_r6];
-            temp_r0_2->tiles = var_sb;
-            var_sb += gUnknown_08E2EF54[3][0][var_r6].numTiles << 5;
-            temp_r0_2->anim = gUnknown_08E2EF54[3][0][var_r6].anim;
-            temp_r0_2->variant = gUnknown_08E2EF54[3][0][var_r6].variant;
-            temp_r0_2->prevVariant = -1;
-            temp_r0_2->x = I(*strc134->unkC);
-            temp_r0_2->y = I(*strc134->unk10);
-            temp_r0_2->oamFlags = 0;
-            temp_r0_2->animCursor = 0;
-            temp_r0_2->qAnimDelay = 0;
-            temp_r0_2->animSpeed = 0x10;
-            temp_r0_2->palId = 0;
-            temp_r0_2->frameFlags = 0;
-            UpdateSpriteAnimation(temp_r0_2);
+    if (strc134->speakerIndex == 1) {
+        for (spriteIndex = 0; spriteIndex < 2; spriteIndex++) {
+            extraSprite = &strc134->sprAccent[spriteIndex];
+            extraSprite->tiles = vramCursor;
+            vramCursor += kNewGameOpeningSpeakerTiles[3][0][spriteIndex].tileCount << 5;
+            extraSprite->animId = kNewGameOpeningSpeakerTiles[3][0][spriteIndex].animId;
+            extraSprite->variant = kNewGameOpeningSpeakerTiles[3][0][spriteIndex].variant;
+            extraSprite->lastVariantId = -1;
+            extraSprite->x = I(*strc134->pAnchorX);
+            extraSprite->y = I(*strc134->pAnchorY);
+            extraSprite->oamOrderBits = 0;
+            extraSprite->scriptPos = 0;
+            extraSprite->qFrameTimer = 0;
+            extraSprite->playbackRate = 0x10;
+            extraSprite->paletteSlot = 0;
+            extraSprite->frameFlags = 0;
+            SpriteAnim_Step(extraSprite);
         }
     }
 
-    if (strc134->unk0 == 0) {
-        Sprite *s = &strc134->spr10C;
-        s->tiles = var_sb;
-        s->anim = gUnknown_080DBA8C.anim;
-        s->variant = gUnknown_080DBA8C.variant;
-        s->prevVariant = -1;
-        s->x = I(*strc134->unkC);
-        s->y = I(*strc134->unk10);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+    if (strc134->speakerIndex == 0) {
+        SpriteInstance *s = &strc134->sprExtra;
+        s->tiles = vramCursor;
+        s->animId = kNewGameOpeningSpeakerAccentTile.animId;
+        s->variant = kNewGameOpeningSpeakerAccentTile.variant;
+        s->lastVariantId = -1;
+        s->x = I(*strc134->pAnchorX);
+        s->y = I(*strc134->pAnchorY);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 }
 
 // TODO: Fake-match!
-void sub_80AD408(NewGameOpening134 *strc134)
+void NewGameOpeningSpeaker_Display(NewGameOpeningSpeakerState *strc134)
 {
-    Sprite *temp_r4;
-    Sprite *temp_r4_2;
-    TileInfo **temp_r3;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    u8 *var_sb;
-    u8 temp_r1;
-    u8 var_r8;
-    u8 var_r8_2;
-    void *temp_r1_2;
-    TileInfo2 *temp_r1_3;
+    SpriteInstance *bodySprite;
+    SpriteInstance *extraSprite;
+    TileLoadEntry **unusedTilePtr;
+    s32 unusedA;
+    s32 unusedB;
+    u8 *vramCursor;
+    u8 speakerIndex;
+    u8 spriteIndex;
+    u8 unusedIndex;
+    void *unusedPtr;
+    TileLoadEntryAnimFirst *unusedTileInfo;
     u8 *pIndex;
 
-    temp_r1 = strc134->unk0;
-    var_sb = strc134->spr1C[0].tiles;
-    for (var_r8 = 0; var_r8 < gUnknown_08E2EF44[temp_r1][*(pIndex = strc134->unk4)]; var_r8++) {
+    speakerIndex = strc134->speakerIndex;
+    vramCursor = strc134->sprBody[0].tiles;
+    for (spriteIndex = 0; spriteIndex < kNewGameOpeningSpeakerSpriteCounts[speakerIndex][*(pIndex = strc134->pPose)]; spriteIndex++) {
         {
-            temp_r4 = &strc134->spr1C[var_r8];
-            temp_r4->tiles = var_sb;
-            var_sb += ((gUnknown_08E2EF54[temp_r1])[*pIndex])[var_r8].numTiles << 5;
-            temp_r4->anim = ((gUnknown_08E2EF54[temp_r1])[*pIndex])[var_r8].anim;
-            temp_r4->variant = ((gUnknown_08E2EF54[temp_r1])[*strc134->unk4])[var_r8].variant;
-            temp_r4->prevVariant = -1;
-            temp_r4->x = I(*strc134->unkC);
-            temp_r4->y = I(*strc134->unk10);
-            temp_r4->oamFlags = 0x40;
-            temp_r4->animCursor = 0;
-            temp_r4->qAnimDelay = 0;
-            temp_r4->animSpeed = 0x10;
-            temp_r4->palId = 0;
-            temp_r4->frameFlags = 0;
-            UpdateSpriteAnimation(temp_r4);
-            DisplaySprite(temp_r4);
+            bodySprite = &strc134->sprBody[spriteIndex];
+            bodySprite->tiles = vramCursor;
+            vramCursor += ((kNewGameOpeningSpeakerTiles[speakerIndex])[*pIndex])[spriteIndex].tileCount << 5;
+            bodySprite->animId = ((kNewGameOpeningSpeakerTiles[speakerIndex])[*pIndex])[spriteIndex].animId;
+            bodySprite->variant = ((kNewGameOpeningSpeakerTiles[speakerIndex])[*strc134->pPose])[spriteIndex].variant;
+            bodySprite->lastVariantId = -1;
+            bodySprite->x = I(*strc134->pAnchorX);
+            bodySprite->y = I(*strc134->pAnchorY);
+            bodySprite->oamOrderBits = 0x40;
+            bodySprite->scriptPos = 0;
+            bodySprite->qFrameTimer = 0;
+            bodySprite->playbackRate = 0x10;
+            bodySprite->paletteSlot = 0;
+            bodySprite->frameFlags = 0;
+            SpriteAnim_Step(bodySprite);
+            SpriteDraw_Emit(bodySprite);
         }
     }
-    if (strc134->unk0 == 1) {
+    if (strc134->speakerIndex == 1) {
         u8 *pIndex;
-        for (var_r8 = 0; var_r8 < gUnknown_080DBCB9[*(pIndex = strc134->unk4)]; var_r8++) {
+        for (spriteIndex = 0; spriteIndex < kNewGameOpeningSpeakerExtraCounts[*(pIndex = strc134->pPose)]; spriteIndex++) {
             {
-                temp_r4_2 = &strc134->sprBC[var_r8];
-                temp_r4_2->tiles = var_sb;
+                extraSprite = &strc134->sprAccent[spriteIndex];
+                extraSprite->tiles = vramCursor;
 
-                var_sb += gUnknown_08E2EF54[3][*pIndex][var_r8].numTiles << 5;
-                temp_r4_2->anim = gUnknown_08E2EF54[3][*pIndex][var_r8].anim;
-                temp_r4_2->variant = gUnknown_08E2EF54[3][*strc134->unk4][var_r8].variant;
-                temp_r4_2->prevVariant = -1;
-                temp_r4_2->x = I(*strc134->unkC);
-                temp_r4_2->y = I(*strc134->unk10);
-                temp_r4_2->oamFlags = 0;
-                temp_r4_2->animCursor = 0;
-                temp_r4_2->qAnimDelay = 0;
-                temp_r4_2->animSpeed = 0x10;
-                temp_r4_2->palId = 0;
-                temp_r4_2->frameFlags = 0;
-                UpdateSpriteAnimation(temp_r4_2);
-                DisplaySprite(temp_r4_2);
+                vramCursor += kNewGameOpeningSpeakerTiles[3][*pIndex][spriteIndex].tileCount << 5;
+                extraSprite->animId = kNewGameOpeningSpeakerTiles[3][*pIndex][spriteIndex].animId;
+                extraSprite->variant = kNewGameOpeningSpeakerTiles[3][*strc134->pPose][spriteIndex].variant;
+                extraSprite->lastVariantId = -1;
+                extraSprite->x = I(*strc134->pAnchorX);
+                extraSprite->y = I(*strc134->pAnchorY);
+                extraSprite->oamOrderBits = 0;
+                extraSprite->scriptPos = 0;
+                extraSprite->qFrameTimer = 0;
+                extraSprite->playbackRate = 0x10;
+                extraSprite->paletteSlot = 0;
+                extraSprite->frameFlags = 0;
+                SpriteAnim_Step(extraSprite);
+                SpriteDraw_Emit(extraSprite);
             }
         }
     }
 }
 
 // NOTE: Seems to be unused.
-//       Maybe the reason is that it's bugged, since gUnknown_080DBA94 only has 2 array-members,
+//       Maybe the reason is that it's bugged, since kCreditsLabelAnims only has 2 array-members,
 //       Not the 4 needed to not go out of bounds here.
-void sub_80AD584(NewGameOpeningAC *strcAC)
+void NewGameOpeningDialog_InitUnusedPanel(NewGameOpeningUnusedPanelState *strcAC)
 {
-    u8 *temp_r5;
-    u8 *vram = VramMalloc(0x36U);
-    Sprite *s = &strcAC->spr5C;
+    u8 *vramSegment;
+    u8 *vram = VramHeap_Acquire(0x36U);
+    SpriteInstance *s = &strcAC->sprPanelA;
 
-#ifndef BUG_FIX
+#ifndef APPLY_ORIGINAL_BUGFIXES
     const s32 index_1st = 3, index_2nd = 2;
 #else
     s32 index_1st = 1, index_2nd = 0;
@@ -699,609 +699,609 @@ void sub_80AD584(NewGameOpeningAC *strcAC)
 
     {
         s->tiles = vram;
-        temp_r5 = vram + (gUnknown_080DBA94[index_1st].numTiles << 5);
-        s->anim = gUnknown_080DBA94[index_1st].anim;
-        s->variant = gUnknown_080DBA94[index_1st].variant;
-        s->prevVariant = -1;
-        s->x = I(strcAC->qUnk20.x);
-        s->y = I(strcAC->qUnk20.y);
-        s->oamFlags = 0x140;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 1;
+        vramSegment = vram + (kCreditsLabelAnims[index_1st].tileCount << 5);
+        s->animId = kCreditsLabelAnims[index_1st].animId;
+        s->variant = kCreditsLabelAnims[index_1st].variant;
+        s->lastVariantId = -1;
+        s->x = I(strcAC->qPanelPos.x);
+        s->y = I(strcAC->qPanelPos.y);
+        s->oamOrderBits = 0x140;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 1;
         s->frameFlags = 0x40000;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = &strcAC->spr84;
-        s->tiles = temp_r5;
-        s->anim = gUnknown_080DBA94[index_2nd].anim;
-        s->variant = gUnknown_080DBA94[index_2nd].variant;
-        s->prevVariant = -1;
-        s->x = I(strcAC->qUnk20.x);
-        s->y = I(strcAC->qUnk20.y);
-        s->oamFlags = 0x140;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 1;
+        SpriteInstance *s = &strcAC->sprPanelB;
+        s->tiles = vramSegment;
+        s->animId = kCreditsLabelAnims[index_2nd].animId;
+        s->variant = kCreditsLabelAnims[index_2nd].variant;
+        s->lastVariantId = -1;
+        s->x = I(strcAC->qPanelPos.x);
+        s->y = I(strcAC->qPanelPos.y);
+        s->oamOrderBits = 0x140;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 1;
         s->frameFlags = 0x40000;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 }
 
-void Task_B8_80AD634(void)
+void NewGameOpeningReply_TaskPrintLine(void)
 {
-    NewGameOpeningB8 *strcB8 = TASK_DATA(gCurTask);
-    NotificationText *temp_r0_2;
-    NotificationText *temp_r1;
-    NotificationText *temp_r1_2;
-    s32 *temp_r4;
-    u16 var_r0;
-    u8 temp_r0;
-    s16 var_r1;
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(gRunningTask);
+    NotifTextState *unusedNotifA;
+    NotifTextState *unusedNotifB;
+    NotifTextState *notifAfterText;
+    s32 *pTurnFlag;
+    u16 unusedWord;
+    u8 unusedByte;
+    s16 textId;
 
-    sub_80AD72C(strcB8);
-    if (sub_80AE63C(strcB8) == 0) {
-        sub_80AE66C(strcB8);
+    NewGameOpeningReply_DisplayPanel(strcB8);
+    if (NewGameOpeningReply_SlidePanelIn(strcB8) == 0) {
+        NewGameOpeningReply_UpdatePortraitAnchor(strcB8);
         return;
     }
-    strcB8->unk1A = gUnknown_080DBCD9[strcB8->unk18][strcB8->unk10];
-    temp_r4 = strcB8->unkC;
-    if (*temp_r4 == 1) {
-        if (strcB8->unk0 == 1) {
-            var_r1 = gUnknown_080DBCBE[strcB8->unk18][strcB8->unk10];
-            if (var_r1 != 0) {
-                strcB8->unk19 = var_r1;
-                strcB8->ewramDataB4->vram24 = strcB8->ewramDataB4->vram28;
-                sub_80AD7B4(strcB8->ewramDataB4, strcB8->unk19, 0x30U, 0x6EU, (u8 *)strcB8->ewramDataB4->vram28);
-                strcB8->unk0 = 0;
+    strcB8->portraitPose = kNewGameOpeningReplyPoses[strcB8->speakerIndex][strcB8->lineIndex];
+    pTurnFlag = strcB8->pTurnFlag;
+    if (*pTurnFlag == 1) {
+        if (strcB8->readyForLine == 1) {
+            textId = kNewGameOpeningReplyLines[strcB8->speakerIndex][strcB8->lineIndex];
+            if (textId != 0) {
+                strcB8->textId = textId;
+                strcB8->textBuffer->nextGlyphTiles = strcB8->textBuffer->glyphTilesBase;
+                NewGameOpening_StartText(strcB8->textBuffer, strcB8->textId, 0x30U, 0x6EU, (u8 *)strcB8->textBuffer->glyphTilesBase);
+                strcB8->readyForLine = 0;
             } else {
-                *temp_r4 = 0;
+                *pTurnFlag = 0;
             }
-            strcB8->unk10 += 1;
+            strcB8->lineIndex += 1;
         }
-        if (strcB8->unk0 == 0) {
-            strcB8->unk0 = (s32)sub_8023734(strcB8->ewramDataB4);
-            sub_80239A8(strcB8->ewramDataB4);
+        if (strcB8->readyForLine == 0) {
+            strcB8->readyForLine = (s32)NotificationText_Update(strcB8->textBuffer);
+            NotificationText_Draw(strcB8->textBuffer);
         }
-        if (strcB8->unk0 == 1) {
-            temp_r1_2 = strcB8->ewramDataB4;
-            if (temp_r1_2->unk6 != 0) {
-                sub_80239A8(temp_r1_2);
+        if (strcB8->readyForLine == 1) {
+            notifAfterText = strcB8->textBuffer;
+            if (notifAfterText->glyphCount != 0) {
+                NotificationText_Draw(notifAfterText);
             }
-            if (strcB8->unk10 == 5) {
-                strcB8->unk1E = 0x78;
+            if (strcB8->lineIndex == 5) {
+                strcB8->pauseTimer = 0x78;
             } else {
-                strcB8->unk1E = 0;
+                strcB8->pauseTimer = 0;
             }
-            *strcB8->unkC = 0;
-            strcB8->unk0 = 0;
-            gCurTask->main = Task_B8_80AE5C4;
+            *strcB8->pTurnFlag = 0;
+            strcB8->readyForLine = 0;
+            gRunningTask->entryFn = NewGameOpeningReply_TaskWaitForTurn;
         }
     }
 }
 
-void sub_80AD72C(NewGameOpeningB8 *strcB8)
+void NewGameOpeningReply_DisplayPanel(NewGameOpeningDialogState *strcB8)
 {
-    s16 var_r2;
-    Sprite *temp_r5;
-    Sprite *temp_r4_2;
+    s16 offsetX;
+    SpriteInstance *segmentSprite;
+    SpriteInstance *capSprite;
     u8 i;
 
-    var_r2 = 0;
+    offsetX = 0;
     for (i = 0; i < 3; i++) {
-        temp_r5 = strcB8->pSprB0;
-        temp_r5->x = I(strcB8->qUnk20.x);
-        temp_r5->y = I(strcB8->qUnk20.y);
-        temp_r5->x += var_r2;
-        temp_r5->frameFlags |= 0x400;
-        UpdateSpriteAnimation(temp_r5);
-        DisplaySprite(temp_r5);
-        var_r2 -= 0x40;
+        segmentSprite = strcB8->spriteRefB;
+        segmentSprite->x = I(strcB8->qPanelPos.x);
+        segmentSprite->y = I(strcB8->qPanelPos.y);
+        segmentSprite->x += offsetX;
+        segmentSprite->frameFlags |= 0x400;
+        SpriteAnim_Step(segmentSprite);
+        SpriteDraw_Emit(segmentSprite);
+        offsetX -= 0x40;
     }
 
-    temp_r4_2 = strcB8->pSprAC;
-    temp_r4_2->x = I(strcB8->qUnk20.x);
-    temp_r4_2->y = I(strcB8->qUnk20.y);
-    temp_r4_2->x += var_r2;
-    temp_r4_2->frameFlags |= 0x400;
-    UpdateSpriteAnimation((Sprite *)temp_r4_2);
-    DisplaySprite((Sprite *)temp_r4_2);
+    capSprite = strcB8->spriteRefA;
+    capSprite->x = I(strcB8->qPanelPos.x);
+    capSprite->y = I(strcB8->qPanelPos.y);
+    capSprite->x += offsetX;
+    capSprite->frameFlags |= 0x400;
+    SpriteAnim_Step((SpriteInstance *)capSprite);
+    SpriteDraw_Emit((SpriteInstance *)capSprite);
 }
 
-// TODO: arg1's type should be the enum denoting gNotificationTexts's inner array,
+// TODO: arg1's type should be the enum denoting kNotifStringsByLang's inner array,
 //       so that adding more lines of text becomes more straightforward for mods.
-void sub_80AD7B4(NotificationText *arg0, u8 arg1, u16 arg2, u16 arg3, u8 *vram)
+void NewGameOpening_StartText(NotifTextState *notif, u8 textId, u16 startX, u16 startY, u8 *vram)
 {
-    u16 temp_r2;
-    u16 temp_r3;
-    u8 var_r0;
+    u16 startXValue;
+    u16 startYValue;
+    u8 languageIndex;
 
-    temp_r2 = arg2;
-    temp_r3 = arg3;
-    arg0->s = NULL;
-    arg0->unkA = 8;
-    arg0->unk12 = temp_r2;
-    arg0->unk14 = temp_r3;
-    arg0->unkF = (u8)temp_r2;
-    arg0->unk10 = (u8)temp_r3;
-    arg0->unkD = 0;
-    arg0->unkE = 0;
-    arg0->unk5 = 0;
-    arg0->unk6 = 0;
-    arg0->unk8 = 0;
-    arg0->unkC = 0;
-    arg0->unk1C = 0;
-    arg0->unk1A = 0;
-    arg0->unk1D = 0;
-    arg0->unk1E = 0;
-    arg0->vram24 = vram;
-    arg0->unk1F = 1;
-    var_r0 = LOADED_SAVE->language;
-    if ((u32)var_r0 > 5U) {
-        var_r0 = 5;
+    startXValue = startX;
+    startYValue = startY;
+    notif->s = NULL;
+    notif->charDelay = 8;
+    notif->cursorX = startXValue;
+    notif->cursorY = startYValue;
+    notif->lineStartX = (u8)startXValue;
+    notif->reserved10 = (u8)startYValue;
+    notif->scrollSpeedX = 0;
+    notif->scrollSpeedY = 0;
+    notif->textPos = 0;
+    notif->glyphCount = 0;
+    notif->charTimer = 0;
+    notif->glyphOffsetY = 0;
+    notif->waitingForInput = 0;
+    notif->reserved1A = 0;
+    notif->slideDirection = 0;
+    notif->slideFramesLeft = 0;
+    notif->nextGlyphTiles = vram;
+    notif->ignoreInput = 1;
+    languageIndex = ACTIVE_SAVE_PTR->language;
+    if ((u32)languageIndex > 5U) {
+        languageIndex = 5;
     }
-    arg0->text = (u16 *)(*gNotificationTexts[var_r0])[arg1];
+    notif->messageChars = (u16 *)(*kNotifStringsByLang[languageIndex])[textId];
 }
 
-void CreateNewGamesaveOpening(void)
+void NewGameOpening_Create(void)
 {
-    s32 sp4;
-    s32 sp8;
-    NotificationText *temp_r0;
-    NotificationText *temp_r0_2;
-    NotificationText *temp_r1;
+    s32 unusedSlotA;
+    s32 unusedSlotB;
+    NotifTextState *notifAlloc;
+    NotifTextState *notifRef;
+    NotifTextState *unusedNotif;
     u32 bufferSize = 0;
 
-    NewGameOpening14 *strc14 = TASK_DATA(TaskCreate(Task_14_A_80AD968, sizeof(NewGameOpening14), 0x100U, 0U, TaskDestructor_14_A_80AE688));
-    strc14->unkC = 0;
-    strc14->unk8 = 0;
-    strc14->unk0 = 1;
-    strc14->unk4 = 0;
-    strc14->unkA = 0x12;
-    bufferSize = sizeof(NotificationText);
-    temp_r0 = EwramMalloc(bufferSize);
-    strc14->ewramData10 = temp_r0;
-    temp_r0->unk6 = 0;
-    temp_r0_2 = strc14->ewramData10;
-    temp_r0_2->s = NULL;
-    temp_r0_2->vram28 = (void *)(OBJ_VRAM0 + 0x2000);
+    NewGameOpeningEndingState *strc14 = TASK_PAYLOAD(Tasks_Spawn(NewGameOpening_TaskShowLine, sizeof(NewGameOpeningEndingState), 0x100U, 0U, NewGameOpening_OnDestroy));
+    strc14->waitFrames = 0;
+    strc14->lineIndex = 0;
+    strc14->readyForLine = 1;
+    strc14->reserved4 = 0;
+    strc14->textId = 0x12;
+    bufferSize = sizeof(NotifTextState);
+    notifAlloc = EwramHeap_Acquire(bufferSize);
+    strc14->textBuffer = notifAlloc;
+    notifAlloc->glyphCount = 0;
+    notifRef = strc14->textBuffer;
+    notifRef->s = NULL;
+    notifRef->glyphTilesBase = (void *)(OBJ_VRAM0 + 0x2000);
     CpuFastFill(0, (OBJ_VRAM0 + 0x2000), 0xF00);
 
-    strc14->ewramData10->vram24 = strc14->ewramData10->vram28;
+    strc14->textBuffer->nextGlyphTiles = strc14->textBuffer->glyphTilesBase;
     {
         // For matching...
-        u16 *pDispCnt = &gDispCnt;
+        u16 *pDispCnt = &gDisplayControl;
         u32 value = DISPCNT_OBJ_ON | DISPCNT_WIN0_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
         *pDispCnt = value;
     }
-    gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-    gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-    gWinRegs[4] |= 0x3F;
-    gWinRegs[5] |= 0x1F;
-    gBldRegs.bldCnt = 0x3FFF;
-    gBldRegs.bldY = 0;
+    gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+    gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+    gWindowRegs[4] |= 0x3F;
+    gWindowRegs[5] |= 0x1F;
+    gBlendRegs.ctrlBits = 0x3FFF;
+    gBlendRegs.fadeAmount = 0;
     DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(2), 0x40);
-    gBgSprites_Unknown1[2] = 0;
-    gBgSprites_Unknown2[2][0] = 0;
-    gBgSprites_Unknown2[2][1] = 0;
-    gBgSprites_Unknown2[2][2] = 0xFF;
-    gBgSprites_Unknown2[2][3] = 0x40;
-    gBgSprites_Unknown1[1] = 0x12;
-    gBgSprites_Unknown2[1][0] = 0x20;
-    gBgSprites_Unknown2[1][1] = 0;
-    gBgSprites_Unknown2[1][2] = 0x40;
-    gBgSprites_Unknown2[1][3] = 0x20;
-    gBgSprites_Unknown1[0] = 0;
-    gBgSprites_Unknown2[0][0] = 0;
-    gBgSprites_Unknown2[0][1] = 0;
-    gBgSprites_Unknown2[0][2] = -1;
-    gBgSprites_Unknown2[0][3] = 0x40;
-    *gBgPalette = sub_80C4C0C(0);
-    gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
+    gBgFillTiles[2] = 0;
+    gBgFillRects[2][0] = 0;
+    gBgFillRects[2][1] = 0;
+    gBgFillRects[2][2] = 0xFF;
+    gBgFillRects[2][3] = 0x40;
+    gBgFillTiles[1] = 0x12;
+    gBgFillRects[1][0] = 0x20;
+    gBgFillRects[1][1] = 0;
+    gBgFillRects[1][2] = 0x40;
+    gBgFillRects[1][3] = 0x20;
+    gBgFillTiles[0] = 0;
+    gBgFillRects[0][0] = 0;
+    gBgFillRects[0][1] = 0;
+    gBgFillRects[0][2] = -1;
+    gBgFillRects[0][3] = 0x40;
+    *gBgPaletteShadow = PaletteFilter_MapColor(0);
+    gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
     m4aMPlayAllStop();
-    m4aSongNumStart(MUS_NEWGAME_INTRO);
+    m4aSongNumStart(BGM_NEWGAME_INTRO);
 }
 
-void Task_14_A_80AD968(void)
+void NewGameOpening_TaskShowLine(void)
 {
-    NewGameOpening14 *strc14 = TASK_DATA(gCurTask);
-    NotificationText *temp_r0;
+    NewGameOpeningEndingState *strc14 = TASK_PAYLOAD(gRunningTask);
+    NotifTextState *notif;
 
-    if (strc14->unk0 == 1) {
-        strc14->unkA = gUnknown_080DBCF4[strc14->unk8];
-        temp_r0 = strc14->ewramData10;
-        temp_r0->vram28 = (void *)(OBJ_VRAM0 + 0x2000);
-        temp_r0->vram24 = (void *)(OBJ_VRAM0 + 0x2000);
-        sub_80AD7B4(temp_r0, strc14->unkA, 0xAU, 0x41U, (OBJ_VRAM0 + 0x2000));
-        strc14->unk0 = 0;
-        strc14->unk8 += 1;
+    if (strc14->readyForLine == 1) {
+        strc14->textId = kNewGameOpeningIntroTextIds[strc14->lineIndex];
+        notif = strc14->textBuffer;
+        notif->glyphTilesBase = (void *)(OBJ_VRAM0 + 0x2000);
+        notif->nextGlyphTiles = (void *)(OBJ_VRAM0 + 0x2000);
+        NewGameOpening_StartText(notif, strc14->textId, 0xAU, 0x41U, (OBJ_VRAM0 + 0x2000));
+        strc14->readyForLine = 0;
+        strc14->lineIndex += 1;
     }
-    if (strc14->unk0 == 0) {
-        strc14->unk0 = (s32)sub_8023734(strc14->ewramData10);
-        sub_80239A8(strc14->ewramData10);
+    if (strc14->readyForLine == 0) {
+        strc14->readyForLine = (s32)NotificationText_Update(strc14->textBuffer);
+        NotificationText_Draw(strc14->textBuffer);
     }
-    if (strc14->unk0 == 1) {
-        strc14->unk0 = 0;
-        gCurTask->main = Task_80AE69C;
+    if (strc14->readyForLine == 1) {
+        strc14->readyForLine = 0;
+        gRunningTask->entryFn = NewGameOpening_TaskNextLine;
     }
 }
 
-void sub_80AD9E4(void)
+void NewGameOpeningEnding_Create(void)
 {
-    s32 sp4;
-    s32 sp8;
-    NotificationText *temp_r0;
-    NotificationText *temp_r0_2;
-    NotificationText *temp_r1;
+    s32 unusedSlotA;
+    s32 unusedSlotB;
+    NotifTextState *notifAlloc;
+    NotifTextState *notifRef;
+    NotifTextState *unusedNotif;
     s32 bufferSize = 0;
     u32 dispCnt;
 
-    NewGameOpening14 *strc14 = TASK_DATA(TaskCreate(Task_14_B_80ADB20, sizeof(NewGameOpening14), 0x100U, 0U, TaskDestructor_14_B_80AE71C));
-    strc14->unkC = 0;
-    strc14->unk8 = 0;
-    strc14->unk0 = 1;
-    strc14->unk4 = 0;
-    strc14->unkA = 0x12;
-    bufferSize = sizeof(NotificationText);
-    temp_r0 = EwramMalloc(bufferSize);
-    strc14->ewramData10 = temp_r0;
-    temp_r0->unk6 = 0;
+    NewGameOpeningEndingState *strc14 = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningEnding_TaskShowLine, sizeof(NewGameOpeningEndingState), 0x100U, 0U, NewGameOpeningEnding_OnDestroy));
+    strc14->waitFrames = 0;
+    strc14->lineIndex = 0;
+    strc14->readyForLine = 1;
+    strc14->reserved4 = 0;
+    strc14->textId = 0x12;
+    bufferSize = sizeof(NotifTextState);
+    notifAlloc = EwramHeap_Acquire(bufferSize);
+    strc14->textBuffer = notifAlloc;
+    notifAlloc->glyphCount = 0;
 
-    temp_r0_2 = strc14->ewramData10;
-    temp_r0_2->s = NULL;
-    temp_r0_2->vram28 = (void *)(OBJ_VRAM0 + 0x2000);
+    notifRef = strc14->textBuffer;
+    notifRef->s = NULL;
+    notifRef->glyphTilesBase = (void *)(OBJ_VRAM0 + 0x2000);
     CpuFastFill(0, (void *)(OBJ_VRAM0 + 0x2000), 0xF00);
 
-    strc14->ewramData10->vram24 = strc14->ewramData10->vram28;
+    strc14->textBuffer->nextGlyphTiles = strc14->textBuffer->glyphTilesBase;
     {
         // For matching...
-        u16 *pDispCnt = &gDispCnt;
+        u16 *pDispCnt = &gDisplayControl;
         u32 value = DISPCNT_OBJ_ON | DISPCNT_WIN0_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
         *pDispCnt = value;
     }
-    gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-    gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-    gWinRegs[4] |= 0x3F;
-    gWinRegs[5] |= 0x1F;
-    gBldRegs.bldCnt = 0x3FFF;
+    gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+    gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+    gWindowRegs[4] |= 0x3F;
+    gWindowRegs[5] |= 0x1F;
+    gBlendRegs.ctrlBits = 0x3FFF;
 
     DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(2), 0x40);
-    gBgSprites_Unknown1[2] = 0;
-    gBgSprites_Unknown2[2][0] = 0;
-    gBgSprites_Unknown2[2][1] = 0;
-    gBgSprites_Unknown2[2][2] = 0xFF;
-    gBgSprites_Unknown2[2][3] = 0x40;
-    gBgSprites_Unknown1[1] = 0x12;
-    gBgSprites_Unknown2[1][0] = 0x20;
-    gBgSprites_Unknown2[1][1] = 0;
-    gBgSprites_Unknown2[1][2] = 0x40;
-    gBgSprites_Unknown2[1][3] = 0x20;
-    gBgSprites_Unknown1[0] = 0;
-    gBgSprites_Unknown2[0][0] = 0;
-    gBgSprites_Unknown2[0][1] = 0;
-    gBgSprites_Unknown2[0][2] = -1;
-    gBgSprites_Unknown2[0][3] = 0x40;
-    *gBgPalette = sub_80C4C0C(0);
-    gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
+    gBgFillTiles[2] = 0;
+    gBgFillRects[2][0] = 0;
+    gBgFillRects[2][1] = 0;
+    gBgFillRects[2][2] = 0xFF;
+    gBgFillRects[2][3] = 0x40;
+    gBgFillTiles[1] = 0x12;
+    gBgFillRects[1][0] = 0x20;
+    gBgFillRects[1][1] = 0;
+    gBgFillRects[1][2] = 0x40;
+    gBgFillRects[1][3] = 0x20;
+    gBgFillTiles[0] = 0;
+    gBgFillRects[0][0] = 0;
+    gBgFillRects[0][1] = 0;
+    gBgFillRects[0][2] = -1;
+    gBgFillRects[0][3] = 0x40;
+    *gBgPaletteShadow = PaletteFilter_MapColor(0);
+    gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
     m4aMPlayAllStop();
 }
 
-void Task_14_B_80ADB20(void)
+void NewGameOpeningEnding_TaskShowLine(void)
 {
-    NewGameOpening14 *strc14 = TASK_DATA(gCurTask);
-    NotificationText *temp_r0;
+    NewGameOpeningEndingState *strc14 = TASK_PAYLOAD(gRunningTask);
+    NotifTextState *notif;
 
-    gBldRegs.bldY = 0;
-    if (strc14->unk0 == 1) {
-        strc14->unkA = gUnknown_080DBCF9[strc14->unk8];
-        temp_r0 = strc14->ewramData10;
-        temp_r0->vram28 = (void *)(OBJ_VRAM0 + 0x2000);
-        temp_r0->vram24 = (void *)(OBJ_VRAM0 + 0x2000);
-        sub_80AD7B4(temp_r0, strc14->unkA, 0xAU, 0x41U, (u8 *)(OBJ_VRAM0 + 0x2000));
-        strc14->unk0 = 0;
-        strc14->unk8 += 1;
+    gBlendRegs.fadeAmount = 0;
+    if (strc14->readyForLine == 1) {
+        strc14->textId = kNewGameOpeningEndingTextIds[strc14->lineIndex];
+        notif = strc14->textBuffer;
+        notif->glyphTilesBase = (void *)(OBJ_VRAM0 + 0x2000);
+        notif->nextGlyphTiles = (void *)(OBJ_VRAM0 + 0x2000);
+        NewGameOpening_StartText(notif, strc14->textId, 0xAU, 0x41U, (u8 *)(OBJ_VRAM0 + 0x2000));
+        strc14->readyForLine = 0;
+        strc14->lineIndex += 1;
     }
-    if (strc14->unk0 == 0) {
-        strc14->unk0 = (s32)sub_8023734(strc14->ewramData10);
-        sub_80239A8(strc14->ewramData10);
+    if (strc14->readyForLine == 0) {
+        strc14->readyForLine = (s32)NotificationText_Update(strc14->textBuffer);
+        NotificationText_Draw(strc14->textBuffer);
     }
-    if (strc14->unk0 == 1) {
-        strc14->unk0 = 0;
-        gCurTask->main = Task_14_B_80AE720;
+    if (strc14->readyForLine == 1) {
+        strc14->readyForLine = 0;
+        gRunningTask->entryFn = NewGameOpeningEnding_TaskWaitAndSave;
     }
 }
 
-extern const TileInfo2 gUnknown_080DBCFC[4];
+extern const TileLoadEntryAnimFirst kNewGameOpeningArrivalATiles[4];
 
-void Task_6C_80ADBA0(void)
+void NewGameOpeningArrivalA_TaskInit(void)
 {
-    NewGameOpening6C *strc6C = TASK_DATA(gCurTask);
-    u8 *vramB = VramMalloc(20);
-    u8 *vramA = VramMalloc(35);
+    NewGameOpeningArrivalAState *strc6C = TASK_PAYLOAD(gRunningTask);
+    u8 *vramB = VramHeap_Acquire(20);
+    u8 *vramA = VramHeap_Acquire(35);
 
     {
-        Sprite *s = (Sprite *)&strc6C->sprC;
+        SpriteInstance *s = (SpriteInstance *)&strc6C->sprFirst;
         s->tiles = vramA;
-        s->anim = gUnknown_080DBCFC[0].anim;
-        s->variant = gUnknown_080DBCFC[0].variant;
-        s->prevVariant = -1;
-        s->x = I(strc6C->unk4);
-        s->y = I(strc6C->unk8);
-        s->oamFlags = 0x480;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 2;
+        s->animId = kNewGameOpeningArrivalATiles[0].animId;
+        s->variant = kNewGameOpeningArrivalATiles[0].variant;
+        s->lastVariantId = -1;
+        s->x = I(strc6C->qX);
+        s->y = I(strc6C->qY);
+        s->oamOrderBits = 0x480;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 2;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = (Sprite *)&strc6C->spr3C;
+        SpriteInstance *s = (SpriteInstance *)&strc6C->sprSecond;
         s->tiles = vramB;
-        s->anim = gUnknown_080DBCFC[2].anim;
-        s->variant = gUnknown_080DBCFC[2].variant;
-        s->prevVariant = -1;
-        s->x = I(strc6C->unk4);
-        s->y = I(strc6C->unk8);
-        s->oamFlags = 0x480;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 2;
+        s->animId = kNewGameOpeningArrivalATiles[2].animId;
+        s->variant = kNewGameOpeningArrivalATiles[2].variant;
+        s->lastVariantId = -1;
+        s->x = I(strc6C->qX);
+        s->y = I(strc6C->qY);
+        s->oamOrderBits = 0x480;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 2;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
-    gCurTask->main = Task_6C_80ADC74;
+    gRunningTask->entryFn = NewGameOpeningArrivalA_TaskFall;
 }
 
-void Task_6C_80ADC74(void)
+void NewGameOpeningArrivalA_TaskFall(void)
 {
-    NewGameOpening6C *strc6C = TASK_DATA(gCurTask);
-    u8 temp_r0;
+    NewGameOpeningArrivalAState *strc6C = TASK_PAYLOAD(gRunningTask);
+    u8 unusedPhase;
 
-    if (strc6C->unk0 == 0) {
-        sub_80AE850(strc6C);
-        if (sub_80AE814(strc6C) == 1) {
-            strc6C->unk0 += 1;
+    if (strc6C->phase == 0) {
+        NewGameOpeningArrivalA_Display(strc6C);
+        if (NewGameOpeningArrivalA_MoveDown(strc6C) == 1) {
+            strc6C->phase += 1;
         }
-    } else if (sub_80AE850(strc6C) == ACMD_RESULT__ENDED) {
-        strc6C->unk0 += 1;
+    } else if (NewGameOpeningArrivalA_Display(strc6C) == ANIM_STEP_FINISHED) {
+        strc6C->phase += 1;
     }
 
-    switch (strc6C->unk0) {
+    switch (strc6C->phase) {
         case 1: {
-            Sprite *s = (Sprite *)&strc6C->sprC;
-            s->anim = gUnknown_080DBCFC[1].anim;
-            s->variant = gUnknown_080DBCFC[1].variant;
-            s->prevVariant = -1;
-            strc6C->unk0 += 1;
+            SpriteInstance *s = (SpriteInstance *)&strc6C->sprFirst;
+            s->animId = kNewGameOpeningArrivalATiles[1].animId;
+            s->variant = kNewGameOpeningArrivalATiles[1].variant;
+            s->lastVariantId = -1;
+            strc6C->phase += 1;
         } break;
 
         case 3: {
-            VramFree(strc6C->sprC.tiles);
-            gCurTask->main = Task_6C_80AE7C4;
+            VramHeap_Release(strc6C->sprFirst.tiles);
+            gRunningTask->entryFn = NewGameOpeningArrivalA_TaskWaitThenTalk;
         } break;
     }
 }
 
-void Task_9C_80ADCF8(void)
+void NewGameOpeningArrivalB_TaskInit(void)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(gCurTask);
-    u8 *vramC = VramMalloc(20);
-    u8 *vramB = VramMalloc(9U);
-    u8 *vramA = VramMalloc(36);
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(gRunningTask);
+    u8 *vramC = VramHeap_Acquire(20);
+    u8 *vramB = VramHeap_Acquire(9U);
+    u8 *vramA = VramHeap_Acquire(36);
 
     {
-        Sprite *s = (Sprite *)&strc9C->spr3C;
+        SpriteInstance *s = (SpriteInstance *)&strc9C->sprSecond;
         s->tiles = vramA;
-        s->anim = gUnknown_080DBD1C[0].anim;
-        s->variant = gUnknown_080DBD1C[0].variant;
-        s->prevVariant = -1;
+        s->animId = kNewGameOpeningArrivalBTiles[0].animId;
+        s->variant = kNewGameOpeningArrivalBTiles[0].variant;
+        s->lastVariantId = -1;
         s->x = (s16)((s32)strc9C->qX >> 8);
         s->y = (s16)((s32)strc9C->qY >> 8);
-        s->oamFlags = 0x480;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 2;
+        s->oamOrderBits = 0x480;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 2;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = (Sprite *)&strc9C->sprC;
+        SpriteInstance *s = (SpriteInstance *)&strc9C->sprFirst;
         s->tiles = vramB;
-        s->anim = gUnknown_080DBD34.anim;
-        s->variant = gUnknown_080DBD34.variant;
-        s->prevVariant = -1;
+        s->animId = kNewGameOpeningArrivalBAccentTile.animId;
+        s->variant = kNewGameOpeningArrivalBAccentTile.variant;
+        s->lastVariantId = -1;
         s->x = (s16)((s32)strc9C->qX >> 8);
         s->y = (s16)((s32)strc9C->qY >> 8);
-        s->oamFlags = 0x440;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->oamOrderBits = 0x440;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0x400;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = (Sprite *)&strc9C->spr6C;
+        SpriteInstance *s = (SpriteInstance *)&strc9C->sprThird;
         s->tiles = vramC;
-        s->anim = gUnknown_080DBD1C[2].anim;
-        s->variant = gUnknown_080DBD1C[2].variant;
-        s->prevVariant = -1;
+        s->animId = kNewGameOpeningArrivalBTiles[2].animId;
+        s->variant = kNewGameOpeningArrivalBTiles[2].variant;
+        s->lastVariantId = -1;
         s->x = (s16)((s32)strc9C->qX >> 8);
         s->y = (s16)((s32)strc9C->qY >> 8);
-        s->oamFlags = 0x480;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 2;
+        s->oamOrderBits = 0x480;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 2;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
-    gCurTask->main = Task_9C_80ADE18;
+    gRunningTask->entryFn = NewGameOpeningArrivalB_TaskFall;
 }
 
-void Task_9C_80ADE18(void)
+void NewGameOpeningArrivalB_TaskFall(void)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(gCurTask);
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(gRunningTask);
 
-    if (strc9C->unk0 == 1) {
-        strc9C->unk2 += 1;
+    if (strc9C->phase == 1) {
+        strc9C->waitFrames += 1;
     }
-    if ((sub_80AE8D4(strc9C) == 1) && (strc9C->unk0 == 0)) {
-        Sprite *s = (Sprite *)&strc9C->spr3C;
-        s->anim = gUnknown_080DBD1C[1].anim;
-        s->variant = gUnknown_080DBD1C[1].variant;
-        s->prevVariant = -1;
-        strc9C->unk0 += 1;
-    } else if ((s16)strc9C->unk2 == 0xD) {
-        VramFree(strc9C->spr3C.tiles);
-        strc9C->unk0 += 1;
-        strc9C->unk2 = 0U;
-        gCurTask->main = Task_9C_80AE884;
+    if ((NewGameOpeningArrivalB_MoveDown(strc9C) == 1) && (strc9C->phase == 0)) {
+        SpriteInstance *s = (SpriteInstance *)&strc9C->sprSecond;
+        s->animId = kNewGameOpeningArrivalBTiles[1].animId;
+        s->variant = kNewGameOpeningArrivalBTiles[1].variant;
+        s->lastVariantId = -1;
+        strc9C->phase += 1;
+    } else if ((s16)strc9C->waitFrames == 0xD) {
+        VramHeap_Release(strc9C->sprSecond.tiles);
+        strc9C->phase += 1;
+        strc9C->waitFrames = 0U;
+        gRunningTask->entryFn = NewGameOpeningArrivalB_TaskWaitThenTalk;
         return;
     }
 
-    sub_80ADEA0(strc9C);
+    NewGameOpeningArrivalB_Display(strc9C);
 }
 
-AnimCmdResult sub_80ADEA0(NewGameOpening9C *strc9C)
+AnimStepResult NewGameOpeningArrivalB_Display(NewGameOpeningArrivalBCState *strc9C)
 {
-    Sprite *temp_r6;
-    Sprite *var_r5;
-    s32 temp_r7;
-    u32 var_r0;
+    SpriteInstance *accentSprite;
+    SpriteInstance *bodySprite;
+    s32 animResult;
+    u32 unusedValue;
 
-    temp_r6 = (Sprite *)&strc9C->sprC;
-    if ((u32)strc9C->unk0 <= 1U) {
-        var_r5 = (Sprite *)&strc9C->spr3C;
+    accentSprite = (SpriteInstance *)&strc9C->sprFirst;
+    if ((u32)strc9C->phase <= 1U) {
+        bodySprite = (SpriteInstance *)&strc9C->sprSecond;
     } else {
-        var_r5 = (Sprite *)&strc9C->spr6C;
+        bodySprite = (SpriteInstance *)&strc9C->sprThird;
     }
-    var_r5->x = (s16)((s32)strc9C->qX >> 8);
-    var_r5->y = (s16)((s32)strc9C->qY >> 8);
-    temp_r7 = UpdateSpriteAnimation(var_r5);
-    DisplaySprite(var_r5);
-    temp_r6->x = I(strc9C->qX) - 0x12;
-    temp_r6->y = I(strc9C->qY) - 5;
-    if ((u32)strc9C->unk0 <= 1U) {
-        temp_r6->frameFlags |= 0x400;
+    bodySprite->x = (s16)((s32)strc9C->qX >> 8);
+    bodySprite->y = (s16)((s32)strc9C->qY >> 8);
+    animResult = SpriteAnim_Step(bodySprite);
+    SpriteDraw_Emit(bodySprite);
+    accentSprite->x = I(strc9C->qX) - 0x12;
+    accentSprite->y = I(strc9C->qY) - 5;
+    if ((u32)strc9C->phase <= 1U) {
+        accentSprite->frameFlags |= 0x400;
     } else {
-        temp_r6->frameFlags &= ~0x400;
+        accentSprite->frameFlags &= ~0x400;
     }
-    UpdateSpriteAnimation(temp_r6);
-    DisplaySprite(temp_r6);
-    return temp_r7;
+    SpriteAnim_Step(accentSprite);
+    SpriteDraw_Emit(accentSprite);
+    return animResult;
 }
 
-void Task_9C_80ADF10(void)
+void NewGameOpeningArrivalC_TaskInit(void)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(gCurTask);
-    u8 *sp0;
-    u8 *temp_r0;
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(gRunningTask);
+    u8 *unusedPtr;
+    u8 *unusedVram;
     u8 *vram;
-    u8 *vramA = VramMalloc(0x14U);
-    vram = VramMalloc(0x4FU);
+    u8 *vramA = VramHeap_Acquire(0x14U);
+    vram = VramHeap_Acquire(0x4FU);
 
     {
-        Sprite *s = (Sprite *)&strc9C->spr3C;
+        SpriteInstance *s = (SpriteInstance *)&strc9C->sprSecond;
         s->tiles = vram;
         vram += 0x800;
-        s->anim = gUnknown_080DBD3C[0].anim;
-        s->variant = gUnknown_080DBD3C[0].variant;
-        s->prevVariant = -1;
+        s->animId = kNewGameOpeningArrivalCTiles[0].animId;
+        s->variant = kNewGameOpeningArrivalCTiles[0].variant;
+        s->lastVariantId = -1;
         s->x = I(strc9C->qX);
         s->y = I(strc9C->qY);
-        s->oamFlags = 0x480;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 2;
+        s->oamOrderBits = 0x480;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 2;
         s->frameFlags = 0x400;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = (Sprite *)&strc9C->sprC;
+        SpriteInstance *s = (SpriteInstance *)&strc9C->sprFirst;
         s->tiles = vram;
-        s->anim = gUnknown_080DBD54.anim;
-        s->variant = gUnknown_080DBD54.variant;
-        s->prevVariant = -1;
+        s->animId = kNewGameOpeningArrivalCAccentTile.animId;
+        s->variant = kNewGameOpeningArrivalCAccentTile.variant;
+        s->lastVariantId = -1;
         s->x = I(strc9C->qX);
         s->y = I(strc9C->qY);
-        s->oamFlags = 0x440;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->oamOrderBits = 0x440;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0x400;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = (Sprite *)&strc9C->spr6C;
+        SpriteInstance *s = (SpriteInstance *)&strc9C->sprThird;
         s->tiles = vramA;
-        s->anim = gUnknown_080DBD3C[2].anim;
-        s->variant = gUnknown_080DBD3C[2].variant;
-        s->prevVariant = -1;
+        s->animId = kNewGameOpeningArrivalCTiles[2].animId;
+        s->variant = kNewGameOpeningArrivalCTiles[2].variant;
+        s->lastVariantId = -1;
         s->x = I(strc9C->qX);
         s->y = I(strc9C->qY);
-        s->oamFlags = 0x480;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 2;
+        s->oamOrderBits = 0x480;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 2;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
-    gCurTask->main = Task_9C_80AE034;
+    gRunningTask->entryFn = NewGameOpeningArrivalC_TaskRunIn;
 }
 
-void Task_9C_80AE034(void)
+void NewGameOpeningArrivalC_TaskRunIn(void)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(gCurTask);
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(gRunningTask);
 
-    if (strc9C->unk0 == 1) {
-        Sprite *s = (Sprite *)&strc9C->spr3C;
-        s->anim = gUnknown_080DBD3C[1].anim;
-        s->variant = gUnknown_080DBD3C[1].variant;
-        s->prevVariant = -1;
-        strc9C->unk0 += 1;
+    if (strc9C->phase == 1) {
+        SpriteInstance *s = (SpriteInstance *)&strc9C->sprSecond;
+        s->animId = kNewGameOpeningArrivalCTiles[1].animId;
+        s->variant = kNewGameOpeningArrivalCTiles[1].variant;
+        s->lastVariantId = -1;
+        strc9C->phase += 1;
     }
-    if (sub_80AE09C(strc9C) == 1) {
-        VramFree(strc9C->spr3C.tiles);
-        strc9C->unk0 += 1;
-        gCurTask->main = Task_9C_80AE90C;
+    if (NewGameOpeningArrivalC_MoveRight(strc9C) == 1) {
+        VramHeap_Release(strc9C->sprSecond.tiles);
+        strc9C->phase += 1;
+        gRunningTask->entryFn = NewGameOpeningArrivalC_TaskWaitThenTalk;
         return;
     }
-    sub_80AE110(strc9C);
+    NewGameOpeningArrivalC_Display(strc9C);
 }
 
-bool32 sub_80AE09C(NewGameOpening9C *strc9C)
+bool32 NewGameOpeningArrivalC_MoveRight(NewGameOpeningArrivalBCState *strc9C)
 {
-    s32 temp_r3;
-    s32 var_r1;
+    s32 unusedQX;
+    s32 unusedValue;
 
-    temp_r3 = strc9C->qX;
+    unusedQX = strc9C->qX;
     if (strc9C->qX <= 0xBDFF) {
-        strc9C->qX += Q(gUnknown_080DBD5C[strc9C->unk0]);
-        if ((strc9C->qX >= 0x6400) && (strc9C->unk0 == 0)) {
-            strc9C->unk0 += 1;
-        } else if ((strc9C->qX >= 0x8200) && (strc9C->unk0 == 2)) {
-            strc9C->unk0 += 1;
-        } else if ((strc9C->qX >= 0xA000) && (strc9C->unk0 == 3)) {
-            strc9C->unk0 += 1;
+        strc9C->qX += Q(kNewGameOpeningArrivalCSpeeds[strc9C->phase]);
+        if ((strc9C->qX >= 0x6400) && (strc9C->phase == 0)) {
+            strc9C->phase += 1;
+        } else if ((strc9C->qX >= 0x8200) && (strc9C->phase == 2)) {
+            strc9C->phase += 1;
+        } else if ((strc9C->qX >= 0xA000) && (strc9C->phase == 3)) {
+            strc9C->phase += 1;
         }
         if (strc9C->qX > 0xBDFF) {
             strc9C->qX = 0xBE00;
@@ -1315,653 +1315,653 @@ bool32 sub_80AE09C(NewGameOpening9C *strc9C)
     return 0U;
 }
 
-s32 sub_80AE110(NewGameOpening9C *strc9C)
+s32 NewGameOpeningArrivalC_Display(NewGameOpeningArrivalBCState *strc9C)
 {
-    Sprite *temp_r6 = (Sprite *)&strc9C->sprC;
-    Sprite *var_r5;
-    s32 temp_r7;
+    SpriteInstance *accentSprite = (SpriteInstance *)&strc9C->sprFirst;
+    SpriteInstance *bodySprite;
+    s32 animResult;
 
-    if ((u32)strc9C->unk0 <= 4U) {
-        var_r5 = (Sprite *)&strc9C->spr3C;
+    if ((u32)strc9C->phase <= 4U) {
+        bodySprite = (SpriteInstance *)&strc9C->sprSecond;
     } else {
-        var_r5 = (Sprite *)&strc9C->spr6C;
+        bodySprite = (SpriteInstance *)&strc9C->sprThird;
     }
-    var_r5->x = (s16)((s32)strc9C->qX >> 8);
-    var_r5->y = (s16)((s32)strc9C->qY >> 8);
-    temp_r7 = UpdateSpriteAnimation((Sprite *)var_r5);
-    DisplaySprite((Sprite *)var_r5);
-    if ((u32)(u8)(strc9C->unk0 - 1) <= 3U) {
-        temp_r6->x = (s16)((s32)strc9C->qX >> 8);
-        temp_r6->y = ((s32)strc9C->qY >> 8) + 0x10;
-        if (UpdateSpriteAnimation((Sprite *)temp_r6) == ACMD_RESULT__ENDED) {
-            temp_r6->prevVariant = -1;
+    bodySprite->x = (s16)((s32)strc9C->qX >> 8);
+    bodySprite->y = (s16)((s32)strc9C->qY >> 8);
+    animResult = SpriteAnim_Step((SpriteInstance *)bodySprite);
+    SpriteDraw_Emit((SpriteInstance *)bodySprite);
+    if ((u32)(u8)(strc9C->phase - 1) <= 3U) {
+        accentSprite->x = (s16)((s32)strc9C->qX >> 8);
+        accentSprite->y = ((s32)strc9C->qY >> 8) + 0x10;
+        if (SpriteAnim_Step((SpriteInstance *)accentSprite) == ANIM_STEP_FINISHED) {
+            accentSprite->lastVariantId = -1;
         }
-        DisplaySprite(temp_r6);
+        SpriteDraw_Emit(accentSprite);
     }
-    return temp_r7;
+    return animResult;
 }
 
-void sub_80AE174(void)
+void NewGameOpeningArrivalC_Create(void)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(TaskCreate(Task_9C_80ADF10, sizeof(NewGameOpening9C), 0x100U, 0U, TaskDestructor_9C_80AE1B4));
-    strc9C->unk0 = 0;
-    strc9C->unk2 = 0;
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningArrivalC_TaskInit, sizeof(NewGameOpeningArrivalBCState), 0x100U, 0U, NewGameOpeningArrivalC_OnDestroy));
+    strc9C->phase = 0;
+    strc9C->waitFrames = 0;
     strc9C->qX = -Q(40);
     strc9C->qY = +Q(121);
 }
 
-void TaskDestructor_9C_80AE1B4(Task *t)
+void NewGameOpeningArrivalC_OnDestroy(TaskNode *t)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(t);
-    VramFree(strc9C->spr6C.tiles);
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(t);
+    VramHeap_Release(strc9C->sprThird.tiles);
 }
 
-void CreateUnkTask9C(void)
+void NewGameOpeningArrivalB_Create(void)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(TaskCreate(Task_9C_80ADCF8, sizeof(NewGameOpening9C), 0x100U, 0U, TaskDestructor_80AE208));
-    strc9C->unk0 = 0;
-    strc9C->unk2 = 0;
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningArrivalB_TaskInit, sizeof(NewGameOpeningArrivalBCState), 0x100U, 0U, NewGameOpeningArrivalB_OnDestroy));
+    strc9C->phase = 0;
+    strc9C->waitFrames = 0;
     strc9C->qX = +Q(190);
     strc9C->qY = -Q(40);
 }
 
-void TaskDestructor_80AE208(Task *t)
+void NewGameOpeningArrivalB_OnDestroy(TaskNode *t)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(t);
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(t);
 
-    VramFree(strc9C->spr6C.tiles);
-    VramFree(strc9C->sprC.tiles);
+    VramHeap_Release(strc9C->sprThird.tiles);
+    VramHeap_Release(strc9C->sprFirst.tiles);
 }
 
-void TaskDestructor_80AE224(Task *t)
+void NewGameOpeningDialog_OnDestroy(TaskNode *t)
 {
-    NewGameOpeningB8 *strc9C = TASK_DATA(t);
+    NewGameOpeningDialogState *strc9C = TASK_PAYLOAD(t);
 
-    VramFree(strc9C->spr5C.tiles);
-    EwramFree(strc9C->ewramDataB4);
+    VramHeap_Release(strc9C->sprPanelSecond.tiles);
+    EwramHeap_Release(strc9C->textBuffer);
 }
 
-void sub_80AE300(u8 arg0, void **arg1, s32 *arg2, u8 *arg3, Sprite *arg4, Sprite *arg5);
-void Task_B8_80AE248(void)
+void NewGameOpeningReply_Create(u8 speakerIndex, void **ppNextGlyphTiles, s32 *pTurnFlag, u8 *pLineIndex, SpriteInstance *pCapSprite, SpriteInstance *pSegmentSprite);
+void NewGameOpeningDialog_TaskSpawnHelpers(void)
 {
-    NewGameOpeningB8 *strcB8 = TASK_DATA(gCurTask);
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(gRunningTask);
 
-    if (strcB8->unk10 == 0) {
-        sub_80AD0B0(&strcB8->unk1A, &strcB8->qUnk28);
-        strcB8->unk10 += 1;
+    if (strcB8->lineIndex == 0) {
+        NewGameOpeningPortrait_Create(&strcB8->portraitPose, &strcB8->qPortraitPos);
+        strcB8->lineIndex += 1;
         return;
     }
-    strcB8->unk10 = 0;
-    sub_80AE300(strcB8->unk18, &strcB8->ewramDataB4->vram24, &strcB8->qY, &strcB8->unk10, &strcB8->spr5C, &strcB8->spr84);
-    gCurTask->main = Task_B8_80ACDB8;
+    strcB8->lineIndex = 0;
+    NewGameOpeningReply_Create(strcB8->speakerIndex, &strcB8->textBuffer->nextGlyphTiles, &strcB8->qY, &strcB8->lineIndex, &strcB8->sprPanelSecond, &strcB8->sprPanelThird);
+    gRunningTask->entryFn = NewGameOpeningDialog_TaskPrintLine;
 }
 
-bool32 sub_80AE2C4(NewGameOpeningB8 *arg0)
+bool32 NewGameOpeningDialog_SlidePanelIn(NewGameOpeningDialogState *dialog)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
+    s32 qPanelX;
+    s32 qPanelXNext;
 
-    temp_r0 = arg0->qUnk20.x;
-    if ((temp_r0 >= 0) || (temp_r0_2 = temp_r0 + 0x500, arg0->qUnk20.x = temp_r0_2, (temp_r0_2 > 0))) {
-        arg0->qUnk20.x = 0;
+    qPanelX = dialog->qPanelPos.x;
+    if ((qPanelX >= 0) || (qPanelXNext = qPanelX + 0x500, dialog->qPanelPos.x = qPanelXNext, (qPanelXNext > 0))) {
+        dialog->qPanelPos.x = 0;
         return 1;
     }
     return 0;
 }
 
-s32 sub_80AE2E8(NewGameOpeningB8 *arg0)
+s32 NewGameOpeningDialog_UpdatePortraitAnchor(NewGameOpeningDialogState *dialog)
 {
-    arg0->qUnk28.x = arg0->qUnk20.x + 0x2000;
-    arg0->qUnk28.y = arg0->qUnk20.y + 0x2C00;
+    dialog->qPortraitPos.x = dialog->qPanelPos.x + 0x2000;
+    dialog->qPortraitPos.y = dialog->qPanelPos.y + 0x2C00;
     return 0;
 }
 
-void sub_80AE300(u8 arg0, void **arg1, s32 *arg2, u8 *arg3, Sprite *arg4, Sprite *arg5)
+void NewGameOpeningReply_Create(u8 speakerIndex, void **ppNextGlyphTiles, s32 *pTurnFlag, u8 *pLineIndex, SpriteInstance *pCapSprite, SpriteInstance *pSegmentSprite)
 {
-    s32 sp4;
+    s32 unusedSlot;
     u32 bufferSize = 0;
-    NotificationText *temp_r0;
-    NotificationText *temp_r1;
-    NewGameOpeningB8 *strcB8 = TASK_DATA(TaskCreate(Task_B8_80AE53C, sizeof(NewGameOpeningB8), 0x100U, 0U, TaskDestructor_80AE524));
-    strcB8->unk10 = 0;
-    strcB8->unk14 = arg3;
-    strcB8->unk18 = arg0;
-    strcB8->unk1A = 0;
-    strcB8->unk0 = 1;
-    strcB8->unkC = arg2;
-    strcB8->unk19 = 0x12;
-    strcB8->qUnk20.x = 0x1C200;
-    strcB8->qUnk20.y = 0x6200;
-    strcB8->qUnk28.x = 0x1C200;
-    strcB8->qUnk28.y = 0x9200;
-    strcB8->pSprAC = arg4;
-    strcB8->pSprB0 = arg5;
-    strcB8->unk30 = arg1;
+    NotifTextState *notifAlloc;
+    NotifTextState *notifRef;
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningReply_TaskSpawnSpeaker, sizeof(NewGameOpeningDialogState), 0x100U, 0U, NewGameOpeningReply_OnDestroy));
+    strcB8->lineIndex = 0;
+    strcB8->reserved14 = pLineIndex;
+    strcB8->speakerIndex = speakerIndex;
+    strcB8->portraitPose = 0;
+    strcB8->readyForLine = 1;
+    strcB8->pTurnFlag = pTurnFlag;
+    strcB8->textId = 0x12;
+    strcB8->qPanelPos.x = 0x1C200;
+    strcB8->qPanelPos.y = 0x6200;
+    strcB8->qPortraitPos.x = 0x1C200;
+    strcB8->qPortraitPos.y = 0x9200;
+    strcB8->spriteRefA = pCapSprite;
+    strcB8->spriteRefB = pSegmentSprite;
+    strcB8->reserved30 = ppNextGlyphTiles;
     bufferSize = 0xCACU;
-    temp_r0 = EwramMalloc(bufferSize);
-    strcB8->ewramDataB4 = temp_r0;
-    temp_r0->unk6 = 0;
-    strcB8->ewramDataB4->s = NULL;
-    strcB8->ewramDataB4->vram28 = (void *)(OBJ_VRAM0 + 0x2F00);
-    CpuFastFill(0, strcB8->ewramDataB4->vram28, 0xF00);
-    temp_r1 = strcB8->ewramDataB4;
-    temp_r1->vram24 = temp_r1->vram28;
+    notifAlloc = EwramHeap_Acquire(bufferSize);
+    strcB8->textBuffer = notifAlloc;
+    notifAlloc->glyphCount = 0;
+    strcB8->textBuffer->s = NULL;
+    strcB8->textBuffer->glyphTilesBase = (void *)(OBJ_VRAM0 + 0x2F00);
+    CpuFastFill(0, strcB8->textBuffer->glyphTilesBase, 0xF00);
+    notifRef = strcB8->textBuffer;
+    notifRef->nextGlyphTiles = notifRef->glyphTilesBase;
 }
 
-void TaskDestructor_B4_80AE3D4(Task *t)
+void NewGameOpeningPortrait_OnDestroy(TaskNode *t)
 {
-    NewGameOpeningB4 *strcB4 = TASK_DATA(t);
-    VramFree(strcB4->spr14->tiles);
+    NewGameOpeningPortraitState *strcB4 = TASK_PAYLOAD(t);
+    VramHeap_Release(strcB4->sprParts->tiles);
 }
 
-void sub_80AE428(NewGameOpeningB4 *strcB4);
-void Task_B4_80AE3E8(void)
+void NewGameOpeningPortrait_SlideOut(NewGameOpeningPortraitState *strcB4);
+void NewGameOpeningPortrait_TaskUpdate(void)
 {
-    NewGameOpeningB4 *strcB4 = TASK_DATA(gCurTask);
+    NewGameOpeningPortraitState *strcB4 = TASK_PAYLOAD(gRunningTask);
 
-    sub_80AD190(strcB4);
-    if (*strcB4->unk0 == 0xFF) {
-        sub_80AE428(strcB4);
+    NewGameOpeningPortrait_Display(strcB4);
+    if (*strcB4->pPose == 0xFF) {
+        NewGameOpeningPortrait_SlideOut(strcB4);
     }
-    if (gBldRegs.bldY == 0x10) {
-        TaskDestroy(gCurTask);
-    }
-}
-
-void sub_80AE428(NewGameOpeningB4 *strcB4)
-{
-    if (strcB4->unkC > -Q(70)) {
-        strcB4->unkC -= Q(1);
+    if (gBlendRegs.fadeAmount == 0x10) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void TaskDestructor_80AE448(Task *t)
+void NewGameOpeningPortrait_SlideOut(NewGameOpeningPortraitState *strcB4)
 {
-    NewGameOpening134 *strc134 = TASK_DATA(t);
-    VramFree(strc134->spr1C->tiles);
+    if (strcB4->qOffsetX > -Q(70)) {
+        strcB4->qOffsetX -= Q(1);
+    }
 }
 
-bool32 sub_80AE4F8(NewGameOpening134 *strc134);
-void sub_80AE4C4(NewGameOpening134 *strc134);
-void Task_134_80AE45C(void)
+void NewGameOpeningSpeaker_OnDestroy(TaskNode *t)
 {
-    NewGameOpening134 *strc134 = TASK_DATA(gCurTask);
-    u16 temp_r0;
+    NewGameOpeningSpeakerState *strc134 = TASK_PAYLOAD(t);
+    VramHeap_Release(strc134->sprBody->tiles);
+}
 
-    sub_80AD408(strc134);
-    if (gBldRegs.bldY == 0x10) {
-        TaskDestroy(gCurTask);
+bool32 NewGameOpeningSpeaker_MoveAccent(NewGameOpeningSpeakerState *strc134);
+void NewGameOpeningSpeaker_DisplayAccent(NewGameOpeningSpeakerState *strc134);
+void NewGameOpeningSpeaker_TaskUpdate(void)
+{
+    NewGameOpeningSpeakerState *strc134 = TASK_PAYLOAD(gRunningTask);
+    u16 unusedValue;
+
+    NewGameOpeningSpeaker_Display(strc134);
+    if (gBlendRegs.fadeAmount == 0x10) {
+        Tasks_Kill(gRunningTask);
         return;
     }
-    if ((strc134->unk0 == 0) && (*strc134->unk4 == 2)) {
-        if (sub_80AE4F8(strc134) == 0) {
-            sub_80AE4C4(strc134);
+    if ((strc134->speakerIndex == 0) && (*strc134->pPose == 2)) {
+        if (NewGameOpeningSpeaker_MoveAccent(strc134) == 0) {
+            NewGameOpeningSpeaker_DisplayAccent(strc134);
             return;
         }
 
-        if (++strc134->unk8 < 60) {
-            sub_80AE4C4(strc134);
+        if (++strc134->holdFrames < 60) {
+            NewGameOpeningSpeaker_DisplayAccent(strc134);
         }
     }
 }
 
-void sub_80AE4C4(NewGameOpening134 *strc134)
+void NewGameOpeningSpeaker_DisplayAccent(NewGameOpeningSpeakerState *strc134)
 {
-    Sprite *temp_r4;
-    s32 temp_r2;
-    s32 temp_r3;
+    SpriteInstance *sprite;
+    s32 baseX;
+    s32 baseY;
 
-    temp_r4 = &strc134->spr10C;
-    temp_r2 = (s32)*strc134->unkC >> 8;
-    temp_r4->x = (s16)temp_r2;
-    temp_r3 = (s32)*strc134->unk10 >> 8;
-    temp_r4->y = (s16)temp_r3;
-    temp_r4->x = temp_r2 + ((s32)strc134->qUnk14.x >> 8);
-    temp_r4->y = temp_r3 + ((s32)strc134->qUnk14.y >> 8);
-    DisplaySprite(temp_r4);
+    sprite = &strc134->sprExtra;
+    baseX = (s32)*strc134->pAnchorX >> 8;
+    sprite->x = (s16)baseX;
+    baseY = (s32)*strc134->pAnchorY >> 8;
+    sprite->y = (s16)baseY;
+    sprite->x = baseX + ((s32)strc134->qAccentOffset.x >> 8);
+    sprite->y = baseY + ((s32)strc134->qAccentOffset.y >> 8);
+    SpriteDraw_Emit(sprite);
 }
 
-bool32 sub_80AE4F8(NewGameOpening134 *strc134)
+bool32 NewGameOpeningSpeaker_MoveAccent(NewGameOpeningSpeakerState *strc134)
 {
-    strc134->qUnk14.x = Q(20);
+    strc134->qAccentOffset.x = Q(20);
 
-    if (strc134->qUnk14.y < -Q(24)) {
-        strc134->qUnk14.y += Q(0.25);
+    if (strc134->qAccentOffset.y < -Q(24)) {
+        strc134->qAccentOffset.y += Q(0.25);
 
-        if (strc134->qUnk14.y > -Q(24)) {
-            strc134->qUnk14.y = -Q(24);
+        if (strc134->qAccentOffset.y > -Q(24)) {
+            strc134->qAccentOffset.y = -Q(24);
             return 1;
         }
     } else {
-        strc134->qUnk14.y = -Q(24);
+        strc134->qAccentOffset.y = -Q(24);
         return 1;
     }
     return 0;
 }
 
-void TaskDestructor_80AE524(Task *t)
+void NewGameOpeningReply_OnDestroy(TaskNode *t)
 {
-    NewGameOpeningB8 *strcB8 = TASK_DATA(t);
-    EwramFree(strcB8->ewramDataB4);
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(t);
+    EwramHeap_Release(strcB8->textBuffer);
 }
 
-void Task_B8_80AE53C(void)
+void NewGameOpeningReply_TaskSpawnSpeaker(void)
 {
-    NewGameOpeningB8 *strcB8 = TASK_DATA(gCurTask);
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(gRunningTask);
 
-    if (strcB8->unk10 == 0) {
-        sub_80AD234(&strcB8->unk1A, &strcB8->qUnk28, strcB8->unk18);
-        strcB8->unk10 += 1;
+    if (strcB8->lineIndex == 0) {
+        NewGameOpeningSpeaker_Create(&strcB8->portraitPose, &strcB8->qPortraitPos, strcB8->speakerIndex);
+        strcB8->lineIndex += 1;
         return;
     }
-    strcB8->unk10 = 0;
-    gCurTask->main = Task_B8_80AD634;
+    strcB8->lineIndex = 0;
+    gRunningTask->entryFn = NewGameOpeningReply_TaskPrintLine;
 }
 
-void Task_B8_80AE584(void)
+void NewGameOpeningReply_TaskFinish(void)
 {
-    NewGameOpeningB8 *arg0 = TASK_DATA(gCurTask);
+    NewGameOpeningDialogState *reply = TASK_PAYLOAD(gRunningTask);
 
-    arg0->qY = 0;
-    sub_80AD72C(arg0);
-    sub_80239A8(arg0->ewramDataB4);
-    if (gBldRegs.bldY == 0x10) {
-        TaskDestroy(gCurTask);
+    reply->qY = 0;
+    NewGameOpeningReply_DisplayPanel(reply);
+    NotificationText_Draw(reply->textBuffer);
+    if (gBlendRegs.fadeAmount == 0x10) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void Task_B8_80AE5C4(void)
+void NewGameOpeningReply_TaskWaitForTurn(void)
 {
-    NewGameOpeningB8 *strcB8 = TASK_DATA(gCurTask);
-    s32 temp_r3;
-    u16 temp_r0;
+    NewGameOpeningDialogState *strcB8 = TASK_PAYLOAD(gRunningTask);
+    s32 turnFlag;
+    u16 pauseRemaining;
 
-    sub_80AD72C(strcB8);
-    if (strcB8->unk0 == 0) {
-        sub_80239A8(strcB8->ewramDataB4);
+    NewGameOpeningReply_DisplayPanel(strcB8);
+    if (strcB8->readyForLine == 0) {
+        NotificationText_Draw(strcB8->textBuffer);
     }
-    temp_r0 = strcB8->unk1E;
-    if (temp_r0 != 0) {
-        strcB8->unk1E = temp_r0 - 1;
+    pauseRemaining = strcB8->pauseTimer;
+    if (pauseRemaining != 0) {
+        strcB8->pauseTimer = pauseRemaining - 1;
         return;
     }
-    temp_r3 = *strcB8->unkC;
-    if (temp_r3 == 1) {
-        if (gUnknown_080DBCBE[strcB8->unk18][strcB8->unk10] == 0xFF) {
-            gCurTask->main = Task_B8_80AE584;
+    turnFlag = *strcB8->pTurnFlag;
+    if (turnFlag == 1) {
+        if (kNewGameOpeningReplyLines[strcB8->speakerIndex][strcB8->lineIndex] == 0xFF) {
+            gRunningTask->entryFn = NewGameOpeningReply_TaskFinish;
         } else {
-            strcB8->unk0 = temp_r3;
-            gCurTask->main = Task_B8_80AD634;
+            strcB8->readyForLine = turnFlag;
+            gRunningTask->entryFn = NewGameOpeningReply_TaskPrintLine;
         }
     }
 }
 
-bool32 sub_80AE63C(NewGameOpeningB8 *arg0)
+bool32 NewGameOpeningReply_SlidePanelIn(NewGameOpeningDialogState *reply)
 {
-    s32 temp_r1;
-    s32 temp_r1_2;
+    s32 qPanelX;
+    s32 qPanelXNext;
 
-    temp_r1 = arg0->qUnk20.x;
-    if ((temp_r1 <= 0xF000) || (temp_r1_2 = temp_r1 + 0xFFFFFB00, arg0->qUnk20.x = temp_r1_2, (temp_r1_2 <= 0xEFFF))) {
-        arg0->qUnk20.x = 0xF000;
+    qPanelX = reply->qPanelPos.x;
+    if ((qPanelX <= 0xF000) || (qPanelXNext = qPanelX + 0xFFFFFB00, reply->qPanelPos.x = qPanelXNext, (qPanelXNext <= 0xEFFF))) {
+        reply->qPanelPos.x = 0xF000;
         return 1;
     }
     return 0;
 }
 
-s32 sub_80AE66C(NewGameOpeningB8 *strcB8)
+s32 NewGameOpeningReply_UpdatePortraitAnchor(NewGameOpeningDialogState *strcB8)
 {
-    strcB8->qUnk28.x = strcB8->qUnk20.x - Q(32);
-    strcB8->qUnk28.y = strcB8->qUnk20.y + Q(44);
+    strcB8->qPortraitPos.x = strcB8->qPanelPos.x - Q(32);
+    strcB8->qPortraitPos.y = strcB8->qPanelPos.y + Q(44);
     return 0;
 }
 
-void TaskDestructor_14_A_80AE688(Task *t)
+void NewGameOpening_OnDestroy(TaskNode *t)
 {
-    NewGameOpening14 *strc14 = TASK_DATA(t);
-    EwramFree(strc14->ewramData10);
+    NewGameOpeningEndingState *strc14 = TASK_PAYLOAD(t);
+    EwramHeap_Release(strc14->textBuffer);
 }
 
-void Task_80AE69C(void)
+void NewGameOpening_TaskNextLine(void)
 {
-    NewGameOpening14 *strc14 = TASK_DATA(gCurTask);
-    if (gUnknown_080DBCF4[strc14->unk8] == 0xFF) {
-        gCurTask->main = Task_80AE6D8;
+    NewGameOpeningEndingState *strc14 = TASK_PAYLOAD(gRunningTask);
+    if (kNewGameOpeningIntroTextIds[strc14->lineIndex] == 0xFF) {
+        gRunningTask->entryFn = NewGameOpening_TaskStartIntro;
     } else {
-        strc14->unk0 = 1;
-        gCurTask->main = Task_14_A_80AD968;
+        strc14->readyForLine = 1;
+        gRunningTask->entryFn = NewGameOpening_TaskShowLine;
     }
 }
 
-void Task_80AE6D8(void)
+void NewGameOpening_TaskStartIntro(void)
 {
-    TasksDestroyAll();
-    PAUSE_BACKGROUNDS_QUEUE();
-    gBgSpritesCount = 0;
-    PAUSE_GRAPHICS_QUEUE();
+    TASKS_DESTROY_EVERY();
+    BG_UPDATE_QUEUE_STALL();
+    gBgSpriteListCount = 0;
+    VRAM_COPY_QUEUE_STALL();
 
-    CreateGameIntroState(0);
+    OpeningRun_Create(0);
 }
 
-void TaskDestructor_14_B_80AE71C(Task *t) { }
+void NewGameOpeningEnding_OnDestroy(TaskNode *t) { }
 
-void Task_14_B_80AE720(void)
+void NewGameOpeningEnding_TaskWaitAndSave(void)
 {
-    NewGameOpening14 *strc14 = TASK_DATA(gCurTask);
+    NewGameOpeningEndingState *strc14 = TASK_PAYLOAD(gRunningTask);
     u32 unkC;
 
-    sub_80239A8(strc14->ewramData10);
+    NotificationText_Draw(strc14->textBuffer);
 
-    unkC = ++strc14->unkC;
+    unkC = ++strc14->waitFrames;
     if (unkC >= 60) {
-        sub_8000804();
-        sub_8001E58();
-        gCurTask->main = Task_14_B_80AE760;
+        Game_RecordVsResult();
+        SaveGame_WriteIfChanged();
+        gRunningTask->entryFn = NewGameOpeningEnding_TaskReturnToTitle;
     }
 }
 
-void Task_14_B_80AE760(void)
+void NewGameOpeningEnding_TaskReturnToTitle(void)
 {
-    sub_80C621C();
-    sub_808ADF0(1U);
+    LinkInit_DisableMultiSio();
+    TitleScreen_Relaunch(1U);
 }
 
-void sub_80AE770(void)
+void NewGameOpeningArrivalA_Create(void)
 {
-    NewGameOpening6C *strc6C = TASK_DATA(TaskCreate(Task_6C_80ADBA0, sizeof(NewGameOpening6C), 0x100U, 0U, TaskDestructor_6C_80AE7B0));
-    strc6C->unk0 = 0;
-    strc6C->unk2 = 0;
-    strc6C->unk4 = 0xBE00;
-    strc6C->unk8 = 0xFFFFD800;
+    NewGameOpeningArrivalAState *strc6C = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningArrivalA_TaskInit, sizeof(NewGameOpeningArrivalAState), 0x100U, 0U, NewGameOpeningArrivalA_OnDestroy));
+    strc6C->phase = 0;
+    strc6C->waitFrames = 0;
+    strc6C->qX = 0xBE00;
+    strc6C->qY = 0xFFFFD800;
 }
 
-void TaskDestructor_6C_80AE7B0(Task *t)
+void NewGameOpeningArrivalA_OnDestroy(TaskNode *t)
 {
-    NewGameOpening6C *strc6C = TASK_DATA(t);
-    VramFree(strc6C->spr3C.tiles);
+    NewGameOpeningArrivalAState *strc6C = TASK_PAYLOAD(t);
+    VramHeap_Release(strc6C->sprSecond.tiles);
 }
 
-void Task_6C_80AE7C4(void)
+void NewGameOpeningArrivalA_TaskWaitThenTalk(void)
 {
-    NewGameOpening6C *strc6C = TASK_DATA(gCurTask);
-    u16 temp_r0;
-    u16 temp_r1;
+    NewGameOpeningArrivalAState *strc6C = TASK_PAYLOAD(gRunningTask);
+    u16 unusedTimer;
+    u16 unusedLimit;
 
-    sub_80AE850(strc6C);
-    if (strc6C->unk2 <= 0xD2) {
-        if (++strc6C->unk2 == 0xD2) {
-            sub_80ACC40(0U);
+    NewGameOpeningArrivalA_Display(strc6C);
+    if (strc6C->waitFrames <= 0xD2) {
+        if (++strc6C->waitFrames == 0xD2) {
+            NewGameOpeningDialog_Create(0U);
         }
     }
-    if (gBldRegs.bldY == 0x10) {
-        TaskDestroy(gCurTask);
+    if (gBlendRegs.fadeAmount == 0x10) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-u32 sub_80AE814(NewGameOpening6C *strc6C)
+u32 NewGameOpeningArrivalA_MoveDown(NewGameOpeningArrivalAState *strc6C)
 {
-    s32 temp_r0;
-    s32 temp_r2;
+    s32 qYNext;
+    s32 qYCurrent;
 
-    strc6C->unk4 = 0xBE00;
-    temp_r2 = strc6C->unk8;
-    if (temp_r2 <= 0x79FF) {
-        temp_r0 = temp_r2 + 0x300;
-        strc6C->unk8 = temp_r0;
-        if (temp_r0 > Q(122)) {
-            strc6C->unk8 = Q(122);
+    strc6C->qX = 0xBE00;
+    qYCurrent = strc6C->qY;
+    if (qYCurrent <= 0x79FF) {
+        qYNext = qYCurrent + 0x300;
+        strc6C->qY = qYNext;
+        if (qYNext > Q(122)) {
+            strc6C->qY = Q(122);
             return 1U;
         }
     } else {
-        strc6C->unk8 = Q(122);
+        strc6C->qY = Q(122);
         return 1U;
     }
 
     return 0U;
 }
 
-AnimCmdResult sub_80AE850(NewGameOpening6C *arg0)
+AnimStepResult NewGameOpeningArrivalA_Display(NewGameOpeningArrivalAState *arrival)
 {
     s32 result;
-    Sprite *s;
+    SpriteInstance *s;
 
-    if (arg0->unk0 < 3) {
-        s = (Sprite *)&arg0->sprC;
+    if (arrival->phase < 3) {
+        s = (SpriteInstance *)&arrival->sprFirst;
     } else {
-        s = (Sprite *)&arg0->spr3C;
+        s = (SpriteInstance *)&arrival->sprSecond;
     }
-    s->x = I(arg0->unk4);
-    s->y = I(arg0->unk8);
-    result = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = I(arrival->qX);
+    s->y = I(arrival->qY);
+    result = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
     return result;
 }
 
-void Task_9C_80AE884(void)
+void NewGameOpeningArrivalB_TaskWaitThenTalk(void)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(gCurTask);
-    u16 temp_r0;
-    u16 temp_r1;
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(gRunningTask);
+    u16 unusedTimer;
+    u16 unusedLimit;
 
-    sub_80ADEA0(strc9C);
-    if ((s32)(s16)strc9C->unk2 <= 0x78) {
-        if (++strc9C->unk2 == 0x78) {
-            sub_80ACC40(1U);
+    NewGameOpeningArrivalB_Display(strc9C);
+    if ((s32)(s16)strc9C->waitFrames <= 0x78) {
+        if (++strc9C->waitFrames == 0x78) {
+            NewGameOpeningDialog_Create(1U);
         }
     }
-    if (gBldRegs.bldY == 0x10) {
-        TaskDestroy(gCurTask);
+    if (gBlendRegs.fadeAmount == 0x10) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-bool32 sub_80AE8D4(NewGameOpening9C *arg0)
+bool32 NewGameOpeningArrivalB_MoveDown(NewGameOpeningArrivalBCState *arrival)
 {
-    if (arg0->qY < Q(122)) {
-        arg0->qY += 0x100;
+    if (arrival->qY < Q(122)) {
+        arrival->qY += 0x100;
 
-        if (arg0->qY > Q(122)) {
-            arg0->qY = Q(122);
+        if (arrival->qY > Q(122)) {
+            arrival->qY = Q(122);
             return 1;
         }
     } else {
-        arg0->qY = Q(122);
+        arrival->qY = Q(122);
         return 1;
     }
 
     return 0;
 }
 
-void Task_9C_80AE90C(void)
+void NewGameOpeningArrivalC_TaskWaitThenTalk(void)
 {
-    NewGameOpening9C *strc9C = TASK_DATA(gCurTask);
+    NewGameOpeningArrivalBCState *strc9C = TASK_PAYLOAD(gRunningTask);
 
-    sub_80AE110(strc9C);
+    NewGameOpeningArrivalC_Display(strc9C);
 
-    if (strc9C->unk2 <= 120) {
-        if (++strc9C->unk2 == 120) {
-            sub_80ACC40(2U);
+    if (strc9C->waitFrames <= 120) {
+        if (++strc9C->waitFrames == 120) {
+            NewGameOpeningDialog_Create(2U);
         }
     }
-    if (gBldRegs.bldY == 0x10) {
-        TaskDestroy(gCurTask);
+    if (gBlendRegs.fadeAmount == 0x10) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void sub_80AE95C(u8 arg0)
+void NewGameOpeningResult_Create(u8 speakerIndex)
 {
-    NewGameOpeningA4 *strcA4;
+    NewGameOpeningResultState *strcA4;
 
-    gDispCnt = DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_1;
-    strcA4 = TASK_DATA(TaskCreate(Task_A4_80AEA44, sizeof(NewGameOpeningA4), 0x100U, 0U, TaskDestructor_80AED7C));
-    strcA4->unk0 = LOADED_SAVE->language;
-    strcA4->unk1 = arg0;
-    strcA4->unk2 = 0x1B;
-    strcA4->unk3 = 0;
-    strcA4->unk4 = 0;
-    strcA4->unkC.x = 0x7800;
-    strcA4->unkC.y = Q(gUnknown_080DBD88[arg0]);
-    strcA4->unk14.x = 0;
-    strcA4->unk14.y = 0;
-    strcA4->qUnk1C.x = 0;
-    strcA4->qUnk1C.y = 0;
+    gDisplayControl = DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_1;
+    strcA4 = TASK_PAYLOAD(Tasks_Spawn(NewGameOpeningResult_TaskInit, sizeof(NewGameOpeningResultState), 0x100U, 0U, NewGameOpeningResult_OnDestroy));
+    strcA4->language = ACTIVE_SAVE_PTR->language;
+    strcA4->speakerIndex = speakerIndex;
+    strcA4->pose = 0x1B;
+    strcA4->fadeSetupPending = 0;
+    strcA4->qFadeY = 0;
+    strcA4->qCharacterPos.x = 0x7800;
+    strcA4->qCharacterPos.y = Q(kNewGameOpeningResultStartY[speakerIndex]);
+    strcA4->reserved14.x = 0;
+    strcA4->reserved14.y = 0;
+    strcA4->qBgScroll.x = 0;
+    strcA4->qBgScroll.y = 0;
     DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(2), 0x40);
 
-    gBgSprites_Unknown1[2] = 0;
-    gBgSprites_Unknown2[2][0] = 0;
-    gBgSprites_Unknown2[2][1] = 0;
-    gBgSprites_Unknown2[2][2] = 0xFF;
-    gBgSprites_Unknown2[2][3] = 0x40;
-    gBgSprites_Unknown1[1] = 0;
-    gBgSprites_Unknown2[1][0] = 0;
-    gBgSprites_Unknown2[1][1] = 0;
-    gBgSprites_Unknown2[1][2] = -1;
-    gBgSprites_Unknown2[1][3] = 0x40;
-    gBgSprites_Unknown1[0] = 0;
-    gBgSprites_Unknown2[0][0] = 0;
-    gBgSprites_Unknown2[0][1] = 0;
-    gBgSprites_Unknown2[0][2] = -1;
-    gBgSprites_Unknown2[0][3] = 0x40;
+    gBgFillTiles[2] = 0;
+    gBgFillRects[2][0] = 0;
+    gBgFillRects[2][1] = 0;
+    gBgFillRects[2][2] = 0xFF;
+    gBgFillRects[2][3] = 0x40;
+    gBgFillTiles[1] = 0;
+    gBgFillRects[1][0] = 0;
+    gBgFillRects[1][1] = 0;
+    gBgFillRects[1][2] = -1;
+    gBgFillRects[1][3] = 0x40;
+    gBgFillTiles[0] = 0;
+    gBgFillRects[0][0] = 0;
+    gBgFillRects[0][1] = 0;
+    gBgFillRects[0][2] = -1;
+    gBgFillRects[0][3] = 0x40;
 
-    strcA4->vram8 = (void *)OBJ_VRAM0;
+    strcA4->tileVram = (void *)OBJ_VRAM0;
 }
 
-void Task_A4_80AEA44(void)
+void NewGameOpeningResult_TaskInit(void)
 {
-    NewGameOpeningA4 *strcA4 = TASK_DATA(gCurTask);
+    NewGameOpeningResultState *strcA4 = TASK_PAYLOAD(gRunningTask);
 
     {
-        Background *bg = &strcA4->bg24;
-        gDispCnt |= DISPCNT_BG0_ON;
-        gBgCntRegs[0] = BGCNT_SCREENBASE(6) | BGCNT_CHARBASE(0) | BGCNT_TXT256x256 | BGCNT_PRIORITY(0);
-        gBgScrollRegs[0][0] = -4;
-        gBgScrollRegs[0][1] = -0xC;
-        bg->graphics.dest = (void *)BG_CHAR_ADDR(0);
-        bg->graphics.anim = 0;
-        bg->layoutVram = (u16 *)BG_SCREEN_ADDR(6);
-        bg->unk18 = 0;
-        bg->unk1A = 0;
-        bg->tilemapId = gUnknown_080DBD64[strcA4->unk1][strcA4->unk0];
-        bg->unk1E = 0;
-        bg->unk20 = 0;
-        bg->unk22 = 0;
-        bg->unk24 = 0;
-        bg->targetTilesX = 0x20;
-        bg->targetTilesY = 0x20;
+        BgLayerState *bg = &strcA4->bgLayerA;
+        gDisplayControl |= DISPCNT_BG0_ON;
+        gBgControlRegs[0] = BGCNT_SCREENBASE(6) | BGCNT_CHARBASE(0) | BGCNT_TXT256x256 | BGCNT_PRIORITY(0);
+        gBgScrollShadow[0][0] = -4;
+        gBgScrollShadow[0][1] = -0xC;
+        bg->tileGfx.dstAddr = (void *)BG_CHAR_ADDR(0);
+        bg->tileGfx.animId = 0;
+        bg->vramMap = (u16 *)BG_SCREEN_ADDR(6);
+        bg->reserved18 = 0;
+        bg->reserved1A = 0;
+        bg->mapAssetId = kNewGameOpeningResultTilemaps[strcA4->speakerIndex][strcA4->language];
+        bg->srcTileX = 0;
+        bg->srcTileY = 0;
+        bg->destTileX = 0;
+        bg->destTileY = 0;
+        bg->viewTilesX = 0x20;
+        bg->viewTilesY = 0x20;
         bg->paletteOffset = 0;
         bg->flags = 0;
-        DrawBackground(bg);
+        BgLayer_RenderTilemap(bg);
     }
     {
-        Background *bg = &strcA4->bg64;
-        gDispCnt |= DISPCNT_BG1_ON;
-        gBgCntRegs[1] = BGCNT_SCREENBASE(22) | BGCNT_CHARBASE(2) | BGCNT_TXT256x256 | BGCNT_PRIORITY(0);
-        gBgScrollRegs[1][0] = 0;
-        gBgScrollRegs[1][1] = 0;
-        bg->graphics.dest = (void *)BG_CHAR_ADDR(2);
-        bg->graphics.anim = 0;
-        bg->layoutVram = (u16 *)BG_SCREEN_ADDR(22);
-        bg->unk18 = 0;
-        bg->unk1A = 0;
-        bg->tilemapId = 0x156;
-        bg->unk1E = 0;
-        bg->unk20 = 0;
-        bg->unk22 = 0;
-        bg->unk24 = 0;
-        bg->targetTilesX = 0x20;
-        bg->targetTilesY = 0x20;
+        BgLayerState *bg = &strcA4->bgLayerB;
+        gDisplayControl |= DISPCNT_BG1_ON;
+        gBgControlRegs[1] = BGCNT_SCREENBASE(22) | BGCNT_CHARBASE(2) | BGCNT_TXT256x256 | BGCNT_PRIORITY(0);
+        gBgScrollShadow[1][0] = 0;
+        gBgScrollShadow[1][1] = 0;
+        bg->tileGfx.dstAddr = (void *)BG_CHAR_ADDR(2);
+        bg->tileGfx.animId = 0;
+        bg->vramMap = (u16 *)BG_SCREEN_ADDR(22);
+        bg->reserved18 = 0;
+        bg->reserved1A = 0;
+        bg->mapAssetId = 0x156;
+        bg->srcTileX = 0;
+        bg->srcTileY = 0;
+        bg->destTileX = 0;
+        bg->destTileY = 0;
+        bg->viewTilesX = 0x20;
+        bg->viewTilesY = 0x20;
         bg->paletteOffset = 0;
         bg->flags = 0;
-        DrawBackground(bg);
+        BgLayer_RenderTilemap(bg);
     }
 
-    if (gFlags & FLAGS_10000) {
-        CopyBgPaletteMasked(gUnknown_08E2EF64[strcA4->unk1], 0x10U, 0x20U);
+    if (gCoreFlags & FLAGS_PALETTE_FILTER_BG) {
+        PaletteFilter_UploadBgThroughMap(kNewGameOpeningResultPalettes[strcA4->speakerIndex], 0x10U, 0x20U);
     } else {
-        DmaCopy16(3, gUnknown_08E2EF64[strcA4->unk1], &gBgPalette[0x10], 32 * sizeof(ColorRaw));
-        gFlags |= FLAGS_UPDATE_BACKGROUND_PALETTES;
+        DmaCopy16(3, kNewGameOpeningResultPalettes[strcA4->speakerIndex], &gBgPaletteShadow[0x10], 32 * sizeof(ColorBits));
+        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
     }
-    strcA4->unk1 = gUnknown_080DBE50[strcA4->unk1];
-    CreateSomeTask_809BF3C(&strcA4->unk1, &strcA4->unk2, &strcA4->unkC, &strcA4->unkC.y, strcA4->vram8);
-    gCurTask->main = Task_A4_80AEBF0;
+    strcA4->speakerIndex = kNewGameOpeningResultCharacterIds[strcA4->speakerIndex];
+    CharPortrait_Create(&strcA4->speakerIndex, &strcA4->pose, &strcA4->qCharacterPos, &strcA4->qCharacterPos.y, strcA4->tileVram);
+    gRunningTask->entryFn = NewGameOpeningResult_TaskFadeIn;
 }
 
-void Task_A4_80AEBF0(void)
+void NewGameOpeningResult_TaskFadeIn(void)
 {
-    NewGameOpeningA4 *strcA4 = TASK_DATA(gCurTask);
-    if (strcA4->unk3 != 0) {
-        gDispCnt |= DISPCNT_WIN0_ON;
-        gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-        gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-        gWinRegs[4] |= 0x3F;
-        gWinRegs[5] |= 0x1F;
-        gBldRegs.bldCnt = 0x3FFF;
-        gBldRegs.bldY = 0x10;
-        strcA4->unk4 = 0x1000U;
-        strcA4->unk3 = 0;
+    NewGameOpeningResultState *strcA4 = TASK_PAYLOAD(gRunningTask);
+    if (strcA4->fadeSetupPending != 0) {
+        gDisplayControl |= DISPCNT_WIN0_ON;
+        gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+        gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+        gWindowRegs[4] |= 0x3F;
+        gWindowRegs[5] |= 0x1F;
+        gBlendRegs.ctrlBits = 0x3FFF;
+        gBlendRegs.fadeAmount = 0x10;
+        strcA4->qFadeY = 0x1000U;
+        strcA4->fadeSetupPending = 0;
     }
-    sub_80AEDB8(strcA4);
-    if (gBldRegs.bldY != 0) {
-        gBldRegs.bldY = (strcA4->unk4 >> 8);
-        strcA4->unk4 -= Q(1);
+    NewGameOpeningResult_ScrollBackground(strcA4);
+    if (gBlendRegs.fadeAmount != 0) {
+        gBlendRegs.fadeAmount = (strcA4->qFadeY >> 8);
+        strcA4->qFadeY -= Q(1);
         return;
     }
-    gBldRegs.bldY = gBldRegs.bldY;
+    gBlendRegs.fadeAmount = gBlendRegs.fadeAmount;
     m4aMPlayAllStop();
-    m4aSongNumStart(MUS_VS_SUCCESS);
-    gCurTask->main = Task_A4_80AED80;
+    m4aSongNumStart(BGM_VS_SUCCESS);
+    gRunningTask->entryFn = NewGameOpeningResult_TaskWaitForButton;
 }
 
-void sub_80AEC94(void)
+void NewGameOpeningResult_TaskFadeOutAndWarp(void)
 {
-    NewGameOpeningA4 *strcA4 = TASK_DATA(gCurTask);
+    NewGameOpeningResultState *strcA4 = TASK_PAYLOAD(gRunningTask);
 
-    if (strcA4->unk3 != 0) {
-        gDispCnt |= DISPCNT_WIN0_ON;
-        gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-        gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-        gWinRegs[4] |= 0x3F;
-        gWinRegs[5] |= 0x1F;
-        gBldRegs.bldCnt = 0x3FFF;
-        strcA4->unk4 = 0U;
-        strcA4->unk3 = 0U;
+    if (strcA4->fadeSetupPending != 0) {
+        gDisplayControl |= DISPCNT_WIN0_ON;
+        gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+        gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+        gWindowRegs[4] |= 0x3F;
+        gWindowRegs[5] |= 0x1F;
+        gBlendRegs.ctrlBits = 0x3FFF;
+        strcA4->qFadeY = 0U;
+        strcA4->fadeSetupPending = 0U;
     }
-    sub_80AEDB8(strcA4);
-    if (gBldRegs.bldY <= 0xFU) {
-        gBldRegs.bldY = (strcA4->unk4 >> 8);
-        strcA4->unk4 += Q(1);
+    NewGameOpeningResult_ScrollBackground(strcA4);
+    if (gBlendRegs.fadeAmount <= 0xFU) {
+        gBlendRegs.fadeAmount = (strcA4->qFadeY >> 8);
+        strcA4->qFadeY += Q(1);
         return;
     }
-    strcA4->unkC.x = Q(310);
-    strcA4->unk2 = 0x1D;
-    gBldRegs.bldY = 0x10;
+    strcA4->qCharacterPos.x = Q(310);
+    strcA4->pose = 0x1D;
+    gBlendRegs.fadeAmount = 0x10;
 
-    TasksDestroyAll();
-    PAUSE_BACKGROUNDS_QUEUE();
-    gBgSpritesCount = 0;
-    PAUSE_GRAPHICS_QUEUE();
+    TASKS_DESTROY_EVERY();
+    BG_UPDATE_QUEUE_STALL();
+    gBgSpriteListCount = 0;
+    VRAM_COPY_QUEUE_STALL();
 
-    WarpToMap(LEVEL_INDEX(gStageData.zone, ACT_HUB), gStageData.act - 2);
+    StageEntry_WarpToLevel(LEVEL_ID_OF(gStageData.zone, ACT_SLOT_HUB_AREA), gStageData.act - 2);
 }
 
-void TaskDestructor_80AED7C(Task *t) { }
+void NewGameOpeningResult_OnDestroy(TaskNode *t) { }
 
-void Task_A4_80AED80(void)
+void NewGameOpeningResult_TaskWaitForButton(void)
 {
-    NewGameOpeningA4 *strcA4 = TASK_DATA(gCurTask);
-    sub_80AEDB8(strcA4);
+    NewGameOpeningResultState *strcA4 = TASK_PAYLOAD(gRunningTask);
+    NewGameOpeningResult_ScrollBackground(strcA4);
 
-    if (A_BUTTON & gPressedKeys) {
-        gCurTask->main = sub_80AEC94;
+    if (A_BUTTON & gKeysDown) {
+        gRunningTask->entryFn = NewGameOpeningResult_TaskFadeOutAndWarp;
     }
 }
 
-void sub_80AEDB8(NewGameOpeningA4 *strcA4)
+void NewGameOpeningResult_ScrollBackground(NewGameOpeningResultState *strcA4)
 {
-    s32 temp_r1;
-    s32 temp_r2;
+    s32 unusedScrollX;
+    s32 unusedScrollY;
 
-    strcA4->qUnk1C.x += Q(0.75);
-    strcA4->qUnk1C.y -= Q(0.75);
-    gBgScrollRegs[1][0] = I(strcA4->qUnk1C.x);
-    gBgScrollRegs[1][1] = I(strcA4->qUnk1C.y);
+    strcA4->qBgScroll.x += Q(0.75);
+    strcA4->qBgScroll.y -= Q(0.75);
+    gBgScrollShadow[1][0] = I(strcA4->qBgScroll.x);
+    gBgScrollShadow[1][1] = I(strcA4->qBgScroll.y);
 }

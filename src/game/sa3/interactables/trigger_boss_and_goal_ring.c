@@ -19,69 +19,69 @@
                Trigger for the Stage Goal Ring (different from main Stage Goal Ring IA) */
 
 typedef struct {
-    /* 0x00 */ BossInitFunc bossInit; // Maybe Boss creation func?
-    /* 0x04 */ s32 minX;
+    /* 0x00 */ BossSpawnFn spawnBoss; // Maybe Boss creation func?
+    /* 0x04 */ s32 arenaLeft;
     /* 0x08 */ s32 maxX;
-    /* 0x0C */ s32 minY;
-    /* 0x10 */ s32 maxY;
-} TriggerConsts;
+    /* 0x0C */ s32 arenaTop;
+    /* 0x10 */ s32 arenaBottom;
+} TriggerArenaSpec;
 
 typedef struct {
     /* 0x00 */ s32 qMinX;
     /* 0x04 */ s32 qMaxX;
-    /* 0x08 */ s32 qMinY;
+    /* 0x08 */ s32 qLimitTop;
     /* 0x0C */ s32 qMaxY;
     /* 0x10 */ s32 qCamX;
-    /* 0x14 */ s32 qCamY;
-} TriggerCamState;
+    /* 0x14 */ s32 qViewY;
+} TriggerCamLimits;
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
+    /* 0x00 */ EntitySpawnRef base;
     /* 0x0C */ s32 qWorldX;
     /* 0x10 */ s32 qWorldY;
-    /* 0x14 */ TriggerCamState camState;
-    /* 0x2C */ s16 unk2C;
-    /* 0x2E */ u8 bossId;
-    /* 0x2F */ u8 unk2F;
-    /* 0x30 */ struct Task *bossTask;
-    /* 0x34 */ u16 unk34;
-    /* 0x36 */ u16 unk36;
-    /* 0x38 */ u16 unk38;
-    /* 0x3A */ u16 unk3A;
-    /* 0x3C */ s32 unk3C;
+    /* 0x14 */ TriggerCamLimits viewState;
+    /* 0x2C */ s16 qCamPanSpeed;
+    /* 0x2E */ u8 configIndex;
+    /* 0x2F */ u8 arenaState;
+    /* 0x30 */ struct TaskNode *spawnedBossTask;
+    /* 0x34 */ u16 savedCamMinX;
+    /* 0x36 */ u16 savedCamMinY;
+    /* 0x38 */ u16 savedCamMaxX;
+    /* 0x3A */ u16 savedCamMaxY;
+    /* 0x3C */ s32 framesActive;
 #if DEBUG
-    struct Task *triggerZoneOutlineTask;
+    struct TaskNode *triggerZoneOutlineTask;
 #endif
-} TriggerBossOrGoal; /* 0x40 */
+} BossGoalTrigger; /* 0x40 */
 
-void Task_TriggerBossAndGoalRingInit(void);
-void sub_803E700(void);
-void TaskDestructor_TriggerBossAndGoalRing(struct Task *t);
-void Task_803E7DC(void);
-void Task_803E818(void);
-void Task_803E884(void);
-void sub_803E900(TriggerCamState *camState);
-void Task_DestroyTrigger(void);
+void TriggerBossOrGoal_TaskSpawnBossAndPan(void);
+void TriggerBossOrGoal_RecheckPlayerInArena(void);
+void TriggerBossOrGoal_OnDestroy(struct TaskNode *t);
+void TriggerBossOrGoal_TaskArenaLocked(void);
+void TriggerBossOrGoal_TaskUnlockArena(void);
+void TriggerBossOrGoal_TaskWaitPlayerReturn(void);
+void TriggerBossOrGoal_InitCamPan(TriggerCamLimits *camState);
+void TriggerBossOrGoal_TaskDespawn(void);
 
-extern const TriggerConsts gUnknown_080CFA58[18];
+extern const TriggerArenaSpec kTriggerBossOrGoalConfigs[18];
 
 #if DEBUG
 typedef struct {
-    Sprite s;
+    SpriteInstance s;
     s32 minX, maxX;
     s32 minY, maxY;
     float t;
 } BossTriggerZone;
 
 void Task_BossTriggerZone(void);
-void TaskDestructor_BossTriggerZone(struct Task *t);
+void TaskDestructor_BossTriggerZone(struct TaskNode *t);
 
-void CreateBossTriggerZoneOutline(TriggerBossOrGoal *trig)
+void CreateBossTriggerZoneOutline(BossGoalTrigger *trig)
 {
-    struct Task *t = TaskCreate(Task_BossTriggerZone, sizeof(BossTriggerZone), 0x2000, 0, TaskDestructor_BossTriggerZone);
-    BossTriggerZone *outline = TASK_DATA(t);
-    TriggerCamState *camState = &trig->camState;
-    Sprite *s = &outline->s;
+    struct TaskNode *t = Tasks_Spawn(Task_BossTriggerZone, sizeof(BossTriggerZone), 0x2000, 0, TaskDestructor_BossTriggerZone);
+    BossTriggerZone *outline = TASK_PAYLOAD(t);
+    TriggerCamLimits *camState = &trig->camState;
+    SpriteInstance *s = &outline->s;
     trig->triggerZoneOutlineTask = t;
 
     outline->minX = I(camState->qMinX);
@@ -89,8 +89,8 @@ void CreateBossTriggerZoneOutline(TriggerBossOrGoal *trig)
     outline->minY = I(camState->qMinY);
     outline->maxY = I(camState->qMaxY);
 
-    s->tiles = VramMalloc(4);
-    s->anim = ANIM_SEESAW_1;
+    s->tiles = VramHeap_Acquire(4);
+    s->anim = ANIMATION_SEESAW_1;
     s->variant = 3;
     s->prevVariant = -1;
     s->oamFlags = 0;
@@ -99,36 +99,36 @@ void CreateBossTriggerZoneOutline(TriggerBossOrGoal *trig)
     s->animSpeed = 0x10;
     s->palId = 0;
     s->frameFlags = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
     outline->t = 0.0f;
 }
 
 void Task_BossTriggerZone(void)
 {
-    BossTriggerZone *outline = TASK_DATA(gCurTask);
-    Sprite *s = &outline->s;
-    s32 minX = outline->minX - gCamera.x;
-    s32 maxX = outline->maxX - gCamera.x;
-    s32 minY = outline->minY - gCamera.y;
-    s32 maxY = outline->maxY - gCamera.y;
+    BossTriggerZone *outline = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &outline->s;
+    s32 minX = outline->minX - gCameraState.x;
+    s32 maxX = outline->maxX - gCameraState.x;
+    s32 minY = outline->minY - gCameraState.y;
+    s32 maxY = outline->maxY - gCameraState.y;
     float tMax = 1.0;
 
     s->x = minX + (int)((maxX - minX) * outline->t);
     s->y = minY;
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 
     s->x = maxX;
     s->y = minY + (int)((maxY - minY) * outline->t);
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 
     s->x = maxX - (int)((maxX - minX) * outline->t);
     s->y = maxY;
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 
     s->x = minX;
     s->y = maxY - (int)((maxY - minY) * outline->t);
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 
     outline->t += (1. / 60.); // Assuming 60fps
 
@@ -137,54 +137,54 @@ void Task_BossTriggerZone(void)
     }
 }
 
-void TaskDestructor_BossTriggerZone(struct Task *t)
+void TaskDestructor_BossTriggerZone(struct TaskNode *t)
 {
-    BossTriggerZone *outline = TASK_DATA(t);
-    VramFree(outline->s.tiles);
+    BossTriggerZone *outline = TASK_PAYLOAD(t);
+    VramHeap_Release(outline->s.tiles);
 }
 #endif // DEBUG
 
-void CreateEntity_TriggerBossOrGoal(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void TriggerBossOrGoal_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    u32 bossId = me->d.uData[4] & 0x1F;
+    u32 bossId = me->params.rawParams[4] & 0x1F;
 
-    if ((CURRENT_GAME_MODE == GAME_MODE_MP_MULTI_PACK) && (bossId <= 3)) {
-        SET_MAP_ENTITY_INITIALIZED(me);
+    if ((ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) && (bossId <= 3)) {
+        MARK_PLACEMENT_SPAWNED(me);
         return;
     }
 
     {
-        struct Task *t
-            = TaskCreate(Task_TriggerBossAndGoalRingInit, sizeof(TriggerBossOrGoal), 0x0FFF, 0, TaskDestructor_TriggerBossAndGoalRing);
-        TriggerBossOrGoal *trig = TASK_DATA(t);
-        TriggerCamState *camState = &trig->camState;
+        struct TaskNode *t
+            = Tasks_Spawn(TriggerBossOrGoal_TaskSpawnBossAndPan, sizeof(BossGoalTrigger), 0x0FFF, 0, TriggerBossOrGoal_OnDestroy);
+        BossGoalTrigger *trig = TASK_PAYLOAD(t);
+        TriggerCamLimits *camState = &trig->viewState;
 
         trig->base.regionX = regionX;
         trig->base.regionY = regionY;
-        trig->base.me = me;
-        trig->base.meX = me->x;
+        trig->base.placement = me;
+        trig->base.savedPlacementX = me->x;
         trig->base.id = id;
 
-        trig->unk2F = 1;
-        trig->bossTask = NULL;
-        trig->bossId = bossId;
+        trig->arenaState = 1;
+        trig->spawnedBossTask = NULL;
+        trig->configIndex = bossId;
 
-        trig->unk2C = Q(3) + ((me->d.uData[4] >> 5) << 6);
-        trig->unk3C = 0;
-        trig->qWorldX = Q(TO_WORLD_POS(trig->base.meX, trig->base.regionX));
-        trig->qWorldY = Q(TO_WORLD_POS(me->y, trig->base.regionY));
+        trig->qCamPanSpeed = Q(3) + ((me->params.rawParams[4] >> 5) << 6);
+        trig->framesActive = 0;
+        trig->qWorldX = Q(WORLD_FROM_REGION_TILE(trig->base.savedPlacementX, trig->base.regionX));
+        trig->qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, trig->base.regionY));
 
-        gStageData.unkBD = 0;
+        gStageData.arenaRecheckPending = 0;
 
-        trig->unk34 = gCamera.minX;
-        trig->unk36 = gCamera.minY;
-        trig->unk38 = gCamera.maxX;
-        trig->unk3A = gCamera.maxY;
+        trig->savedCamMinX = gCameraState.limitLeft;
+        trig->savedCamMinY = gCameraState.limitTop;
+        trig->savedCamMaxX = gCameraState.maxX;
+        trig->savedCamMaxY = gCameraState.limitBottom;
 
-        camState->qMinX = trig->qWorldX + Q(me->d.sData[0] * TILE_WIDTH);
-        camState->qMaxX = camState->qMinX + Q(me->d.uData[2] * TILE_WIDTH);
-        camState->qMinY = trig->qWorldY + Q(me->d.sData[1] * TILE_WIDTH);
-        camState->qMaxY = camState->qMinY + Q(me->d.uData[3] * TILE_WIDTH);
+        camState->qMinX = trig->qWorldX + Q(me->params.signedParams[0] * TILE_WIDTH);
+        camState->qMaxX = camState->qMinX + Q(me->params.rawParams[2] * TILE_WIDTH);
+        camState->qLimitTop = trig->qWorldY + Q(me->params.signedParams[1] * TILE_WIDTH);
+        camState->qMaxY = camState->qLimitTop + Q(me->params.rawParams[3] * TILE_WIDTH);
 
 #if PORTABLE
         {
@@ -194,15 +194,15 @@ void CreateEntity_TriggerBossOrGoal(MapEntity *me, u16 regionX, u16 regionY, u8 
                 camState->qMinX = trig->qWorldX - Q(DISPLAY_WIDTH / 2);
                 camState->qMaxX = trig->qWorldX + Q(DISPLAY_WIDTH / 2);
 
-                trig->unk34 = gCamera.minX = I(camState->qMinX);
-                trig->unk38 = gCamera.maxX = I(camState->qMaxX);
+                trig->unk34 = gCameraState.minX = I(camState->qMinX);
+                trig->unk38 = gCameraState.maxX = I(camState->qMaxX);
             }
 
             if (dy < DISPLAY_HEIGHT) {
                 camState->qMinY = camState->qMaxX - Q(DISPLAY_HEIGHT);
 
-                trig->unk36 = gCamera.minY = I(camState->qMinY);
-                trig->unk3A = gCamera.maxY = I(camState->qMaxY);
+                trig->unk36 = gCameraState.minY = I(camState->qMinY);
+                trig->unk3A = gCameraState.maxY = I(camState->qMaxY);
             }
         }
 #endif
@@ -210,78 +210,78 @@ void CreateEntity_TriggerBossOrGoal(MapEntity *me, u16 regionX, u16 regionY, u8 
 #if DEBUG
         CreateBossTriggerZoneOutline(trig);
 #endif
-        sub_803E900(camState);
+        TriggerBossOrGoal_InitCamPan(camState);
     }
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_TriggerBossAndGoalRingInit()
+void TriggerBossOrGoal_TaskSpawnBossAndPan()
 {
-    TriggerBossOrGoal *trig = TASK_DATA(gCurTask);
-    TriggerCamState *camState = &trig->camState;
+    BossGoalTrigger *trig = TASK_PAYLOAD(gRunningTask);
+    TriggerCamLimits *camState = &trig->viewState;
 
-    trig->unk3C++;
+    trig->framesActive++;
 
-    if (trig->bossTask == NULL) {
-        const TriggerConsts *tcBase = &gUnknown_080CFA58[0];
-        const TriggerConsts *tc = (tcBase + trig->bossId); // For matching
+    if (trig->spawnedBossTask == NULL) {
+        const TriggerArenaSpec *tcBase = &kTriggerBossOrGoalConfigs[0];
+        const TriggerArenaSpec *tc = (tcBase + trig->configIndex); // For matching
 
-        if ((tc->bossInit != NULL) && (trig->unk3C > 4)) {
-            trig->bossTask = tc->bossInit(&trig->unk2F, I(trig->qWorldX), I(trig->qWorldY));
+        if ((tc->spawnBoss != NULL) && (trig->framesActive > 4)) {
+            trig->spawnedBossTask = tc->spawnBoss(&trig->arenaState, I(trig->qWorldX), I(trig->qWorldY));
         }
     }
 
     if (camState->qCamX < camState->qMinX) {
-        camState->qCamX += trig->unk2C;
+        camState->qCamX += trig->qCamPanSpeed;
 
         if (camState->qCamX > camState->qMinX) {
             camState->qCamX = camState->qMinX;
         }
     } else if (camState->qCamX + Q(DISPLAY_WIDTH) > camState->qMaxX) {
-        camState->qCamX -= trig->unk2C;
+        camState->qCamX -= trig->qCamPanSpeed;
 
         if (camState->qCamX + Q(DISPLAY_WIDTH) < camState->qMaxX) {
             camState->qCamX = camState->qMaxX - Q(DISPLAY_WIDTH);
         }
     }
 
-    if (camState->qCamY < camState->qMinY) {
-        camState->qCamY += trig->unk2C >> 1;
+    if (camState->qViewY < camState->qLimitTop) {
+        camState->qViewY += trig->qCamPanSpeed >> 1;
 
-        if (camState->qCamY > camState->qMinY) {
-            camState->qCamY = camState->qMinY;
+        if (camState->qViewY > camState->qLimitTop) {
+            camState->qViewY = camState->qLimitTop;
         }
-    } else if (camState->qCamY + Q(DISPLAY_HEIGHT) > camState->qMaxY) {
-        camState->qCamY -= trig->unk2C >> 1;
+    } else if (camState->qViewY + Q(DISPLAY_HEIGHT) > camState->qMaxY) {
+        camState->qViewY -= trig->qCamPanSpeed >> 1;
 
-        if (camState->qCamY + Q(DISPLAY_HEIGHT) < camState->qMaxY) {
-            camState->qCamY = camState->qMaxY - Q(DISPLAY_HEIGHT);
+        if (camState->qViewY + Q(DISPLAY_HEIGHT) < camState->qMaxY) {
+            camState->qViewY = camState->qMaxY - Q(DISPLAY_HEIGHT);
         }
     }
 
     if (camState->qMinX >= camState->qCamX) {
-        gCamera.minX = I(camState->qCamX);
+        gCameraState.limitLeft = I(camState->qCamX);
     } else {
-        gCamera.minX = I(camState->qMinX);
+        gCameraState.limitLeft = I(camState->qMinX);
     }
 
     if (camState->qMaxX <= camState->qCamX + Q(DISPLAY_WIDTH)) {
-        gCamera.maxX = I(camState->qCamX) + DISPLAY_WIDTH;
+        gCameraState.maxX = I(camState->qCamX) + DISPLAY_WIDTH;
     } else {
-        gCamera.maxX = I(camState->qMaxX);
+        gCameraState.maxX = I(camState->qMaxX);
     }
 
-    if (camState->qMinY >= camState->qCamY) {
-        gCamera.minY = I(camState->qCamY);
+    if (camState->qLimitTop >= camState->qViewY) {
+        gCameraState.limitTop = I(camState->qViewY);
     } else {
-        gCamera.minY = I(camState->qMinY);
+        gCameraState.limitTop = I(camState->qLimitTop);
     }
 
-    if (camState->qMaxY <= camState->qCamY + Q(DISPLAY_HEIGHT)) {
-        gCamera.maxY = I(camState->qCamY) + DISPLAY_HEIGHT;
+    if (camState->qMaxY <= camState->qViewY + Q(DISPLAY_HEIGHT)) {
+        gCameraState.limitBottom = I(camState->qViewY) + DISPLAY_HEIGHT;
     } else {
-        gCamera.maxY = I(camState->qMaxY);
+        gCameraState.limitBottom = I(camState->qMaxY);
     }
 
     {
@@ -293,60 +293,60 @@ void Task_TriggerBossAndGoalRingInit()
 #else
         s32 x = I(camState->qMinX);
 #endif
-        if ((gCamera.x >= x) && (gCamera.y >= I(camState->qMinY)) && (gCamera.x + DISPLAY_WIDTH <= I(camState->qMaxX))
-            && (gCamera.y + DISPLAY_HEIGHT <= I(camState->qMaxY))) {
-            if (trig->unk3C > 4) {
-                gCamera.minX = x;
-                gCamera.maxX = I(camState->qMaxX);
+        if ((gCameraState.x >= x) && (gCameraState.y >= I(camState->qLimitTop)) && (gCameraState.x + DISPLAY_WIDTH <= I(camState->qMaxX))
+            && (gCameraState.y + DISPLAY_HEIGHT <= I(camState->qMaxY))) {
+            if (trig->framesActive > 4) {
+                gCameraState.limitLeft = x;
+                gCameraState.maxX = I(camState->qMaxX);
                 {
 #ifndef NON_MATCHING
                     // TODO: Fake-match
-                    s32 qy0 = camState->qMinY;
+                    s32 qy0 = camState->qLimitTop;
                     register s32 minY asm("r5") = I(qy0);
                     asm("" ::"r"(qy0));
-                    gCamera.minY = minY;
+                    gCameraState.limitTop = minY;
                     {
                         s32 qy1 = camState->qMaxY;
                         register s32 maxY asm("r2") = I(qy1);
                         asm("" ::"r"(qy1));
-                        gCamera.maxY = maxY;
+                        gCameraState.limitBottom = maxY;
                     }
 #else
-                    gCamera.minY = I(camState->qMinY);
-                    gCamera.maxY = I(camState->qMaxY);
+                    gCameraState.limitTop = I(camState->qLimitTop);
+                    gCameraState.limitBottom = I(camState->qMaxY);
 #endif
                 }
 
 #ifndef NON_MATCHING
-                if (gStageData.act == ACT_BOSS) {
+                if (gStageData.act == ACT_SLOT_BOSS) {
                     asm("\tldrb %0, [%0, #9]\n"
                         "\tsub r0, %0, #4\n"
                         "\tlsl r0, #24\n"
                         "\tlsr r0, #24" ::"r"(&gStageData));
                 }
 #else
-                if (gStageData.act == ACT_BOSS) {
+                if (gStageData.act == ACT_SLOT_BOSS) {
                     u8 unusedZone = gStageData.zone - 4;
                     (void)unusedZone;
                 }
 #endif
-                trig->unk2F = 2;
+                trig->arenaState = 2;
 
-                gCurTask->main = Task_803E7DC;
+                gRunningTask->entryFn = TriggerBossOrGoal_TaskArenaLocked;
             }
         }
     }
 
-    sub_803E700();
+    TriggerBossOrGoal_RecheckPlayerInArena();
 }
 
-void sub_803E700()
+void TriggerBossOrGoal_RecheckPlayerInArena()
 {
-    TriggerBossOrGoal *trig = TASK_DATA(gCurTask);
-    Player *p;
+    BossGoalTrigger *trig = TASK_PAYLOAD(gRunningTask);
+    PlayerActor *p;
     s16 playerX, playerY;
 
-    if (gStageData.unkBD == 0) {
+    if (gStageData.arenaRecheckPending == 0) {
         return;
     }
 
@@ -354,121 +354,121 @@ void sub_803E700()
     playerX = I(p->qWorldX);
     playerY = I(p->qWorldY);
 
-    if ((playerX >= gCamera.minX - 10) && (playerX <= gCamera.maxX + 10) && (playerY >= gCamera.minY - 10)
-        && (playerY <= gCamera.maxY + 10)) {
-        gStageData.unkBD = 0;
+    if ((playerX >= gCameraState.limitLeft - 10) && (playerX <= gCameraState.maxX + 10) && (playerY >= gCameraState.limitTop - 10)
+        && (playerY <= gCameraState.limitBottom + 10)) {
+        gStageData.arenaRecheckPending = 0;
     } else {
-        gCamera.minX = trig->unk34;
-        gCamera.minY = trig->unk36;
-        gCamera.maxX = trig->unk38;
-        gCamera.maxY = trig->unk3A;
+        gCameraState.limitLeft = trig->savedCamMinX;
+        gCameraState.limitTop = trig->savedCamMinY;
+        gCameraState.maxX = trig->savedCamMaxX;
+        gCameraState.limitBottom = trig->savedCamMaxY;
 
-        if ((trig->bossId >= 3) && (trig->bossId < 13)) {
-            gCurTask->main = Task_803E884;
+        if ((trig->configIndex >= 3) && (trig->configIndex < 13)) {
+            gRunningTask->entryFn = TriggerBossOrGoal_TaskWaitPlayerReturn;
         } else {
-            MapEntity *me = trig->base.me;
+            EntityPlacement *me = trig->base.placement;
 
-            SET_MAP_ENTITY_NOT_INITIALIZED(me, trig->base.meX);
+            MARK_PLACEMENT_PENDING(me, trig->base.savedPlacementX);
 
-            trig->unk2F = 3;
+            trig->arenaState = 3;
 
-            if (trig->bossTask) {
-                TaskDestroy(trig->bossTask);
-                trig->bossTask = NULL;
+            if (trig->spawnedBossTask) {
+                Tasks_Kill(trig->spawnedBossTask);
+                trig->spawnedBossTask = NULL;
             }
 
-            gCurTask->main = Task_DestroyTrigger;
+            gRunningTask->entryFn = TriggerBossOrGoal_TaskDespawn;
         }
     }
 }
 
-void TaskDestructor_TriggerBossAndGoalRing(struct Task *t)
+void TriggerBossOrGoal_OnDestroy(struct TaskNode *t)
 {
 #if DEBUG
-    TriggerBossOrGoal *trig = TASK_DATA(t);
-    TaskDestroy(trig->triggerZoneOutlineTask);
+    BossGoalTrigger *trig = TASK_PAYLOAD(t);
+    Tasks_Kill(trig->triggerZoneOutlineTask);
     trig->triggerZoneOutlineTask = NULL;
 #endif
 }
 
-void Task_803E7DC(void)
+void TriggerBossOrGoal_TaskArenaLocked(void)
 {
-    TriggerBossOrGoal *trig = TASK_DATA(gCurTask);
+    BossGoalTrigger *trig = TASK_PAYLOAD(gRunningTask);
 
-    if (trig->unk2F == 0) {
-        if (trig->bossTask) {
-            TaskDestroy(trig->bossTask);
-            trig->bossTask = NULL;
+    if (trig->arenaState == 0) {
+        if (trig->spawnedBossTask) {
+            Tasks_Kill(trig->spawnedBossTask);
+            trig->spawnedBossTask = NULL;
         }
 
-        gCurTask->main = Task_803E818;
+        gRunningTask->entryFn = TriggerBossOrGoal_TaskUnlockArena;
     }
 
-    sub_803E700();
+    TriggerBossOrGoal_RecheckPlayerInArena();
 }
 
-void Task_803E818(void)
+void TriggerBossOrGoal_TaskUnlockArena(void)
 {
-    TriggerBossOrGoal *trig = TASK_DATA(gCurTask);
-    const TriggerConsts *tc = &gUnknown_080CFA58[trig->bossId];
+    BossGoalTrigger *trig = TASK_PAYLOAD(gRunningTask);
+    const TriggerArenaSpec *tc = &kTriggerBossOrGoalConfigs[trig->configIndex];
 
-    if (tc->minX != -1) {
-        gCamera.minX = tc->minX;
+    if (tc->arenaLeft != -1) {
+        gCameraState.limitLeft = tc->arenaLeft;
     }
 
-    if (tc->minY != -1) {
-        gCamera.minY = tc->minY;
+    if (tc->arenaTop != -1) {
+        gCameraState.limitTop = tc->arenaTop;
     }
 
     if (tc->maxX != -1) {
-        gCamera.maxX = tc->maxX;
+        gCameraState.maxX = tc->maxX;
     }
 
-    if (tc->maxY != -1) {
-        gCamera.maxY = tc->maxY;
+    if (tc->arenaBottom != -1) {
+        gCameraState.limitBottom = tc->arenaBottom;
     }
 
-    TaskDestroy(gCurTask);
+    Tasks_Kill(gRunningTask);
 }
 
-void sub_803E878(void) { sub_803E700(); }
+void TriggerBossOrGoal_TaskRecheckOnly(void) { TriggerBossOrGoal_RecheckPlayerInArena(); }
 
-void Task_803E884()
+void TriggerBossOrGoal_TaskWaitPlayerReturn()
 {
-    TriggerBossOrGoal *trig = TASK_DATA(gCurTask);
-    TriggerCamState *camState = &trig->camState;
-    Player *p = &gPlayers[gStageData.playerIndex];
+    BossGoalTrigger *trig = TASK_PAYLOAD(gRunningTask);
+    TriggerCamLimits *camState = &trig->viewState;
+    PlayerActor *p = &gPlayers[gStageData.playerIndex];
 
-    if ((p->qWorldX >= camState->qMinX - Q(128)) && (p->qWorldX <= camState->qMaxX + Q(128)) && (p->qWorldY >= camState->qMinY - Q(128))
+    if ((p->qWorldX >= camState->qMinX - Q(128)) && (p->qWorldX <= camState->qMaxX + Q(128)) && (p->qWorldY >= camState->qLimitTop - Q(128))
         && (p->qWorldY <= camState->qMaxY + Q(128))) {
-        trig->unk3C = 0;
+        trig->framesActive = 0;
 
-        sub_803E900(camState);
+        TriggerBossOrGoal_InitCamPan(camState);
 
-        gCurTask->main = Task_TriggerBossAndGoalRingInit;
+        gRunningTask->entryFn = TriggerBossOrGoal_TaskSpawnBossAndPan;
     }
 }
 
-void sub_803E900(TriggerCamState *camState)
+void TriggerBossOrGoal_InitCamPan(TriggerCamLimits *camState)
 {
-    camState->qCamX = Q(gCamera.x);
+    camState->qCamX = Q(gCameraState.x);
 
-    if ((gStageData.act == ACT_BOSS) && ((gStageData.zone == ZONE_5) || (gStageData.zone == ZONE_6))) {
-        if (gStageData.zone != ZONE_5) {
-            camState->qCamY = Q(gCamera.y);
+    if ((gStageData.act == ACT_SLOT_BOSS) && ((gStageData.zone == ZONE_INDEX_4) || (gStageData.zone == ZONE_INDEX_5))) {
+        if (gStageData.zone != ZONE_INDEX_4) {
+            camState->qViewY = Q(gCameraState.y);
             return;
         }
 
-        if (gCamera.x < 1280) {
-            camState->qCamY = Q(gCamera.y);
-            camState->qMinY = Q(1340);
+        if (gCameraState.x < 1280) {
+            camState->qViewY = Q(gCameraState.y);
+            camState->qLimitTop = Q(1340);
         } else {
-            camState->qCamY = Q(gCamera.y);
-            camState->qMinY = Q(1304);
+            camState->qViewY = Q(gCameraState.y);
+            camState->qLimitTop = Q(1304);
         }
     } else {
-        camState->qCamY = Q(gCamera.y);
+        camState->qViewY = Q(gCameraState.y);
     }
 }
 
-void Task_DestroyTrigger(void) { TaskDestroy(gCurTask); }
+void TriggerBossOrGoal_TaskDespawn(void) { Tasks_Kill(gRunningTask); }

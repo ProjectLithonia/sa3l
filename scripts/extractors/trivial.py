@@ -28,9 +28,9 @@ def extract_obj_palettes(rom: bytes, assets_dir: Path = Path("extracted/assets")
             break
         gbapal_paths.append((pal_dir / f"pal_{idx:03d}.gbapal").as_posix())
     if ok:
-        body = format_incbin_array("u16", "gSpritePalettes", gbapal_paths, align=4, elem_count=0x2270)
+        body = format_incbin_array("u16", "kSpritePaletteBanks", gbapal_paths, align=4, elem_count=0x2270)
     else:
-        body = format_u16_array("gSpritePalettes", raw, align=4)
+        body = format_u16_array("kSpritePaletteBanks", raw, align=4)
     return f"{FILE_HEADER}\n{body}\n"
 
 
@@ -47,59 +47,59 @@ def extract_stage_ui_singlepak_palettes(rom: bytes, assets_dir: Path = Path("ext
             break
         gbapal_paths.append((pal_dir / f"char_{idx}.gbapal").as_posix())
     if ok:
-        body = format_incbin_array("u16", "sCharacterPalettes", gbapal_paths, align=4, elem_count=0x40)
+        body = format_incbin_array("u16", "kStageUiSinglePakRivalPalettes", gbapal_paths, align=4, elem_count=0x40)
     else:
-        body = format_u16_array("sCharacterPalettes", raw, align=4)
+        body = format_u16_array("kStageUiSinglePakRivalPalettes", raw, align=4)
     return f"{FILE_HEADER}\n{body}\n"
 
 
 def extract_unk_singlepak_rl_data(rom: bytes, assets_dir: Path = Path("extracted/assets")) -> str:
     raw = rom[0x002DA130 : 0x002DA130 + 0x3C0]
-    bin_path = assets_dir / "unk_singlepak_rl_data" / "gUnk_singlepak_rl_data.bin"
+    bin_path = assets_dir / "unk_singlepak_rl_data" / "kEntitiesManagerSinglePakLayout.bin"
     if extract_compressed_bin_verified(raw, bin_path, kind="rl"):
-        rl_path = (assets_dir / "unk_singlepak_rl_data" / "gUnk_singlepak_rl_data.bin.rl").as_posix()
-        body = format_incbin_array("u8", "gUnk_singlepak_rl_data", [rl_path], align=4)
+        rl_path = (assets_dir / "unk_singlepak_rl_data" / "kEntitiesManagerSinglePakLayout.bin.rl").as_posix()
+        body = format_incbin_array("u8", "kEntitiesManagerSinglePakLayout", [rl_path], align=4)
     else:
-        body = format_u8_array("gUnk_singlepak_rl_data", raw, align=4)
+        body = format_u8_array("kEntitiesManagerSinglePakLayout", raw, align=4)
     return f"{FILE_HEADER}\n{body}\n"
 
 
 def extract_gb_player_gfx(rom: bytes, assets_dir: Path = Path("extracted/assets")) -> str:
     pal_raw = rom[0x002B5344 : 0x002B5344 + 0x200]
-    pal_path = assets_dir / "gb_player_gfx" / "sPalette_082B5344.pal"
+    pal_path = assets_dir / "gb_player_gfx" / "kGbPlayerLogoPalette.pal"
     if extract_pal_verified(pal_raw, pal_path):
         pal = format_incbin_array(
             "u16",
-            "sPalette_082B5344",
-            [(assets_dir / "gb_player_gfx" / "sPalette_082B5344.gbapal").as_posix()],
+            "kGbPlayerLogoPalette",
+            [(assets_dir / "gb_player_gfx" / "kGbPlayerLogoPalette.gbapal").as_posix()],
             align=4,
             elem_count=0x100,
         )
     else:
-        pal = format_u16_array("sPalette_082B5344", pal_raw, align=4)
-    alias = 'extern const u8 Tileset_DebugAscii[0x200] __attribute__((alias("sPalette_082B5344")));'
+        pal = format_u16_array("kGbPlayerLogoPalette", pal_raw, align=4)
+    alias = 'extern const u8 kLinkDebugAsciiGlyphs[0x200] __attribute__((alias("kGbPlayerLogoPalette")));'
     tiles_raw = rom[0x002B5544 : 0x002B5544 + 0x4000]
-    png_path = assets_dir / "gb_player_gfx" / "gUnknown_082B5544.png"
+    png_path = assets_dir / "gb_player_gfx" / "kGbPlayerLogoTiles.png"
     if extract_tiles_png_verified(tiles_raw, png_path, bpp=8, width=16, palette_gbapal=pal_raw):
-        bpp_path = (assets_dir / "gb_player_gfx" / "gUnknown_082B5544.8bpp").as_posix()
-        unk1 = format_incbin_array("u8", "gUnknown_082B5544", [bpp_path])
+        bpp_path = (assets_dir / "gb_player_gfx" / "kGbPlayerLogoTiles.8bpp").as_posix()
+        unk1 = format_incbin_array("u8", "kGbPlayerLogoTiles", [bpp_path])
     else:
-        unk1 = format_u8_array("gUnknown_082B5544", tiles_raw)
-    unk2 = format_u16_array("gUnknown_082B9544", rom[0x002B9544 : 0x002B9544 + 0x500])
+        unk1 = format_u8_array("kGbPlayerLogoTiles", tiles_raw)
+    unk2 = format_u16_array("kGbPlayerLogoTilemap", rom[0x002B9544 : 0x002B9544 + 0x500])
     return f"{FILE_HEADER}\n{pal}\n\n{alias}\n\n{unk1}\n\n{unk2}\n"
 
 
 def extract_ia_bonus_capsule(rom: bytes) -> str:
-    # All four arrays are UnknownColorStruct tables (not tile/sprite graphics or compressed blobs).
-    a1 = format_u8_array("gUnknown_08E2DEF4", rom[0x00E2DEF4 : 0x00E2DEF4 + 0x240])
-    a2 = format_u8_array("gUnknown_08E2E134", rom[0x00E2E134 : 0x00E2E134 + 0x14C])
-    a3 = format_u8_array("gUnknown_08E2E280", rom[0x00E2E280 : 0x00E2E280 + 0x2D0])
-    a4 = format_u8_array("gUnknown_08E2E550", rom[0x00E2E550 : 0x00E2E550 + 0x14C])
+    # All four arrays are SpriteRigNodeDef tables (not tile/sprite graphics or compressed blobs).
+    a1 = format_u8_array("kBonusCapsuleDebrisLeftAnim", rom[0x00E2DEF4 : 0x00E2DEF4 + 0x240])
+    a2 = format_u8_array("kBonusCapsuleDebrisLeftNodes", rom[0x00E2E134 : 0x00E2E134 + 0x14C])
+    a3 = format_u8_array("kBonusCapsuleDebrisRightAnim", rom[0x00E2E280 : 0x00E2E280 + 0x2D0])
+    a4 = format_u8_array("kBonusCapsuleDebrisRightNodes", rom[0x00E2E550 : 0x00E2E550 + 0x14C])
     return f"{FILE_HEADER}\n{a1}\n\n{a2}\n\n{a3}\n\n{a4}\n"
 
 
 def extract_gfx_data_1(rom: bytes, assets_dir: Path = Path("extracted/assets")) -> str:
-    a1 = format_u8_array("gUnknown_08768FB0", rom[0x00768FB0 : 0x00768FB0 + 0x3EE8])
+    a1 = format_u8_array("kSinglePakVsLobbyTilemapBlob", rom[0x00768FB0 : 0x00768FB0 + 0x3EE8])
 
     gfx_dir = assets_dir / "gfx_data_1"
     raw_4bpp = rom[0x0076CE98 : 0x0076CE98 + 0x691860]
@@ -116,18 +116,18 @@ def extract_gfx_data_1(rom: bytes, assets_dir: Path = Path("extracted/assets")) 
             break
         paths_4bpp.append((gfx_dir / f"obj_tiles_4bpp_{idx:03d}.4bpp").as_posix())
     if ok_4bpp:
-        a2 = format_incbin_array("u8", "gObjTiles_4bpp", paths_4bpp)
+        a2 = format_incbin_array("u8", "kSpriteObjTiles4bpp", paths_4bpp)
     else:
-        a2 = format_u8_array("gObjTiles_4bpp", raw_4bpp)
+        a2 = format_u8_array("kSpriteObjTiles4bpp", raw_4bpp)
 
     raw_8bpp = rom[0x00DFE6F8 : 0x00DFE6F8 + 0x11100]
     png_8bpp = gfx_dir / "obj_tiles_8bpp.png"
     if extract_tiles_png_verified(raw_8bpp, png_8bpp, bpp=8, width=28):
         a3 = format_incbin_array(
-            "u8", "gObjTiles_8bpp", [(gfx_dir / "obj_tiles_8bpp.8bpp").as_posix()]
+            "u8", "kSpriteObjTiles8bpp", [(gfx_dir / "obj_tiles_8bpp.8bpp").as_posix()]
         )
     else:
-        a3 = format_u8_array("gObjTiles_8bpp", raw_8bpp)
+        a3 = format_u8_array("kSpriteObjTiles8bpp", raw_8bpp)
 
     return f"{FILE_HEADER}\n{a1}\n\n{a2}\n\n{a3}\n"
 

@@ -13,70 +13,70 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Sprite s2;
-    /* 0x5C */ Hitbox reserved;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance sprStream;
+    /* 0x34 */ SpriteInstance bodySprite;
+    /* 0x5C */ HitboxSlot reserved;
     /* 0x64 */ s16 worldX;
     /* 0x66 */ s16 worldY;
-    /* 0x68 */ u8 unk68;
-    /* 0x69 */ bool8 unk69;
-    /* 0x69 */ u16 unk6A;
-} Suction; /* 0x6C */
+    /* 0x68 */ u8 direction;
+    /* 0x69 */ bool8 isOutlet;
+    /* 0x69 */ u16 reserved6A;
+} SuctionEntity; /* 0x6C */
 
-void Task_Suction(void);
-void TaskDestructor_Suction(struct Task *);
-void sub_80433C8(Suction *);
-void sub_8043530(void);
-void sub_8043708(Player *p, u8 unk68, s16 worldX, s16 worldY);
-void sub_80437A0(Player *p, u8 unk68, s16 worldX, s16 worldY);
+void Suction_TaskCapturePlayers(void);
+void Suction_OnDestroy(struct TaskNode *);
+void Suction_InitSprites(SuctionEntity *);
+void Suction_UpdateDisplay(void);
+void Suction_StartDash(PlayerActor *p, u8 direction, s16 worldX, s16 worldY);
+void Suction_StartShot(PlayerActor *p, u8 direction, s16 worldX, s16 worldY);
 
-void CreateEntity_Suction(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Suction_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Suction, sizeof(Suction), 0x2100, 0, TaskDestructor_Suction);
-    Suction *suction = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(Suction_TaskCapturePlayers, sizeof(SuctionEntity), 0x2100, 0, Suction_OnDestroy);
+    SuctionEntity *suction = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 i;
 
     suction->base.regionX = regionX;
     suction->base.regionY = regionY;
-    suction->base.me = me;
-    suction->base.meX = me->x;
+    suction->base.placement = me;
+    suction->base.savedPlacementX = me->x;
     suction->base.id = id;
 
-    suction->unk69 = (me->d.uData[4] & 0xF0) ? 1 : 0;
+    suction->isOutlet = (me->params.rawParams[4] & 0xF0) ? 1 : 0;
 
     for (i = 0; i < 8; i++) {
-        if (GetBit(me->d.uData[4], i)) {
-            suction->unk68 = i;
+        if (BIT_EXTRACT(me->params.rawParams[4], i)) {
+            suction->direction = i;
             break;
         }
     }
 
-    if (suction->unk68 >= 4) {
-        suction->unk68 -= 4;
+    if (suction->direction >= 4) {
+        suction->direction -= 4;
     }
 
-    suction->unk6A = 0;
+    suction->reserved6A = 0;
 
-    suction->worldX = TO_WORLD_POS(me->x, regionX);
-    suction->worldY = TO_WORLD_POS(me->y, regionY);
+    suction->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    suction->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    s = &suction->s2;
-    s->x = suction->worldX - gCamera.x;
-    s->y = suction->worldY - gCamera.y;
+    s = &suction->bodySprite;
+    s->x = suction->worldX - gCameraState.x;
+    s->y = suction->worldY - gCameraState.y;
 
-    suction->s.tiles = NULL;
+    suction->sprStream.tiles = NULL;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_80433C8(suction);
+    Suction_InitSprites(suction);
 }
 
-void Task_Suction(void)
+void Suction_TaskCapturePlayers(void)
 {
-    Suction *suction = TASK_DATA(gCurTask);
-    Sprite *s = &suction->s2;
+    SuctionEntity *suction = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &suction->bodySprite;
     s16 worldX, worldY;
     u32 res;
     s16 i;
@@ -84,50 +84,50 @@ void Task_Suction(void)
     worldX = suction->worldX;
     worldY = suction->worldY;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C080(p)) {
-            if (!suction->unk69) {
-                if ((p->callback == Player_800E3EC) || (p->callback == Player_800B004)) {
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+            if (!suction->isOutlet) {
+                if ((p->stateFn == PlayerGimmick_StateSuctionDashAlign) || (p->stateFn == PlayerGimmick_StateSuctionTravel)) {
                     continue;
                 }
 
-                res = sub_8020700(s, worldX, worldY, 1, p, 0);
+                res = Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0);
                 if (res) {
-                    suction->unk6A = 60;
-                    sub_8043708(p, suction->unk68, worldX, worldY);
+                    suction->reserved6A = 60;
+                    Suction_StartDash(p, suction->direction, worldX, worldY);
 
-                    sub_8003DF0(SE_SUCTION);
+                    StageAudio_PlaySong(SFX_SUCTION);
 
-                    sub_8016F28(p);
+                    PlayerTag_AbortCharge(p);
                     continue;
                 }
             } else {
-                if ((p->callback == Player_800B128) || (p->callback == Player_800E564)) {
+                if ((p->stateFn == PlayerGimmick_StateSuctionExitApproach) || (p->stateFn == PlayerGimmick_StateSuctionShotFly)) {
                     continue;
                 }
 
-                res = sub_8020700(s, worldX, worldY, 1, p, 0);
+                res = Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0);
                 if (res) {
-                    sub_80437A0(p, suction->unk68, worldX, worldY);
+                    Suction_StartShot(p, suction->direction, worldX, worldY);
                     continue;
                 }
             }
         }
 
-        if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-            if (!sub_802C0D4(p)) {
-                if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+        if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
                     p->qWorldY += Q(1);
                 }
 
-                res = sub_8020950(s, worldX, worldY, p, 0);
+                res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
                 if (res & 0x30000) {
                     p->qWorldY += Q_8_8(res);
 
                     if (res & 0x20000) {
-                        if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                             p->qWorldY -= Q(1);
                         } else {
                             p->qWorldY += Q(1);
@@ -148,98 +148,98 @@ void Task_Suction(void)
         }
     }
 
-    sub_8043530();
+    Suction_UpdateDisplay();
 }
 
-void sub_80433C8(Suction *suction)
+void Suction_InitSprites(SuctionEntity *suction)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    s = &suction->s2;
+    s = &suction->bodySprite;
     s->frameFlags = 0;
-    if (suction->unk69) {
-        if (suction->unk68 & 0x2) {
-            s->tiles = ALLOC_TILES(ANIM_SUCTION_VERTICAL);
-            s->anim = ANIM_SUCTION_VERTICAL;
+    if (suction->isOutlet) {
+        if (suction->direction & 0x2) {
+            s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SUCTION_VERTICAL);
+            s->animId = ANIMATION_SUCTION_VERTICAL;
             s->variant = 0;
 
-            if (suction->unk68 & 0x1) {
-                s->frameFlags = SPRITE_FLAG(Y_FLIP, 1);
+            if (suction->direction & 0x1) {
+                s->frameFlags = FRAME_BIT_FIELD(Y_FLIP, 1);
             }
         } else {
-            s->tiles = ALLOC_TILES(ANIM_SUCTION_HORIZONTAL);
-            s->anim = ANIM_SUCTION_HORIZONTAL;
+            s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SUCTION_HORIZONTAL);
+            s->animId = ANIMATION_SUCTION_HORIZONTAL;
             s->variant = 0;
 
-            if (suction->unk68 & 0x1) {
-                s->frameFlags = SPRITE_FLAG(X_FLIP, 1);
+            if (suction->direction & 0x1) {
+                s->frameFlags = FRAME_BIT_FIELD(X_FLIP, 1);
             }
         }
     } else {
-        if (suction->unk68 & 0x2) {
-            s->tiles = ALLOC_TILES(ANIM_SUCTION_3_VERTICAL);
-            s->anim = ANIM_SUCTION_3_VERTICAL;
+        if (suction->direction & 0x2) {
+            s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SUCTION_3_VERTICAL);
+            s->animId = ANIMATION_SUCTION_3_VERTICAL;
             s->variant = 0;
 
-            if (suction->unk68 & 0x1) {
-                s->frameFlags = SPRITE_FLAG(Y_FLIP, 1);
+            if (suction->direction & 0x1) {
+                s->frameFlags = FRAME_BIT_FIELD(Y_FLIP, 1);
             }
         } else {
-            s->tiles = ALLOC_TILES(ANIM_SUCTION_3_HORIZONTAL);
-            s->anim = ANIM_SUCTION_3_HORIZONTAL;
+            s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SUCTION_3_HORIZONTAL);
+            s->animId = ANIMATION_SUCTION_3_HORIZONTAL;
             s->variant = 0;
 
-            if (suction->unk68 & 0x1) {
-                s->frameFlags = SPRITE_FLAG(X_FLIP, 1);
+            if (suction->direction & 0x1) {
+                s->frameFlags = FRAME_BIT_FIELD(X_FLIP, 1);
             }
         }
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(9);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->hitboxes[1].index = HITBOX_STATE_INACTIVE;
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(9);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->hitboxSlots[1].index = HITBOX_SLOT_EMPTY;
+    SpriteAnim_Step(s);
 
-    s = &suction->s;
+    s = &suction->sprStream;
     s->frameFlags = 0;
-    if (suction->unk68 & 0x2) {
-        s->tiles = ALLOC_TILES(ANIM_SUCTION_STREAM_VERTICAL);
-        s->anim = ANIM_SUCTION_STREAM_VERTICAL;
+    if (suction->direction & 0x2) {
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SUCTION_STREAM_VERTICAL);
+        s->animId = ANIMATION_SUCTION_STREAM_VERTICAL;
         s->variant = 0;
 
-        if (suction->unk68 & 0x1) {
-            s->frameFlags = SPRITE_FLAG(Y_FLIP, 1);
+        if (suction->direction & 0x1) {
+            s->frameFlags = FRAME_BIT_FIELD(Y_FLIP, 1);
         }
     } else {
-        s->tiles = ALLOC_TILES(ANIM_SUCTION_STREAM_HORIZONTAL);
-        s->anim = ANIM_SUCTION_STREAM_HORIZONTAL;
+        s->tiles = ANIM_VRAM_RESERVE(ANIMATION_SUCTION_STREAM_HORIZONTAL);
+        s->animId = ANIMATION_SUCTION_STREAM_HORIZONTAL;
         s->variant = 0;
 
-        if (suction->unk68 & 0x1) {
-            s->frameFlags = SPRITE_FLAG(X_FLIP, 1);
+        if (suction->direction & 0x1) {
+            s->frameFlags = FRAME_BIT_FIELD(X_FLIP, 1);
         }
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(9);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(9);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    SpriteAnim_Step(s);
 }
 
-void sub_8043530(void)
+void Suction_UpdateDisplay(void)
 {
-    Suction *suction = TASK_DATA(gCurTask);
-    Sprite *s = &suction->s2;
-    MapEntity *me = suction->base.me;
+    SuctionEntity *suction = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &suction->bodySprite;
+    EntityPlacement *me = suction->base.placement;
     s16 worldX, worldY;
     s16 i;
     u8 j;
@@ -247,123 +247,123 @@ void sub_8043530(void)
     worldX = suction->worldX;
     worldY = suction->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
-            ResolvePlayerSpriteCollision(s, p);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, suction->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, suction->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        if (suction->unk68 & 0x2) {
+        if (suction->direction & 0x2) {
             worldX += 4;
         } else {
             worldY += 4;
         }
 
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
-        UpdateSpriteAnimation(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
+        SpriteAnim_Step(s);
 
-        if (suction->unk68 & 0x2) {
+        if (suction->direction & 0x2) {
             for (j = 0; j < 2; j++) {
                 if (j != 0) {
-                    SPRITE_FLAG_SET(s, X_FLIP);
+                    FRAME_BIT_RAISE(s, X_FLIP);
                 } else {
-                    SPRITE_FLAG_CLEAR(s, X_FLIP);
+                    FRAME_BIT_LOWER(s, X_FLIP);
                 }
-                DisplaySprite(s);
+                SpriteDraw_Emit(s);
             }
         } else {
             for (j = 0; j < 2; j++) {
                 if (j != 0) {
-                    SPRITE_FLAG_SET(s, Y_FLIP);
+                    FRAME_BIT_RAISE(s, Y_FLIP);
                 } else {
-                    SPRITE_FLAG_CLEAR(s, Y_FLIP);
+                    FRAME_BIT_LOWER(s, Y_FLIP);
                 }
 
-                DisplaySprite(s);
+                SpriteDraw_Emit(s);
             }
         }
 
-        if (!suction->unk69) {
-            s = &suction->s;
-            s->x = worldX - gCamera.x;
-            s->y = worldY - gCamera.y;
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+        if (!suction->isOutlet) {
+            s = &suction->sprStream;
+            s->x = worldX - gCameraState.x;
+            s->y = worldY - gCameraState.y;
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void TaskDestructor_Suction(struct Task *t)
+void Suction_OnDestroy(struct TaskNode *t)
 {
-    Suction *suction = TASK_DATA(t);
-    VramFree(suction->s2.tiles);
+    SuctionEntity *suction = TASK_PAYLOAD(t);
+    VramHeap_Release(suction->bodySprite.tiles);
 
-    if (suction->s.tiles) {
-        VramFree(suction->s.tiles);
+    if (suction->sprStream.tiles) {
+        VramHeap_Release(suction->sprStream.tiles);
     }
 }
 
-void sub_8043708(Player *p, u8 unk68, s16 worldX, s16 worldY)
+void Suction_StartDash(PlayerActor *p, u8 direction, s16 worldX, s16 worldY)
 {
-    p->qUnk70 = Q(worldX);
-    p->qUnk74 = Q(worldY);
+    p->qAnchorX = Q(worldX);
+    p->qAnchorY = Q(worldY);
 
-    switch (unk68) {
+    switch (direction) {
         case 0: {
-            p->qUnk70 += Q(20);
-            p->qUnk74 += Q(5);
-            SetPlayerCallback(p, Player_800E3C4);
+            p->qAnchorX += Q(20);
+            p->qAnchorY += Q(5);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterSuctionDashRight);
         } break;
 
         case 1: {
-            p->qUnk70 -= Q(20);
-            p->qUnk74 += Q(5);
-            SetPlayerCallback(p, Player_800E398);
+            p->qAnchorX -= Q(20);
+            p->qAnchorY += Q(5);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterSuctionDashLeft);
         } break;
 
         case 2: {
-            p->qUnk74 -= Q(20);
-            SetPlayerCallback(p, Player_800E348);
+            p->qAnchorY -= Q(20);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterSuctionDashUp);
         } break;
 
         case 3: {
-            p->qUnk74 += Q(20);
-            SetPlayerCallback(p, Player_800E370);
+            p->qAnchorY += Q(20);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterSuctionDashDown);
         } break;
     }
 }
 
-void sub_80437A0(Player *p, u8 unk68, s16 worldX, s16 worldY)
+void Suction_StartShot(PlayerActor *p, u8 direction, s16 worldX, s16 worldY)
 {
-    p->qUnk70 = Q(worldX);
-    p->qUnk74 = Q(worldY);
+    p->qAnchorX = Q(worldX);
+    p->qAnchorY = Q(worldY);
 
-    switch (unk68) {
+    switch (direction) {
         case 0: {
-            p->qUnk70 -= Q(16. / 256.);
-            SetPlayerCallback(p, Player_800E4B8);
+            p->qAnchorX -= Q(16. / 256.);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterSuctionShotLeft);
         } break;
 
         case 1: {
-            p->qUnk70 += Q(16. / 256.);
-            SetPlayerCallback(p, Player_800E4E0);
+            p->qAnchorX += Q(16. / 256.);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterSuctionShotRight);
         } break;
 
         case 2: {
-            p->qUnk70 += Q(4. / 256.);
-            p->qUnk74 += Q(16. / 256.);
-            SetPlayerCallback(p, Player_800E490);
+            p->qAnchorX += Q(4. / 256.);
+            p->qAnchorY += Q(16. / 256.);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterSuctionShotDown);
         } break;
 
         case 3: {
-            p->qUnk70 += Q(4. / 256.);
-            p->qUnk74 -= Q(16. / 256.);
-            SetPlayerCallback(p, Player_800E468);
+            p->qAnchorX += Q(4. / 256.);
+            p->qAnchorY -= Q(16. / 256.);
+            PlayerState_AssignHandler(p, PlayerGimmick_EnterSuctionShotUp);
         } break;
     }
 }

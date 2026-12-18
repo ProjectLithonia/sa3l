@@ -20,229 +20,229 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ SpriteTransform transform;
-    /* 0x40 */ Sprite s2;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ SpriteAffineParams cartTransform;
+    /* 0x40 */ SpriteInstance debrisSprite;
     /* 0x68 */ void *tiles;
     /* 0x6C */ s16 worldX;
     /* 0x6E */ s16 worldY;
     /* 0x70 */ u8 rotation;
-    /* 0x71 */ u8 unk71;
-    /* 0x72 */ u8 unk72;
-    /* 0x73 */ u8 unk73;
-    /* 0x74 */ s16 unk74;
-    /* 0x76 */ s16 unk76;
-    /* 0x78 */ s16 unk78;
-    /* 0x7A */ s16 unk7A;
+    /* 0x71 */ u8 phase;
+    /* 0x72 */ u8 movesLeft;
+    /* 0x73 */ u8 crashTimer;
+    /* 0x74 */ s16 debrisYOffsetA;
+    /* 0x76 */ s16 debrisYOffsetB;
+    /* 0x78 */ s16 debrisYSpeedA;
+    /* 0x7A */ s16 debrisYSpeedB;
     /* 0x7C */ s32 qWorldX;
     /* 0x80 */ s32 qWorldY;
-    /* 0x84 */ s32 qUnk84;
-    /* 0x88 */ s32 qUnk88;
-    /* 0x8C */ s32 qUnk8C;
-    /* 0x90 */ Player *player;
-} Minecart; /* 0x94 */
+    /* 0x84 */ s32 qSpeed;
+    /* 0x88 */ s32 qVelX;
+    /* 0x8C */ s32 qVelY;
+    /* 0x90 */ PlayerActor *player;
+} MinecartEntity; /* 0x94 */
 
-void Task_Minecart(void);
-void sub_8047D60(void);
-u16 sub_8047EEC(void);
-void sub_804831C(Minecart *);
-void sub_8048044(void);
-void sub_8048218(void);
-void sub_8048384(Minecart *);
-void sub_8048420(void);
-void TaskDestructor_Minecart(struct Task *);
+void Minecart_TaskRide(void);
+void Minecart_UpdateState(void);
+u16 Minecart_CheckCrash(void);
+void Minecart_InitSprite(MinecartEntity *);
+void Minecart_SnapToTrack(void);
+void Minecart_UpdateVelocity(void);
+void Minecart_InitDebrisSprites(MinecartEntity *);
+void Minecart_UpdateDisplay(void);
+void Minecart_OnDestroy(struct TaskNode *);
 
-void CreateEntity_Minecart(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Minecart_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Minecart, sizeof(Minecart), 0x2100, 0, TaskDestructor_Minecart);
-    Minecart *cart = TASK_DATA(t);
-    SpriteTransform *transform;
+    struct TaskNode *t = Tasks_Spawn(Minecart_TaskRide, sizeof(MinecartEntity), 0x2100, 0, Minecart_OnDestroy);
+    MinecartEntity *cart = TASK_PAYLOAD(t);
+    SpriteAffineParams *transform;
 
     cart->base.regionX = regionX;
     cart->base.regionY = regionY;
-    cart->base.me = me;
-    cart->base.meX = me->x;
+    cart->base.placement = me;
+    cart->base.savedPlacementX = me->x;
     cart->base.id = id;
 
     cart->tiles = NULL;
 
-    cart->worldX = TO_WORLD_POS(me->x, regionX);
-    cart->worldY = TO_WORLD_POS(me->y, regionY);
+    cart->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    cart->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     cart->rotation = 0;
-    cart->unk71 = 0;
-    cart->unk72 = me->d.uData[4] & 0x1;
-    cart->unk73 = 0;
+    cart->phase = 0;
+    cart->movesLeft = me->params.rawParams[4] & 0x1;
+    cart->crashTimer = 0;
     cart->qWorldX = Q(cart->worldX);
     cart->qWorldY = Q(cart->worldY);
-    cart->qUnk84 = Q(0);
-    cart->qUnk88 = Q(0);
-    cart->qUnk8C = Q(0);
+    cart->qSpeed = Q(0);
+    cart->qVelX = Q(0);
+    cart->qVelY = Q(0);
     cart->player = 0;
 
-    transform = &cart->transform;
-    transform->x = cart->worldX - gCamera.x;
-    transform->y = cart->worldY - gCamera.y;
+    transform = &cart->cartTransform;
+    transform->x = cart->worldX - gCameraState.x;
+    transform->y = cart->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_804831C(cart);
+    Minecart_InitSprite(cart);
 }
 
-void Task_Minecart(void)
+void Minecart_TaskRide(void)
 {
-    Minecart *cart = TASK_DATA(gCurTask);
-    Sprite *s = &cart->s;
-    Player *p;
+    MinecartEntity *cart = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &cart->s;
+    PlayerActor *p;
     s16 worldX, worldY;
     s16 i;
 
     worldX = I(cart->qWorldX);
     worldY = I(cart->qWorldY);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if ((sub_802C0D4(p) != TRUE) && (p->callback != Player_8008A8C) && (p->callback != Player_800ED80)
-            && sub_8020700(s, worldX, worldY, 0, p, 0) && (cart->unk71 == 0)) {
-            cart->unk71 = 1;
+        if ((EntitiesManager_IsPlayerIntangible(p) != TRUE) && (p->stateFn != PlayerMp_StateTeleportAwaitSync) && (p->stateFn != PlayerMp_StateTeleportCountdown)
+            && Player_HitboxOverlapsSprite(s, worldX, worldY, 0, p, 0) && (cart->phase == 0)) {
+            cart->phase = 1;
 
-            if (cart->unk72 == 0) {
-                cart->qUnk84 = +Q(5);
-                p->moveState &= ~1;
+            if (cart->movesLeft == 0) {
+                cart->qSpeed = +Q(5);
+                p->moveState &= ~MOVE_FLAG_FACING_LEFT;
             } else {
-                cart->qUnk84 = -Q(5);
-                p->moveState |= 1;
+                cart->qSpeed = -Q(5);
+                p->moveState |= MOVE_FLAG_FACING_LEFT;
             }
 
-            cart->qUnk88 = Q(0);
-            cart->qUnk8C = 0;
+            cart->qVelX = Q(0);
+            cart->qVelY = 0;
 
-            s->anim = ANIM_MINECART;
+            s->animId = ANIMATION_MINECART;
             s->variant = 1;
 
             if (cart->player == 0) {
                 cart->player = p;
-                SetPlayerCallback(p, Player_800DBE8);
-                p->moveState |= MOVESTATE_COLLIDING_ENT;
-                p->sprColliding = s;
+                PlayerState_AssignHandler(p, PlayerGimmick_EnterMinecart);
+                p->moveState |= MOVE_FLAG_ON_ENTITY;
+                p->touchedSprite = s;
             }
         }
     }
 
-    sub_8047D60();
-    sub_8048420();
+    Minecart_UpdateState();
+    Minecart_UpdateDisplay();
 }
 
-void sub_8047D60(void)
+void Minecart_UpdateState(void)
 {
-    Minecart *cart = TASK_DATA(gCurTask);
+    MinecartEntity *cart = TASK_PAYLOAD(gRunningTask);
 
-    switch (cart->unk71) {
+    switch (cart->phase) {
         case 0: {
             return;
         } break;
 
         case 1: {
-            if (sub_8047EEC() != 0) {
-                cart->unk71 = 3;
-                cart->unk73 = 0;
-                cart->unk74 = 0;
-                cart->unk76 = 0;
-                cart->unk78 = -20;
-                cart->unk7A = -16;
+            if (Minecart_CheckCrash() != 0) {
+                cart->phase = 3;
+                cart->crashTimer = 0;
+                cart->debrisYOffsetA = 0;
+                cart->debrisYOffsetB = 0;
+                cart->debrisYSpeedA = -20;
+                cart->debrisYSpeedB = -16;
 
-                sub_8048384(cart);
-                sub_8003DF0(SE_MINECART_DESTROYED);
+                Minecart_InitDebrisSprites(cart);
+                StageAudio_PlaySong(SFX_MINECART_DESTROYED);
                 return;
             } else {
-                sub_8048044();
-                sub_8048218();
+                Minecart_SnapToTrack();
+                Minecart_UpdateVelocity();
 
-                cart->qWorldX += cart->qUnk88;
-                cart->qWorldY += cart->qUnk8C;
+                cart->qWorldX += cart->qVelX;
+                cart->qWorldY += cart->qVelY;
             }
         } break;
 
         case 2: {
-            cart->qWorldX += cart->qUnk88;
-            cart->qWorldY += cart->qUnk8C;
+            cart->qWorldX += cart->qVelX;
+            cart->qWorldY += cart->qVelY;
 
-            sub_8048044();
-            cart->qUnk8C += Q(32. / 256.);
+            Minecart_SnapToTrack();
+            cart->qVelY += Q(32. / 256.);
         } break;
 
         case 3: {
-            if (cart->unk73 == 0) {
-                sub_8003DF0(SE_MINECART_DESTROYED);
+            if (cart->crashTimer == 0) {
+                StageAudio_PlaySong(SFX_MINECART_DESTROYED);
             }
 
-            if (++cart->unk73 > 30) {
-                cart->unk71 = 4;
+            if (++cart->crashTimer > 30) {
+                cart->phase = 4;
             }
 
             return;
         } break;
 
         case 4: {
-            sub_804831C(cart);
+            Minecart_InitSprite(cart);
             return;
         } break;
     }
 
     if (cart->player != NULL) {
-        Player *p = cart->player;
+        PlayerActor *p = cart->player;
 
-        if ((p->callback == Player_8008A8C) || (p->callback == Player_800ED80)) {
-            Player_StopSong(p, SE_MINECART_ROLL);
+        if ((p->stateFn == PlayerMp_StateTeleportAwaitSync) || (p->stateFn == PlayerMp_StateTeleportCountdown)) {
+            PlayerSfx_Stop(p, SFX_MINECART_ROLL);
             cart->player = NULL;
-        } else if (((gStageData.unk4 == 5) || (gStageData.unk4 == 6)) && (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP)) {
-            Player_StopSong(p, SE_MINECART_ROLL);
+        } else if (((gStageData.stageState == STAGE_STATE_FINISHED) || (gStageData.stageState == STAGE_STATE_RESULTS)) && (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP)) {
+            PlayerSfx_Stop(p, SFX_MINECART_ROLL);
             cart->player = NULL;
-        } else if ((p->moveState & MOVESTATE_COLLIDING_ENT) && p->sprColliding == &cart->s) {
+        } else if ((p->moveState & MOVE_FLAG_ON_ENTITY) && p->touchedSprite == &cart->s) {
             p->qWorldX = cart->qWorldX;
             p->qWorldY = cart->qWorldY;
-            p->unk26 = cart->rotation;
+            p->rotation = cart->rotation;
         } else {
             cart->player = NULL;
         }
     }
 }
 
-u16 sub_8047EEC(void)
+u16 Minecart_CheckCrash(void)
 {
-    Minecart *cart = TASK_DATA(gCurTask);
-    u8 sp08 = cart->rotation;
+    MinecartEntity *cart = TASK_PAYLOAD(gRunningTask);
+    u8 probeAngle = cart->rotation;
     s32 sinX, sinY;
     u32 res;
 
-    if (cart->qUnk84 < 0) {
-        sp08 += Q(0.25);
+    if (cart->qSpeed < 0) {
+        probeAngle += Q(0.25);
     } else {
-        sp08 -= Q(0.25);
+        probeAngle -= Q(0.25);
     }
 
-    sinX = (-(SIN(sp08 * 4) * 12) >> 6);
-    sinY = (+(COS(sp08 * 4) * 3) >> 4);
+    sinX = (-(SIN(probeAngle * 4) * 12) >> 6);
+    sinY = (+(COS(probeAngle * 4) * 3) >> 4);
 
-    sp08 += Q(0.125);
+    probeAngle += Q(0.125);
 
-    switch (sp08 >> 6) {
+    switch (probeAngle >> 6) {
         case 0: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldY + sinY), I(cart->qWorldX + sinX), 1, +8, &sp08, sa2__sub_801EE64);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldY + sinY), I(cart->qWorldX + sinX), 1, +8, &probeAngle, Terrain_ProbeTileAngleAlongY);
         } break;
 
         case 1: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldX + sinX), I(cart->qWorldY + sinY), 1, -8, &sp08, sa2__sub_801ED24);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldX + sinX), I(cart->qWorldY + sinY), 1, -8, &probeAngle, Terrain_ProbeTileAngleAlongX);
         } break;
 
         case 2: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldY + sinY), I(cart->qWorldX + sinX), 1, -8, &sp08, sa2__sub_801EE64);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldY + sinY), I(cart->qWorldX + sinX), 1, -8, &probeAngle, Terrain_ProbeTileAngleAlongY);
         } break;
 
         case 3: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldX + sinX), I(cart->qWorldY + sinY), 1, +8, &sp08, sa2__sub_801ED24);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldX + sinX), I(cart->qWorldY + sinY), 1, +8, &probeAngle, Terrain_ProbeTileAngleAlongX);
         } break;
 
         default: {
@@ -251,10 +251,10 @@ u16 sub_8047EEC(void)
     }
 
     if (res >> 31 != 0) {
-        Player *p = cart->player;
+        PlayerActor *p = cart->player;
         if (p) {
-            p->qSpeedAirX = cart->qUnk8C;
-            p->moveState &= ~MOVESTATE_COLLIDING_ENT;
+            p->qSpeedAirX = cart->qVelY;
+            p->moveState &= ~MOVE_FLAG_ON_ENTITY;
             cart->player = NULL;
         }
     }
@@ -262,270 +262,270 @@ u16 sub_8047EEC(void)
     return res >> 31;
 }
 
-void sub_8048044(void)
+void Minecart_SnapToTrack(void)
 {
-    Minecart *cart = TASK_DATA(gCurTask);
+    MinecartEntity *cart = TASK_PAYLOAD(gRunningTask);
     u8 *protation = &cart->rotation;
-    u8 sp08 = *protation;
+    u8 surfaceAngle = *protation;
     s32 sinX, sinY;
     s32 res;
 
-    sinX = (-(SIN(sp08 * 4) * 24)) >> 6;
-    sinY = (+(COS(sp08 * 4) * 3)) >> 3;
+    sinX = (-(SIN(surfaceAngle * 4) * 24)) >> 6;
+    sinY = (+(COS(surfaceAngle * 4) * 3)) >> 3;
 
-    sp08 += Q(0.125);
+    surfaceAngle += Q(0.125);
 
-    switch (sp08 >> 6) {
+    switch (surfaceAngle >> 6) {
         case 0: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldY + sinY), I(cart->qWorldX + sinX), 1, +8, &sp08, sa2__sub_801EE64);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldY + sinY), I(cart->qWorldX + sinX), 1, +8, &surfaceAngle, Terrain_ProbeTileAngleAlongY);
 
             if (res < 4) {
                 cart->qWorldY += Q(res);
 
-                if (!(sp08 & 0x1)) {
-                    *protation = sp08;
+                if (!(surfaceAngle & 0x1)) {
+                    *protation = surfaceAngle;
                 }
             }
         } break;
 
         case 1: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldX + sinX), I(cart->qWorldY + sinY), 1, -8, &sp08, sa2__sub_801ED24);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldX + sinX), I(cart->qWorldY + sinY), 1, -8, &surfaceAngle, Terrain_ProbeTileAngleAlongX);
 
             if (res < 4) {
                 cart->qWorldX -= Q(res);
 
-                if (!(sp08 & 0x1)) {
-                    *protation = sp08;
+                if (!(surfaceAngle & 0x1)) {
+                    *protation = surfaceAngle;
                 }
             }
         } break;
 
         case 2: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldY + sinY), I(cart->qWorldX + sinX), 1, -8, &sp08, sa2__sub_801EE64);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldY + sinY), I(cart->qWorldX + sinX), 1, -8, &surfaceAngle, Terrain_ProbeTileAngleAlongY);
 
             if (res < 4) {
                 cart->qWorldY -= Q(res);
 
-                if (!(sp08 & 0x1)) {
-                    *protation = sp08;
+                if (!(surfaceAngle & 0x1)) {
+                    *protation = surfaceAngle;
                 }
             }
         } break;
 
         case 3: {
-            res = SA2_LABEL(sub_801E4E4)(I(cart->qWorldX + sinX), I(cart->qWorldY + sinY), 1, +8, &sp08, sa2__sub_801ED24);
+            res = Terrain_ScanSurfaceDistance(I(cart->qWorldX + sinX), I(cart->qWorldY + sinY), 1, +8, &surfaceAngle, Terrain_ProbeTileAngleAlongX);
 
             if (res < 4) {
                 cart->qWorldX += Q(res);
 
-                if (!(sp08 & 0x1)) {
-                    *protation = sp08;
+                if (!(surfaceAngle & 0x1)) {
+                    *protation = surfaceAngle;
                 }
             }
         } break;
     }
 
-    if (cart->unk71 == 1) {
+    if (cart->phase == 1) {
         if (res > 8) {
-            cart->unk71 = 2;
+            cart->phase = 2;
         }
-    } else if (cart->unk71 == 2) {
+    } else if (cart->phase == 2) {
         if (res <= 0) {
-            sub_8047EEC();
-            cart->unk71 = 3;
-            cart->unk73 = 0;
-            cart->unk74 = 0;
-            cart->unk76 = 0;
-            cart->unk78 = -20;
-            cart->unk7A = -16;
+            Minecart_CheckCrash();
+            cart->phase = 3;
+            cart->crashTimer = 0;
+            cart->debrisYOffsetA = 0;
+            cart->debrisYOffsetB = 0;
+            cart->debrisYSpeedA = -20;
+            cart->debrisYSpeedB = -16;
 
-            sub_8048384(cart);
+            Minecart_InitDebrisSprites(cart);
         }
     }
 }
 
-void sub_8048218(void)
+void Minecart_UpdateVelocity(void)
 {
-    Minecart *cart = TASK_DATA(gCurTask);
+    MinecartEntity *cart = TASK_PAYLOAD(gRunningTask);
 
-    if (cart->unk71 == 1) {
-        s16 r5 = cart->rotation;
+    if (cart->phase == 1) {
+        s16 angle = cart->rotation;
         s16 qUnk84;
 
-        if ((r5 != 0) && (r5 <= 64)) {
-            cart->qUnk84 += Q(16. / 256.);
-        } else if (r5 >= 192) {
-            cart->qUnk84 -= Q(16. / 256.);
+        if ((angle != 0) && (angle <= 64)) {
+            cart->qSpeed += Q(16. / 256.);
+        } else if (angle >= 192) {
+            cart->qSpeed -= Q(16. / 256.);
         }
 
-        if (ABS(cart->qUnk84) > Q(12)) {
-            if (cart->qUnk84 < 0) {
-                cart->qUnk84 = -Q(12);
+        if (ABS(cart->qSpeed) > Q(12)) {
+            if (cart->qSpeed < 0) {
+                cart->qSpeed = -Q(12);
             } else {
-                cart->qUnk84 = +Q(12);
+                cart->qSpeed = +Q(12);
             }
         }
 
-        if (ABS(cart->qUnk84) < Q(5)) {
-            if (cart->qUnk84 < 0) {
-                cart->qUnk84 = -Q(5);
+        if (ABS(cart->qSpeed) < Q(5)) {
+            if (cart->qSpeed < 0) {
+                cart->qSpeed = -Q(5);
             } else {
-                cart->qUnk84 = +Q(5);
+                cart->qSpeed = +Q(5);
             }
         }
 
-        qUnk84 = (s16)cart->qUnk84;
-        cart->qUnk88 = Q_MUL(qUnk84, COS_24_8(r5 * 4));
-        cart->qUnk8C = Q_MUL(qUnk84, SIN_24_8(r5 * 4)) + Q(2);
-    } else if (cart->unk71 == 2) {
-        cart->qUnk8C += Q(0.125);
+        qUnk84 = (s16)cart->qSpeed;
+        cart->qVelX = FIXED_MUL_8(qUnk84, COS_AS_Q8(angle * 4));
+        cart->qVelY = FIXED_MUL_8(qUnk84, SIN_AS_Q8(angle * 4)) + Q(2);
+    } else if (cart->phase == 2) {
+        cart->qVelY += Q(0.125);
     }
 }
 
-void sub_804831C(Minecart *cart)
+void Minecart_InitSprite(MinecartEntity *cart)
 {
-    Sprite *s = &cart->s;
-    SpriteTransform *transform = &cart->transform;
+    SpriteInstance *s = &cart->s;
+    SpriteAffineParams *transform = &cart->cartTransform;
 
     if (cart->tiles == NULL) {
-        cart->tiles = ALLOC_TILES(ANIM_MINECART);
+        cart->tiles = ANIM_VRAM_RESERVE(ANIMATION_MINECART);
     }
 
     s->tiles = cart->tiles;
-    s->anim = ANIM_MINECART;
+    s->animId = ANIMATION_MINECART;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(12);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1) | SPRITE_FLAG(ROT_SCALE_ENABLE, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(12);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1) | FRAME_BIT_FIELD(ROT_SCALE_ENABLE, 1);
 
     transform->rotation = 0;
     transform->qScaleX = Q(1);
     transform->qScaleY = Q(1);
 
-    UpdateSpriteAnimation(s);
-    TransformSprite(s, transform);
+    SpriteAnim_Step(s);
+    SpriteXform_Apply(s, transform);
 }
 
-void sub_8048384(Minecart *cart)
+void Minecart_InitDebrisSprites(MinecartEntity *cart)
 {
-    Sprite *s = &cart->s;
-    Sprite *s2 = &cart->s2;
+    SpriteInstance *s = &cart->s;
+    SpriteInstance *s2 = &cart->debrisSprite;
 
     if (cart->tiles) {
         s->tiles = cart->tiles;
-        s->anim = ANIM_MINECART;
+        s->animId = ANIMATION_MINECART;
         s->variant = 2;
-        s->oamFlags = SPRITE_OAM_ORDER(8);
-        s->animCursor = 0;
-        s->qAnimDelay = Q(0);
-        s->prevVariant = -1;
-        s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-        s->palId = 0;
-        s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-        UpdateSpriteAnimation(s);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(8);
+        s->scriptPos = 0;
+        s->qFrameTimer = Q(0);
+        s->lastVariantId = -1;
+        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+        SpriteAnim_Step(s);
 
-        s2->tiles = cart->tiles + MAX_TILES_VARIANT(ANIM_MINECART, 2) * TILE_SIZE_4BPP;
-        s2->anim = ANIM_MINECART;
+        s2->tiles = cart->tiles + ANIM_TILE_BUDGET_VARIANT(ANIMATION_MINECART, 2) * TILE_SIZE_4BPP;
+        s2->animId = ANIMATION_MINECART;
         s2->variant = 3;
-        s2->oamFlags = SPRITE_OAM_ORDER(8);
-        s2->animCursor = 0;
-        s2->qAnimDelay = Q(0);
-        s2->prevVariant = -1;
-        s2->animSpeed = SPRITE_ANIM_SPEED(1.0);
-        s2->palId = 0;
-        s2->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-        s2->frameFlags = SPRITE_FLAG(PRIORITY, 0);
-        UpdateSpriteAnimation(s2);
+        s2->oamOrderBits = SPRITE_OAM_ORDER_BITS(8);
+        s2->scriptPos = 0;
+        s2->qFrameTimer = Q(0);
+        s2->lastVariantId = -1;
+        s2->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s2->paletteSlot = 0;
+        s2->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+        s2->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
+        SpriteAnim_Step(s2);
     }
 }
 
-void sub_8048420(void)
+void Minecart_UpdateDisplay(void)
 {
-    Minecart *cart = TASK_DATA(gCurTask);
-    MapEntity *me = cart->base.me;
+    MinecartEntity *cart = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = cart->base.placement;
     s16 worldX, worldY;
 
-    if ((cart->unk71 == 4)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, cart->base.meX);
-        TaskDestroy(gCurTask);
+    if ((cart->phase == 4)) {
+        MARK_PLACEMENT_PENDING(me, cart->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
     worldX = I(cart->qWorldX);
     worldY = I(cart->qWorldY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        Player *p;
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        PlayerActor *p;
 
-        sub_8003E28(SE_MINECART_ROLL);
+        StageAudio_StopSong(SFX_MINECART_ROLL);
 
         if (cart->player) {
             p = cart->player;
-            p->moveState &= ~MOVESTATE_COLLIDING_ENT;
-            p->sprColliding = NULL;
+            p->moveState &= ~MOVE_FLAG_ON_ENTITY;
+            p->touchedSprite = NULL;
             p->qSpeedAirX = 0;
             p->qSpeedAirY = 0;
             p->qSpeedGround = 0;
 
-            SetPlayerCallback(p, Player_8005380);
+            PlayerState_AssignHandler(p, Player_EnterIdle);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, cart->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, cart->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        Sprite *s, *s2;
-        SpriteTransform *transform;
+        SpriteInstance *s, *s2;
+        SpriteAffineParams *transform;
 
-        if (cart->unk71 != 3) {
+        if (cart->phase != 3) {
             s = &cart->s;
-            transform = &cart->transform;
+            transform = &cart->cartTransform;
 
             transform->rotation = cart->rotation * 4;
-            transform->x = worldX - gCamera.x;
-            transform->y = worldY - gCamera.y;
+            transform->x = worldX - gCameraState.x;
+            transform->y = worldY - gCameraState.y;
 
-            s->frameFlags = gNextFreeAffineIndex | SPRITE_FLAG(PRIORITY, 1) | SPRITE_FLAG(ROT_SCALE_ENABLE, 1);
-            gNextFreeAffineIndex++;
+            s->frameFlags = gAffineSlotNext | FRAME_BIT_FIELD(PRIORITY, 1) | FRAME_BIT_FIELD(ROT_SCALE_ENABLE, 1);
+            gAffineSlotNext++;
 
-            UpdateSpriteAnimation(s);
-            TransformSprite(s, transform);
-            DisplaySprite(s);
+            SpriteAnim_Step(s);
+            SpriteXform_Apply(s, transform);
+            SpriteDraw_Emit(s);
         } else {
-            s16 sl = cart->unk73;
-            s16 sp0C = cart->unk73 * 2;
+            s16 crashTick = cart->crashTimer;
+            s16 crashTickDouble = cart->crashTimer * 2;
 
             s = &cart->s;
-            s->x = (worldX - gCamera.x) + ((sl & 0x2) ? -(sp0C) : (sl * 1));
-            s->y = worldY - gCamera.y + (cart->unk74 >> 2);
+            s->x = (worldX - gCameraState.x) + ((crashTick & 0x2) ? -(crashTickDouble) : (crashTick * 1));
+            s->y = worldY - gCameraState.y + (cart->debrisYOffsetA >> 2);
 
-            UpdateSpriteAnimation(s);
-            DisplaySprite(s);
+            SpriteAnim_Step(s);
+            SpriteDraw_Emit(s);
 
-            s2 = &cart->s2;
-            s2->x = (worldX - gCamera.x) + ((sl & 0x2) ? (sp0C >> 1) : (-sl >> 1));
-            s2->y = (worldY - gCamera.y) + (cart->unk76 >> 2);
+            s2 = &cart->debrisSprite;
+            s2->x = (worldX - gCameraState.x) + ((crashTick & 0x2) ? (crashTickDouble >> 1) : (-crashTick >> 1));
+            s2->y = (worldY - gCameraState.y) + (cart->debrisYOffsetB >> 2);
 
-            UpdateSpriteAnimation(s2);
-            DisplaySprite(s2);
+            SpriteAnim_Step(s2);
+            SpriteDraw_Emit(s2);
 
-            cart->unk74 += cart->unk78 >> 1;
-            cart->unk76 += cart->unk7A >> 1;
+            cart->debrisYOffsetA += cart->debrisYSpeedA >> 1;
+            cart->debrisYOffsetB += cart->debrisYSpeedB >> 1;
 
-            cart->unk78++;
-            cart->unk7A++;
+            cart->debrisYSpeedA++;
+            cart->debrisYSpeedB++;
         }
     }
 }
 
-void TaskDestructor_Minecart(struct Task *t)
+void Minecart_OnDestroy(struct TaskNode *t)
 {
-    Minecart *cart = TASK_DATA(t);
-    VramFree(cart->tiles);
+    MinecartEntity *cart = TASK_PAYLOAD(t);
+    VramHeap_Release(cart->tiles);
 }

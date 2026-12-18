@@ -16,147 +16,147 @@
 
 #include "game/interactables/platform_shared.h"
 
-#define MIN_BOUNCE_SPEED Q(3)
-#define MAX_BOUNCE_SPEED Q(8)
+#define TRAMPOLINE_REBOUND_MIN Q(3)
+#define TRAMPOLINE_REBOUND_MAX Q(8)
 
 typedef struct {
-    /* 0x00 */ PlatformShared shared;
-    /* 0x2C */ Sprite s;
-    /* 0x54 */ u8 filler54[4];
-} Trampoline;
+    /* 0x00 */ PlatformMover common;
+    /* 0x2C */ SpriteInstance s;
+    /* 0x54 */ u8 pad54[4];
+} TrampolineEntity;
 
-static bool32 UpdatePlayerSpeed(void);
-static u8 UpdatePlayer(void);
-void Task_Trampoline(void);
-static void InitSprite(Sprite *);
-void TaskDestructor_Trampoline(struct Task *);
+static bool32 Trampoline_UpdatePlayerSpeed(void);
+static u8 Trampoline_UpdatePlayers(void);
+void Trampoline_TaskMain(void);
+static void Trampoline_InitSprite(SpriteInstance *);
+void Trampoline_OnDestroy(struct TaskNode *);
 
-static void CreateTrampoline(u8 kind, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+static void Trampoline_Create(u8 kind, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Trampoline, sizeof(Trampoline), 0x2100, 0, TaskDestructor_Trampoline);
-    Trampoline *trampoline = TASK_DATA(t);
-    Sprite *s = &trampoline->s;
+    struct TaskNode *t = Tasks_Spawn(Trampoline_TaskMain, sizeof(TrampolineEntity), 0x2100, 0, Trampoline_OnDestroy);
+    TrampolineEntity *trampoline = TASK_PAYLOAD(t);
+    SpriteInstance *s = &trampoline->s;
     s32 qLeft, qTop, qMiddleX, qMiddleY;
     s32 qHalfWidth, qHalfHeight;
     s32 qWorldX, qWorldY;
     u8 i;
 
-    trampoline->shared.base.regionX = regionX;
-    trampoline->shared.base.regionY = regionY;
-    trampoline->shared.base.me = me;
-    trampoline->shared.base.meX = me->x;
-    trampoline->shared.base.id = id;
-    qWorldX = Q(TO_WORLD_POS(me->x, regionX));
-    trampoline->shared.qWorldX = qWorldX;
-    qWorldY = Q(TO_WORLD_POS(me->y, regionY));
-    trampoline->shared.qWorldY = qWorldY;
+    trampoline->common.base.regionX = regionX;
+    trampoline->common.base.regionY = regionY;
+    trampoline->common.base.placement = me;
+    trampoline->common.base.savedPlacementX = me->x;
+    trampoline->common.base.id = id;
+    qWorldX = Q(WORLD_FROM_REGION_TILE(me->x, regionX));
+    trampoline->common.qWorldX = qWorldX;
+    qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, regionY));
+    trampoline->common.qWorldY = qWorldY;
 
-    trampoline->shared.unk28 = sub_804DC38(kind, I(qWorldX), I(qWorldY), me);
-    trampoline->shared.kind = kind;
+    trampoline->common.phase = PlatformShared_ComputePhase(kind, I(qWorldX), I(qWorldY), me);
+    trampoline->common.kind = kind;
 
     for (i = 0; (i < 6); i++) {
-        if (GetBit(me->d.uData[4], i))
+        if (BIT_EXTRACT(me->params.rawParams[4], i))
             break;
     }
 
-    trampoline->shared.unk2A = i + 1;
+    trampoline->common.speedMultiplier = i + 1;
 
-    qTop = qWorldY + Q(me->d.sData[1] * TILE_WIDTH);
-    qHalfHeight = Q(me->d.uData[3] * (TILE_WIDTH / 2));
-    qLeft = qWorldX + Q(me->d.sData[0] * TILE_WIDTH);
-    qHalfWidth = Q(me->d.uData[2] * (TILE_WIDTH / 2));
+    qTop = qWorldY + Q(me->params.signedParams[1] * TILE_WIDTH);
+    qHalfHeight = Q(me->params.rawParams[3] * (TILE_WIDTH / 2));
+    qLeft = qWorldX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    qHalfWidth = Q(me->params.rawParams[2] * (TILE_WIDTH / 2));
 
-    trampoline->shared.qHalfHeight = qHalfHeight;
-    trampoline->shared.qHalfWidth = qHalfWidth;
-    trampoline->shared.qMiddleX = qLeft + qHalfWidth;
-    trampoline->shared.qMiddleY = qTop + qHalfHeight;
+    trampoline->common.qExtentY = qHalfHeight;
+    trampoline->common.qExtentX = qHalfWidth;
+    trampoline->common.qCenterX = qLeft + qHalfWidth;
+    trampoline->common.qCenterY = qTop + qHalfHeight;
 
-    s->x = I(trampoline->shared.qWorldX);
-    s->y = I(trampoline->shared.qWorldY);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    s->x = I(trampoline->common.qWorldX);
+    s->y = I(trampoline->common.qWorldY);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprite(s);
+    Trampoline_InitSprite(s);
 }
 
-static bool32 UpdatePlayerSpeed(void)
+static bool32 Trampoline_UpdatePlayerSpeed(void)
 {
-    u8 r1 = UpdatePlayer();
-    Trampoline *trampoline = TASK_DATA(gCurTask);
-    Sprite *s = &trampoline->s;
+    u8 contactMask = Trampoline_UpdatePlayers();
+    TrampolineEntity *trampoline = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &trampoline->s;
     s32 qSpeedAirY;
     u8 i;
 
-    if (r1 & 0x80) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
+    if (contactMask & 0x80) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            // TODO: Is there a reason for not saying GetBit(r1, i)?
-            if (!GetBit(~r1, i)) {
+            // TODO: Is there a reason for not saying BIT_EXTRACT(r1, i)?
+            if (!BIT_EXTRACT(~contactMask, i)) {
                 qSpeedAirY = ABS(p->qSpeedAirY);
 
-                ResolvePlayerSpriteCollision(s, p);
+                PlayerCollision_DetachFromSprite(s, p);
 
-                p->charFlags.unk2C_04 = 1;
-                SetPlayerCallback(p, Player_800BC38);
+                p->identityBits.launchedIntoAir = 1;
+                PlayerState_AssignHandler(p, PlayerGimmick_LaunchFromTrampoline);
 
                 p->qSpeedAirY = qSpeedAirY + (qSpeedAirY >> 3);
 
-                CLAMP_INLINE_NO_ELSE_2(p->qSpeedAirY, MIN_BOUNCE_SPEED, MAX_BOUNCE_SPEED);
+                CLAMP_IN_PLACE_HIGH_THEN_LOW(p->qSpeedAirY, TRAMPOLINE_REBOUND_MIN, TRAMPOLINE_REBOUND_MAX);
 
                 p->qSpeedAirY = -p->qSpeedAirY;
 
-                Player_PlaySong(p, SE_TRAMPOLINE);
+                PlayerSfx_Start(p, SFX_TRAMPOLINE);
             }
         }
 
-        s->anim = ANIM_TRAMPOLINE;
+        s->animId = ANIMATION_TRAMPOLINE;
         s->variant = 1;
-        s->prevAnim = -1;
-        s->prevVariant = -1;
+        s->lastAnimId = -1;
+        s->lastVariantId = -1;
     }
 
     return TRUE;
 }
 
-static u8 UpdatePlayer(void)
+static u8 Trampoline_UpdatePlayers(void)
 {
     u8 result = 0;
-    Trampoline *trampoline = TASK_DATA(gCurTask);
-    Sprite *s = &trampoline->s;
-    s32 qWorldX = trampoline->shared.qWorldX;
-    s32 qWorldY = trampoline->shared.qWorldY;
+    TrampolineEntity *trampoline = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &trampoline->s;
+    s32 qWorldX = trampoline->common.qWorldX;
+    s32 qWorldY = trampoline->common.qWorldY;
     u8 i;
 
-    sub_804DD68(&trampoline->shared);
+    PlatformShared_UpdatePosition(&trampoline->common);
 
     // TODO: Why?
-    qWorldX -= trampoline->shared.qWorldX;
-    qWorldY -= trampoline->shared.qWorldY;
+    qWorldX -= trampoline->common.qWorldX;
+    qWorldY -= trampoline->common.qWorldY;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-        if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
+        if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
             s32 qY;
             p->qWorldX -= qWorldX;
             qY = (p->qWorldY + Q(2));
             p->qWorldY = qY - qWorldY;
 
-            SetBit(result, i);
+            BIT_RAISE(result, i);
         }
 
-        if (!sub_802C0D4(p)) {
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
             s32 qSpeedAirY = p->qSpeedAirY;
-            u32 mask = sub_8020950(s, I(trampoline->shared.qWorldX), I(trampoline->shared.qWorldY), p, 0);
+            u32 mask = Player_CollideSolidSprite(s, I(trampoline->common.qWorldX), I(trampoline->common.qWorldY), p, 0);
 
             if (mask & 0x10000) {
-                if (qSpeedAirY > MIN_BOUNCE_SPEED) {
+                if (qSpeedAirY > TRAMPOLINE_REBOUND_MIN) {
                     result |= 0x80;
                 }
 
                 p->qWorldY += Q((s8)mask);
 
-                SetBit(result, i);
+                BIT_RAISE(result, i);
             }
         }
     }
@@ -164,63 +164,63 @@ static u8 UpdatePlayer(void)
     return result;
 }
 
-static void UpdateAnimation(void)
+static void Trampoline_UpdateAnimation(void)
 {
-    Trampoline *trampoline = TASK_DATA(gCurTask);
-    Sprite *s = &trampoline->s;
-    MapEntity *me = trampoline->shared.base.me;
-    s32 qMiddleX = trampoline->shared.qMiddleX;
-    s32 qMiddleY = trampoline->shared.qMiddleY;
+    TrampolineEntity *trampoline = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &trampoline->s;
+    EntityPlacement *me = trampoline->common.base.placement;
+    s32 qMiddleX = trampoline->common.qCenterX;
+    s32 qMiddleY = trampoline->common.qCenterY;
 
-    s->x = I(trampoline->shared.qWorldX) - gCamera.x;
-    s->y = I(trampoline->shared.qWorldY) - gCamera.y;
+    s->x = I(trampoline->common.qWorldX) - gCameraState.x;
+    s->y = I(trampoline->common.qWorldY) - gCameraState.y;
 
-    if (!sub_802C140(qMiddleX, qMiddleY, s->x, s->y)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, trampoline->shared.base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldOrScreenPtActive(qMiddleX, qMiddleY, s->x, s->y)) {
+        MARK_PLACEMENT_PENDING(me, trampoline->common.base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
-    } else if (UpdateSpriteAnimation(s) == ACMD_RESULT__ENDED) {
+    } else if (SpriteAnim_Step(s) == ANIM_STEP_FINISHED) {
         if (s->variant != 0) {
-            DisplaySprite(s);
-            s->anim = ANIM_TRAMPOLINE;
+            SpriteDraw_Emit(s);
+            s->animId = ANIMATION_TRAMPOLINE;
             s->variant = 0;
-            s->prevAnim = -1;
-            s->prevVariant = -1;
+            s->lastAnimId = -1;
+            s->lastVariantId = -1;
             return;
         }
     }
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 }
 
-void CreateEntity_TrampolineA(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateTrampoline(0, me, regionX, regionY, id); }
+void Trampoline_CreateA(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Trampoline_Create(0, me, regionX, regionY, id); }
 
-void CreateEntity_TrampolineB(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateTrampoline(3, me, regionX, regionY, id); }
+void Trampoline_CreateB(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { Trampoline_Create(3, me, regionX, regionY, id); }
 
-void TaskDestructor_Trampoline(struct Task *t)
+void Trampoline_OnDestroy(struct TaskNode *t)
 {
-    Trampoline *trampoline = TASK_DATA(t);
-    VramFree(trampoline->s.tiles);
+    TrampolineEntity *trampoline = TASK_PAYLOAD(t);
+    VramHeap_Release(trampoline->s.tiles);
 }
 
-void Task_Trampoline(void)
+void Trampoline_TaskMain(void)
 {
-    if (UpdatePlayerSpeed() == TRUE) {
-        UpdateAnimation();
+    if (Trampoline_UpdatePlayerSpeed() == TRUE) {
+        Trampoline_UpdateAnimation();
     }
 }
 
-static void InitSprite(Sprite *s)
+static void Trampoline_InitSprite(SpriteInstance *s)
 {
-    s->tiles = ALLOC_TILES(ANIM_TRAMPOLINE);
-    s->anim = ANIM_TRAMPOLINE;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_TRAMPOLINE);
+    s->animId = ANIMATION_TRAMPOLINE;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }

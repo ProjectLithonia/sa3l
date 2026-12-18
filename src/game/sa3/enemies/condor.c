@@ -5,80 +5,80 @@
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/terrain_collision.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
-    /* 0x07 */ u8 unk7;
-    /* 0x08 */ u16 unk8;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 hasDived;
+    /* 0x07 */ u8 pad07;
+    /* 0x08 */ u16 diveProgress;
     /* 0x0A */ u16 region[2];
     /* 0x0E */ s8 direction;
-    /* 0x0F */ u8 unkF;
-    /* 0x18 */ s32 qUnk10;
-    /* 0x1C */ s32 qUnk14;
-    /* 0x18 */ s32 qUnk18;
-    /* 0x1C */ s32 qUnk1C;
-    /* 0x20 */ Vec2_32 qUnk20;
-    /* 0x28 */ Vec2_32 qPos;
+    /* 0x0F */ u8 pad0F;
+    /* 0x18 */ s32 qDiveTargetX;
+    /* 0x1C */ s32 qDiveTargetY;
+    /* 0x18 */ s32 qDiveStartX;
+    /* 0x1C */ s32 qDiveStartY;
+    /* 0x20 */ PointS32 qSpawnPos;
+    /* 0x28 */ PointS32 qPos;
     /* 0x30 */ s32 qLeft;
     /* 0x34 */ s32 qRight;
-    /* 0x38 */ Sprite s;
-    /* 0x60 */ Hitbox reserved;
-} Condor; /* size: 0x68 */
+    /* 0x38 */ SpriteInstance s;
+    /* 0x60 */ HitboxSlot reserved;
+} CondorBadnik; /* size: 0x68 */
 
 typedef struct {
     /* 0x00 */ u16 region[2];
-    /* 0x04 */ Vec2_32 qPos;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Hitbox reserved;
-} CondorProjectile; /* size: 0x3C */
+    /* 0x04 */ PointS32 qPos;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ HitboxSlot reserved;
+} CondorShot; /* size: 0x3C */
 
-void Task_Condor0(void);
-void Task_CondorProjectileInit(void);
-void TaskDestructor_Condor(struct Task *t);
-static void InitSpriteProjectile(CondorProjectile *proj);
-void Task_8058854(void);
-void Task_Condor2(void);
-void Task_Condor1(void);
-void Task_Condor3(void);
-void sub_8058F2C(Condor *enemy);
-void Task_8059210(void);
-bool32 sub_805928C(Condor *enemy);
-bool32 sub_80592E0(Condor *enemy);
-bool32 sub_805933C(Condor *enemy);
-bool32 sub_8059540(CondorProjectile *proj);
-void sub_80595FC(Condor *enemy);
-AnimCmdResult sub_8059640(Condor *enemy);
-bool32 sub_8059684(Condor *enemy, EnemyUnknownStruc0 *param1);
-bool32 sub_80596B0(Condor *enemy);
-bool32 sub_8058AE0(Condor *enemy);
-void CreateCondorProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY);
-void Task_8059778(void);
-void UpdateProjectilePos(CondorProjectile *proj);
-AnimCmdResult sub_80597B4(CondorProjectile *proj);
-void TaskDestructor_CondorProjectile(struct Task *t);
+void Condor_TaskPatrol(void);
+void CondorProjectile_TaskFall(void);
+void Condor_OnDestroy(struct TaskNode *t);
+static void CondorProjectile_InitSprite(CondorShot *proj);
+void Aotento_TaskDescend(void);
+void Condor_TaskDive(void);
+void Condor_TaskTurnAround(void);
+void Condor_TaskDropOrResume(void);
+void Condor_InitSprite(CondorBadnik *enemy);
+void Condor_TaskRise(void);
+bool32 Condor_StepDive(CondorBadnik *enemy);
+bool32 Condor_StepRise(CondorBadnik *enemy);
+bool32 Condor_FindDiveTarget(CondorBadnik *enemy);
+bool32 CondorProjectile_CheckPlayerCollision(CondorShot *proj);
+void Condor_StepPatrol(CondorBadnik *enemy);
+AnimStepResult Condor_UpdateSprite(CondorBadnik *enemy);
+bool32 Condor_CheckPlayerHit(CondorBadnik *enemy, BadnikHitContext *ctx);
+bool32 Condor_HandleDefeatOrDespawn(CondorBadnik *enemy);
+bool32 Aotento_RiseAndHover(CondorBadnik *enemy);
+void CondorProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY);
+void CondorProjectile_TaskExplode(void);
+void CondorProjectile_UpdatePosition(CondorShot *proj);
+AnimStepResult CondorProjectile_UpdateSprite(CondorShot *proj);
+void CondorProjectile_OnDestroy(struct TaskNode *t);
 
-extern const TileInfo2 gUnknown_080D1E54[6]; // Condor
-// extern const TileInfo2 gUnknown_080D1E84[2] = {{ANIM_CONDOR_PROJ, 0, 16}, {ANIM_CONDOR_PROJ_EXPLOSION, 0, 16}}; // proj
-extern const TileInfo2 gUnknown_080D1E84[2]; // proj
+extern const TileLoadEntryAnimFirst kCondorSprites[6]; // CondorBadnik
+// extern const TileLoadEntryAnimFirst kCondorProjectileSprites[2] = {{ANIMATION_CONDOR_PROJ, 0, 16}, {ANIMATION_CONDOR_PROJ_EXPLOSION, 0, 16}}; // proj
+extern const TileLoadEntryAnimFirst kCondorProjectileSprites[2]; // proj
 
-#define isBetween(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
+#define IN_HALF_OPEN_RANGE(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
 
-void CreateEntity_Condor(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Condor_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Condor0, sizeof(Condor), 0x2100, 0, TaskDestructor_Condor);
-    Condor *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Condor_TaskPatrol, sizeof(CondorBadnik), 0x2100, 0, Condor_OnDestroy);
+    CondorBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
-    enemy->unk6 = 0;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
+    enemy->hasDived = 0;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -88,241 +88,241 @@ void CreateEntity_Condor(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk20.x = qX;
-    enemy->qUnk20.y = qY;
-    enemy->qLeft = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->qRight = enemy->qLeft + Q(me->d.uData[2] * TILE_WIDTH);
-    enemy->unk8 = 0;
+    enemy->qSpawnPos.x = qX;
+    enemy->qSpawnPos.y = qY;
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
+    enemy->diveProgress = 0;
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
+    CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
 
-    sub_8058F2C(enemy);
+    Condor_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_8058F2C(Condor *enemy)
+void Condor_InitSprite(CondorBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_CONDOR);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_CONDOR);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1E54[0].anim;
-    s->variant = gUnknown_080D1E54[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kCondorSprites[0].animId;
+    s->variant = kCondorSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     if (enemy->direction < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_Condor0(void)
+void Condor_TaskPatrol(void)
 {
-    Condor *enemy = TASK_DATA(gCurTask);
+    CondorBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_80595FC(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Condor_StepPatrol(enemy);
     }
 
-    if (sub_80596B0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Condor_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_8059640(enemy);
+    Condor_UpdateSprite(enemy);
 
-    if ((sub_805933C(enemy) == TRUE) && enemy->unk6 == 0) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1E54[2].anim;
-        s->variant = gUnknown_080D1E54[2].variant;
+    if ((Condor_FindDiveTarget(enemy) == TRUE) && enemy->hasDived == 0) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kCondorSprites[2].animId;
+        s->variant = kCondorSprites[2].variant;
 
-        enemy->qUnk18 = enemy->qPos.x;
-        enemy->qUnk1C = enemy->qPos.y;
+        enemy->qDiveStartX = enemy->qPos.x;
+        enemy->qDiveStartY = enemy->qPos.y;
 
-        gCurTask->main = Task_Condor2;
+        gRunningTask->entryFn = Condor_TaskDive;
     } else if ((enemy->qPos.x <= enemy->qLeft) || enemy->qPos.x >= enemy->qRight) {
-        Sprite *s = &enemy->s;
+        SpriteInstance *s = &enemy->s;
 
-        s->anim = gUnknown_080D1E54[1].anim;
-        s->variant = gUnknown_080D1E54[1].variant;
+        s->animId = kCondorSprites[1].animId;
+        s->variant = kCondorSprites[1].variant;
 
-        gCurTask->main = Task_Condor1;
+        gRunningTask->entryFn = Condor_TaskTurnAround;
     }
 }
 
-void Task_Condor2(void)
+void Condor_TaskDive(void)
 {
-    Condor *enemy = TASK_DATA(gCurTask);
+    CondorBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_8059640(enemy);
+    Condor_UpdateSprite(enemy);
 
-    if (sub_80596B0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Condor_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4) && (sub_805928C(enemy) == TRUE)) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1E54[3].anim;
-        s->variant = gUnknown_080D1E54[3].variant;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN) && (Condor_StepDive(enemy) == TRUE)) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kCondorSprites[3].animId;
+        s->variant = kCondorSprites[3].variant;
 
-        enemy->unk6 = 1;
+        enemy->hasDived = 1;
 
-        gCurTask->main = Task_Condor3;
+        gRunningTask->entryFn = Condor_TaskDropOrResume;
     }
 }
 
-void Task_Condor1(void)
+void Condor_TaskTurnAround(void)
 {
-    Condor *enemy = TASK_DATA(gCurTask);
+    CondorBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = sub_8059640(enemy);
+    AnimStepResult acmdRes = Condor_UpdateSprite(enemy);
 
-    if (sub_80596B0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Condor_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1E54[0].anim;
-        s->variant = gUnknown_080D1E54[0].variant;
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kCondorSprites[0].animId;
+        s->variant = kCondorSprites[0].variant;
 
-        if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
-            SPRITE_FLAG_CLEAR(s, X_FLIP);
+        if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
+            FRAME_BIT_LOWER(s, X_FLIP);
         } else {
-            SPRITE_FLAG_SET(s, X_FLIP);
+            FRAME_BIT_RAISE(s, X_FLIP);
         }
 
-        enemy->unk6 = 0;
-        gCurTask->main = Task_Condor0;
+        enemy->hasDived = 0;
+        gRunningTask->entryFn = Condor_TaskPatrol;
     }
 }
 
-void Task_Condor3(void)
+void Condor_TaskDropOrResume(void)
 {
-    Condor *enemy = TASK_DATA(gCurTask);
+    CondorBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = sub_8059640(enemy);
+    AnimStepResult acmdRes = Condor_UpdateSprite(enemy);
 
-    if (sub_80596B0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Condor_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        if (enemy->qPos.y > enemy->qUnk20.y) {
-            Sprite *s = &enemy->s;
-            s->anim = gUnknown_080D1E54[4].anim;
-            s->variant = gUnknown_080D1E54[4].variant;
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        if (enemy->qPos.y > enemy->qSpawnPos.y) {
+            SpriteInstance *s = &enemy->s;
+            s->animId = kCondorSprites[4].animId;
+            s->variant = kCondorSprites[4].variant;
 
-            CreateCondorProjectile(enemy->qPos.x, enemy->qPos.y, enemy->region[0], enemy->region[1]);
+            CondorProjectile_Create(enemy->qPos.x, enemy->qPos.y, enemy->region[0], enemy->region[1]);
 
             if (enemy->qPos.x < enemy->qLeft) {
-                enemy->qUnk18 = enemy->qLeft;
+                enemy->qDiveStartX = enemy->qLeft;
             } else if (enemy->qPos.x > enemy->qRight) {
-                enemy->qUnk18 = enemy->qRight;
+                enemy->qDiveStartX = enemy->qRight;
             } else {
-                enemy->qUnk18 = enemy->qUnk10 - Q(enemy->region[0] << 8);
+                enemy->qDiveStartX = enemy->qDiveTargetX - Q(enemy->region[0] << 8);
             }
 
-            gCurTask->main = Task_8059210;
+            gRunningTask->entryFn = Condor_TaskRise;
         } else {
-            Sprite *s = &enemy->s;
-            s->anim = gUnknown_080D1E54[0].anim;
-            s->variant = gUnknown_080D1E54[0].variant;
-            gCurTask->main = Task_Condor0;
+            SpriteInstance *s = &enemy->s;
+            s->animId = kCondorSprites[0].animId;
+            s->variant = kCondorSprites[0].variant;
+            gRunningTask->entryFn = Condor_TaskPatrol;
         }
     }
 }
 
-void Task_8059210(void)
+void Condor_TaskRise(void)
 {
-    Condor *enemy = TASK_DATA(gCurTask);
+    CondorBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    if (sub_80596B0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Condor_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4) && (sub_80592E0(enemy) == TRUE)) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1E54[5].anim;
-        s->variant = gUnknown_080D1E54[5].variant;
-        sub_8059640(enemy);
-        gCurTask->main = Task_Condor3;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN) && (Condor_StepRise(enemy) == TRUE)) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kCondorSprites[5].animId;
+        s->variant = kCondorSprites[5].variant;
+        Condor_UpdateSprite(enemy);
+        gRunningTask->entryFn = Condor_TaskDropOrResume;
     } else {
-        sub_8059640(enemy);
+        Condor_UpdateSprite(enemy);
     }
 }
 
-bool32 sub_805928C(Condor *enemy)
+bool32 Condor_StepDive(CondorBadnik *enemy)
 {
-    s32 arr[4];
-    u32 r1, r4;
+    s32 endpoints[4];
+    u32 unusedA, unusedB;
 
-    arr[0] = enemy->qUnk18;
-    arr[1] = enemy->qUnk1C;
-    arr[2] = enemy->qUnk10 - Q(enemy->region[0] << 8);
-    arr[3] = enemy->qUnk14 - Q(enemy->region[1] << 8);
+    endpoints[0] = enemy->qDiveStartX;
+    endpoints[1] = enemy->qDiveStartY;
+    endpoints[2] = enemy->qDiveTargetX - Q(enemy->region[0] << 8);
+    endpoints[3] = enemy->qDiveTargetY - Q(enemy->region[1] << 8);
 
-    enemy->qPos.y = arr[1] + (((arr[3] - arr[1]) >> 6) * (enemy->unk8 >> 6));
-    enemy->qPos.x = arr[0] + (((arr[2] - arr[0]) >> 6) * (enemy->unk8 >> 6));
+    enemy->qPos.y = endpoints[1] + (((endpoints[3] - endpoints[1]) >> 6) * (enemy->diveProgress >> 6));
+    enemy->qPos.x = endpoints[0] + (((endpoints[2] - endpoints[0]) >> 6) * (enemy->diveProgress >> 6));
 
-    enemy->unk8 += 0x80;
+    enemy->diveProgress += 0x80;
 
-    if (enemy->unk8 >> 6 >= 64) {
+    if (enemy->diveProgress >> 6 >= 64) {
         return TRUE;
     } else {
         return FALSE;
     }
 }
 
-bool32 sub_80592E0(Condor *enemy)
+bool32 Condor_StepRise(CondorBadnik *enemy)
 {
-    s32 arr[4];
-    u32 r1, r4;
+    s32 endpoints[4];
+    u32 unusedA, unusedB;
 
-    arr[0] = enemy->qUnk18;
-    arr[1] = enemy->qUnk1C;
-    arr[2] = enemy->qUnk10 - Q(enemy->region[0] << 8);
-    arr[3] = enemy->qUnk14 - Q(enemy->region[1] << 8);
+    endpoints[0] = enemy->qDiveStartX;
+    endpoints[1] = enemy->qDiveStartY;
+    endpoints[2] = enemy->qDiveTargetX - Q(enemy->region[0] << 8);
+    endpoints[3] = enemy->qDiveTargetY - Q(enemy->region[1] << 8);
 
-    enemy->qPos.y = arr[1] + (((arr[3] - arr[1]) >> 6) * (enemy->unk8 >> 6));
-    enemy->qPos.x = arr[0] + (((arr[2] - arr[0]) >> 6) * (enemy->unk8 >> 6));
+    enemy->qPos.y = endpoints[1] + (((endpoints[3] - endpoints[1]) >> 6) * (enemy->diveProgress >> 6));
+    enemy->qPos.x = endpoints[0] + (((endpoints[2] - endpoints[0]) >> 6) * (enemy->diveProgress >> 6));
 
-    enemy->unk8 -= 0x80;
+    enemy->diveProgress -= 0x80;
 
-    if (enemy->unk8 >> 6 >= 64) {
-        enemy->unk8 = 0;
+    if (enemy->diveProgress >> 6 >= 64) {
+        enemy->diveProgress = 0;
         return TRUE;
     } else {
         return FALSE;
     }
 }
 
-bool32 sub_805933C(Condor *enemy)
+bool32 Condor_FindDiveTarget(CondorBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
-    Player *p;
+    SpriteInstance *s = &enemy->s;
+    PlayerActor *p;
     s32 worldX;
     s32 worldY;
     s32 dir;
@@ -330,23 +330,23 @@ bool32 sub_805933C(Condor *enemy)
 
     worldX = I(enemy->qPos.x);
     worldY = I(enemy->qPos.y);
-    worldX = (TO_WORLD_POS_RAW(worldX, enemy->region[0]));
-    worldY = (TO_WORLD_POS_RAW(worldY, enemy->region[1]));
+    worldX = (WORLD_FROM_REGION_PX(worldX, enemy->region[0]));
+    worldY = (WORLD_FROM_REGION_PX(worldY, enemy->region[1]));
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = EUC_GetPlayer(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = Badnik_GetPlayer(i);
         if (p == NULL)
             break;
 
-        dir = (u16)sa2__sub_8004418(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
+        dir = (u16)Sprite_CalcVectorAngle(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
 
-        if ((((u16)(dir - 1) <= 254) && (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))
-            || ((((u16)(dir + (-Q(1) - 1)) <= 254)) && !(s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))) {
+        if ((((u16)(dir - 1) <= 254) && (s->frameFlags & FRAME_BIT_MASK_X_FLIP))
+            || ((((u16)(dir + (-Q(1) - 1)) <= 254)) && !(s->frameFlags & FRAME_BIT_MASK_X_FLIP))) {
             if (ABS(worldX - I(p->qWorldX)) < 100) {
                 s32 wy26 = worldY + 26;
                 if ((ABS(wy26 - I(p->qWorldY)) < 100) && (worldY < I(p->qWorldY) - 26)) {
-                    enemy->qUnk10 = p->qWorldX;
-                    enemy->qUnk14 = p->qWorldY - Q(26);
+                    enemy->qDiveTargetX = p->qWorldX;
+                    enemy->qDiveTargetY = p->qWorldY - Q(26);
                     return TRUE;
                 }
             }
@@ -356,89 +356,89 @@ bool32 sub_805933C(Condor *enemy)
     return FALSE;
 }
 
-static void InitSpriteProjectile(CondorProjectile *proj)
+static void CondorProjectile_InitSprite(CondorShot *proj)
 {
-    void *tiles = ALLOC_TILES(ANIM_CONDOR_PROJ_EXPLOSION);
-    Sprite *s = &proj->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_CONDOR_PROJ_EXPLOSION);
+    SpriteInstance *s = &proj->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1E84[0].anim;
-    s->variant = gUnknown_080D1E84[0].variant;
-    s->prevVariant = -1;
-    s->x = I(proj->qPos.x) - gCamera.x;
-    s->y = I(proj->qPos.y) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(19);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->animId = kCondorProjectileSprites[0].animId;
+    s->variant = kCondorProjectileSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = I(proj->qPos.x) - gCameraState.x;
+    s->y = I(proj->qPos.y) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_CondorProjectileInit(void)
+void CondorProjectile_TaskFall(void)
 {
-    CondorProjectile *proj = TASK_DATA(gCurTask);
-    bool32 r5 = FALSE;
+    CondorShot *proj = TASK_PAYLOAD(gRunningTask);
+    bool32 shouldExplode = FALSE;
     s32 worldX, worldY;
     s32 res;
 
-    UpdateProjectilePos(proj);
+    CondorProjectile_UpdatePosition(proj);
 
-    sub_80597B4(proj);
+    CondorProjectile_UpdateSprite(proj);
 
-    if (sub_8059540(proj) == TRUE) {
-        r5 = TRUE;
+    if (CondorProjectile_CheckPlayerCollision(proj) == TRUE) {
+        shouldExplode = TRUE;
     }
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region[1]);
 
-    res = sa2__sub_801F07C(worldY, worldX, 1, +8, 0, sa2__sub_801EE64);
+    res = Terrain_MeasureTileDistanceAngle(worldY, worldX, 1, +8, 0, Terrain_ProbeTileAngleAlongY);
 
     if (res < 0) {
-        r5 = TRUE;
+        shouldExplode = TRUE;
     }
 
-    if (r5 == TRUE) {
-        Sprite *s = &proj->s;
+    if (shouldExplode == TRUE) {
+        SpriteInstance *s = &proj->s;
 
-        s->anim = gUnknown_080D1E84[1].anim;
-        s->variant = gUnknown_080D1E84[1].variant;
-        s->frameFlags = SPRITE_FLAG(PRIORITY, 0);
+        s->animId = kCondorProjectileSprites[1].animId;
+        s->variant = kCondorProjectileSprites[1].variant;
+        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 0);
 
-        gCurTask->main = Task_8059778;
+        gRunningTask->entryFn = CondorProjectile_TaskExplode;
     }
 }
 
-bool32 sub_8059540(CondorProjectile *proj)
+bool32 CondorProjectile_CheckPlayerCollision(CondorShot *proj)
 {
-    Sprite *s;
+    SpriteInstance *s;
     s32 worldX, worldY;
     u8 i;
 
-    Player *p = NULL;
+    PlayerActor *p = NULL;
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region[1]);
 
     s = &proj->s;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if ((!sub_802C080(p)) && (p->charFlags.someIndex == 1 || p->charFlags.someIndex == 2 || p->charFlags.someIndex == 4)
-            && sub_8020700(s, worldX, worldY, 1, p, 0)) {
-            if (p->framesInvincible == 0) {
-                sub_8020CE0(s, worldX, worldY, 1, p);
+        if ((!EntitiesManager_IsPlayerOutOfLocalPlay(p)) && (p->identityBits.inputSource == 1 || p->identityBits.inputSource == 2 || p->identityBits.inputSource == 4)
+            && Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0)) {
+            if (p->starPowerFrames == 0) {
+                Player_HurtOnSpriteHitbox(s, worldX, worldY, 1, p);
             }
 
             return TRUE;
@@ -448,11 +448,11 @@ bool32 sub_8059540(CondorProjectile *proj)
     return FALSE;
 }
 
-void sub_80595FC(Condor *enemy)
+void Condor_StepPatrol(CondorBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
+    SpriteInstance *s = &enemy->s;
 
-    if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+    if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
         if (enemy->qPos.x <= enemy->qRight) {
             enemy->qPos.x += Q(1);
 
@@ -471,106 +471,106 @@ void sub_80595FC(Condor *enemy)
     }
 }
 
-AnimCmdResult sub_8059640(Condor *enemy)
+AnimStepResult Condor_UpdateSprite(CondorBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_8059684(Condor *enemy, EnemyUnknownStruc0 *param1)
+bool32 Condor_CheckPlayerHit(CondorBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_80596B0(Condor *enemy)
+bool32 Condor_HandleDefeatOrDespawn(CondorBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_8059684(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnk20.x;
-    unk.posY = enemy->qUnk20.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Condor_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qSpawnPos.x;
+    ctx.posY = enemy->qSpawnPos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Condor(struct Task *t)
+void Condor_OnDestroy(struct TaskNode *t)
 {
-    Condor *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    CondorBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }
 
-void CreateCondorProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY)
+void CondorProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY)
 {
-    struct Task *t = TaskCreate(Task_CondorProjectileInit, sizeof(CondorProjectile), 0x4040, 0, TaskDestructor_CondorProjectile);
-    CondorProjectile *proj = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(CondorProjectile_TaskFall, sizeof(CondorShot), 0x4040, 0, CondorProjectile_OnDestroy);
+    CondorShot *proj = TASK_PAYLOAD(t);
 
     proj->qPos.x = qPosX;
     proj->qPos.y = qPosY;
     proj->region[0] = regionX;
     proj->region[1] = regionY;
 
-    CpuFill16(0, &proj->reserved.b, sizeof(proj->reserved.b));
+    CpuFill16(0, &proj->reserved.bounds, sizeof(proj->reserved.bounds));
 
-    InitSpriteProjectile(proj);
+    CondorProjectile_InitSprite(proj);
 }
 
-void Task_8059778(void)
+void CondorProjectile_TaskExplode(void)
 {
-    CondorProjectile *proj = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes = sub_80597B4(proj);
+    CondorShot *proj = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes = CondorProjectile_UpdateSprite(proj);
 
-    sub_8059540(proj);
+    CondorProjectile_CheckPlayerCollision(proj);
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        TaskDestroy(gCurTask);
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 }
 
-void UpdateProjectilePos(CondorProjectile *proj) { proj->qPos.y += Q(2); }
+void CondorProjectile_UpdatePosition(CondorShot *proj) { proj->qPos.y += Q(2); }
 
-AnimCmdResult sub_80597B4(CondorProjectile *proj)
+AnimStepResult CondorProjectile_UpdateSprite(CondorShot *proj)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &proj->s;
-    s->x = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region[1]) - gCamera.y;
+    SpriteInstance *s = &proj->s;
+    s->x = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-void TaskDestructor_CondorProjectile(struct Task *t)
+void CondorProjectile_OnDestroy(struct TaskNode *t)
 {
-    CondorProjectile *proj = TASK_DATA(t);
-    VramFree(proj->s.tiles);
+    CondorShot *proj = TASK_PAYLOAD(t);
+    VramHeap_Release(proj->s.tiles);
 }

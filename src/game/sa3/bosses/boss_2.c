@@ -2,10 +2,10 @@
 #include "core.h"
 #include "trig.h"
 #include "malloc_vram.h"
-#include "multi_sio_stuff.h"
+#include "mp_link_sync.h"
 #include "lib/m4a/m4a.h"
 #include "game/save.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/shared/stage/screen_shake.h"
 #include "game/sa3/bosses/gemerl.h"
 #include "game/sa3/bosses/eggman_escape.h"
@@ -20,443 +20,443 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x0C */ s32 unk0;
-    /* 0x0C */ s32 unk4;
-    /* 0x0C */ s32 unk8;
-    /* 0x0C */ s32 unkC;
+    /* 0x0C */ s32 qPosX;
+    /* 0x0C */ s32 qPosY;
+    /* 0x0C */ s32 reserved8;
+    /* 0x0C */ s32 reservedC;
     /* 0x10 */ u8 *bossPhase;
-    /* 0x14 */ u8 unk14;
-    /* 0x15 */ s8 unk15;
-    /* 0x16 */ s8 unk16;
-    /* 0x17 */ u8 unk17;
-    /* 0x18 */ s8 unk18;
-    /* 0x19 */ s8 unk19;
-    /* 0x1A */ s8 unk1A;
-    /* 0x1B */ s8 unk1B;
-    /* 0x1C */ s8 unk1C;
+    /* 0x14 */ u8 hitSpinTimer;
+    /* 0x15 */ s8 hitPlayerIndex;
+    /* 0x16 */ s8 explosionStatus;
+    /* 0x17 */ u8 explosionStep;
+    /* 0x18 */ s8 explosionTimer;
+    /* 0x19 */ s8 explosionCount;
+    /* 0x1A */ s8 reserved1A;
+    /* 0x1B */ s8 entranceWallState;
+    /* 0x1C */ s8 exitWallState;
     /* 0x1D */ u8 lives;
-    /* 0x1E */ u8 unk1E;
-    /* 0x1F */ u8 unk1F;
-    /* 0x20 */ u8 unk20;
-    /* 0x21 */ u8 unk21;
-    /* 0x22 */ u8 unk22;
-    /* 0x23 */ s8 unk23;
-    /* 0x24 */ s8 unk24;
-    /* 0x25 */ u8 unk25;
-    /* 0x26 */ s8 unk26;
-    /* 0x27 */ s8 unk27;
-    /* 0x28 */ s16 unk28;
-    /* 0x2A */ u16 unk2A;
-    /* 0x2C */ u16 unk2C;
-    /* 0x2E */ u16 unk2E;
-    /* 0x30 */ u16 unk30;
-    /* 0x34 */ u8 *vram34;
-    /* 0x38 */ s32 unk38;
-    /* 0x3C */ s32 unk3C;
-    /* 0x40 */ s32 unk40;
-    /* 0x44 */ s32 unk44;
-    /* 0x48 */ Vec2_32 unk48;
-    /* 0x50 */ Player *player;
-    /* 0x54 */ Player *partner;
-    /* 0x58 */ MapEntity me;
-    /* 0x60 */ SpriteTransform tf;
-    /* 0x6C */ Sprite sprBody;
-    /* 0x94 */ Sprite2 sprEggman;
-    /* 0xC4 */ Sprite sprExplosion;
-    /* 0xEC */ u8 fillerEC[0x10];
-    /* 0xC4 */ Sprite sprFC;
-} EggWheeler; /* 0x124 */
+    /* 0x1E */ u8 surfaceAngle;
+    /* 0x1F */ u8 probeAngle;
+    /* 0x20 */ u8 contactSide;
+    /* 0x21 */ u8 touchDamageSuppressed;
+    /* 0x22 */ u8 buttonMapX;
+    /* 0x23 */ s8 invincibilityTimer;
+    /* 0x24 */ s8 rollDirection;
+    /* 0x25 */ u8 remoteHitPending;
+    /* 0x26 */ s8 hitSideX;
+    /* 0x27 */ s8 hitSideY;
+    /* 0x28 */ s16 reserved28;
+    /* 0x2A */ u16 bounceCount;
+    /* 0x2C */ u16 qSpinAngle;
+    /* 0x2E */ u16 phaseTimer;
+    /* 0x30 */ u16 redirectTimer;
+    /* 0x34 */ u8 *tilePool;
+    /* 0x38 */ s32 qVelX;
+    /* 0x3C */ s32 qVelY;
+    /* 0x40 */ s32 qDriftX;
+    /* 0x44 */ s32 qDriftY;
+    /* 0x48 */ PointS32 qScreenPos;
+    /* 0x50 */ PlayerActor *player;
+    /* 0x54 */ PlayerActor *partner;
+    /* 0x58 */ EntityPlacement spawnEntity;
+    /* 0x60 */ SpriteAffineParams tf;
+    /* 0x6C */ SpriteInstance sprBody;
+    /* 0x94 */ SpriteInstanceHb2 sprEggman;
+    /* 0xC4 */ SpriteInstance sprBlast;
+    /* 0xEC */ u8 padEC[0x10];
+    /* 0xC4 */ SpriteInstance sprHitProbe;
+} Boss2Wheeler; /* 0x124 */
 
 typedef struct {
-    /* 0x00 */ s32 unk0;
-    /* 0x04 */ s32 unk4;
-    /* 0x08 */ u8 unk8;
+    /* 0x00 */ s32 reserved0;
+    /* 0x04 */ s32 reserved4;
+    /* 0x08 */ u8 reserved8;
     /* 0x09 */ u8 playerIndex;
-    /* 0x0A */ u8 unkA;
-    /* 0x0B */ u8 unkB;
-    /* 0x0C */ u16 unkC;
-    /* 0x0E */ u16 unkE;
-    /* 0x10 */ s32 unk10;
-    /* 0x10 */ s32 unk14;
-    /* 0x10 */ s32 unk18;
-    /* 0x1C */ Sprite *s;
-    /* 0x20 */ u8 unk20[8];
-} Strc_806CAA4;
+    /* 0x0A */ u8 hitSideX;
+    /* 0x0B */ u8 hitSideY;
+    /* 0x0C */ u16 offsetX;
+    /* 0x0E */ u16 offsetY;
+    /* 0x10 */ s32 qWorldX;
+    /* 0x10 */ s32 qWorldY;
+    /* 0x10 */ s32 pad18;
+    /* 0x1C */ SpriteInstance *s;
+    /* 0x20 */ u8 pad20[8];
+} Boss2HitContext;
 
 typedef struct {
     /* 0x00 */ u8 *data;
     /* 0x04 */ s32 dx;
-    /* 0x08 */ s32 unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ Sprite2 s;
-} Boss2Entrance;
+    /* 0x08 */ s32 qOffsetX;
+    /* 0x0C */ s32 qOffsetY;
+    /* 0x10 */ SpriteInstanceHb2 s;
+} Boss2EntranceWall;
 
 typedef struct {
     /* 0x00 */ u8 *data;
     /* 0x04 */ s32 dx;
-    /* 0x08 */ s32 unk8;
-    /* 0x0C */ s32 unkC;
-    /* 0x10 */ Sprite2 s;
-} Boss2Exit;
+    /* 0x08 */ s32 qOffsetX;
+    /* 0x0C */ s32 qOffsetY;
+    /* 0x10 */ SpriteInstanceHb2 s;
+} Boss2ExitWall;
 
-void Task_Boss2Entrance(void);
-void TaskDestructor_Boss2Entrance(struct Task *t);
+void Boss2Entrance_TaskSlideWall(void);
+void Boss2Entrance_OnDestroy(struct TaskNode *t);
 
-void Task_Boss2Init(void);
-void Boss2_TransitionToIntro(void);
-void Task_806AC7C(void);
-void Task_806AD04(void);
-void Task_806ADDC(void);
-void Task_806AEDC(void);
-void Task_CreatePlatformButton(void);
-void TaskDestructor_Boss2(struct Task *t);
-void Task_Boss2ExitInit(void);
-void TaskDestructor_Boss2Exit(struct Task *);
-void sub_806AA40(EggWheeler *boss);
-void sub_806AAA4(EggWheeler *boss);
-u8 sub_806B094(EggWheeler *boss);
-bool32 sub_806B844(EggWheeler *boss);
-AnimCmdResult sub_806BC50(EggWheeler *boss);
-void sub_806BE5C(void);
-void sub_806C12C(void);
-void sub_806C1C8(void);
-void sub_806CA28(EggWheeler *boss);
-void sub_806CCB0(Player *);
-void sub_806CEE8(EggWheeler *boss);
-void sub_806D01C(EggWheeler *boss);
-void sub_806D07C(EggWheeler *boss);
-void CreateBoss2Entrance(u8 *out, u8 *vram);
-s32 sub_806B6C8(EggWheeler *boss);
-void CreateBoss2Exit(u8 *out, u8 *vram);
-void sub_806B144(EggWheeler *boss, Vec2_32 *vec);
-void sub_806B23C(EggWheeler *boss, Vec2_32 *vec);
-void sub_806B2F4(EggWheeler *boss, Vec2_32 *vec);
-u8 sub_806B3A4(EggWheeler *boss, Vec2_32 *vec);
-void sub_806B484(EggWheeler *boss);
-void sub_806B5A8(EggWheeler *boss);
-void sub_806B788(void);
-s32 sub_806CAA4(Strc_806CAA4 *); /* extern */
-void sub_806CEB8(); /* extern */
-void sub_8004D68(s32, s32);
-void sub_806C004(void);
-void sub_806C06C(Boss2Exit *strc);
-bool32 sub_806D17C(Boss2Exit *exit);
-bool32 sub_806CFD4(EggWheeler *boss);
-void sub_806C2F8(void);
-void sub_806C370(void);
+void Boss2_TaskAwaitRegroup(void);
+void Boss2_TaskAwaitArenaEntry(void);
+void Boss2_TaskSealArena(void);
+void Boss2_TaskRollIntoPlace(void);
+void Boss2_TaskIntroPause(void);
+void Boss2_TaskFight(void);
+void Boss2_TaskSpawnButtonEntity(void);
+void Boss2_OnDestroy(struct TaskNode *t);
+void Boss2Exit_TaskSlideWall(void);
+void Boss2Exit_OnDestroy(struct TaskNode *);
+void Boss2_ResetMotion(Boss2Wheeler *boss);
+void Boss2_InitSprites(Boss2Wheeler *boss);
+u8 Boss2_ProbeSurface(Boss2Wheeler *boss);
+bool32 Boss2_HandleDamage(Boss2Wheeler *boss);
+AnimStepResult Boss2_UpdateEggmanSprite(Boss2Wheeler *boss);
+void Boss2Entrance_TaskFollowCamera(void);
+void Boss2_TaskCoopClientDefeated(void);
+void Boss2_TaskDefeatedRiseUp(void);
+void Boss2_BeginDefeat(Boss2Wheeler *boss);
+void Boss2_BouncePlayerOff(PlayerActor *);
+void Boss2_UpdateSpin(Boss2Wheeler *boss);
+void Boss2_PickRandomDirection(Boss2Wheeler *boss);
+void Boss2_UpdateBodyBg(Boss2Wheeler *boss);
+void Boss2Entrance_Create(u8 *out, u8 *vram);
+s32 Boss2_CheckPlayerAttack(Boss2Wheeler *boss);
+void Boss2Exit_Create(u8 *out, u8 *vram);
+void Boss2_ResolveRightWallContact(Boss2Wheeler *boss, PointS32 *vec);
+void Boss2_ResolveCeilingContact(Boss2Wheeler *boss, PointS32 *vec);
+void Boss2_ResolveLeftWallContact(Boss2Wheeler *boss, PointS32 *vec);
+u8 Boss2_ResolveFloorContact(Boss2Wheeler *boss, PointS32 *vec);
+void Boss2_SpinBackward(Boss2Wheeler *boss);
+void Boss2_SpinForward(Boss2Wheeler *boss);
+void Boss2_TaskReleasePlayers(void);
+s32 Boss2_ResolvePlayerContacts(Boss2HitContext *); /* extern */
+void Boss2_TaskFinish(); /* extern */
+void Player_OfferEnemyTarget(s32, s32);
+void Boss2Exit_TaskRise(void);
+void Boss2Exit_PushPlayersOut(Boss2ExitWall *strc);
+bool32 Boss2Exit_RaiseWall(Boss2ExitWall *exit);
+bool32 Boss2_StepRiseOffscreen(Boss2Wheeler *boss);
+void Boss2_TaskDefeatedExplode(void);
+void Boss2_TaskDefeatedBounce(void);
 
-void sub_806C4F8(void);
-void sub_806C5D4(EggWheeler *boss);
-void sub_806C7B0(void);
-void sub_806C970(void);
-void sub_806C9C4(EggWheeler *boss);
-void sub_806CE74(void);
-bool32 sub_806C6FC(EggWheeler *boss);
-void sub_806C8BC(void);
-bool8 sub_807A074(void);
-bool32 sub_806CF70(EggWheeler *boss);
+void Boss2_TaskDefeatedFall(void);
+void Boss2_BounceOffScreenEdges(Boss2Wheeler *boss);
+void Boss2_TaskDefeatedLand(void);
+void Boss2_TaskDefeatedEnd(void);
+void Boss2_StepExplosionSequence(Boss2Wheeler *boss);
+void Boss2_TaskWaitPhaseStart(void);
+bool32 Boss2_StepBounceFall(Boss2Wheeler *boss);
+void Boss2_TaskFinalExplosion(void);
+bool8 BossCommon_PollCoopRegroup(void);
+bool32 Boss2_StepFall(Boss2Wheeler *boss);
 
-extern const u8 gUnknown_080D57C0[];
-extern const u8 gUnknown_080D57C5[];
-extern void sub_80781C0(Vec2_32 *, s8 *);
-extern void sub_8078920(Sprite *s, Vec2_32 *vec, s8 *param2);
-extern void sub_80789EC(Sprite *, Vec2_32 *vec, s8 *);
-extern void sub_8078E34(s32 *, VoidFn);
-extern bool8 sub_8079FFC(void);
-extern void EnablePlayerMovement(void);
-extern void sub_807A4A8(void);
-extern const TileInfo2 gUnknown_080D5780[8];
-extern void sub_80BE46C(Sprite *);
+extern const u8 kBoss2BounceSpeeds[];
+extern const u8 kBoss2ExplosionDelays[];
+extern void Boss7Wreck_Create(PointS32 *, s8 *);
+extern void Boss7Plume_Create(SpriteInstance *s, PointS32 *vec, s8 *param2);
+extern void Boss7Radial_Create(SpriteInstance *, PointS32 *vec, s8 *);
+extern void EggmanEscape_Create(s32 *, NoArgCallback);
+extern bool8 BossCommon_BeginCoopRegroup(void);
+extern void BossCommon_ReleasePlayers(void);
+extern void BossCommon_ResetCoopSync(void);
+extern const TileLoadEntryAnimFirst kBoss2SpriteAnims[8];
+extern void BgLayer_QueueSprite(SpriteInstance *);
 
 typedef struct {
-    s32 unk0;
-    s32 unk4;
-    s32 unk8;
-    s32 unkC;
-} Unknown;
+    s32 pad00;
+    s32 pad04;
+    s32 pad08;
+    s32 pad0C;
+} Boss2UnusedQuad;
 
-static inline void sa2__sub_8003EE4_inline(u16 p0, s16 p3, s16 p4, s16 p5, s16 p6)
+static inline void Boss2_SetBgRotationInline(u16 p0, s16 p3, s16 p4, s16 p5, s16 p6)
 {
-    sa2__sub_8003EE4(p0, 0x100, 0x100, p3, p4, p5, p6, gBgAffineRegs);
+    BgLayer_ComputeAffineReg(p0, 0x100, 0x100, p3, p4, p5, p6, gBgAffineParams);
 }
 
-static inline void sub_806D07C_inline(EggWheeler *boss)
+static inline void Boss2_UpdateBodyBgInline(Boss2Wheeler *boss)
 {
-    Sprite *s;
-    Vec2_32 pos;
+    SpriteInstance *s;
+    PointS32 pos;
     u16 angle;
 
-    pos.x = I(boss->unk0) - gCamera.x;
-    pos.y = I(boss->unk4) - gCamera.y;
-    boss->unk48.x = pos.x * 0x100;
-    boss->unk48.y = pos.y * 0x100;
-    angle = boss->unk2C >> 4;
-    SA2_LABEL(sub_8003EE4)(angle, 0x100, 0x100, 0x28, 0x28, pos.x, pos.y, gBgAffineRegs);
-    s = (Sprite *)&boss->sprBody;
+    pos.x = I(boss->qPosX) - gCameraState.x;
+    pos.y = I(boss->qPosY) - gCameraState.y;
+    boss->qScreenPos.x = pos.x * 0x100;
+    boss->qScreenPos.y = pos.y * 0x100;
+    angle = boss->qSpinAngle >> 4;
+    BgLayer_ComputeAffineReg(angle, 0x100, 0x100, 0x28, 0x28, pos.x, pos.y, gBgAffineParams);
+    s = (SpriteInstance *)&boss->sprBody;
     s->x = 40;
     s->y = 40;
-    UpdateSpriteAnimation_BG(s);
-    sub_80BE46C(s);
+    BgAnim_StepSprite(s);
+    BgLayer_QueueSprite(s);
 }
 
 // Officially called: "Egg Ball No. 2"
-Task *CreateEggWheeler(u8 *bossPhase, s32 worldX, s32 worldY)
+TaskNode *Boss2_Create(u8 *bossPhase, s32 worldX, s32 worldY)
 {
-    s32 sp4;
-    Task *t = TaskCreate(Task_Boss2Init, sizeof(EggWheeler), 0x2100U, 0U, TaskDestructor_Boss2);
-    EggWheeler *boss = TASK_DATA(t);
-    gStageData.taskBoss = t;
-    boss->unk28 = 0;
-    boss->unk8 = worldX << 8;
-    boss->unkC = worldY << 8;
+    s32 unusedSlot;
+    TaskNode *t = Tasks_Spawn(Boss2_TaskAwaitRegroup, sizeof(Boss2Wheeler), 0x2100U, 0U, Boss2_OnDestroy);
+    Boss2Wheeler *boss = TASK_PAYLOAD(t);
+    gStageData.bossTask = t;
+    boss->reserved28 = 0;
+    boss->reserved8 = worldX << 8;
+    boss->reservedC = worldY << 8;
     boss->bossPhase = bossPhase;
-    boss->unk14 = 0;
-    boss->unk17 = 0;
-    boss->unk16 = 0;
-    boss->unk2A = 0;
-    boss->unk15 = 0;
-    boss->unk26 = 0;
-    boss->unk27 = 0;
-    boss->unk0 = 0x5DA00;
-    boss->unk4 = 0xDC00;
-    boss->unk48.x = Q(DISPLAY_CENTER_X);
-    boss->unk48.y = Q(DISPLAY_CENTER_Y);
+    boss->hitSpinTimer = 0;
+    boss->explosionStep = 0;
+    boss->explosionStatus = 0;
+    boss->bounceCount = 0;
+    boss->hitPlayerIndex = 0;
+    boss->hitSideX = 0;
+    boss->hitSideY = 0;
+    boss->qPosX = 0x5DA00;
+    boss->qPosY = 0xDC00;
+    boss->qScreenPos.x = Q(DISPLAY_CENTER_X);
+    boss->qScreenPos.y = Q(DISPLAY_CENTER_Y);
 
-    if (gStageData.difficulty == DIFFICULTY_NORMAL) {
+    if (gStageData.difficulty == DIFFICULTY_LEVEL_STANDARD) {
         boss->lives = 8;
     } else {
         boss->lives = 6;
     }
 
-    boss->unk24 = 1;
-    boss->unk20 = 3;
-    boss->unk2C = 0x17C0;
-    boss->unk25 = 0;
-    boss->player = &gPlayers[PLAYER_1];
-    boss->partner = &gPlayers[PLAYER_2];
-    sub_806AA40(boss);
-    gDispCnt |= DISPCNT_BG2_ON;
+    boss->rollDirection = 1;
+    boss->contactSide = 3;
+    boss->qSpinAngle = 0x17C0;
+    boss->remoteHitPending = 0;
+    boss->player = &gPlayers[PLAYER_SLOT_A];
+    boss->partner = &gPlayers[PLAYER_SLOT_B];
+    Boss2_ResetMotion(boss);
+    gDisplayControl |= DISPCNT_BG2_ON;
     DmaFill32(3, 0, BG_CHAR_ADDR_FROM_BGCNT(2), 2 * TILE_SIZE_4BPP);
-    sub_806AAA4(boss);
+    Boss2_InitSprites(boss);
 
-    gPseudoRandom = gFrameCount;
-    SetFixedRandomIfTimeAttackMode();
+    gRngState = gFrameCounter;
+    BossCommon_SeedCoopRandom();
 
     return t;
 }
 
-void sub_806AA40(EggWheeler *boss)
+void Boss2_ResetMotion(Boss2Wheeler *boss)
 {
-    boss->unk23 = 0;
-    boss->unk2E = 0x78;
-    boss->unk30 = 0;
-    boss->unk1B = 0;
-    boss->unk1C = 0;
-    boss->unk40 = -0x100;
-    boss->unk44 = 0;
-    boss->unk38 = 0;
-    boss->unk3C = 0;
-    boss->unk1E = 0;
-    boss->unk1F = 0;
-    boss->unk21 = 0;
-    boss->unk18 = 0;
-    boss->unk1A = 0;
-    CpuFill16(0, &boss->sprEggman.hitboxes[1].b, sizeof(boss->sprEggman.hitboxes[1].b));
-    CpuFill16(0, &boss->sprFC.hitboxes[0].b, sizeof(boss->sprFC.hitboxes[0].b));
+    boss->invincibilityTimer = 0;
+    boss->phaseTimer = 0x78;
+    boss->redirectTimer = 0;
+    boss->entranceWallState = 0;
+    boss->exitWallState = 0;
+    boss->qDriftX = -0x100;
+    boss->qDriftY = 0;
+    boss->qVelX = 0;
+    boss->qVelY = 0;
+    boss->surfaceAngle = 0;
+    boss->probeAngle = 0;
+    boss->touchDamageSuppressed = 0;
+    boss->explosionTimer = 0;
+    boss->reserved1A = 0;
+    CpuFill16(0, &boss->sprEggman.hitboxSlots[1].bounds, sizeof(boss->sprEggman.hitboxSlots[1].bounds));
+    CpuFill16(0, &boss->sprHitProbe.hitboxSlots[0].bounds, sizeof(boss->sprHitProbe.hitboxSlots[0].bounds));
 }
 
-void sub_806AAA4(EggWheeler *boss)
+void Boss2_InitSprites(Boss2Wheeler *boss)
 {
-    Sprite *s;
-    Sprite *s2;
-    Sprite *s3;
-    SpriteTransform *tf;
-    void *temp_r8_2;
+    SpriteInstance *s;
+    SpriteInstance *s2;
+    SpriteInstance *s3;
+    SpriteAffineParams *tf;
+    void *unusedPtr;
 
-    u8 *vram = VramMalloc(0x84);
+    u8 *vram = VramHeap_Acquire(0x84);
     s = &boss->sprBody;
     s->tiles = (void *)(BG_VRAM + 0x4040);
-    s->anim = gUnknown_080D5780[0].anim;
-    s->variant = gUnknown_080D5780[0].variant;
-    s->prevVariant = -1;
+    s->animId = kBoss2SpriteAnims[0].animId;
+    s->variant = kBoss2SpriteAnims[0].variant;
+    s->lastVariantId = -1;
     s->x = 40;
     s->y = 40;
-    s->oamFlags = 0x500;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->oamOrderBits = 0x500;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x11000;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation_BG(s);
+    s->hitboxSlots[0].index = -1;
+    BgAnim_StepSprite(s);
 
-    s2 = (Sprite *)&boss->sprEggman;
+    s2 = (SpriteInstance *)&boss->sprEggman;
     tf = &boss->tf;
     s2->tiles = vram;
-    vram += (gUnknown_080D5780[2].numTiles * TILE_SIZE_4BPP);
-    s2->anim = gUnknown_080D5780[2].anim;
-    s2->variant = gUnknown_080D5780[2].variant;
-    s2->prevVariant = -1;
-    s2->x = I(boss->unk48.x);
-    s2->y = I(boss->unk48.y);
-    s2->oamFlags = 0x640;
-    s2->animCursor = 0;
-    s2->qAnimDelay = 0;
-    s2->animSpeed = 0x10;
-    s2->palId = 0;
+    vram += (kBoss2SpriteAnims[2].tileCount * TILE_SIZE_4BPP);
+    s2->animId = kBoss2SpriteAnims[2].animId;
+    s2->variant = kBoss2SpriteAnims[2].variant;
+    s2->lastVariantId = -1;
+    s2->x = I(boss->qScreenPos.x);
+    s2->y = I(boss->qScreenPos.y);
+    s2->oamOrderBits = 0x640;
+    s2->scriptPos = 0;
+    s2->qFrameTimer = 0;
+    s2->playbackRate = 0x10;
+    s2->paletteSlot = 0;
     s2->frameFlags = 0x106A;
-    s2->hitboxes[0].index = -1;
+    s2->hitboxSlots[0].index = -1;
     tf->rotation = 0x100;
     tf->x = s2->x;
     tf->y = s2->y;
     tf->qScaleX = Q(1);
     tf->qScaleY = Q(1);
-    TransformSprite(s2, tf);
-    UpdateSpriteAnimation(s2);
+    SpriteXform_Apply(s2, tf);
+    SpriteAnim_Step(s2);
 
-    s3 = &boss->sprExplosion;
+    s3 = &boss->sprBlast;
     s3->tiles = vram;
     vram += 116 * TILE_SIZE_4BPP;
-    s3->anim = ANIM_EXPLOSION_1273;
+    s3->animId = ANIMATION_BOSS_EXPLOSION;
     s3->variant = 0;
-    s3->prevVariant = -1;
-    s3->x = I(boss->unk0) - gCamera.x;
-    s3->y = I(boss->unk4) - gCamera.y;
-    s3->oamFlags = 0;
-    s3->animCursor = 0;
-    s3->qAnimDelay = 0;
-    s3->animSpeed = 0x10;
-    s3->palId = 0;
+    s3->lastVariantId = -1;
+    s3->x = I(boss->qPosX) - gCameraState.x;
+    s3->y = I(boss->qPosY) - gCameraState.y;
+    s3->oamOrderBits = 0;
+    s3->scriptPos = 0;
+    s3->qFrameTimer = 0;
+    s3->playbackRate = 0x10;
+    s3->paletteSlot = 0;
     s3->frameFlags = 0;
-    s3->hitboxes[0].index = -1;
-    UpdateSpriteAnimation(s3);
+    s3->hitboxSlots[0].index = -1;
+    SpriteAnim_Step(s3);
 
-    boss->vram34 = vram;
+    boss->tilePool = vram;
 }
 
-void Boss2_TransitionToIntro()
+void Boss2_TaskAwaitArenaEntry()
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
     s16 pid;
     u8 *vram;
 
     if (*boss->bossPhase == 3) {
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
     } else if (*boss->bossPhase == 2) {
-        for (pid = 0; pid < NUM_SINGLE_PLAYER_CHARS; pid++) {
-            Player *p = &gPlayers[pid];
+        for (pid = 0; pid < SOLO_TEAM_SIZE; pid++) {
+            PlayerActor *p = &gPlayers[pid];
             if (I(p->qWorldX) < 1145 || I(p->qWorldX) >= 1545) {
                 return;
             }
         }
 
-        m4aSongNumStop(MUS_SUNSET_HILL__ACT_3);
-        sub_80299D4(50);
+        m4aSongNumStop(BGM_SUNSET_HILL_ACT_3);
+        MusManager_RequestSong(50);
 
-        vram = boss->vram34;
+        vram = boss->tilePool;
         vram += (18 * TILE_SIZE_4BPP);
-        CreateBoss2Entrance((u8 *)&boss->unk1B, vram);
-        CreateBoss2Exit((u8 *)&boss->unk1C, vram);
+        Boss2Entrance_Create((u8 *)&boss->entranceWallState, vram);
+        Boss2Exit_Create((u8 *)&boss->exitWallState, vram);
 
         vram += (18 * TILE_SIZE_4BPP);
-        boss->vram34 = vram;
+        boss->tilePool = vram;
 
-        boss->unk1E = 0xC0;
-        gCurTask->main = Task_806AC7C;
+        boss->surfaceAngle = 0xC0;
+        gRunningTask->entryFn = Boss2_TaskSealArena;
     }
 }
 
-void Task_806AC7C(void)
+void Boss2_TaskSealArena(void)
 {
-    Player *p = NULL;
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    PlayerActor *p = NULL;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
     u8 pid;
 
     if (*boss->bossPhase == 2) {
-        boss->unk1B = 1;
-        boss->unk1C = 1;
+        boss->entranceWallState = 1;
+        boss->exitWallState = 1;
 
-        for (pid = 0; pid < NUM_SINGLE_PLAYER_CHARS; pid++) {
-            p = GET_SP_PLAYER_V0(pid);
-            p->layer = (p->layer == PLAYER_LAYER__FRONT) ? PLAYER_LAYER__BACK : PLAYER_LAYER__FRONT;
+        for (pid = 0; pid < SOLO_TEAM_SIZE; pid++) {
+            p = PLAYER_FROM_SLOT_A(pid);
+            p->layer = (p->layer == PLAYER_PLANE_FRONT) ? PLAYER_PLANE_BACK : PLAYER_PLANE_FRONT;
         }
 
-        gCurTask->main = Task_806AD04;
+        gRunningTask->entryFn = Boss2_TaskRollIntoPlace;
     }
 
-    sub_806D07C(boss);
-    sub_806BC50(boss);
+    Boss2_UpdateBodyBg(boss);
+    Boss2_UpdateEggmanSprite(boss);
 }
 
-void Task_806AD04(void)
+void Boss2_TaskRollIntoPlace(void)
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
-    Sprite *s;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
 
-    boss->unk0 += boss->unk38;
-    boss->unk4 += boss->unk3C;
-    sub_806B094(boss);
-    sub_806CEE8(boss);
-    boss->unk38 = COS(boss->unk1E * 4) >> 9;
-    boss->unk3C = SIN(boss->unk1E * 4) >> 9;
-    boss->unk3C += boss->unk44;
-    boss->unk38 += boss->unk40;
-    boss->unk1F = boss->unk1E;
-    sub_806D07C(boss);
-    sub_806BC50(boss);
+    boss->qPosX += boss->qVelX;
+    boss->qPosY += boss->qVelY;
+    Boss2_ProbeSurface(boss);
+    Boss2_UpdateSpin(boss);
+    boss->qVelX = COS(boss->surfaceAngle * 4) >> 9;
+    boss->qVelY = SIN(boss->surfaceAngle * 4) >> 9;
+    boss->qVelY += boss->qDriftY;
+    boss->qVelX += boss->qDriftX;
+    boss->probeAngle = boss->surfaceAngle;
+    Boss2_UpdateBodyBg(boss);
+    Boss2_UpdateEggmanSprite(boss);
 
-    if ((ABS(boss->unk38) < 2) && (boss->unk1E < 2)) {
-        sub_807A4A8();
-        sub_806AA40(boss);
+    if ((ABS(boss->qVelX) < 2) && (boss->surfaceAngle < 2)) {
+        BossCommon_ResetCoopSync();
+        Boss2_ResetMotion(boss);
 
-        boss->unk24 = -1;
+        boss->rollDirection = -1;
         do {
-            boss->unk20 = 0;
+            boss->contactSide = 0;
         } while (0);
-        boss->unk40 = 0x80;
-        boss->unk2C = 0;
-        boss->unk2E = 0;
+        boss->qDriftX = 0x80;
+        boss->qSpinAngle = 0;
+        boss->phaseTimer = 0;
 
-        s = (Sprite *)&boss->sprEggman;
-        s->anim = gUnknown_080D5780[2].anim;
-        s->variant = gUnknown_080D5780[2].variant;
-        s->prevVariant = -1;
+        s = (SpriteInstance *)&boss->sprEggman;
+        s->animId = kBoss2SpriteAnims[2].animId;
+        s->variant = kBoss2SpriteAnims[2].variant;
+        s->lastVariantId = -1;
 
-        gCurTask->main = Task_806ADDC;
+        gRunningTask->entryFn = Boss2_TaskIntroPause;
     }
 }
 
-void Task_806ADDC(void)
+void Boss2_TaskIntroPause(void)
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
-    Sprite *s;
-    s16 temp_r0;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s;
+    s16 unusedValue;
 
-    if (++boss->unk2E > 0x3CU) {
-        boss->unk2E = 0;
-        gCurTask->main = Task_CreatePlatformButton;
+    if (++boss->phaseTimer > 0x3CU) {
+        boss->phaseTimer = 0;
+        gRunningTask->entryFn = Boss2_TaskSpawnButtonEntity;
         return;
     }
 
-    sub_806D07C(boss);
+    Boss2_UpdateBodyBg(boss);
 
-    if (sub_806BC50(boss) == ACMD_RESULT__ENDED) {
-        s = (Sprite *)&boss->sprEggman;
-        s->anim = gUnknown_080D5780[2].anim;
-        s->variant = gUnknown_080D5780[2].variant;
-        s->prevVariant = -1;
+    if (Boss2_UpdateEggmanSprite(boss) == ANIM_STEP_FINISHED) {
+        s = (SpriteInstance *)&boss->sprEggman;
+        s->animId = kBoss2SpriteAnims[2].animId;
+        s->variant = kBoss2SpriteAnims[2].variant;
+        s->lastVariantId = -1;
     }
 }
 
 // TODO: Fake-match
-void Task_CreatePlatformButton()
+void Boss2_TaskSpawnButtonEntity()
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
-    s32 worldX = I(boss->unk0);
-    u16 regionX = (boss->unk0 >> 16);
-    u16 regionY = (boss->unk4 >> 16);
-    u8 *pByte0 = &boss->me.x;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
+    s32 worldX = I(boss->qPosX);
+    u16 regionX = (boss->qPosX >> 16);
+    u16 regionY = (boss->qPosY >> 16);
+    u8 *pByte0 = &boss->spawnEntity.x;
     u8 *pByte;
 #ifndef NON_MATCHING
     register u8 *pByteR3 asm("r3");
@@ -467,623 +467,623 @@ void Task_CreatePlatformButton()
     s32 worldY;
     s32 zero = 0;
     *pByte0 = ((u8)worldX) >> 3;
-    worldY = (I(boss->unk4) + 38);
-    pByte = &boss->me.y;
+    worldY = (I(boss->qPosY) + 38);
+    pByte = &boss->spawnEntity.y;
     *pByte = (u8)worldY >> 3;
-    pByte = &boss->me.index;
-    *pByte = IA__BLLUE_BUTTON;
+    pByte = &boss->spawnEntity.index;
+    *pByte = IA_ID_BLUE_BUTTON;
 
-    pByte = &boss->me.d.uData[0];
+    pByte = &boss->spawnEntity.params.rawParams[0];
     *pByte = 10;
-    pByteR3 = &boss->me.d.uData[1];
+    pByteR3 = &boss->spawnEntity.params.rawParams[1];
     *pByteR3 = 1;
-    pByteR3 = &boss->me.d.uData[2];
+    pByteR3 = &boss->spawnEntity.params.rawParams[2];
     *pByteR3 = zero;
-    pByteR3 = &boss->me.d.uData[3];
+    pByteR3 = &boss->spawnEntity.params.rawParams[3];
     *pByteR3 = zero;
-    pByteR3 = &boss->me.d.uData[4];
-    *pByteR3 = BitValue(0); // gets set to 0xFF once Boss is defeated, triggering Destructor of button
-    boss->unk22 = *pByte0;
-    CreateEntity_BlueButton(&boss->me, regionX, regionY, 0);
-    gCurTask->main = Task_806AEDC;
+    pByteR3 = &boss->spawnEntity.params.rawParams[4];
+    *pByteR3 = BIT_MASK_OF(0); // gets set to 0xFF once Boss is defeated, triggering Destructor of button
+    boss->buttonMapX = *pByte0;
+    BlueRedButton_CreateBlue(&boss->spawnEntity, regionX, regionY, 0);
+    gRunningTask->entryFn = Boss2_TaskFight;
 }
 
-void Task_806AEDC(void)
+void Boss2_TaskFight(void)
 {
-    s16 temp_r2_3;
-    s16 temp_r3_2;
-    s16 temp_r0_4;
-    s32 temp_r1;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    s32 temp_r3;
-    s32 temp_r4;
-    s16 temp_r4_2;
-    s32 var_r0;
-    s32 var_r0_2;
-    s32 var_r2;
-    u16 temp_r0;
-    u16 temp_r0_2;
-    u16 temp_r0_3;
-    u8 *var_r1;
-    s32 temp_r6;
-    s32 var_r4;
-    u8 var_r0_3;
+    s16 buttonWorldY;
+    s16 probeY;
+    s16 buttonWorldX;
+    s32 unusedA;
+    s32 driftX;
+    s32 unusedB;
+    s32 velX;
+    s32 bossXPos;
+    s16 unusedC;
+    s32 unusedD;
+    s32 unusedE;
+    s32 unusedF;
+    u16 unusedG;
+    u16 unusedH;
+    u16 unusedI;
+    u8 *unusedJ;
+    s32 stoppedFlag;
+    s32 unusedK;
+    u8 unusedL;
 
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
 
-    if ((boss->unk30 == 0) || (--boss->unk30 == 0)) {
-        boss->unk38 = 0x1F4;
-        boss->unk40 = (s32)boss->unk40 >> 1;
-        boss->unk3C = 0x1F4;
-        boss->unk44 = (s32)boss->unk44 >> 1;
+    if ((boss->redirectTimer == 0) || (--boss->redirectTimer == 0)) {
+        boss->qVelX = 0x1F4;
+        boss->qDriftX = (s32)boss->qDriftX >> 1;
+        boss->qVelY = 0x1F4;
+        boss->qDriftY = (s32)boss->qDriftY >> 1;
     }
-    boss->unk0 += boss->unk38;
-    boss->unk4 += boss->unk3C;
-    temp_r6 = sub_806B094(boss);
+    boss->qPosX += boss->qVelX;
+    boss->qPosY += boss->qVelY;
+    stoppedFlag = Boss2_ProbeSurface(boss);
     if ((u8)boss->lives == 1) {
-        boss->unk38 = COS(boss->unk1E * 4) >> 7;
-        boss->unk3C = SIN(boss->unk1E * 4) >> 7;
+        boss->qVelX = COS(boss->surfaceAngle * 4) >> 7;
+        boss->qVelY = SIN(boss->surfaceAngle * 4) >> 7;
     } else {
-        boss->unk38 = COS(boss->unk1E * 4) >> 8;
-        boss->unk3C = SIN(boss->unk1E * 4) >> 8;
+        boss->qVelX = COS(boss->surfaceAngle * 4) >> 8;
+        boss->qVelY = SIN(boss->surfaceAngle * 4) >> 8;
     }
-    boss->unk3C += boss->unk44;
-    temp_r2 = boss->unk40;
-    temp_r3 = boss->unk38 + boss->unk40;
-    boss->unk38 = temp_r3;
+    boss->qVelY += boss->qDriftY;
+    driftX = boss->qDriftX;
+    velX = boss->qVelX + boss->qDriftX;
+    boss->qVelX = velX;
 
-    if (boss->unk30 != 0) {
-        if (boss->unk40 < 0) {
-            boss->unk38 += Q(2);
-        } else if (boss->unk40 > 0) {
-            boss->unk38 -= Q(2);
+    if (boss->redirectTimer != 0) {
+        if (boss->qDriftX < 0) {
+            boss->qVelX += Q(2);
+        } else if (boss->qDriftX > 0) {
+            boss->qVelX -= Q(2);
         }
-        if (boss->unk44 < 0) {
-            boss->unk3C += Q(2);
-        } else if (boss->unk44 > 0) {
-            boss->unk3C -= Q(2);
+        if (boss->qDriftY < 0) {
+            boss->qVelY += Q(2);
+        } else if (boss->qDriftY > 0) {
+            boss->qVelY -= Q(2);
         }
     }
 
-    if (boss->unk30 == 0) {
-        sub_806D01C(boss);
-        boss->unk30 = 0xFFFF;
+    if (boss->redirectTimer == 0) {
+        Boss2_PickRandomDirection(boss);
+        boss->redirectTimer = 0xFFFF;
     }
 
-    sub_806CEE8(boss);
-    boss->unk1F = boss->unk1E;
-    sub_806D07C(boss);
-    sub_806BC50(boss);
-    if (temp_r6 != 0) {
-        sub_806D01C(boss);
+    Boss2_UpdateSpin(boss);
+    boss->probeAngle = boss->surfaceAngle;
+    Boss2_UpdateBodyBg(boss);
+    Boss2_UpdateEggmanSprite(boss);
+    if (stoppedFlag != 0) {
+        Boss2_PickRandomDirection(boss);
     }
-    if (sub_806B844(boss) == 1) {
-        gCurTask->main = sub_806C1C8;
-        boss->me.d.sData[4] = 0xFF;
+    if (Boss2_HandleDamage(boss) == 1) {
+        gRunningTask->entryFn = Boss2_TaskDefeatedRiseUp;
+        boss->spawnEntity.params.signedParams[4] = 0xFF;
     } else {
         s16 worldY;
         u16 regionX, regionY;
-        temp_r4 = boss->unk0;
-        regionX = (I(boss->unk0) >> 8);
-        regionY = (I(boss->unk4) >> 8);
-        temp_r0_4 = (s16)((boss->unk22));
-        temp_r0_4 = temp_r0_4 * 8 + ((regionX << 8));
-        worldY = TO_WORLD_POS(boss->me.y, regionY);
-        temp_r4 = Q(temp_r4);
-        temp_r3_2 = (I(boss->unk4) + 38);
-        if ((temp_r0_4 - 0x10 < (temp_r4 >> 16)) && ((s32)(temp_r0_4 + 0x10) > (temp_r4 >> 16))) {
-            temp_r2_3 = worldY;
-            if (((s32)(temp_r2_3 - 8) < (s32)temp_r3_2) && ((s32)(temp_r2_3 + 8) > (s32)temp_r3_2)) {
-                boss->me.d.sData[4] = 2;
+        bossXPos = boss->qPosX;
+        regionX = (I(boss->qPosX) >> 8);
+        regionY = (I(boss->qPosY) >> 8);
+        buttonWorldX = (s16)((boss->buttonMapX));
+        buttonWorldX = buttonWorldX * 8 + ((regionX << 8));
+        worldY = WORLD_FROM_REGION_TILE(boss->spawnEntity.y, regionY);
+        bossXPos = Q(bossXPos);
+        probeY = (I(boss->qPosY) + 38);
+        if ((buttonWorldX - 0x10 < (bossXPos >> 16)) && ((s32)(buttonWorldX + 0x10) > (bossXPos >> 16))) {
+            buttonWorldY = worldY;
+            if (((s32)(buttonWorldY - 8) < (s32)probeY) && ((s32)(buttonWorldY + 8) > (s32)probeY)) {
+                boss->spawnEntity.params.signedParams[4] = 2;
             }
         }
     }
 }
 
-u8 sub_806B094(EggWheeler *boss)
+u8 Boss2_ProbeSurface(Boss2Wheeler *boss)
 {
     u8 result = 0;
-    s32 sinVal = -SIN_24_8(boss->unk1F * 4);
-    s32 cosVal = +COS_24_8(boss->unk1F * 4);
-    s32 qWorldX = boss->unk0 + sinVal * 32 + sinVal * 4 + sinVal * 2;
-    s32 qWorldY = boss->unk4 + cosVal * 32 + cosVal * 4 + cosVal * 2;
-    Vec2_32 vec;
+    s32 sinVal = -SIN_AS_Q8(boss->probeAngle * 4);
+    s32 cosVal = +COS_AS_Q8(boss->probeAngle * 4);
+    s32 qWorldX = boss->qPosX + sinVal * 32 + sinVal * 4 + sinVal * 2;
+    s32 qWorldY = boss->qPosY + cosVal * 32 + cosVal * 4 + cosVal * 2;
+    PointS32 vec;
 
     vec.x = I(qWorldX);
     vec.y = I(qWorldY);
 
-    if ((u8)(boss->unk1E + 0x60) <= 0x3FU) {
-        sub_806B144(boss, &vec);
-    } else if ((u8)(boss->unk1E - 0x60) <= 0x3FU) {
-        sub_806B23C(boss, &vec);
+    if ((u8)(boss->surfaceAngle + 0x60) <= 0x3FU) {
+        Boss2_ResolveRightWallContact(boss, &vec);
+    } else if ((u8)(boss->surfaceAngle - 0x60) <= 0x3FU) {
+        Boss2_ResolveCeilingContact(boss, &vec);
     } else {
-        u8 temp_r0 = boss->unk1E - 32;
-        if (temp_r0 < (u8) + Q(0.25)) {
-            sub_806B2F4(boss, &vec);
-        } else if (temp_r0 >= (u8)-Q(0.25)) {
-            result = sub_806B3A4(boss, &vec);
+        u8 angleOffset = boss->surfaceAngle - 32;
+        if (angleOffset < (u8) + Q(0.25)) {
+            Boss2_ResolveLeftWallContact(boss, &vec);
+        } else if (angleOffset >= (u8)-Q(0.25)) {
+            result = Boss2_ResolveFloorContact(boss, &vec);
         }
     }
     return result;
 }
 
 // Fake-match
-void sub_806B144(EggWheeler *boss, Vec2_32 *pos)
+void Boss2_ResolveRightWallContact(Boss2Wheeler *boss, PointS32 *pos)
 {
-    s32 sb = 0;
-    s32 var_r0_2;
-    s8 *var_r2_2;
-    s8 var_r0;
-    u8 *temp_r6;
-    u8 temp_r0;
-    u8 temp_r5;
-    s32 temp_r1;
-    u8 var_r2;
-    s32 var_r4;
+    s32 moveSign = 0;
+    s32 unusedA;
+    s8 *unusedB;
+    s8 leftDist;
+    u8 *unusedC;
+    u8 unusedD;
+    u8 centerDist;
+    s32 unusedE;
+    u8 nearestDist;
+    s32 pushDist;
 
-    temp_r5 = SA2_LABEL(sub_801F07C)(pos->x + 0, pos->y, 0, 8, &boss->unk1E, SA2_LABEL(sub_801ED24));
-    var_r0 = SA2_LABEL(sub_801F07C)(pos->x - 8, pos->y, 0, 8, &boss->unk1E, SA2_LABEL(sub_801ED24));
+    centerDist = Terrain_MeasureTileDistanceAngle(pos->x + 0, pos->y, 0, 8, &boss->surfaceAngle, Terrain_ProbeTileAngleAlongX);
+    leftDist = Terrain_MeasureTileDistanceAngle(pos->x - 8, pos->y, 0, 8, &boss->surfaceAngle, Terrain_ProbeTileAngleAlongX);
 #ifndef NON_MATCHING
-    asm("mov %0, %1" : "=r"(var_r2) : "r"(var_r0));
+    asm("mov %0, %1" : "=r"(nearestDist) : "r"(leftDist));
 #else
-    var_r2 = var_r0;
+    nearestDist = leftDist;
 #endif
-    if (var_r0 << 24 > temp_r5 << 24) {
-        var_r2 = temp_r5;
+    if (leftDist << 24 > centerDist << 24) {
+        nearestDist = centerDist;
     }
-    var_r4 = var_r2;
-    if (boss->unk1E == 0x80) {
-        boss->unk1E = 0;
+    pushDist = nearestDist;
+    if (boss->surfaceAngle == 0x80) {
+        boss->surfaceAngle = 0;
     }
-    if (boss->unk1E == 0) {
-        boss->unk1E = 0xA0;
+    if (boss->surfaceAngle == 0) {
+        boss->surfaceAngle = 0xA0;
     }
 
-    sb = 1;
-    if (boss->unk20 == 0) {
-        boss->unk24 = 1;
-        boss->unk44 = 0 - boss->unk40;
-        boss->unk3C = 0 - boss->unk38;
+    moveSign = 1;
+    if (boss->contactSide == 0) {
+        boss->rollDirection = 1;
+        boss->qDriftY = 0 - boss->qDriftX;
+        boss->qVelY = 0 - boss->qVelX;
     } else {
-        if (boss->unk20 == 1) {
-            boss->unk24 = -1;
-            boss->unk44 = boss->unk40;
-            boss->unk3C = boss->unk38;
+        if (boss->contactSide == 1) {
+            boss->rollDirection = -1;
+            boss->qDriftY = boss->qDriftX;
+            boss->qVelY = boss->qVelX;
         }
     }
     if (boss->lives != 1) {
-        boss->unk44 += 2;
+        boss->qDriftY += 2;
     }
-    if (boss->unk3C > 0) {
-        boss->unk24 = -1;
+    if (boss->qVelY > 0) {
+        boss->rollDirection = -1;
     } else {
-        boss->unk24 = +1;
+        boss->rollDirection = +1;
     }
-    boss->unk38 = 0;
-    boss->unk40 = 0;
-    boss->unk20 = 3;
-    if (sb != 0) {
-        if (sb > 0) {
-            boss->unk0 += Q_8_8(var_r4);
+    boss->qVelX = 0;
+    boss->qDriftX = 0;
+    boss->contactSide = 3;
+    if (moveSign != 0) {
+        if (moveSign > 0) {
+            boss->qPosX += Q_8_8(pushDist);
         } else {
-            boss->unk0 -= Q_8_8(var_r4);
+            boss->qPosX -= Q_8_8(pushDist);
         }
     }
 }
 
 // Fake-match
-void sub_806B23C(EggWheeler *boss, Vec2_32 *pos)
+void Boss2_ResolveCeilingContact(Boss2Wheeler *boss, PointS32 *pos)
 {
-    u8 temp_r2;
-    s8 var;
+    u8 pushDist;
+    s8 pushSign;
 
-    temp_r2 = SA2_LABEL(sub_801F07C)(pos->y, pos->x, 0, -8, &boss->unk1E, SA2_LABEL(sub_801EE64));
-    if (boss->unk1E == 0) {
-        boss->unk1E = 160;
+    pushDist = Terrain_MeasureTileDistanceAngle(pos->y, pos->x, 0, -8, &boss->surfaceAngle, Terrain_ProbeTileAngleAlongY);
+    if (boss->surfaceAngle == 0) {
+        boss->surfaceAngle = 160;
     }
 
-    if (boss->unk20 == 2) {
-        boss->unk24 = -1;
-        boss->unk40 = -boss->unk44;
-        boss->unk38 = -boss->unk3C;
-    } else if (boss->unk20 == 3) {
-        boss->unk24 = +1;
-        boss->unk40 = +boss->unk44;
-        boss->unk38 = +boss->unk3C;
+    if (boss->contactSide == 2) {
+        boss->rollDirection = -1;
+        boss->qDriftX = -boss->qDriftY;
+        boss->qVelX = -boss->qVelY;
+    } else if (boss->contactSide == 3) {
+        boss->rollDirection = +1;
+        boss->qDriftX = +boss->qDriftY;
+        boss->qVelX = +boss->qVelY;
     }
 
     if (boss->lives != 1) {
-        if (boss->unk24 < 0) {
-            boss->unk40 -= 2;
+        if (boss->rollDirection < 0) {
+            boss->qDriftX -= 2;
         } else {
-            boss->unk40 += 2;
+            boss->qDriftX += 2;
         }
     }
 
-    boss->unk44 = 0;
-    boss->unk3C = 0;
-    boss->unk20 = 1;
+    boss->qDriftY = 0;
+    boss->qVelY = 0;
+    boss->contactSide = 1;
 #ifndef NON_MATCHING
-    asm("mov %0, #0xFF" : "=r"(var));
+    asm("mov %0, #0xFF" : "=r"(pushSign));
 #else
-    var = -1;
+    pushSign = -1;
 #endif
-    if (var != 0) {
-        if (var > 0) {
-            boss->unk4 += Q_8_8(temp_r2);
+    if (pushSign != 0) {
+        if (pushSign > 0) {
+            boss->qPosY += Q_8_8(pushDist);
         } else {
-            boss->unk4 -= Q_8_8(temp_r2);
+            boss->qPosY -= Q_8_8(pushDist);
         }
     }
 }
 
 // TODO: Fake-match
-void sub_806B2F4(EggWheeler *boss, Vec2_32 *vec)
+void Boss2_ResolveLeftWallContact(Boss2Wheeler *boss, PointS32 *vec)
 {
-    s8 temp_r0;
-    s32 var_r0;
-    s32 var_r0_3;
-    s8 *var_r1;
-    s8 var_r0_2;
-    u8 temp_r2;
-    u8 temp_r3;
+    s8 pushSign;
+    s32 unusedA;
+    s32 unusedB;
+    s8 *unusedC;
+    s8 unusedD;
+    u8 prevSide;
+    u8 pushDist;
 
-    temp_r3 = (u8)sa2__sub_801F07C(vec->x, vec->y, 0, -8, &boss->unk1E, sa2__sub_801ED24);
-    if (boss->unk1E == 0) {
-        boss->unk1E = 0x40;
+    pushDist = (u8)Terrain_MeasureTileDistanceAngle(vec->x, vec->y, 0, -8, &boss->surfaceAngle, Terrain_ProbeTileAngleAlongX);
+    if (boss->surfaceAngle == 0) {
+        boss->surfaceAngle = 0x40;
     }
-    temp_r2 = (u8)boss->unk20;
-    if (temp_r2 == 0) {
-        boss->unk24 = -1;
-        boss->unk44 = +boss->unk40;
-        boss->unk3C = +boss->unk38;
-    } else if (temp_r2 == 1) {
-        boss->unk24 = +1;
-        boss->unk44 = -boss->unk40;
-        boss->unk3C = -boss->unk38;
+    prevSide = (u8)boss->contactSide;
+    if (prevSide == 0) {
+        boss->rollDirection = -1;
+        boss->qDriftY = +boss->qDriftX;
+        boss->qVelY = +boss->qVelX;
+    } else if (prevSide == 1) {
+        boss->rollDirection = +1;
+        boss->qDriftY = -boss->qDriftX;
+        boss->qVelY = -boss->qVelX;
     }
     if (boss->lives != 1) {
-        boss->unk44 += 2;
+        boss->qDriftY += 2;
     }
-    if (boss->unk3C > 0) {
-        boss->unk24 = 1;
+    if (boss->qVelY > 0) {
+        boss->rollDirection = 1;
     } else {
-        boss->unk24 = -1;
+        boss->rollDirection = -1;
     }
-    boss->unk38 = 0;
-    boss->unk40 = 0;
-    boss->unk20 = 2;
+    boss->qVelX = 0;
+    boss->qDriftX = 0;
+    boss->contactSide = 2;
 #ifndef NON_MATCHING
-    asm("mov %0, #0xFF" : "=r"(temp_r0));
+    asm("mov %0, #0xFF" : "=r"(pushSign));
 #else
-    temp_r0 = -1;
+    pushSign = -1;
 #endif
-    if (temp_r0 != 0) {
-        if (temp_r0 > 0) {
-            boss->unk0 = boss->unk0 + (s16)(temp_r3 << 8);
+    if (pushSign != 0) {
+        if (pushSign > 0) {
+            boss->qPosX = boss->qPosX + (s16)(pushDist << 8);
         } else {
-            boss->unk0 = boss->unk0 - (s16)(temp_r3 << 8);
+            boss->qPosX = boss->qPosX - (s16)(pushDist << 8);
         }
     }
 }
 
 // TODO: Fake-match
-u8 sub_806B3A4(EggWheeler *boss, Vec2_32 *pos)
+u8 Boss2_ResolveFloorContact(Boss2Wheeler *boss, PointS32 *pos)
 {
-    s32 temp_r1_2;
-    s32 var_r0;
-    s32 var_r0_2;
-    s32 var_r0_3;
-    s32 var_r0_4;
-    s32 var_r0_5;
-    u8 temp_r0;
-    u8 temp_r1;
-    u8 var_r5 = 0;
-    u8 temp_r3 = (u8)sa2__sub_801F07C(pos->y, pos->x, 0, 8, &boss->unk1E, sa2__sub_801EE64);
-    s32 r7 = 1;
+    s32 unusedA;
+    s32 unusedB;
+    s32 unusedC;
+    s32 unusedD;
+    s32 unusedE;
+    s32 unusedF;
+    u8 unusedG;
+    u8 unusedH;
+    u8 stoppedFlag = 0;
+    u8 pushDist = (u8)Terrain_MeasureTileDistanceAngle(pos->y, pos->x, 0, 8, &boss->surfaceAngle, Terrain_ProbeTileAngleAlongY);
+    s32 pushSign = 1;
 #ifndef NON_MATCHING
-    register s32 r0 asm("r0");
+    register s32 pushSignCopy asm("r0");
 #else
-    s32 r0;
+    s32 pushSignCopy;
 #endif
 
-    if (boss->unk1E == 0x80) {
-        boss->unk1E = 0;
+    if (boss->surfaceAngle == 0x80) {
+        boss->surfaceAngle = 0;
     }
 
-    if (boss->unk20 == 2) {
-        boss->unk24 = r7;
-        boss->unk40 = +boss->unk44;
-        boss->unk38 = +boss->unk3C;
-    } else if (boss->unk20 == 3) {
-        boss->unk24 = -1;
-        boss->unk40 = -boss->unk44;
-        boss->unk38 = -boss->unk3C;
+    if (boss->contactSide == 2) {
+        boss->rollDirection = pushSign;
+        boss->qDriftX = +boss->qDriftY;
+        boss->qVelX = +boss->qVelY;
+    } else if (boss->contactSide == 3) {
+        boss->rollDirection = -1;
+        boss->qDriftX = -boss->qDriftY;
+        boss->qVelX = -boss->qVelY;
     }
 
     if (boss->lives != 1) {
-        if (boss->unk24 < 0) {
-            boss->unk40 = boss->unk40 + 2;
+        if (boss->rollDirection < 0) {
+            boss->qDriftX = boss->qDriftX + 2;
         } else {
-            boss->unk40 = boss->unk40 - 2;
+            boss->qDriftX = boss->qDriftX - 2;
         }
     }
 
-    if (ABS(boss->unk40) <= 0) {
+    if (ABS(boss->qDriftX) <= 0) {
         if (boss->lives != 1) {
-            if (boss->unk24 < 0) {
-                boss->unk40 += 2;
+            if (boss->rollDirection < 0) {
+                boss->qDriftX += 2;
             } else {
-                boss->unk40 -= 2;
+                boss->qDriftX -= 2;
             }
         }
-        var_r5 = 1;
+        stoppedFlag = 1;
     }
-    boss->unk3C = 0;
-    boss->unk44 = 0;
-    boss->unk20 = 0;
-    r0 = r7;
-    if (r0 != 0) {
-        if (r0 > 0) {
-            boss->unk4 += Q_8_8(temp_r3);
+    boss->qVelY = 0;
+    boss->qDriftY = 0;
+    boss->contactSide = 0;
+    pushSignCopy = pushSign;
+    if (pushSignCopy != 0) {
+        if (pushSignCopy > 0) {
+            boss->qPosY += Q_8_8(pushDist);
         } else {
-            boss->unk4 -= Q_8_8(temp_r3);
+            boss->qPosY -= Q_8_8(pushDist);
         }
     }
-    return var_r5;
+    return stoppedFlag;
 }
 
-void sub_806B484(EggWheeler *boss)
+void Boss2_SpinBackward(Boss2Wheeler *boss)
 {
-    s32 var_r4;
-    s32 var_r6;
+    s32 speedTier;
+    s32 spinShift;
 
-    var_r6 = 5;
-    var_r4 = 0;
-    if (boss->unk14 != 0) {
-        var_r6 = 7;
-        boss->unk14--;
+    spinShift = 5;
+    speedTier = 0;
+    if (boss->hitSpinTimer != 0) {
+        spinShift = 7;
+        boss->hitSpinTimer--;
     }
-    if ((ABS(boss->unk38) >= 500 && (ABS(boss->unk38) < 800)) || (ABS(boss->unk3C) >= 500 && (ABS(boss->unk3C) < 800))) {
-        var_r4 = 2;
-    } else if ((ABS(boss->unk38) >= 800 && (ABS(boss->unk38) < 1100)) || (ABS(boss->unk3C) >= 800 && (ABS(boss->unk3C) < 1100))) {
-        var_r4 = 3;
-    } else if ((ABS(boss->unk38) >= 1100) || (ABS(boss->unk3C) >= 1100)) {
-        var_r4 = 4;
-    }
-
-    if (boss->unk20 == 0) {
-        if (boss->unk38 > -0x80) {
-            boss->unk2C -= (var_r4 + 1) << var_r6;
-        } else if ((u32)(boss->unk38 + 0xFF) <= 0x7FU) {
-            boss->unk2C -= (var_r4 + 2) << var_r6;
-        } else {
-            boss->unk2C -= (var_r4 + 3) << var_r6;
-        }
-    } else if (boss->unk20 == 1) {
-        if (boss->unk38 <= 0x7F) {
-            boss->unk2C -= (var_r4 + 1) << var_r6;
-        } else if ((u32)(boss->unk38 - 0x80) <= 0x7FU) {
-            boss->unk2C -= (var_r4 + 2) << var_r6;
-        } else {
-            boss->unk2C -= (var_r4 + 3) << var_r6;
-        }
-    } else if (boss->unk20 == 2) {
-        if (boss->unk3C > -0x80) {
-            boss->unk2C -= (var_r4 + 1) << var_r6;
-        } else if (boss->unk3C > -0x100 && (boss->unk38 <= -0x80)) {
-            boss->unk2C -= (var_r4 + 2) << var_r6;
-        } else {
-            boss->unk2C -= (var_r4 + 3) << var_r6;
-        }
-    } else if (boss->unk20 == 3) {
-        if (boss->unk3C < 0x80) {
-            boss->unk2C -= (var_r4 + 1) << var_r6;
-        } else if ((boss->unk3C <= 0xFF) && (boss->unk38 > 0x7F)) {
-            boss->unk2C -= (var_r4 + 2) << var_r6;
-        } else {
-            boss->unk2C -= (var_r4 + 3) << var_r6;
-        }
+    if ((ABS(boss->qVelX) >= 500 && (ABS(boss->qVelX) < 800)) || (ABS(boss->qVelY) >= 500 && (ABS(boss->qVelY) < 800))) {
+        speedTier = 2;
+    } else if ((ABS(boss->qVelX) >= 800 && (ABS(boss->qVelX) < 1100)) || (ABS(boss->qVelY) >= 800 && (ABS(boss->qVelY) < 1100))) {
+        speedTier = 3;
+    } else if ((ABS(boss->qVelX) >= 1100) || (ABS(boss->qVelY) >= 1100)) {
+        speedTier = 4;
     }
 
-    if (boss->unk2C > 0x3FF0) {
-        boss->unk2C = 0x3FF0;
-    }
-}
-
-void sub_806B5A8(EggWheeler *boss)
-{
-    s32 var_r4;
-    s32 var_r6;
-
-    var_r6 = 5;
-    var_r4 = 0;
-    if (boss->unk14 != 0) {
-        var_r6 = 7;
-        boss->unk14--;
-    }
-    if ((ABS(boss->unk38) >= 500 && (ABS(boss->unk38) < 800)) || (ABS(boss->unk3C) >= 500 && (ABS(boss->unk3C) < 800))) {
-        var_r4 = 2;
-    } else if ((ABS(boss->unk38) >= 800 && (ABS(boss->unk38) < 1100)) || (ABS(boss->unk3C) >= 800 && (ABS(boss->unk3C) < 1100))) {
-        var_r4 = 3;
-    } else if ((ABS(boss->unk38) >= 1100) || (ABS(boss->unk3C) >= 1100)) {
-        var_r4 = 4;
-    }
-
-    if (boss->unk20 == 0) {
-        if (boss->unk38 < 0x80) {
-            boss->unk2C += (var_r4 + 1) << var_r6;
-        } else if (boss->unk38 >= 0x80 && boss->unk38 < 0x100) {
-            boss->unk2C += (var_r4 + 2) << var_r6;
+    if (boss->contactSide == 0) {
+        if (boss->qVelX > -0x80) {
+            boss->qSpinAngle -= (speedTier + 1) << spinShift;
+        } else if ((u32)(boss->qVelX + 0xFF) <= 0x7FU) {
+            boss->qSpinAngle -= (speedTier + 2) << spinShift;
         } else {
-            boss->unk2C += (var_r4 + 3) << var_r6;
+            boss->qSpinAngle -= (speedTier + 3) << spinShift;
         }
-    } else if (boss->unk20 == 1) {
-        if (boss->unk38 > -0x80) {
-            boss->unk2C += (var_r4 + 1) << var_r6;
-        } else if ((u32)(boss->unk38 + 0xFF) <= 0x7FU) {
-            boss->unk2C += (var_r4 + 2) << var_r6;
+    } else if (boss->contactSide == 1) {
+        if (boss->qVelX <= 0x7F) {
+            boss->qSpinAngle -= (speedTier + 1) << spinShift;
+        } else if ((u32)(boss->qVelX - 0x80) <= 0x7FU) {
+            boss->qSpinAngle -= (speedTier + 2) << spinShift;
         } else {
-            boss->unk2C += (var_r4 + 3) << var_r6;
+            boss->qSpinAngle -= (speedTier + 3) << spinShift;
         }
-    } else if (boss->unk20 == 2) {
-        if (boss->unk3C < 0x80) {
-            boss->unk2C += (var_r4 + 1) << var_r6;
-        } else if (boss->unk3C >= 0x80 && boss->unk3C < 0x100) {
-            boss->unk2C += (var_r4 + 2) << var_r6;
+    } else if (boss->contactSide == 2) {
+        if (boss->qVelY > -0x80) {
+            boss->qSpinAngle -= (speedTier + 1) << spinShift;
+        } else if (boss->qVelY > -0x100 && (boss->qVelX <= -0x80)) {
+            boss->qSpinAngle -= (speedTier + 2) << spinShift;
         } else {
-            boss->unk2C += (var_r4 + 3) << var_r6;
+            boss->qSpinAngle -= (speedTier + 3) << spinShift;
         }
-    } else if (boss->unk20 == 3) {
-        if (boss->unk3C > -0x80) {
-            boss->unk2C += (var_r4 + 1) << var_r6;
-        } else if ((u32)(boss->unk3C + 0xFF) <= 0x7FU) {
-            boss->unk2C += (var_r4 + 2) << var_r6;
+    } else if (boss->contactSide == 3) {
+        if (boss->qVelY < 0x80) {
+            boss->qSpinAngle -= (speedTier + 1) << spinShift;
+        } else if ((boss->qVelY <= 0xFF) && (boss->qVelX > 0x7F)) {
+            boss->qSpinAngle -= (speedTier + 2) << spinShift;
         } else {
-            boss->unk2C += (var_r4 + 3) << var_r6;
+            boss->qSpinAngle -= (speedTier + 3) << spinShift;
         }
     }
 
-    if (boss->unk2C > 0x3FF0U) {
-        boss->unk2C = 0;
+    if (boss->qSpinAngle > 0x3FF0) {
+        boss->qSpinAngle = 0x3FF0;
     }
 }
 
-s32 sub_806B6C8(EggWheeler *boss)
+void Boss2_SpinForward(Boss2Wheeler *boss)
 {
-    Strc_806CAA4 sp0;
-    Sprite *s = (Sprite *)&boss->sprEggman;
-    s32 temp_ip = 0;
+    s32 speedTier;
+    s32 spinShift;
+
+    spinShift = 5;
+    speedTier = 0;
+    if (boss->hitSpinTimer != 0) {
+        spinShift = 7;
+        boss->hitSpinTimer--;
+    }
+    if ((ABS(boss->qVelX) >= 500 && (ABS(boss->qVelX) < 800)) || (ABS(boss->qVelY) >= 500 && (ABS(boss->qVelY) < 800))) {
+        speedTier = 2;
+    } else if ((ABS(boss->qVelX) >= 800 && (ABS(boss->qVelX) < 1100)) || (ABS(boss->qVelY) >= 800 && (ABS(boss->qVelY) < 1100))) {
+        speedTier = 3;
+    } else if ((ABS(boss->qVelX) >= 1100) || (ABS(boss->qVelY) >= 1100)) {
+        speedTier = 4;
+    }
+
+    if (boss->contactSide == 0) {
+        if (boss->qVelX < 0x80) {
+            boss->qSpinAngle += (speedTier + 1) << spinShift;
+        } else if (boss->qVelX >= 0x80 && boss->qVelX < 0x100) {
+            boss->qSpinAngle += (speedTier + 2) << spinShift;
+        } else {
+            boss->qSpinAngle += (speedTier + 3) << spinShift;
+        }
+    } else if (boss->contactSide == 1) {
+        if (boss->qVelX > -0x80) {
+            boss->qSpinAngle += (speedTier + 1) << spinShift;
+        } else if ((u32)(boss->qVelX + 0xFF) <= 0x7FU) {
+            boss->qSpinAngle += (speedTier + 2) << spinShift;
+        } else {
+            boss->qSpinAngle += (speedTier + 3) << spinShift;
+        }
+    } else if (boss->contactSide == 2) {
+        if (boss->qVelY < 0x80) {
+            boss->qSpinAngle += (speedTier + 1) << spinShift;
+        } else if (boss->qVelY >= 0x80 && boss->qVelY < 0x100) {
+            boss->qSpinAngle += (speedTier + 2) << spinShift;
+        } else {
+            boss->qSpinAngle += (speedTier + 3) << spinShift;
+        }
+    } else if (boss->contactSide == 3) {
+        if (boss->qVelY > -0x80) {
+            boss->qSpinAngle += (speedTier + 1) << spinShift;
+        } else if ((u32)(boss->qVelY + 0xFF) <= 0x7FU) {
+            boss->qSpinAngle += (speedTier + 2) << spinShift;
+        } else {
+            boss->qSpinAngle += (speedTier + 3) << spinShift;
+        }
+    }
+
+    if (boss->qSpinAngle > 0x3FF0U) {
+        boss->qSpinAngle = 0;
+    }
+}
+
+s32 Boss2_CheckPlayerAttack(Boss2Wheeler *boss)
+{
+    Boss2HitContext hitCtx;
+    SpriteInstance *s = (SpriteInstance *)&boss->sprEggman;
+    s32 hitResult = 0;
     s32 sx, sy;
     s32 x, y;
-    sp0.unk0 = 0;
-    sp0.unk8 = 0;
-    sp0.unk4 = 0;
-    sp0.playerIndex = 0;
-    boss->sprEggman.hitboxes[0].b.left += 0x11;
-    boss->sprEggman.hitboxes[0].b.top += 0x29;
-    boss->sprEggman.hitboxes[0].b.right += 0x11;
-    boss->sprEggman.hitboxes[0].b.bottom += 0x29;
-    sp0.s = s;
+    hitCtx.reserved0 = 0;
+    hitCtx.reserved8 = 0;
+    hitCtx.reserved4 = 0;
+    hitCtx.playerIndex = 0;
+    boss->sprEggman.hitboxSlots[0].bounds.xMin += 0x11;
+    boss->sprEggman.hitboxSlots[0].bounds.yMin += 0x29;
+    boss->sprEggman.hitboxSlots[0].bounds.xMax += 0x11;
+    boss->sprEggman.hitboxSlots[0].bounds.yMax += 0x29;
+    hitCtx.s = s;
     sx = s->x;
-    x = gCamera.x + sx;
-    sp0.unk10 = Q(x);
+    x = gCameraState.x + sx;
+    hitCtx.qWorldX = Q(x);
     sy = s->y;
-    y = gCamera.y + sy;
-    sp0.unk14 = Q(y);
-    sp0.unkC = 0;
-    sp0.unkE = 0;
-    temp_ip = sub_806CAA4(&sp0);
-    boss->sprEggman.hitboxes[0].b.left -= 0x11;
-    boss->sprEggman.hitboxes[0].b.top -= 0x29;
-    boss->sprEggman.hitboxes[0].b.right -= 0x11;
-    boss->sprEggman.hitboxes[0].b.bottom -= 0x29;
-    boss->unk15 = sp0.playerIndex;
-    boss->unk26 = sp0.unkA;
-    boss->unk27 = sp0.unkB;
+    y = gCameraState.y + sy;
+    hitCtx.qWorldY = Q(y);
+    hitCtx.offsetX = 0;
+    hitCtx.offsetY = 0;
+    hitResult = Boss2_ResolvePlayerContacts(&hitCtx);
+    boss->sprEggman.hitboxSlots[0].bounds.xMin -= 0x11;
+    boss->sprEggman.hitboxSlots[0].bounds.yMin -= 0x29;
+    boss->sprEggman.hitboxSlots[0].bounds.xMax -= 0x11;
+    boss->sprEggman.hitboxSlots[0].bounds.yMax -= 0x29;
+    boss->hitPlayerIndex = hitCtx.playerIndex;
+    boss->hitSideX = hitCtx.hitSideX;
+    boss->hitSideY = hitCtx.hitSideY;
 
-    return temp_ip;
+    return hitResult;
 }
 
-void sub_806B788(void)
+void Boss2_TaskReleasePlayers(void)
 {
     s32 points[4];
-    Player *p;
+    PlayerActor *p;
 #ifndef NON_MATCHING
-    // TODO: Fake-match (global-alloc spills &gCurTask to r8, boss->unk2E to ip, x to r4, and pushes unused r5)
+    // TODO: Fake-match (global-alloc spills &gRunningTask to r8, boss->unk2E to ip, x to r4, and pushes unused r5)
     register s32 r5_unused asm("r5");
     register u16 unk2E asm("ip");
-    register Task **r8_cur asm("r8");
-    Task **curTaskPtr = &gCurTask;
-    u8 var_r2;
-    EggWheeler *boss = TASK_DATA(*curTaskPtr);
+    register TaskNode **r8_cur asm("r8");
+    TaskNode **curTaskPtr = &gRunningTask;
+    u8 playerIdx;
+    Boss2Wheeler *boss = TASK_PAYLOAD(*curTaskPtr);
 
     asm("" : "=r"(r5_unused));
-    unk2E = boss->unk2E;
+    unk2E = boss->phaseTimer;
     r8_cur = curTaskPtr;
     {
         register u16 cmpVal asm("r1") = unk2E;
         if (cmpVal == 0) {
-            register s32 diff asm("r0") = (I(boss->unk0) - gCamera.x);
+            register s32 diff asm("r0") = (I(boss->qPosX) - gCameraState.x);
             register s32 x asm("r4");
             s32 px;
             asm("" : "+r"(diff));
             x = diff;
             x += 10;
-            boss->unk2E = unk2E + 1;
-            px = gCamera.x + x;
+            boss->phaseTimer = unk2E + 1;
+            px = gCameraState.x + x;
             points[0] = px;
-            points[1] = gCamera.maxY - 50;
+            points[1] = gCameraState.limitBottom - 50;
             points[2] = px;
-            points[3] = gCamera.maxY - 27;
-            sub_8078E34(points, EnablePlayerMovement);
+            points[3] = gCameraState.limitBottom - 27;
+            EggmanEscape_Create(points, BossCommon_ReleasePlayers);
         }
     }
-    if ((u8)boss->unk1C == 4) {
-        register Task **tPtr asm("r1");
-        for (var_r2 = 0; var_r2 < 2; var_r2++) {
-            p = GET_SP_PLAYER_V0(var_r2);
+    if ((u8)boss->exitWallState == 4) {
+        register TaskNode **tPtr asm("r1");
+        for (playerIdx = 0; playerIdx < 2; playerIdx++) {
+            p = PLAYER_FROM_SLOT_A(playerIdx);
             p->layer = 1;
         }
         tPtr = r8_cur;
-        (*tPtr)->main = sub_806CEB8;
+        (*tPtr)->entryFn = Boss2_TaskFinish;
     }
     asm("" : : "r"(r5_unused));
 #else
-    u8 var_r2;
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    u8 playerIdx;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
 
-    if (boss->unk2E == 0) {
-        s32 x = (I(boss->unk0) - gCamera.x) + 10;
-        boss->unk2E++;
-        points[0] = gCamera.x + x;
-        points[1] = gCamera.maxY - 50;
-        points[2] = gCamera.x + x;
-        points[3] = gCamera.maxY - 27;
-        sub_8078E34(points, EnablePlayerMovement);
+    if (boss->phaseTimer == 0) {
+        s32 x = (I(boss->qPosX) - gCameraState.x) + 10;
+        boss->phaseTimer++;
+        points[0] = gCameraState.x + x;
+        points[1] = gCameraState.limitBottom - 50;
+        points[2] = gCameraState.x + x;
+        points[3] = gCameraState.limitBottom - 27;
+        EggmanEscape_Create(points, BossCommon_ReleasePlayers);
     }
-    if ((u8)boss->unk1C == 4) {
-        for (var_r2 = 0; var_r2 < 2; var_r2++) {
-            p = GET_SP_PLAYER_V0(var_r2);
+    if ((u8)boss->exitWallState == 4) {
+        for (playerIdx = 0; playerIdx < 2; playerIdx++) {
+            p = PLAYER_FROM_SLOT_A(playerIdx);
             p->layer = 1;
         }
 
-        gCurTask->main = sub_806CEB8;
+        gRunningTask->entryFn = Boss2_TaskFinish;
     }
 #endif
 }
 
-bool32 sub_806B844(EggWheeler *boss)
+bool32 Boss2_HandleDamage(Boss2Wheeler *boss)
 {
-    u8 sp0;
-    s32 sp4;
-#ifndef BUG_FIX
-    Sprite *sprEggman;
+    u8 playerIdx;
+    s32 touching;
+#ifndef APPLY_ORIGINAL_BUGFIXES
+    SpriteInstance *sprEggman;
 #else
     // Prevent potential use of uninitted var
-    Sprite *sprEggman = (Sprite *)&boss->sprEggman;
+    SpriteInstance *sprEggman = (SpriteInstance *)&boss->sprEggman;
 #endif
-    PlayerSpriteInfo *temp_r0_6;
-    PlayerSpriteInfo *temp_r0_9;
-    PlayerSpriteInfo *temp_r1;
-    PlayerSpriteInfo *temp_r1_4;
-    s32 temp_r5;
-    s32 temp_r6;
-    s32 temp_r7;
-    s32 var_r4;
-    u8 temp_r4_2;
-    u8 temp_r5_5;
-    Player *p = NULL;
-    s32 r6 = 0x480;
-    s32 sb = 0x1C;
-    sp4 = 0;
-    var_r4 = 0;
-    if (boss->unk25 != 0) {
-        boss->unk25 = 0;
-        var_r4 = 1;
+    PlayerDrawBlock *unusedA;
+    PlayerDrawBlock *unusedB;
+    PlayerDrawBlock *unusedC;
+    PlayerDrawBlock *unusedD;
+    s32 cornerX;
+    s32 cornerY;
+    s32 unusedE;
+    s32 wasHit;
+    u8 savedSurfaceAngle;
+    u8 savedProbeAngle;
+    PlayerActor *p = NULL;
+    s32 knockSpeed = 0x480;
+    s32 touchRadius = 0x1C;
+    touching = 0;
+    wasHit = 0;
+    if (boss->remoteHitPending != 0) {
+        boss->remoteHitPending = 0;
+        wasHit = 1;
     } else {
-        Sprite *sprEggmanInner = (Sprite *)&boss->sprEggman;
+        SpriteInstance *sprEggmanInner = (SpriteInstance *)&boss->sprEggman;
         u16 eggmanX = sprEggmanInner->x;
         sprEggman = sprEggmanInner;
         if (eggmanX > DISPLAY_WIDTH) {
@@ -1096,144 +1096,144 @@ bool32 sub_806B844(EggWheeler *boss)
             goto return_0;
         }
 
-        if ((boss->unk23 == 0) && (boss->lives != 0) && (sub_806B6C8(boss) == 1)) {
-            var_r4 = 1;
+        if ((boss->invincibilityTimer == 0) && (boss->lives != 0) && (Boss2_CheckPlayerAttack(boss) == 1)) {
+            wasHit = 1;
         }
     }
 
-    if (var_r4) {
-        boss->unk14 = 0x3C;
-        temp_r4_2 = boss->unk1E;
-        temp_r5_5 = (u8)boss->unk1F;
-        sub_806AA40(boss);
-        boss->unk1E = temp_r4_2;
-        boss->unk1F = temp_r5_5;
+    if (wasHit) {
+        boss->hitSpinTimer = 0x3C;
+        savedSurfaceAngle = boss->surfaceAngle;
+        savedProbeAngle = (u8)boss->probeAngle;
+        Boss2_ResetMotion(boss);
+        boss->surfaceAngle = savedSurfaceAngle;
+        boss->probeAngle = savedProbeAngle;
 
-        if (boss->unk20 == 0) {
-            if (boss->unk26 > 0) {
-                boss->unk24 = +1;
-                boss->unk40 = +r6;
+        if (boss->contactSide == 0) {
+            if (boss->hitSideX > 0) {
+                boss->rollDirection = +1;
+                boss->qDriftX = +knockSpeed;
             } else {
-                boss->unk24 = -1;
-                boss->unk40 = -r6;
+                boss->rollDirection = -1;
+                boss->qDriftX = -knockSpeed;
             }
-        } else if (boss->unk20 == 1) {
-            if (boss->unk26 < 0) {
-                boss->unk24 = +1;
-                boss->unk40 = -r6;
+        } else if (boss->contactSide == 1) {
+            if (boss->hitSideX < 0) {
+                boss->rollDirection = +1;
+                boss->qDriftX = -knockSpeed;
             } else {
-                boss->unk24 = -1;
-                boss->unk40 = +r6;
+                boss->rollDirection = -1;
+                boss->qDriftX = +knockSpeed;
             }
-        } else if (boss->unk20 == 3) {
-            if (boss->unk27 < 0) {
-                boss->unk24 = +1;
-                boss->unk44 = -r6;
+        } else if (boss->contactSide == 3) {
+            if (boss->hitSideY < 0) {
+                boss->rollDirection = +1;
+                boss->qDriftY = -knockSpeed;
             } else {
-                boss->unk24 = -1;
-                boss->unk44 = +r6;
+                boss->rollDirection = -1;
+                boss->qDriftY = +knockSpeed;
             }
-        } else if (boss->unk20 == 2) {
-            if (boss->unk27 < 0) {
-                boss->unk24 = +1;
-                boss->unk44 = -r6;
+        } else if (boss->contactSide == 2) {
+            if (boss->hitSideY < 0) {
+                boss->rollDirection = +1;
+                boss->qDriftY = -knockSpeed;
             } else {
-                boss->unk24 = -1;
-                boss->unk44 = +r6;
+                boss->rollDirection = -1;
+                boss->qDriftY = +knockSpeed;
             }
         }
 
-        m4aSongNumStart(SE_143);
-        PlayVoiceEggmanHit();
+        m4aSongNumStart(SFX_BOSS2_DAMAGE);
+        BossCommon_PlayEggmanHitVoice();
         boss->lives--;
-        if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
+        if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
             if (gStageData.playerIndex == 0) {
                 if (boss->lives != 0) {
-                    sub_8027674(3U, boss->lives);
+                    MpSync_QueueBossEvent(3U, boss->lives);
                 }
             } else {
-                sub_8027674(4U, boss->lives);
+                MpSync_QueueBossEvent(4U, boss->lives);
             }
         }
         if (gStageData.difficulty == 0) {
             if ((u8)boss->lives == 4) {
-                sub_80299D4(0x33);
+                MusManager_RequestSong(0x33);
             }
         } else if ((u8)boss->lives == 3) {
-            sub_80299D4(0x33);
+            MusManager_RequestSong(0x33);
         }
         if ((u8)boss->lives == 1) {
-            boss->unk30 = 0xFFFF;
+            boss->redirectTimer = 0xFFFF;
         } else {
-            boss->unk30 = 0x3C;
+            boss->redirectTimer = 0x3C;
         }
-        boss->sprEggman.anim = gUnknown_080D5780[3].anim;
-        boss->sprEggman.variant = gUnknown_080D5780[3].variant;
-        boss->sprEggman.prevVariant = -1;
+        boss->sprEggman.animId = kBoss2SpriteAnims[3].animId;
+        boss->sprEggman.variant = kBoss2SpriteAnims[3].variant;
+        boss->sprEggman.lastVariantId = -1;
 
-        boss->unk23 = 0x7A;
-        sub_8078DB0(ANIM_PALETTE_BOSS_2_A, 0, 0x7A, 1);
-        sub_8078DB0(ANIM_PALETTE_BOSS_2_B, 0, 0x7A, 0);
+        boss->invincibilityTimer = 0x7A;
+        BossPalAnim_Create(ANIMATION_PALETTE_BOSS_2_A, 0, 0x7A, 1);
+        BossPalAnim_Create(ANIMATION_PALETTE_BOSS_2_B, 0, 0x7A, 0);
     } else {
-        if (boss->unk21 == 0) {
-            for (sp0 = 0; sp0 < NUM_SINGLE_PLAYER_CHARS; sp0++) {
-                p = GET_SP_PLAYER_V0(sp0);
-                if (sub_802C080(p) == 0) {
-                    temp_r5 = I(p->qWorldX);
-                    temp_r5 += p->spriteInfoBody->s.hitboxes[0].b.left;
-                    temp_r6 = I(p->qWorldY);
-                    temp_r6 += p->spriteInfoBody->s.hitboxes[0].b.top;
-                    if (((ABS(temp_r5 - I(boss->unk0)) < sb)) && ((ABS(temp_r6 - I(boss->unk4)) < sb))) {
-                        sp4 = 1;
+        if (boss->touchDamageSuppressed == 0) {
+            for (playerIdx = 0; playerIdx < SOLO_TEAM_SIZE; playerIdx++) {
+                p = PLAYER_FROM_SLOT_A(playerIdx);
+                if (EntitiesManager_IsPlayerOutOfLocalPlay(p) == 0) {
+                    cornerX = I(p->qWorldX);
+                    cornerX += p->bodyDraw->s.hitboxSlots[0].bounds.xMin;
+                    cornerY = I(p->qWorldY);
+                    cornerY += p->bodyDraw->s.hitboxSlots[0].bounds.yMin;
+                    if (((ABS(cornerX - I(boss->qPosX)) < touchRadius)) && ((ABS(cornerY - I(boss->qPosY)) < touchRadius))) {
+                        touching = 1;
                     }
 
-                    temp_r5 = I(p->qWorldX);
-                    temp_r5 += p->spriteInfoBody->s.hitboxes[0].b.left;
-                    temp_r6 = I(p->qWorldY);
-                    temp_r6 += p->spriteInfoBody->s.hitboxes[0].b.bottom;
-                    if (((ABS(temp_r5 - I(boss->unk0)) < sb)) && ((ABS(temp_r6 - I(boss->unk4)) < sb))) {
-                        sp4 = 1;
+                    cornerX = I(p->qWorldX);
+                    cornerX += p->bodyDraw->s.hitboxSlots[0].bounds.xMin;
+                    cornerY = I(p->qWorldY);
+                    cornerY += p->bodyDraw->s.hitboxSlots[0].bounds.yMax;
+                    if (((ABS(cornerX - I(boss->qPosX)) < touchRadius)) && ((ABS(cornerY - I(boss->qPosY)) < touchRadius))) {
+                        touching = 1;
                     }
 
-                    temp_r5 = I(p->qWorldX);
-                    temp_r5 += p->spriteInfoBody->s.hitboxes[0].b.right;
-                    temp_r6 = I(p->qWorldY);
-                    temp_r6 += p->spriteInfoBody->s.hitboxes[0].b.top;
-                    if (((ABS(temp_r5 - I(boss->unk0)) < sb)) && ((ABS(temp_r6 - I(boss->unk4)) < sb))) {
-                        sp4 = 1;
+                    cornerX = I(p->qWorldX);
+                    cornerX += p->bodyDraw->s.hitboxSlots[0].bounds.xMax;
+                    cornerY = I(p->qWorldY);
+                    cornerY += p->bodyDraw->s.hitboxSlots[0].bounds.yMin;
+                    if (((ABS(cornerX - I(boss->qPosX)) < touchRadius)) && ((ABS(cornerY - I(boss->qPosY)) < touchRadius))) {
+                        touching = 1;
                     }
 
-                    temp_r5 = I(p->qWorldX);
-                    temp_r5 += p->spriteInfoBody->s.hitboxes[0].b.right;
-                    temp_r6 = I(p->qWorldY);
-                    temp_r6 += p->spriteInfoBody->s.hitboxes[0].b.bottom;
-                    if (((ABS(temp_r5 - I(boss->unk0)) < sb)) && ((ABS(temp_r6 - I(boss->unk4)) < sb))) {
-                        sp4 = 1;
+                    cornerX = I(p->qWorldX);
+                    cornerX += p->bodyDraw->s.hitboxSlots[0].bounds.xMax;
+                    cornerY = I(p->qWorldY);
+                    cornerY += p->bodyDraw->s.hitboxSlots[0].bounds.yMax;
+                    if (((ABS(cornerX - I(boss->qPosX)) < touchRadius)) && ((ABS(cornerY - I(boss->qPosY)) < touchRadius))) {
+                        touching = 1;
                     }
 
-                    if (sp4 != 0) {
-                        Player_8014550(p);
-                        sprEggman->anim = gUnknown_080D5780[2].anim;
-                        sprEggman->variant = gUnknown_080D5780[2].variant;
-                        sprEggman->prevVariant = -1;
+                    if (touching != 0) {
+                        Player_TakeDamage(p);
+                        sprEggman->animId = kBoss2SpriteAnims[2].animId;
+                        sprEggman->variant = kBoss2SpriteAnims[2].variant;
+                        sprEggman->lastVariantId = -1;
                     }
-                    sp4 = 0;
+                    touching = 0;
                 }
             }
         }
     }
 
     if ((u8)boss->lives == 0) {
-        if (CURRENT_GAME_MODE == GAME_MODE_MP_STORY_COOP) {
-            if (gStageData.playerIndex != PLAYER_1) {
-                gCurTask->main = sub_806C12C;
+        if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
+            if (gStageData.playerIndex != PLAYER_SLOT_A) {
+                gRunningTask->entryFn = Boss2_TaskCoopClientDefeated;
                 return FALSE;
             } else {
-                sub_8027674(1, 0);
+                MpSync_QueueBossEvent(1, 0);
             }
         }
 
-        sub_806CA28(boss);
+        Boss2_BeginDefeat(boss);
         return TRUE;
     }
 
@@ -1242,254 +1242,254 @@ return_0:
 }
 
 // TODO: Fake-match, using screenX, as command result because of reg-swaps
-AnimCmdResult sub_806BC50(EggWheeler *boss)
+AnimStepResult Boss2_UpdateEggmanSprite(Boss2Wheeler *boss)
 {
-    AnimCmdResult acmdRes;
-    Sprite *s;
-    SpriteTransform *tf;
-    u32 var_r0;
+    AnimStepResult acmdRes;
+    SpriteInstance *s;
+    SpriteAffineParams *tf;
+    u32 unusedValue;
     s32 screenX, screenY;
     s32 sx, sy;
     s32 x, y;
 
-    if (boss->unk23 != 0) {
-        boss->unk23--;
+    if (boss->invincibilityTimer != 0) {
+        boss->invincibilityTimer--;
     }
 
-    screenX = I(boss->unk0) - gCamera.x;
-    screenY = I(boss->unk4) - gCamera.y;
-    s = (Sprite *)&boss->sprEggman;
+    screenX = I(boss->qPosX) - gCameraState.x;
+    screenY = I(boss->qPosY) - gCameraState.y;
+    s = (SpriteInstance *)&boss->sprEggman;
     tf = &boss->tf;
 
-    if (boss->unk21 != 0) {
+    if (boss->touchDamageSuppressed != 0) {
         s->frameFlags |= 0x40000;
     } else {
         s->frameFlags &= ~0x40000;
     }
     s->x = screenX;
     s->y = screenY;
-    tf->rotation = (boss->unk2C >> 4);
+    tf->rotation = (boss->qSpinAngle >> 4);
     tf->x = s->x;
     tf->y = s->y;
-    TransformSprite(s, tf);
+    SpriteXform_Apply(s, tf);
     sx = s->x;
-    x = gCamera.x;
+    x = gCameraState.x;
     x = Q(x + sx);
     sy = s->y;
-    y = gCamera.y;
+    y = gCameraState.y;
     y = Q(y + sy);
-    sub_8004D68(x, y);
-    screenX = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    Player_OfferEnemyTarget(x, y);
+    screenX = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    if ((screenX == ACMD_RESULT__ENDED) && (s->variant != gUnknown_080D5780[1].variant)) {
-        s->anim = gUnknown_080D5780[1].anim;
-        s->variant = gUnknown_080D5780[1].variant;
-        s->prevVariant = -1;
+    if ((screenX == ANIM_STEP_FINISHED) && (s->variant != kBoss2SpriteAnims[1].variant)) {
+        s->animId = kBoss2SpriteAnims[1].animId;
+        s->variant = kBoss2SpriteAnims[1].variant;
+        s->lastVariantId = -1;
     }
 
     return screenX;
 }
 
-void CreateBoss2Entrance(u8 *out, u8 *vram)
+void Boss2Entrance_Create(u8 *out, u8 *vram)
 {
-    Sprite *s;
-    s16 temp_r1;
-    s16 temp_r1_2;
-    s16 temp_r1_3;
-    Boss2Entrance *temp_r4;
+    SpriteInstance *s;
+    s16 unusedA;
+    s16 unusedB;
+    s16 unusedC;
+    Boss2EntranceWall *entrance;
 
-    temp_r4 = TASK_DATA(TaskCreate(Task_Boss2Entrance, sizeof(Boss2Entrance), 0x2100U, 0U, TaskDestructor_Boss2Entrance));
-    temp_r4->data = out;
-    temp_r4->unk8 = 0x700;
-    temp_r4->unkC = -0x3200;
-    temp_r4->dx = (gCamera.maxX - gCamera.minX);
-    s = (Sprite *)&temp_r4->s;
-    s->tiles = VramMalloc(18);
-    s->anim = ANIM_BREAKABLE_WALL_2;
+    entrance = TASK_PAYLOAD(Tasks_Spawn(Boss2Entrance_TaskSlideWall, sizeof(Boss2EntranceWall), 0x2100U, 0U, Boss2Entrance_OnDestroy));
+    entrance->data = out;
+    entrance->qOffsetX = 0x700;
+    entrance->qOffsetY = -0x3200;
+    entrance->dx = (gCameraState.maxX - gCameraState.limitLeft);
+    s = (SpriteInstance *)&entrance->s;
+    s->tiles = VramHeap_Acquire(18);
+    s->animId = ANIMATION_BREAKABLE_WALL_2;
     s->variant = 3;
-    s->prevVariant = -1;
-    s->x = gCamera.minX - gCamera.x;
-    s->x += I(temp_r4->unk8);
-    s->y = gCamera.minY + ((gCamera.maxY - gCamera.minY) >> 1);
-    s->y = s->y - gCamera.y;
-    s->y += I(temp_r4->unkC);
-    s->oamFlags = 0x580;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->lastVariantId = -1;
+    s->x = gCameraState.limitLeft - gCameraState.x;
+    s->x += I(entrance->qOffsetX);
+    s->y = gCameraState.limitTop + ((gCameraState.limitBottom - gCameraState.limitTop) >> 1);
+    s->y = s->y - gCameraState.y;
+    s->y += I(entrance->qOffsetY);
+    s->oamOrderBits = 0x580;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1400;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation(s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step(s);
 }
 
-void Task_Boss2Entrance(void)
+void Boss2Entrance_TaskSlideWall(void)
 {
-    Sprite *temp_r0_2;
-    s16 temp_r2_2;
-    s16 temp_r2_3;
-    s16 temp_r2_4;
-    s32 temp_r0;
-    u8 *temp_r2;
-    Boss2Entrance *temp_r1 = TASK_DATA(gCurTask);
+    SpriteInstance *wallSprite;
+    s16 unusedA;
+    s16 unusedB;
+    s16 unusedC;
+    s32 unusedD;
+    u8 *unusedE;
+    Boss2EntranceWall *entrance = TASK_PAYLOAD(gRunningTask);
 
-    if (*temp_r1->data == 1) {
-        if (temp_r1->unkC < -Q(25)) {
-            temp_r1->unkC += Q(1);
+    if (*entrance->data == 1) {
+        if (entrance->qOffsetY < -Q(25)) {
+            entrance->qOffsetY += Q(1);
         } else {
-            temp_r1->unkC = -Q(25);
-            *temp_r1->data = 2;
+            entrance->qOffsetY = -Q(25);
+            *entrance->data = 2;
         }
     }
-    temp_r0_2 = (Sprite *)&temp_r1->s;
-    temp_r0_2->x = gCamera.minX - gCamera.x;
-    temp_r0_2->x += I(temp_r1->unk8);
-    temp_r0_2->y = gCamera.minY + ((gCamera.maxY - gCamera.minY) >> 1);
-    temp_r0_2->y -= gCamera.y;
-    temp_r0_2->y += I(temp_r1->unkC);
-    DisplaySprite(temp_r0_2);
+    wallSprite = (SpriteInstance *)&entrance->s;
+    wallSprite->x = gCameraState.limitLeft - gCameraState.x;
+    wallSprite->x += I(entrance->qOffsetX);
+    wallSprite->y = gCameraState.limitTop + ((gCameraState.limitBottom - gCameraState.limitTop) >> 1);
+    wallSprite->y -= gCameraState.y;
+    wallSprite->y += I(entrance->qOffsetY);
+    SpriteDraw_Emit(wallSprite);
 
-    if (*temp_r1->data == 3) {
-        gCurTask->main = sub_806BE5C;
+    if (*entrance->data == 3) {
+        gRunningTask->entryFn = Boss2Entrance_TaskFollowCamera;
     }
 }
 
-void sub_806BE5C(void)
+void Boss2Entrance_TaskFollowCamera(void)
 {
-    Sprite *s;
-    s16 temp_r2;
-    s16 temp_r2_2;
-    s16 temp_r2_3;
-    Boss2Entrance *temp_r0 = TASK_DATA(gCurTask);
+    SpriteInstance *s;
+    s16 unusedA;
+    s16 unusedB;
+    s16 unusedC;
+    Boss2EntranceWall *entrance = TASK_PAYLOAD(gRunningTask);
 
-    s = (Sprite *)&temp_r0->s;
-    s->x = gCamera.minX - gCamera.x;
-    s->x += I(temp_r0->unk8);
-    s->y = gCamera.minY + ((s32)(gCamera.maxY - gCamera.minY) >> 1);
-    s->y -= gCamera.y;
-    s->y += ((s32)temp_r0->unkC >> 8);
-    DisplaySprite(s);
+    s = (SpriteInstance *)&entrance->s;
+    s->x = gCameraState.limitLeft - gCameraState.x;
+    s->x += I(entrance->qOffsetX);
+    s->y = gCameraState.limitTop + ((s32)(gCameraState.limitBottom - gCameraState.limitTop) >> 1);
+    s->y -= gCameraState.y;
+    s->y += ((s32)entrance->qOffsetY >> 8);
+    SpriteDraw_Emit(s);
 
     // TODO: This is an odd compare...
-    if (temp_r0->s.x < (u32)-temp_r0->dx) {
-        TaskDestroy(gCurTask);
+    if (entrance->s.x < (u32)-entrance->dx) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void CreateBoss2Exit(u8 *out, u8 *vram)
+void Boss2Exit_Create(u8 *out, u8 *vram)
 {
-    Sprite *s;
-    s16 temp_r1;
-    s16 temp_r1_2;
-    s16 temp_r1_3;
-    Boss2Exit *strc = TASK_DATA(TaskCreate(Task_Boss2ExitInit, sizeof(Boss2Exit), 0x2100U, 0U, TaskDestructor_Boss2Exit));
+    SpriteInstance *s;
+    s16 unusedA;
+    s16 unusedB;
+    s16 unusedC;
+    Boss2ExitWall *strc = TASK_PAYLOAD(Tasks_Spawn(Boss2Exit_TaskSlideWall, sizeof(Boss2ExitWall), 0x2100U, 0U, Boss2Exit_OnDestroy));
 
     strc->data = out;
-    strc->unk8 = -Q(8);
-    strc->unkC = -Q(50);
-    s = (Sprite *)&strc->s;
-    s->tiles = VramMalloc(18);
-    s->anim = ANIM_BREAKABLE_WALL_2;
+    strc->qOffsetX = -Q(8);
+    strc->qOffsetY = -Q(50);
+    s = (SpriteInstance *)&strc->s;
+    s->tiles = VramHeap_Acquire(18);
+    s->animId = ANIMATION_BREAKABLE_WALL_2;
     s->variant = 3;
-    s->prevVariant = -1;
-    s->x = gCamera.minX - gCamera.x;
-    s->x += I(strc->unk8);
-    s->y = gCamera.minY + ((s32)(gCamera.maxY - gCamera.minY) >> 1);
-    s->y = s->y - gCamera.y;
-    s->y += I(strc->unkC);
-    s->oamFlags = 0x580;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s->lastVariantId = -1;
+    s->x = gCameraState.limitLeft - gCameraState.x;
+    s->x += I(strc->qOffsetX);
+    s->y = gCameraState.limitTop + ((s32)(gCameraState.limitBottom - gCameraState.limitTop) >> 1);
+    s->y = s->y - gCameraState.y;
+    s->y += I(strc->qOffsetY);
+    s->oamOrderBits = 0x580;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation(s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step(s);
 }
 
-void Task_Boss2ExitInit(void)
+void Boss2Exit_TaskSlideWall(void)
 {
-    Sprite *temp_r0_2;
+    SpriteInstance *wallSprite;
     s32 camMinY;
     s32 camMaxY;
-    s32 temp_r2_2;
-    s32 temp_r2_3;
-    s32 temp_r2_4;
-    s32 temp_r0;
-    u8 *temp_r2;
-    Boss2Exit *strc = TASK_DATA(gCurTask);
+    s32 unusedA;
+    s32 unusedB;
+    s32 unusedC;
+    s32 unusedD;
+    u8 *unusedE;
+    Boss2ExitWall *strc = TASK_PAYLOAD(gRunningTask);
 
     if (*strc->data == 1) {
-        if (strc->unkC < -Q(25)) {
-            strc->unkC += Q(1);
+        if (strc->qOffsetY < -Q(25)) {
+            strc->qOffsetY += Q(1);
         } else {
-            strc->unkC = -Q(25);
+            strc->qOffsetY = -Q(25);
             *strc->data = 2;
         }
     }
-    temp_r0_2 = (Sprite *)&strc->s;
-    temp_r2_2 = gCamera.maxX - gCamera.x;
-    temp_r0_2->x = temp_r2_2;
-    temp_r0_2->x = temp_r2_2 + ((s32)strc->unk8 >> 8);
-    camMinY = gCamera.minY;
-    camMaxY = gCamera.maxY;
-    temp_r0_2->y = camMinY + ((s32)(camMaxY - camMinY) >> 1);
-    temp_r0_2->y -= gCamera.y;
-    temp_r0_2->y += I(strc->unkC);
-    DisplaySprite(temp_r0_2);
+    wallSprite = (SpriteInstance *)&strc->s;
+    unusedA = gCameraState.maxX - gCameraState.x;
+    wallSprite->x = unusedA;
+    wallSprite->x = unusedA + ((s32)strc->qOffsetX >> 8);
+    camMinY = gCameraState.limitTop;
+    camMaxY = gCameraState.limitBottom;
+    wallSprite->y = camMinY + ((s32)(camMaxY - camMinY) >> 1);
+    wallSprite->y -= gCameraState.y;
+    wallSprite->y += I(strc->qOffsetY);
+    SpriteDraw_Emit(wallSprite);
 
     if (*strc->data == 3) {
-        gCurTask->main = sub_806C004;
+        gRunningTask->entryFn = Boss2Exit_TaskRise;
     }
 }
 
-void sub_806C004(void)
+void Boss2Exit_TaskRise(void)
 {
-    Sprite *temp_r0_2;
+    SpriteInstance *wallSprite;
     s32 camMinY;
     s32 camMaxY;
-    s32 temp_r2;
-    s32 temp_r2_2;
-    Boss2Exit *strc = TASK_DATA(gCurTask);
+    s32 wallBaseX;
+    s32 unusedA;
+    Boss2ExitWall *strc = TASK_PAYLOAD(gRunningTask);
 
-    temp_r0_2 = (Sprite *)&strc->s;
-    temp_r2 = gCamera.maxX - gCamera.x;
-    temp_r0_2->x = temp_r2;
-    temp_r0_2->x = temp_r2 + ((s32)strc->unk8 >> 8);
-    camMinY = gCamera.minY;
-    camMaxY = gCamera.maxY;
-    temp_r0_2->y = camMinY + ((s32)(camMaxY - camMinY) >> 1);
-    temp_r0_2->y -= gCamera.y;
-    temp_r0_2->y += I(strc->unkC);
-    DisplaySprite(temp_r0_2);
-    if (sub_806D17C(strc) == 1) {
+    wallSprite = (SpriteInstance *)&strc->s;
+    wallBaseX = gCameraState.maxX - gCameraState.x;
+    wallSprite->x = wallBaseX;
+    wallSprite->x = wallBaseX + ((s32)strc->qOffsetX >> 8);
+    camMinY = gCameraState.limitTop;
+    camMaxY = gCameraState.limitBottom;
+    wallSprite->y = camMinY + ((s32)(camMaxY - camMinY) >> 1);
+    wallSprite->y -= gCameraState.y;
+    wallSprite->y += I(strc->qOffsetY);
+    SpriteDraw_Emit(wallSprite);
+    if (Boss2Exit_RaiseWall(strc) == 1) {
         *strc->data = 4;
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void sub_806C06C(Boss2Exit *strc)
+void Boss2Exit_PushPlayersOut(Boss2ExitWall *strc)
 {
-    s32 temp_r7;
-    s32 temp_r8;
-    s32 var_r1_2;
-    u32 temp_r0;
-    u8 var_r1;
-    u8 var_r5;
-    Sprite *s = (Sprite *)&strc->s;
-    Player *p = NULL;
+    s32 worldY;
+    s32 worldX;
+    s32 unusedA;
+    u32 unusedB;
+    u8 unusedC;
+    u8 playerIdx;
+    SpriteInstance *s = (SpriteInstance *)&strc->s;
+    PlayerActor *p = NULL;
 
-    temp_r8 = s->x + gCamera.x;
-    temp_r7 = s->y + gCamera.y;
-    for (var_r5 = 0; var_r5 < 2; var_r5++) {
-        p = GET_SP_PLAYER_V0(var_r5);
-        if (sub_802C080(p) || !sub_8020950(s, temp_r8, temp_r7, p, 0)) {
+    worldX = s->x + gCameraState.x;
+    worldY = s->y + gCameraState.y;
+    for (playerIdx = 0; playerIdx < 2; playerIdx++) {
+        p = PLAYER_FROM_SLOT_A(playerIdx);
+        if (EntitiesManager_IsPlayerOutOfLocalPlay(p) || !Player_CollideSolidSprite(s, worldX, worldY, p, 0)) {
             continue;
         }
 
-        while (sub_8020950(s, temp_r8, temp_r7, p, 0)) {
-            if (I(strc->unk8) == 4) {
+        while (Player_CollideSolidSprite(s, worldX, worldY, p, 0)) {
+            if (I(strc->qOffsetX) == 4) {
                 p->qWorldX -= Q(1);
             } else {
                 p->qWorldX += Q(1);
@@ -1498,525 +1498,525 @@ void sub_806C06C(Boss2Exit *strc)
     }
 }
 
-void sub_806C12C(void)
+void Boss2_TaskCoopClientDefeated(void)
 {
-    Vec2_32 sp10;
-    Player *temp_r1;
-    Player *temp_r1_2;
-    Sprite *temp_r5;
-    s32 temp_r0;
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    PointS32 screenPos;
+    PlayerActor *unusedA;
+    PlayerActor *unusedB;
+    SpriteInstance *bodySprite;
+    s32 unusedC;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
     s32 x, y;
 
-    boss->player->moveState |= MOVESTATE_IGNORE_INPUT;
-    boss->partner->moveState |= MOVESTATE_IGNORE_INPUT;
-    x = ((s32)boss->unk0 >> 8) - gCamera.x;
-    sp10.x = x;
-    y = ((s32)boss->unk4 >> 8) - gCamera.y;
-    sp10.y = y;
-    boss->unk48.x = x << 8;
-    boss->unk48.y = y << 8;
-    sa2__sub_8003EE4_inline(boss->unk2C >> 4, 0x28, 0x28, sp10.x, sp10.y);
-    temp_r5 = (Sprite *)&boss->sprBody;
-    temp_r5->x = 0x28;
-    temp_r5->y = 0x28;
-    UpdateSpriteAnimation_BG(temp_r5);
-    sub_80BE46C(temp_r5);
-    sub_806BC50(boss);
+    boss->player->moveState |= MOVE_FLAG_IGNORE_INPUT;
+    boss->partner->moveState |= MOVE_FLAG_IGNORE_INPUT;
+    x = ((s32)boss->qPosX >> 8) - gCameraState.x;
+    screenPos.x = x;
+    y = ((s32)boss->qPosY >> 8) - gCameraState.y;
+    screenPos.y = y;
+    boss->qScreenPos.x = x << 8;
+    boss->qScreenPos.y = y << 8;
+    Boss2_SetBgRotationInline(boss->qSpinAngle >> 4, 0x28, 0x28, screenPos.x, screenPos.y);
+    bodySprite = (SpriteInstance *)&boss->sprBody;
+    bodySprite->x = 0x28;
+    bodySprite->y = 0x28;
+    BgAnim_StepSprite(bodySprite);
+    BgLayer_QueueSprite(bodySprite);
+    Boss2_UpdateEggmanSprite(boss);
 }
 
-void sub_806C1C8(void)
+void Boss2_TaskDefeatedRiseUp(void)
 {
-    Vec2_32 sp10;
-    Sprite *sprBody;
-    Sprite *s2;
-    s32 temp_r0;
-    s32 temp_r1;
-    s8 temp_r0_2;
-    u8 var_r1;
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    PointS32 screenPos;
+    SpriteInstance *sprBody;
+    SpriteInstance *s2;
+    s32 unusedA;
+    s32 riseDone;
+    s8 unusedB;
+    u8 playerIdx;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
 
-    sp10.x = ((s32)boss->unk0 >> 8) - gCamera.x;
-    sp10.y = ((s32)boss->unk4 >> 8) - gCamera.y;
-    boss->unk48.x = (sp10.x) * 0x100;
-    boss->unk48.y = (sp10.y) * 0x100;
-    sa2__sub_8003EE4_inline(boss->unk2C >> 4, 0x28, 0x28, sp10.x, sp10.y);
+    screenPos.x = ((s32)boss->qPosX >> 8) - gCameraState.x;
+    screenPos.y = ((s32)boss->qPosY >> 8) - gCameraState.y;
+    boss->qScreenPos.x = (screenPos.x) * 0x100;
+    boss->qScreenPos.y = (screenPos.y) * 0x100;
+    Boss2_SetBgRotationInline(boss->qSpinAngle >> 4, 0x28, 0x28, screenPos.x, screenPos.y);
     sprBody = &boss->sprBody;
     sprBody->x = 0x28;
     sprBody->y = 0x28;
-    UpdateSpriteAnimation_BG((Sprite *)sprBody);
-    sub_80BE46C(sprBody);
-    sub_806BC50(boss);
-    for (var_r1 = 0; var_r1 < 4; var_r1++) {
-        gPlayers[var_r1].idleAndCamCounter = TIME(0, 6);
+    BgAnim_StepSprite((SpriteInstance *)sprBody);
+    BgLayer_QueueSprite(sprBody);
+    Boss2_UpdateEggmanSprite(boss);
+    for (playerIdx = 0; playerIdx < 4; playerIdx++) {
+        gPlayers[playerIdx].idleLookTimer = DURATION_FRAMES(0, 6);
     }
 
-    temp_r1 = sub_806CFD4(boss);
-    if (temp_r1 == 1) {
+    riseDone = Boss2_StepRiseOffscreen(boss);
+    if (riseDone == 1) {
         s32 x, y;
-        boss->unk0 = Q(gCamera.x + DISPLAY_CENTER_X);
-        boss->unk44 = 0;
-        boss->unk40 = 0;
-        boss->unk38 = 0x200;
-        boss->unk3C = 0;
+        boss->qPosX = Q(gCameraState.x + DISPLAY_CENTER_X);
+        boss->qDriftY = 0;
+        boss->qDriftX = 0;
+        boss->qVelX = 0x200;
+        boss->qVelY = 0;
 #ifndef NON_MATCHING // TODO: Fake-match
-        boss->unk24 = 1;
+        boss->rollDirection = 1;
         asm("mov r3, #0" :: "r"(boss) : "r3");
-        boss->unk2A = 0;
+        boss->bounceCount = 0;
         asm("strb r3, [%0, #0x17]" :: "r"(boss) : "r3");
 #else
-        boss->unk24 = 1;
-        boss->unk2A = 0;
-        boss->unk17 = 0;
+        boss->rollDirection = 1;
+        boss->bounceCount = 0;
+        boss->explosionStep = 0;
 #endif
-        x = (((s32)boss->unk0 >> 8) - gCamera.x);
-        y = (((s32)boss->unk4 >> 8) - gCamera.y);
-        boss->unk48.x = Q(x);
-        boss->unk48.y = Q(y);
-        boss->unk16 = 1;
-        s2 = (Sprite *)&boss->sprEggman;
-        s2->anim = gUnknown_080D5780[4].anim;
-        s2->variant = gUnknown_080D5780[4].variant;
-        s2->prevVariant = -1;
-        gCurTask->main = sub_806C2F8;
+        x = (((s32)boss->qPosX >> 8) - gCameraState.x);
+        y = (((s32)boss->qPosY >> 8) - gCameraState.y);
+        boss->qScreenPos.x = Q(x);
+        boss->qScreenPos.y = Q(y);
+        boss->explosionStatus = 1;
+        s2 = (SpriteInstance *)&boss->sprEggman;
+        s2->animId = kBoss2SpriteAnims[4].animId;
+        s2->variant = kBoss2SpriteAnims[4].variant;
+        s2->lastVariantId = -1;
+        gRunningTask->entryFn = Boss2_TaskDefeatedExplode;
     }
 
-    boss->player->moveState |= MOVESTATE_IGNORE_INPUT;
-    boss->partner->moveState |= MOVESTATE_IGNORE_INPUT;
+    boss->player->moveState |= MOVE_FLAG_IGNORE_INPUT;
+    boss->partner->moveState |= MOVE_FLAG_IGNORE_INPUT;
 }
 
-void sub_806C2F8()
+void Boss2_TaskDefeatedExplode()
 {
-    s8 temp_r0;
-    EggWheeler *boss = TASK_DATA(gCurTask);
-    u8 var_r1;
+    s8 unusedA;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
+    u8 playerIdx;
 
-    for (var_r1 = 0; var_r1 < NUM_MULTI_PLAYER_CHARS; var_r1++) {
-        gPlayers[var_r1].idleAndCamCounter = TIME(0, 6);
+    for (playerIdx = 0; playerIdx < MULTI_ROSTER_SIZE; playerIdx++) {
+        gPlayers[playerIdx].idleLookTimer = DURATION_FRAMES(0, 6);
     }
 
-    if (++boss->unk18 > 5U) {
-        sub_8078920((Sprite *)&boss->sprExplosion, &boss->unk48, &boss->unk16);
-        boss->unk18 = 0;
-        boss->unk19 = (u8)boss->unk19 + 1;
+    if (++boss->explosionTimer > 5U) {
+        Boss7Plume_Create((SpriteInstance *)&boss->sprBlast, &boss->qScreenPos, &boss->explosionStatus);
+        boss->explosionTimer = 0;
+        boss->explosionCount = (u8)boss->explosionCount + 1;
     }
-    if (boss->unk19 > 5U) {
-        gCurTask->main = sub_806C370;
+    if (boss->explosionCount > 5U) {
+        gRunningTask->entryFn = Boss2_TaskDefeatedBounce;
     }
 }
 
-void sub_806C370(void)
+void Boss2_TaskDefeatedBounce(void)
 {
-    Vec2_32 sp10;
-    Vec2_32 sp18;
-    Vec2_32 sp20;
-    Sprite *temp_r4;
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 temp_r1;
-    s32 temp_r2;
-    s32 temp_r3;
-    s32 temp_r4_2;
-    u16 temp_r0_3;
-    u8 temp_r1_2;
-    u8 var_r1;
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    PointS32 screenPos;
+    PointS32 screenPos2;
+    PointS32 probePos;
+    SpriteInstance *bodySprite;
+    s32 screenY;
+    s32 screenY2;
+    s32 screenX2;
+    s32 sinVal;
+    s32 cosVal;
+    s32 speedY;
+    u16 unusedA;
+    u8 unusedB;
+    u8 playerIdx;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
 
-    sp10.x = I(boss->unk0) - gCamera.x;
-    temp_r0 = I(boss->unk4) - gCamera.y;
-    sp10.y = temp_r0;
-    boss->unk48.x = Q(sp10.x);
-    boss->unk48.y = Q(temp_r0);
+    screenPos.x = I(boss->qPosX) - gCameraState.x;
+    screenY = I(boss->qPosY) - gCameraState.y;
+    screenPos.y = screenY;
+    boss->qScreenPos.x = Q(screenPos.x);
+    boss->qScreenPos.y = Q(screenY);
 
-    for (var_r1 = 0; var_r1 < 4; var_r1++) {
-        gPlayers[var_r1].idleAndCamCounter = TIME(0, 6);
+    for (playerIdx = 0; playerIdx < 4; playerIdx++) {
+        gPlayers[playerIdx].idleLookTimer = DURATION_FRAMES(0, 6);
     }
 
-    temp_r1 = ((s32)boss->unk0 >> 8) - gCamera.x;
-    sp18.x = temp_r1;
-    temp_r0_2 = ((s32)boss->unk4 >> 8) - gCamera.y;
-    sp18.y = temp_r0_2;
-    boss->unk48.x = temp_r1 * 0x100;
-    boss->unk48.y = temp_r0_2 * 0x100;
-    sa2__sub_8003EE4_inline(boss->unk2C >> 4, 0x28, 0x28, sp18.x, sp18.y);
-    temp_r4 = &boss->sprBody;
-    temp_r4->x = 0x28;
-    temp_r4->y = 0x28;
-    UpdateSpriteAnimation_BG(temp_r4);
-    sub_80BE46C(temp_r4);
-    sub_806BC50(boss);
-    boss->unk2C -= 0xE0;
-    if (boss->unk2C > 0x3FF0) {
-        boss->unk2C = 0x3FF0;
+    screenX2 = ((s32)boss->qPosX >> 8) - gCameraState.x;
+    screenPos2.x = screenX2;
+    screenY2 = ((s32)boss->qPosY >> 8) - gCameraState.y;
+    screenPos2.y = screenY2;
+    boss->qScreenPos.x = screenX2 * 0x100;
+    boss->qScreenPos.y = screenY2 * 0x100;
+    Boss2_SetBgRotationInline(boss->qSpinAngle >> 4, 0x28, 0x28, screenPos2.x, screenPos2.y);
+    bodySprite = &boss->sprBody;
+    bodySprite->x = 0x28;
+    bodySprite->y = 0x28;
+    BgAnim_StepSprite(bodySprite);
+    BgLayer_QueueSprite(bodySprite);
+    Boss2_UpdateEggmanSprite(boss);
+    boss->qSpinAngle -= 0xE0;
+    if (boss->qSpinAngle > 0x3FF0) {
+        boss->qSpinAngle = 0x3FF0;
     }
-    sub_806C9C4(boss);
+    Boss2_StepExplosionSequence(boss);
 
-    if (sp10.y > 10) {
-        sub_806C5D4(boss);
+    if (screenPos.y > 10) {
+        Boss2_BounceOffScreenEdges(boss);
     }
-    if (sub_806C6FC(boss) == 1) {
-        temp_r4_2 = boss->unk3C;
-        if (temp_r4_2 != 0) {
-            gCurTask->main = sub_806C4F8;
+    if (Boss2_StepBounceFall(boss) == 1) {
+        speedY = boss->qVelY;
+        if (speedY != 0) {
+            gRunningTask->entryFn = Boss2_TaskDefeatedFall;
         } else {
-            temp_r2 = -SIN_24_8(boss->unk1F * 4);
-            temp_r3 = +COS_24_8(boss->unk1F * 4);
-            sp20.x = boss->unk0 + (temp_r2 << 5) + (temp_r2 * 4) + (temp_r2 * 2);
-            sp20.y = boss->unk4 + (temp_r3 << 5) + (temp_r3 * 4) + (temp_r3 * 2);
-            sp20.x = sp20.x >> 8;
-            sp20.y = sp20.y >> 8;
-            boss->unk4 += (s16)(sa2__sub_801F07C(sp20.y, sp20.x, 0, 8, NULL, SA2_LABEL(sub_801EE64)) << 8);
-            boss->unk2A = (s16)temp_r4_2;
-            gCurTask->main = sub_806C7B0;
+            sinVal = -SIN_AS_Q8(boss->probeAngle * 4);
+            cosVal = +COS_AS_Q8(boss->probeAngle * 4);
+            probePos.x = boss->qPosX + (sinVal << 5) + (sinVal * 4) + (sinVal * 2);
+            probePos.y = boss->qPosY + (cosVal << 5) + (cosVal * 4) + (cosVal * 2);
+            probePos.x = probePos.x >> 8;
+            probePos.y = probePos.y >> 8;
+            boss->qPosY += (s16)(Terrain_MeasureTileDistanceAngle(probePos.y, probePos.x, 0, 8, NULL, Terrain_ProbeTileAngleAlongY) << 8);
+            boss->bounceCount = (s16)speedY;
+            gRunningTask->entryFn = Boss2_TaskDefeatedLand;
         }
     }
 }
 
-void sub_806C4F8(void)
+void Boss2_TaskDefeatedFall(void)
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
     u8 i;
 
     for (i = 0; i < 4; i++) {
-        gPlayers[i].idleAndCamCounter = TIME(0, 6);
+        gPlayers[i].idleLookTimer = DURATION_FRAMES(0, 6);
     }
 
-    sub_806D07C_inline(boss);
-    sub_806BC50(boss);
-    boss->unk2C -= 0xE0;
-    if (boss->unk2C > 0x3FF0U) {
-        boss->unk2C = 0x3FF0;
+    Boss2_UpdateBodyBgInline(boss);
+    Boss2_UpdateEggmanSprite(boss);
+    boss->qSpinAngle -= 0xE0;
+    if (boss->qSpinAngle > 0x3FF0U) {
+        boss->qSpinAngle = 0x3FF0;
     }
-    sub_806C9C4(boss);
-    if (sub_806CF70(boss) == 1) {
-        gCurTask->main = sub_806C370;
+    Boss2_StepExplosionSequence(boss);
+    if (Boss2_StepFall(boss) == 1) {
+        gRunningTask->entryFn = Boss2_TaskDefeatedBounce;
     }
 }
 
-void sub_806C5D4(EggWheeler *boss)
+void Boss2_BounceOffScreenEdges(Boss2Wheeler *boss)
 {
-    u8 temp_sb = 0;
+    u8 edgeDist = 0;
     u8 *n2 = NULL;
-    Vec2_32 sp8 = { 0, 0 };
-    s32 sp10;
+    PointS32 probePos = { 0, 0 };
+    s32 probeY;
     s32 sinVal;
     s32 cosVal;
     s32 x;
 
-    sinVal = -SIN_24_8(boss->unk1F * 4);
-    cosVal = +COS_24_8(boss->unk1F * 4);
-    sp8.x = boss->unk0 + (sinVal << 5) + (sinVal * 4) + (sinVal * 2);
-    sp8.y = boss->unk4 + (cosVal << 5) + (cosVal * 4) + (cosVal * 2);
-    sp8.x >>= 8;
-    sp10 = sp8.y >> 8;
-    temp_sb = (u8)sa2__sub_801F07C(sp8.x, sp10, temp_sb, -8, NULL, sa2__sub_801ED24);
-    sa2__sub_801F07C(sp8.x, sp10, 0, 8, n2, sa2__sub_801ED24);
-    x = boss->unk0 >> 8;
-    if ((s32)(x - 30) < (s32)gCamera.x) {
-        boss->unk38 = +ABS(boss->unk38);
-        boss->unk0 += Q((s8)temp_sb);
-        CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x51);
-    } else if ((s32)(x + 0x1E) > (s32)(gCamera.x + 0xF0)) {
-        boss->unk38 = -ABS(boss->unk38);
-        boss->unk0 += Q((s8)temp_sb);
-        CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x51);
+    sinVal = -SIN_AS_Q8(boss->probeAngle * 4);
+    cosVal = +COS_AS_Q8(boss->probeAngle * 4);
+    probePos.x = boss->qPosX + (sinVal << 5) + (sinVal * 4) + (sinVal * 2);
+    probePos.y = boss->qPosY + (cosVal << 5) + (cosVal * 4) + (cosVal * 2);
+    probePos.x >>= 8;
+    probeY = probePos.y >> 8;
+    edgeDist = (u8)Terrain_MeasureTileDistanceAngle(probePos.x, probeY, edgeDist, -8, NULL, Terrain_ProbeTileAngleAlongX);
+    Terrain_MeasureTileDistanceAngle(probePos.x, probeY, 0, 8, n2, Terrain_ProbeTileAngleAlongX);
+    x = boss->qPosX >> 8;
+    if ((s32)(x - 30) < (s32)gCameraState.x) {
+        boss->qVelX = +ABS(boss->qVelX);
+        boss->qPosX += Q((s8)edgeDist);
+        ScreenShake_Start(0x800U, 0x20U, 0U, -1U, 0x51);
+    } else if ((s32)(x + 0x1E) > (s32)(gCameraState.x + 0xF0)) {
+        boss->qVelX = -ABS(boss->qVelX);
+        boss->qPosX += Q((s8)edgeDist);
+        ScreenShake_Start(0x800U, 0x20U, 0U, -1U, 0x51);
     }
 
-    boss->unk38 += boss->unk40;
-    boss->unk0 += boss->unk38;
+    boss->qVelX += boss->qDriftX;
+    boss->qPosX += boss->qVelX;
 }
 
-u32 sub_806C6FC(EggWheeler *boss)
+u32 Boss2_StepBounceFall(Boss2Wheeler *boss)
 {
 #ifndef NON_MATCHING
-    // TODO: Fake-match (global-alloc register pinning matching sub_806CF70 idiom)
-    register u32 var_r6 asm("r6") = 0;
-    register s32 r4 asm("r4") = boss->unk4;
-    register s32 r3 asm("r3");
-    register s32 r0 asm("r0");
-    register struct Camera *cam asm("r5");
-    s32 temp_r0;
-    asm("mov %0, %1" : "=r"(r3) : "r"(r4));
-    r3 >>= 8;
-    r0 = r4 >> 8;
-    cam = &gCamera;
-    r0 -= cam->y;
-    if (r0 > 0x14) {
-        register s32 r1 asm("r1");
-        r0 = cam->maxY;
-        r1 = r3;
-        r1 += 0x30;
-        var_r6 = (u8)(r0 - r1);
+    // TODO: Fake-match (global-alloc register pinning matching Boss2_StepFall idiom)
+    register u32 fallDist asm("r6") = 0;
+    register s32 qY asm("r4") = boss->qPosY;
+    register s32 worldY asm("r3");
+    register s32 scratch asm("r0");
+    register struct CameraState *cam asm("r5");
+    s32 penetration;
+    asm("mov %0, %1" : "=r"(worldY) : "r"(qY));
+    worldY >>= 8;
+    scratch = qY >> 8;
+    cam = &gCameraState;
+    scratch -= cam->y;
+    if (scratch > 0x14) {
+        register s32 scratch2 asm("r1");
+        scratch = cam->limitBottom;
+        scratch2 = worldY;
+        scratch2 += 0x30;
+        fallDist = (u8)(scratch - scratch2);
     }
-    r0 = var_r6 << 24;
-    asm("" : : "r"(var_r6));
-    temp_r0 = r0 >> 24;
-    if (temp_r0 < -1) {
+    scratch = fallDist << 24;
+    asm("" : : "r"(fallDist));
+    penetration = scratch >> 24;
+    if (penetration < -1) {
         s32 val;
-        r0 = r4 + (temp_r0 << 8);
-        boss->unk4 = r0;
-        boss->unk24 = 1;
-        val = gUnknown_080D57C0[boss->unk2A];
-        boss->unk3C = (val << 8) - (val << 9);
-        boss->unk44 = 0;
-        if (boss->unk2A < 4) {
-            boss->unk2A++;
+        scratch = qY + (penetration << 8);
+        boss->qPosY = scratch;
+        boss->rollDirection = 1;
+        val = kBoss2BounceSpeeds[boss->bounceCount];
+        boss->qVelY = (val << 8) - (val << 9);
+        boss->qDriftY = 0;
+        if (boss->bounceCount < 4) {
+            boss->bounceCount++;
         }
-        CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x91);
+        ScreenShake_Start(0x800U, 0x20U, 0U, -1U, 0x91);
         return 1U;
     }
 #else
-    s8 temp_r0;
-    u8 var_r6 = 0;
+    s8 penetration;
+    u8 fallDist = 0;
 
-    if ((s32)(I(boss->unk4) - gCamera.y) > 0x14) {
-        var_r6 = gCamera.maxY - ((boss->unk4 >> 8) + 0x30);
+    if ((s32)(I(boss->qPosY) - gCameraState.y) > 0x14) {
+        fallDist = gCameraState.limitBottom - ((boss->qPosY >> 8) + 0x30);
     }
-    temp_r0 = (s8)var_r6;
-    if ((s32)temp_r0 < -1) {
+    penetration = (s8)fallDist;
+    if ((s32)penetration < -1) {
         s32 val;
-        boss->unk4 += Q(temp_r0);
-        boss->unk24 = 1;
-        val = gUnknown_080D57C0[boss->unk2A];
-        boss->unk3C = (val << 8) - (val << 9);
-        boss->unk44 = 0;
-        if (boss->unk2A < 4) {
-            boss->unk2A++;
+        boss->qPosY += Q(penetration);
+        boss->rollDirection = 1;
+        val = kBoss2BounceSpeeds[boss->bounceCount];
+        boss->qVelY = (val << 8) - (val << 9);
+        boss->qDriftY = 0;
+        if (boss->bounceCount < 4) {
+            boss->bounceCount++;
         }
-        CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x91);
+        ScreenShake_Start(0x800U, 0x20U, 0U, -1U, 0x91);
         return 1U;
     }
 #endif
-    boss->unk44 += ((s8)(u8)boss->unk24 * 4);
-    boss->unk3C += boss->unk44;
-    if (boss->unk3C > 0x600) {
-        boss->unk3C = 0x600;
+    boss->qDriftY += ((s8)(u8)boss->rollDirection * 4);
+    boss->qVelY += boss->qDriftY;
+    if (boss->qVelY > 0x600) {
+        boss->qVelY = 0x600;
     }
-    boss->unk4 += boss->unk3C;
+    boss->qPosY += boss->qVelY;
     return 0U;
 }
 
-void sub_806C7B0(void)
+void Boss2_TaskDefeatedLand(void)
 {
-    Vec2_32 sp10;
-    Sprite *temp_r4;
-    s32 temp_r0;
-    s32 temp_r1;
-    u8 temp_r0_2;
-    u8 var_r1;
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    PointS32 screenPos;
+    SpriteInstance *bodySprite;
+    s32 unusedA;
+    s32 unusedB;
+    u8 unusedC;
+    u8 playerIdx;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
     s32 x, y;
 
-    x = (((s32)boss->unk0 >> 8) - gCamera.x);
-    y = (((s32)boss->unk4 >> 8) - gCamera.y);
-    boss->unk48.x = Q(x);
-    boss->unk48.y = Q(y);
+    x = (((s32)boss->qPosX >> 8) - gCameraState.x);
+    y = (((s32)boss->qPosY >> 8) - gCameraState.y);
+    boss->qScreenPos.x = Q(x);
+    boss->qScreenPos.y = Q(y);
 
-    for (var_r1 = 0; var_r1 < 4; var_r1++) {
-        gPlayers[var_r1].idleAndCamCounter = TIME(0, 6);
+    for (playerIdx = 0; playerIdx < 4; playerIdx++) {
+        gPlayers[playerIdx].idleLookTimer = DURATION_FRAMES(0, 6);
     }
 
-    sp10.x = ((s32)boss->unk0 >> 8) - gCamera.x;
-    sp10.y = ((s32)boss->unk4 >> 8) - gCamera.y;
-    boss->unk48.x = sp10.x * 0x100;
-    boss->unk48.y = sp10.y * 0x100;
-    sa2__sub_8003EE4_inline(boss->unk2C >> 4, 0x28, 0x28, sp10.x, sp10.y);
-    temp_r4 = &boss->sprBody;
-    temp_r4->x = 0x28;
-    temp_r4->y = 0x28;
-    UpdateSpriteAnimation_BG((Sprite *)temp_r4);
-    sub_80BE46C((Sprite *)temp_r4);
-    boss->unk16 = 0;
+    screenPos.x = ((s32)boss->qPosX >> 8) - gCameraState.x;
+    screenPos.y = ((s32)boss->qPosY >> 8) - gCameraState.y;
+    boss->qScreenPos.x = screenPos.x * 0x100;
+    boss->qScreenPos.y = screenPos.y * 0x100;
+    Boss2_SetBgRotationInline(boss->qSpinAngle >> 4, 0x28, 0x28, screenPos.x, screenPos.y);
+    bodySprite = &boss->sprBody;
+    bodySprite->x = 0x28;
+    bodySprite->y = 0x28;
+    BgAnim_StepSprite((SpriteInstance *)bodySprite);
+    BgLayer_QueueSprite((SpriteInstance *)bodySprite);
+    boss->explosionStatus = 0;
 
-    if (boss->unk17 == 0) {
-        boss->unk2A = 0;
-        boss->unk18 = 0;
-        CreateScreenShake(0x800U, 0x20U, 0U, -1U, 0x51);
-        sub_80789EC((Sprite *)&boss->sprExplosion, &boss->unk48, &boss->unk16);
-        gDispCnt &= 0xFBFF;
-        gCurTask->main = sub_806C8BC;
+    if (boss->explosionStep == 0) {
+        boss->bounceCount = 0;
+        boss->explosionTimer = 0;
+        ScreenShake_Start(0x800U, 0x20U, 0U, -1U, 0x51);
+        Boss7Radial_Create((SpriteInstance *)&boss->sprBlast, &boss->qScreenPos, &boss->explosionStatus);
+        gDisplayControl &= 0xFBFF;
+        gRunningTask->entryFn = Boss2_TaskFinalExplosion;
     }
 }
 
-void sub_806C8BC(void)
+void Boss2_TaskFinalExplosion(void)
 {
-    s8 temp_r0;
-    u16 temp_r0_2;
-    u8 var_r1;
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    s8 unusedA;
+    u16 unusedB;
+    u8 playerIdx;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
     s32 x, y;
 
-    x = (((s32)boss->unk0 >> 8) - gCamera.x);
-    y = (((s32)boss->unk4 >> 8) - gCamera.y);
-    boss->unk48.x = Q(x);
-    boss->unk48.y = Q(y);
-    var_r1 = 0;
+    x = (((s32)boss->qPosX >> 8) - gCameraState.x);
+    y = (((s32)boss->qPosY >> 8) - gCameraState.y);
+    boss->qScreenPos.x = Q(x);
+    boss->qScreenPos.y = Q(y);
+    playerIdx = 0;
     do {
-        gPlayers[var_r1].idleAndCamCounter = TIME(0, 6);
-        var_r1 += 1;
-    } while ((u32)var_r1 <= 3U);
-    if (++boss->unk18 > 5U) {
-        if (boss->unk2A <= 1U) {
-            boss->unk2A++;
-            sub_80789EC((Sprite *)&boss->sprExplosion, &boss->unk48, &boss->unk16);
-            boss->unk18 = 0;
+        gPlayers[playerIdx].idleLookTimer = DURATION_FRAMES(0, 6);
+        playerIdx += 1;
+    } while ((u32)playerIdx <= 3U);
+    if (++boss->explosionTimer > 5U) {
+        if (boss->bounceCount <= 1U) {
+            boss->bounceCount++;
+            Boss7Radial_Create((SpriteInstance *)&boss->sprBlast, &boss->qScreenPos, &boss->explosionStatus);
+            boss->explosionTimer = 0;
         }
     }
-    if ((u32)(u8)boss->unk16 <= 1U) {
-        UpdateSpriteAnimation(&boss->sprExplosion);
+    if ((u32)(u8)boss->explosionStatus <= 1U) {
+        SpriteAnim_Step(&boss->sprBlast);
         return;
     }
-    m4aSongNumStart(SE_545);
-    gCurTask->main = sub_806C970;
+    m4aSongNumStart(SFX_BOSS_EXPLOSION);
+    gRunningTask->entryFn = Boss2_TaskDefeatedEnd;
 }
 
-void sub_806C970(void)
+void Boss2_TaskDefeatedEnd(void)
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
-    u8 var_r3;
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
+    u8 playerIdx;
 
-    var_r3 = 0;
+    playerIdx = 0;
     do {
-        gPlayers[var_r3].idleAndCamCounter = TIME(0, 6);
-        var_r3 += 1;
-    } while ((u32)var_r3 <= 3U);
-    boss->unk2E = 0;
-    boss->unk1B = 3;
-    boss->unk1C = 3;
-    gCurTask->main = sub_806B788;
+        gPlayers[playerIdx].idleLookTimer = DURATION_FRAMES(0, 6);
+        playerIdx += 1;
+    } while ((u32)playerIdx <= 3U);
+    boss->phaseTimer = 0;
+    boss->entranceWallState = 3;
+    boss->exitWallState = 3;
+    gRunningTask->entryFn = Boss2_TaskReleasePlayers;
 }
 
-void sub_806C9C4(EggWheeler *boss)
+void Boss2_StepExplosionSequence(Boss2Wheeler *boss)
 {
-    s32 x = (I(boss->unk0) - gCamera.x);
-    s32 y = (I(boss->unk4) - gCamera.y);
+    s32 x = (I(boss->qPosX) - gCameraState.x);
+    s32 y = (I(boss->qPosY) - gCameraState.y);
 
-    boss->unk48.x = Q(x);
-    boss->unk48.y = Q(y);
+    boss->qScreenPos.x = Q(x);
+    boss->qScreenPos.y = Q(y);
 
-    if (++boss->unk2E > gUnknown_080D57C5[boss->unk17]) {
-        boss->unk2E = 0;
-        if (++boss->unk17 < 4) {
-            sub_80781C0(&boss->unk48, (s8 *)&boss->unk17);
+    if (++boss->phaseTimer > kBoss2ExplosionDelays[boss->explosionStep]) {
+        boss->phaseTimer = 0;
+        if (++boss->explosionStep < 4) {
+            Boss7Wreck_Create(&boss->qScreenPos, (s8 *)&boss->explosionStep);
             return;
         }
-        boss->unk17 = 3;
+        boss->explosionStep = 3;
     }
 }
 
-void sub_806CA28(EggWheeler *boss)
+void Boss2_BeginDefeat(Boss2Wheeler *boss)
 {
-    Player *p;
-    u32 var_r1;
-    u8 var_r5;
-    Sprite *s;
+    PlayerActor *p;
+    u32 unusedA;
+    u8 playerIdx;
+    SpriteInstance *s;
 
     p = NULL;
-    boss->unk2E = 0x12C;
-    for (var_r5 = 0; var_r5 < NUM_SINGLE_PLAYER_CHARS; var_r5++) {
-        p = GET_SP_PLAYER_V1(var_r5);
-        if (!(p->moveState & 0x100)) {
-            Player_8005380(p);
-            p->moveState |= MOVESTATE_IGNORE_INPUT;
+    boss->phaseTimer = 0x12C;
+    for (playerIdx = 0; playerIdx < SOLO_TEAM_SIZE; playerIdx++) {
+        p = PLAYER_FROM_SLOT_B(playerIdx);
+        if (!(p->moveState & MOVE_FLAG_DEAD)) {
+            Player_EnterIdle(p);
+            p->moveState |= MOVE_FLAG_IGNORE_INPUT;
         }
     }
 
-    s = (Sprite *)&boss->sprEggman;
-    s->anim = (u16)gUnknown_080D5780[4].anim;
-    s->variant = (u8)gUnknown_080D5780[4].variant;
-    s->prevVariant = -1;
+    s = (SpriteInstance *)&boss->sprEggman;
+    s->animId = (u16)kBoss2SpriteAnims[4].animId;
+    s->variant = (u8)kBoss2SpriteAnims[4].variant;
+    s->lastVariantId = -1;
 }
 
-s32 sub_806CAA4(Strc_806CAA4 *inArg0)
+s32 Boss2_ResolvePlayerContacts(Boss2HitContext *inArg0)
 {
 #ifndef NON_MATCHING
     // TODO: Fake-match (global-alloc puts arg0 in r7 instead of r5)
-    register Strc_806CAA4 *arg0 asm("r5") = inArg0;
+    register Boss2HitContext *ctx asm("r5") = inArg0;
 #else
-    Strc_806CAA4 *arg0 = inArg0;
+    Boss2HitContext *ctx = inArg0;
 #endif
-    Sprite *temp_r8;
-    u8 var_sl;
-    Player *p = NULL;
-    s32 sp8 = 0;
-    s32 x = I(arg0->unk10);
-    s32 y = I(arg0->unk14);
-    x += Q(arg0->unkC);
-    y += Q(arg0->unkE);
-    temp_r8 = arg0->s;
-    sub_8004D68(x << 8, y << 8);
+    SpriteInstance *hitSprite;
+    u8 playerIdx;
+    PlayerActor *p = NULL;
+    s32 wasHit = 0;
+    s32 x = I(ctx->qWorldX);
+    s32 y = I(ctx->qWorldY);
+    x += Q(ctx->offsetX);
+    y += Q(ctx->offsetY);
+    hitSprite = ctx->s;
+    Player_OfferEnemyTarget(x << 8, y << 8);
 
-    for (var_sl = 0; var_sl < 2; var_sl++) {
-        p = GET_SP_PLAYER_V0(var_sl);
-        if (!(p->moveState & 0x01000000)) {
-            if (((p->charFlags.character) == CREAM) && (sub_805C510(temp_r8) == 1)) {
-                sp8 = 1;
+    for (playerIdx = 0; playerIdx < 2; playerIdx++) {
+        p = PLAYER_FROM_SLOT_A(playerIdx);
+        if (!(p->moveState & MOVE_FLAG_TAG_SUMMONED)) {
+            if (((p->identityBits.character) == CHARACTER_CREAM) && (Badnik_IsHitByCheese(hitSprite) == 1)) {
+                wasHit = 1;
             }
-            if (!sub_802C080(p)) {
-                if (sub_8020700(temp_r8, x, y, 1, p, 0) != 0) {
-                    if (p->framesInvincible == 0) {
-                        sub_8020CE0(temp_r8, x, y, 0, p);
-                        sub_8020CE0(temp_r8, x, y, 1, p);
+            if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                if (Player_HitboxOverlapsSprite(hitSprite, x, y, 1, p, 0) != 0) {
+                    if (p->starPowerFrames == 0) {
+                        Player_HurtOnSpriteHitbox(hitSprite, x, y, 0, p);
+                        Player_HurtOnSpriteHitbox(hitSprite, x, y, 1, p);
                     }
                 } else {
-                    if (sub_8020700(temp_r8, x, y, 0, p, 1)) {
+                    if (Player_HitboxOverlapsSprite(hitSprite, x, y, 0, p, 1)) {
                         if (I(p->qWorldX) < x) {
-                            arg0->unkA = +1;
+                            ctx->hitSideX = +1;
                         } else {
-                            arg0->unkA = -1;
+                            ctx->hitSideX = -1;
                         }
                         if (I(p->qWorldY) < y) {
-                            arg0->unkB = +1;
+                            ctx->hitSideY = +1;
                         } else {
-                            arg0->unkB = -1;
+                            ctx->hitSideY = -1;
                         }
 
-                        sub_806CCB0(p);
-                        arg0->playerIndex = (var_sl == 0) ? gStageData.playerIndex : p->charFlags.partnerIndex;
+                        Boss2_BouncePlayerOff(p);
+                        ctx->playerIndex = (playerIdx == 0) ? gStageData.playerIndex : p->identityBits.partnerIndex;
 
-                        sp8 = 1;
-                    } else if (sub_8020700(temp_r8, x, y, 0, p, 0) != 0) {
-                        if (p->framesInvincible == 0) {
-                            sub_8020CE0(temp_r8, x, y, 0, p);
-                            sub_8020CE0(temp_r8, x, y, 1, p);
+                        wasHit = 1;
+                    } else if (Player_HitboxOverlapsSprite(hitSprite, x, y, 0, p, 0) != 0) {
+                        if (p->starPowerFrames == 0) {
+                            Player_HurtOnSpriteHitbox(hitSprite, x, y, 0, p);
+                            Player_HurtOnSpriteHitbox(hitSprite, x, y, 1, p);
                         } else {
                             if (I(p->qWorldX) < x) {
-                                arg0->unkA = +1;
+                                ctx->hitSideX = +1;
                             } else {
-                                arg0->unkA = -1;
+                                ctx->hitSideX = -1;
                             }
                             if (I(p->qWorldY) < y) {
-                                arg0->unkB = +1;
+                                ctx->hitSideY = +1;
                             } else {
-                                arg0->unkB = -1;
+                                ctx->hitSideY = -1;
                             }
-                            sub_806CCB0(p);
-                            if (var_sl == 0) {
-                                arg0->playerIndex = gStageData.playerIndex;
+                            Boss2_BouncePlayerOff(p);
+                            if (playerIdx == 0) {
+                                ctx->playerIndex = gStageData.playerIndex;
                             } else {
-                                arg0->playerIndex = p->charFlags.partnerIndex;
+                                ctx->playerIndex = p->identityBits.partnerIndex;
                             }
-                            sp8 = 1;
+                            wasHit = 1;
                         }
-                    } else if ((sub_8020700(temp_r8, x, y, 1, p, 1) != 0) && (p->framesInvincible == 0)) {
-                        sub_8020CE0(temp_r8, x, y, 0, p);
-                        sub_8020CE0(temp_r8, x, y, 1, p);
+                    } else if ((Player_HitboxOverlapsSprite(hitSprite, x, y, 1, p, 1) != 0) && (p->starPowerFrames == 0)) {
+                        Player_HurtOnSpriteHitbox(hitSprite, x, y, 0, p);
+                        Player_HurtOnSpriteHitbox(hitSprite, x, y, 1, p);
                     }
                 }
             }
         }
     }
-    return sp8;
+    return wasHit;
 }
 
-void sub_806CCB0(Player *p)
+void Boss2_BouncePlayerOff(PlayerActor *p)
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
 
-    if (p->moveState & 4) {
-        s32 dx = I(p->qWorldX) - I(boss->unk0);
-        s32 dy = I(p->qWorldY) - I(boss->unk4);
-        s16 angle = sa2__sub_8004418(dy, dx);
+    if (p->moveState & MOVE_FLAG_IN_AIR) {
+        s32 dx = I(p->qWorldX) - I(boss->qPosX);
+        s32 dy = I(p->qWorldY) - I(boss->qPosY);
+        s16 angle = Sprite_CalcVectorAngle(dy, dx);
         if (COS(angle) < 0) {
             if (p->qSpeedGround >= 0) {
                 p->qSpeedGround = -(p->qSpeedGround >> 1);
@@ -2053,279 +2053,279 @@ void sub_806CCB0(Player *p)
         } else {
             p->qSpeedAirY = +0x200;
         }
-        Player_800DB30(p);
+        Player_EnterSpinFall(p);
     }
 }
 
 // TODO: Fake-match
-void sub_806CDB8(u8 *arg0, s16 unused)
+void Boss2_ApplySyncPacket(u8 *packet, s16 unused)
 {
-    EggWheeler *boss = TASK_DATA(gStageData.taskBoss);
+    Boss2Wheeler *boss = TASK_PAYLOAD(gStageData.bossTask);
 #ifndef NON_MATCHING
-    register s32 temp_r2 asm("r2") = arg0[2];
+    register s32 rawEvent asm("r2") = packet[2];
 #else
-    s32 temp_r2 = arg0[2];
+    s32 rawEvent = packet[2];
 #endif
-    s32 temp_r1;
+    s32 eventType;
     u16 someLivesVal;
-    temp_r1 = 0x7F;
-    temp_r1 &= temp_r2;
-    someLivesVal = (arg0[3] | (arg0[4] << 8));
+    eventType = 0x7F;
+    eventType &= rawEvent;
+    someLivesVal = (packet[3] | (packet[4] << 8));
 
-    switch (temp_r1) {
+    switch (eventType) {
         case 1: {
-            boss->me.d.sData[4] = -1;
+            boss->spawnEntity.params.signedParams[4] = -1;
             boss->lives = 0U;
-            sub_806CA28(boss);
-            gStageData.taskBoss->main = sub_806C1C8;
+            Boss2_BeginDefeat(boss);
+            gStageData.bossTask->entryFn = Boss2_TaskDefeatedRiseUp;
         } break;
 
         case 3:
         case 4: {
-            temp_r1 = boss->lives;
-            if (temp_r1 != (u8)someLivesVal) {
-                boss->unk25 = 1;
+            eventType = boss->lives;
+            if (eventType != (u8)someLivesVal) {
+                boss->remoteHitPending = 1;
             }
         } break;
     }
 }
 
-void Task_Boss2Init(void)
+void Boss2_TaskAwaitRegroup(void)
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
 
     if (*boss->bossPhase == 3) {
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
-    } else if (sub_8079FFC()) {
-        gCurTask->main = sub_806CE74;
+    } else if (BossCommon_BeginCoopRegroup()) {
+        gRunningTask->entryFn = Boss2_TaskWaitPhaseStart;
     } else {
-        gCurTask->main = Boss2_TransitionToIntro;
+        gRunningTask->entryFn = Boss2_TaskAwaitArenaEntry;
     }
 }
 
-void sub_806CE74(void)
+void Boss2_TaskWaitPhaseStart(void)
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
 
     if (*boss->bossPhase == 3) {
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
     } else if (*boss->bossPhase == 2) {
-        if (sub_807A074() != 0) {
-            gCurTask->main = Boss2_TransitionToIntro;
+        if (BossCommon_PollCoopRegroup() != 0) {
+            gRunningTask->entryFn = Boss2_TaskAwaitArenaEntry;
         }
     }
 }
 
-void sub_806CEB8(void)
+void Boss2_TaskFinish(void)
 {
-    EggWheeler *boss = TASK_DATA(gCurTask);
+    Boss2Wheeler *boss = TASK_PAYLOAD(gRunningTask);
 
-    VramFree(boss->sprEggman.tiles);
+    VramHeap_Release(boss->sprEggman.tiles);
     *boss->bossPhase = 0;
 }
 
-void TaskDestructor_Boss2(Task *t) { }
+void Boss2_OnDestroy(TaskNode *t) { }
 
-void sub_806CEE8(EggWheeler *boss)
+void Boss2_UpdateSpin(Boss2Wheeler *boss)
 {
-    if (boss->unk20 == 1) {
-        if (boss->unk38 > 0) {
-            sub_806B484(boss);
+    if (boss->contactSide == 1) {
+        if (boss->qVelX > 0) {
+            Boss2_SpinBackward(boss);
         } else {
-            sub_806B5A8(boss);
+            Boss2_SpinForward(boss);
         }
-    } else if (boss->unk20 == 0) {
-        if (boss->unk38 > 0) {
-            sub_806B5A8(boss);
+    } else if (boss->contactSide == 0) {
+        if (boss->qVelX > 0) {
+            Boss2_SpinForward(boss);
         } else {
-            sub_806B484(boss);
+            Boss2_SpinBackward(boss);
         }
-    } else if (boss->unk20 == 2) {
-        if (boss->unk3C > 0) {
-            sub_806B5A8(boss);
+    } else if (boss->contactSide == 2) {
+        if (boss->qVelY > 0) {
+            Boss2_SpinForward(boss);
         } else {
-            sub_806B484(boss);
+            Boss2_SpinBackward(boss);
         }
-    } else if (boss->unk20 == 3) {
-        if (boss->unk3C > 0) {
-            sub_806B484(boss);
+    } else if (boss->contactSide == 3) {
+        if (boss->qVelY > 0) {
+            Boss2_SpinBackward(boss);
         } else {
-            sub_806B5A8(boss);
+            Boss2_SpinForward(boss);
         }
     }
 }
 
-bool32 sub_806CF38(EggWheeler *boss)
+bool32 Boss2_CheckDefeatOrDespawn(Boss2Wheeler *boss)
 {
-    EnemyUnknownStruc0 sp0;
-    sp0.unk4 = sub_806B6C8(boss);
-    sp0.spr = (Sprite *)&boss->sprEggman;
-    sp0.posX = boss->unk48.x;
-    sp0.posY = boss->unk48.y;
-    sp0.regionX = 0;
-    sp0.regionY = 0;
-    sp0.me = 0;
-    sp0.meX = 0;
-    return sub_805C280(&sp0);
+    BadnikHitContext hitCtx;
+    hitCtx.defeated = Boss2_CheckPlayerAttack(boss);
+    hitCtx.spr = (SpriteInstance *)&boss->sprEggman;
+    hitCtx.posX = boss->qScreenPos.x;
+    hitCtx.posY = boss->qScreenPos.y;
+    hitCtx.regionX = 0;
+    hitCtx.regionY = 0;
+    hitCtx.mapEntity = 0;
+    hitCtx.mapEntityX = 0;
+    return Badnik_CheckDefeatOrDespawn(&hitCtx);
 }
 
 // Fake-match
-bool32 sub_806CF70(EggWheeler *boss)
+bool32 Boss2_StepFall(Boss2Wheeler *boss)
 {
-    s8 var_r6 = 0;
+    s8 fallDist = 0;
 #ifndef NON_MATCHING
-    register s32 r1 asm("r1");
-    register s32 r3 asm("r3");
-    register struct Camera *cam asm("r5");
-    r1 = boss->unk4;
-    asm("mov %0, %1" : "=r"(r3) : "r"(r1));
+    register s32 scratch asm("r1");
+    register s32 worldY asm("r3");
+    register struct CameraState *cam asm("r5");
+    scratch = boss->qPosY;
+    asm("mov %0, %1" : "=r"(worldY) : "r"(scratch));
 #else
-    s32 r1;
-    s32 r3;
-    struct Camera *cam;
-    r1 = boss->unk4;
-    r3 = r1;
+    s32 scratch;
+    s32 worldY;
+    struct CameraState *cam;
+    scratch = boss->qPosY;
+    worldY = scratch;
     ;
 #endif
-    r3 >>= 8;
-    r1 >>= 8;
-    cam = &gCamera;
+    worldY >>= 8;
+    scratch >>= 8;
+    cam = &gCameraState;
 
-    r1 -= cam->y;
+    scratch -= cam->y;
 
-    if (r1 > 10) {
-        s32 r0 = cam->maxY;
-        r1 = r3;
-        r1 += 0x30;
-        var_r6 = r0 - r1;
+    if (scratch > 10) {
+        s32 camMaxY = cam->limitBottom;
+        scratch = worldY;
+        scratch += 0x30;
+        fallDist = camMaxY - scratch;
     }
-    if (r3 > 0xA) {
-        sub_806C5D4(boss);
+    if (worldY > 0xA) {
+        Boss2_BounceOffScreenEdges(boss);
     }
-    if (var_r6 < 0) {
+    if (fallDist < 0) {
         return TRUE;
     } else {
-        boss->unk44 += ((s8)(u8)boss->unk24 * 4);
-        boss->unk3C += boss->unk44;
-        boss->unk4 += boss->unk3C;
+        boss->qDriftY += ((s8)(u8)boss->rollDirection * 4);
+        boss->qVelY += boss->qDriftY;
+        boss->qPosY += boss->qVelY;
         return 0U;
     }
 }
 
-bool32 sub_806CFD4(EggWheeler *inBoss)
+bool32 Boss2_StepRiseOffscreen(Boss2Wheeler *inBoss)
 {
 #ifndef NON_MATCHING
     // TODO: Fake-match (global-alloc register order r4/r1/r3/r0/r5 skipping r2)
-    register EggWheeler *boss asm("r4") = inBoss;
-    register s32 r0 asm("r0");
+    register Boss2Wheeler *boss asm("r4") = inBoss;
+    register s32 limitY asm("r0");
     register s32 camY asm("r1");
     register s32 y asm("r3");
 
-    r0 = I(boss->unk4);
-    camY = gCamera.y;
-    y = r0 - camY;
+    limitY = I(boss->qPosY);
+    camY = gCameraState.y;
+    y = limitY - camY;
     y <<= 8;
-    r0 = -Q(120);
-    if ((y <= r0) || (y += ({ register s32 step asm("r5") = -Q(4); asm("" : "+r"(step)); step; }), (y < r0))) {
-        y = r0;
+    limitY = -Q(120);
+    if ((y <= limitY) || (y += ({ register s32 step asm("r5") = -Q(4); asm("" : "+r"(step)); step; }), (y < limitY))) {
+        y = limitY;
         asm("" : "+r"(y));
-        r0 = Q(camY) + y;
-        boss->unk4 = r0;
+        limitY = Q(camY) + y;
+        boss->qPosY = limitY;
         return 1U;
     }
-    r0 = Q(camY) + y;
-    boss->unk4 = r0;
+    limitY = Q(camY) + y;
+    boss->qPosY = limitY;
     return 0U;
 #else
-    EggWheeler *boss = inBoss;
-    s32 y = (((s32)boss->unk4 >> 8) - gCamera.y);
+    Boss2Wheeler *boss = inBoss;
+    s32 y = (((s32)boss->qPosY >> 8) - gCameraState.y);
 
     y <<= 8;
     if ((y <= -Q(120)) || (y = y - Q(4), (y < -Q(120)))) {
         y = -Q(120);
-        boss->unk4 = Q(gCamera.y) + y;
+        boss->qPosY = Q(gCameraState.y) + y;
         return 1U;
     }
-    boss->unk4 = Q(gCamera.y) + y;
+    boss->qPosY = Q(gCameraState.y) + y;
     return 0U;
 #endif
 }
 
-void sub_806D01C(EggWheeler *boss)
+void Boss2_PickRandomDirection(Boss2Wheeler *boss)
 {
-    if (((u32)PseudoRandom32() >> 8) & 1) {
-        boss->unk24 = +1;
+    if (((u32)LCG_NEXT_U32() >> 8) & 1) {
+        boss->rollDirection = +1;
         if ((u8)boss->lives == 1) {
-            boss->unk40 = -0x700;
+            boss->qDriftX = -0x700;
         } else {
-            boss->unk40 = -0x100;
+            boss->qDriftX = -0x100;
         }
     } else {
-        boss->unk24 = -1;
+        boss->rollDirection = -1;
         if (boss->lives == 1) {
-            boss->unk40 = -0x700;
+            boss->qDriftX = -0x700;
         } else {
-            boss->unk40 = -0x100;
+            boss->qDriftX = -0x100;
         }
     }
 }
 
-void sub_806D07C(EggWheeler *boss)
+void Boss2_UpdateBodyBg(Boss2Wheeler *boss)
 {
-    Sprite *s;
-    Vec2_32 pos;
+    SpriteInstance *s;
+    PointS32 pos;
     u16 angle;
 
-    pos.x = I(boss->unk0) - gCamera.x;
-    pos.y = I(boss->unk4) - gCamera.y;
-    boss->unk48.x = pos.x * 0x100;
-    boss->unk48.y = pos.y * 0x100;
-    angle = boss->unk2C >> 4;
-    SA2_LABEL(sub_8003EE4)(angle, 0x100, 0x100, 0x28, 0x28, pos.x, pos.y, gBgAffineRegs);
-    s = (Sprite *)&boss->sprBody;
+    pos.x = I(boss->qPosX) - gCameraState.x;
+    pos.y = I(boss->qPosY) - gCameraState.y;
+    boss->qScreenPos.x = pos.x * 0x100;
+    boss->qScreenPos.y = pos.y * 0x100;
+    angle = boss->qSpinAngle >> 4;
+    BgLayer_ComputeAffineReg(angle, 0x100, 0x100, 0x28, 0x28, pos.x, pos.y, gBgAffineParams);
+    s = (SpriteInstance *)&boss->sprBody;
     s->x = 40;
     s->y = 40;
-    UpdateSpriteAnimation_BG(s);
-    sub_80BE46C(s);
+    BgAnim_StepSprite(s);
+    BgLayer_QueueSprite(s);
 }
 
-void sub_806D0E8(EggWheeler *boss)
+void Boss2_RefreshBodyBg(Boss2Wheeler *boss)
 {
-    Vec2_32 pos;
-    Sprite *s;
+    PointS32 pos;
+    SpriteInstance *s;
     u16 angle;
 
-    pos.x = I(boss->unk0) - gCamera.x;
-    pos.y = I(boss->unk4) - gCamera.y;
-    boss->unk48.x = pos.x * 0x100;
-    boss->unk48.y = pos.y * 0x100;
-    angle = boss->unk2C >> 4;
-    SA2_LABEL(sub_8003EE4)(angle, 0x100, 0x100, 0x28, 0x28, pos.x, pos.y, gBgAffineRegs);
+    pos.x = I(boss->qPosX) - gCameraState.x;
+    pos.y = I(boss->qPosY) - gCameraState.y;
+    boss->qScreenPos.x = pos.x * 0x100;
+    boss->qScreenPos.y = pos.y * 0x100;
+    angle = boss->qSpinAngle >> 4;
+    BgLayer_ComputeAffineReg(angle, 0x100, 0x100, 0x28, 0x28, pos.x, pos.y, gBgAffineParams);
     s = &boss->sprBody;
     s->x = 0x28;
     s->y = 0x28;
-    UpdateSpriteAnimation_BG(s);
-    sub_80BE46C(s);
+    BgAnim_StepSprite(s);
+    BgLayer_QueueSprite(s);
 }
 
-void TaskDestructor_Boss2Entrance(Task *t)
+void Boss2Entrance_OnDestroy(TaskNode *t)
 {
-    Boss2Entrance *strc = TASK_DATA(t);
-    VramFree(strc->s.tiles);
+    Boss2EntranceWall *strc = TASK_PAYLOAD(t);
+    VramHeap_Release(strc->s.tiles);
 }
 
-void TaskDestructor_Boss2Exit(Task *t)
+void Boss2Exit_OnDestroy(TaskNode *t)
 {
-    Boss2Exit *strc = TASK_DATA(t);
-    VramFree(strc->s.tiles);
+    Boss2ExitWall *strc = TASK_PAYLOAD(t);
+    VramHeap_Release(strc->s.tiles);
 }
 
-bool32 sub_806D17C(Boss2Exit *arg0)
+bool32 Boss2Exit_RaiseWall(Boss2ExitWall *exitWall)
 {
-    if (arg0->unkC > -Q(70)) {
-        arg0->unkC -= Q(1);
+    if (exitWall->qOffsetY > -Q(70)) {
+        exitWall->qOffsetY -= Q(1);
         return 0;
     } else {
         return 1;

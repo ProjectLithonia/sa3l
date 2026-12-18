@@ -18,66 +18,66 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ u8 unkC;
-    /* 0x0D */ u8 unkD;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ u8 orientation;
+    /* 0x0D */ u8 railId;
     /* 0x0E */ u8 kind;
-} GrindRail;
+} GrindRailEntity;
 
 typedef struct {
-    SpriteBase base;
-} IA073_074; /* 0xC */
+    EntitySpawnRef base;
+} GrindRailZone; /* 0xC */
 
-void Task_8039230(void);
-bool16 sub_8039538(s32 qLeft, s32 qTop, s32 width, s32 height, u8 kind, Player *p);
+void GrindRail_TaskMain(void);
+bool16 GrindRail_IsPlayerInTriangle(s32 qLeft, s32 qTop, s32 width, s32 height, u8 kind, PlayerActor *p);
 
-void CreateGrindRail(u8 railType, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GrindRail_CreateOfKind(u8 railType, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_8039230, sizeof(GrindRail), 0x2100, 0, NULL);
-    GrindRail *rail = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(GrindRail_TaskMain, sizeof(GrindRailEntity), 0x2100, 0, NULL);
+    GrindRailEntity *rail = TASK_PAYLOAD(t);
     s16 i;
 
     rail->base.regionX = regionX;
     rail->base.regionY = regionY;
-    rail->base.me = me;
-    rail->base.meX = me->x;
+    rail->base.placement = me;
+    rail->base.savedPlacementX = me->x;
     rail->base.id = id;
 
-    rail->unkC = me->d.uData[4] >> 6;
+    rail->orientation = me->params.rawParams[4] >> 6;
 
-    i = GetFirstSetBitIndex(me->d.uData[4], 6);
+    i = FIRST_SET_BIT(me->params.rawParams[4], 6);
 
-    rail->unkD = 1 + i;
+    rail->railId = 1 + i;
     rail->kind = railType;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_8039230(void)
+void GrindRail_TaskMain(void)
 {
-    GrindRail *rail = TASK_DATA(gCurTask);
-    MapEntity *me = rail->base.me;
+    GrindRailEntity *rail = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = rail->base.placement;
     s32 i;
-    u8 sp08[4];
+    u8 probeAngle[4];
     s32 qWorldX, qWorldY;
     s32 qLeft, qTop;
     s32 qRight, qBottom;
     s32 screenX, screenY;
 
-    qWorldX = Q(TO_WORLD_POS(rail->base.meX, rail->base.regionX));
-    qWorldY = Q(TO_WORLD_POS(me->y, rail->base.regionY));
+    qWorldX = Q(WORLD_FROM_REGION_TILE(rail->base.savedPlacementX, rail->base.regionX));
+    qWorldY = Q(WORLD_FROM_REGION_TILE(me->y, rail->base.regionY));
 
-    qTop = qWorldY + Q(me->d.sData[1] * TILE_WIDTH);
-    qBottom = qTop + Q(me->d.uData[3] * TILE_WIDTH);
-    qLeft = qWorldX + Q(me->d.sData[0] * TILE_WIDTH);
-    qRight = qLeft + Q(me->d.uData[2] * TILE_WIDTH);
+    qTop = qWorldY + Q(me->params.signedParams[1] * TILE_WIDTH);
+    qBottom = qTop + Q(me->params.rawParams[3] * TILE_WIDTH);
+    qLeft = qWorldX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    qRight = qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    screenX = I(qWorldX) - gCamera.x;
-    screenY = I(qWorldY) - gCamera.y;
+    screenX = I(qWorldX) - gCameraState.x;
+    screenY = I(qWorldY) - gCameraState.y;
 
-    if (IS_OUT_OF_CAM_RANGE_TYPED(u32, screenX, screenY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, rail->base.meX);
-        TaskDestroy(gCurTask);
+    if (OFFSCREEN_BEYOND_REGION_CAST(u32, screenX, screenY)) {
+        MARK_PLACEMENT_PENDING(me, rail->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
@@ -86,11 +86,11 @@ void Task_8039230(void)
     // TODO: Fake-match (keep me in r9, &p->layer in sl, and loop counter reload in r2)
     for (i = 0;;) {
 #else
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
 #endif
-        Player *p;
+        PlayerActor *p;
 
-        if ((CURRENT_GAME_MODE == GAME_MODE_MP_SINGLE_PACK) && (i != 0)) {
+        if ((ACTIVE_PLAY_MODE == PLAY_MODE_MP_ONE_CART) && (i != 0)) {
 #ifndef NON_MATCHING
             goto next_iter;
 #else
@@ -98,44 +98,44 @@ void Task_8039230(void)
 #endif
         }
 
-        p = GET_SP_PLAYER_V1(i);
+        p = PLAYER_FROM_SLOT_B(i);
 
-        if (((p->charFlags.someIndex == 1) //
-             || (p->charFlags.someIndex == 2) //
-             || (p->charFlags.someIndex == 4)) //
-            && !(p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) //
-            && (p->callback != Player_800DDD0) //
-            && (p->callback != Player_800DCB4) //
-            && ((p->qSpeedAirY >= 0) || !(p->moveState & MOVESTATE_IN_AIR)) //
-            && ((p->charFlags.anim0 != 238) && (p->charFlags.anim0 != 239)) //
-            && ((rail->unkC != 3) || (p->moveState & MOVESTATE_GRAVITY_SWITCHED)) //
+        if (((p->identityBits.inputSource == 1) //
+             || (p->identityBits.inputSource == 2) //
+             || (p->identityBits.inputSource == 4)) //
+            && !(p->moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_DEAD)) //
+            && (p->stateFn != PlayerGimmick_StateMazeTravel) //
+            && (p->stateFn != PlayerGimmick_StatePandaCart) //
+            && ((p->qSpeedAirY >= 0) || !(p->moveState & MOVE_FLAG_IN_AIR)) //
+            && ((p->identityBits.animState != PAS_KNUCKLES_WALL_GRAB) && (p->identityBits.animState != PAS_KNUCKLES_WALL_CLIMB)) //
+            && ((rail->orientation != 3) || (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) //
             && ((p->qWorldX >= qLeft) && (p->qWorldX <= qRight)) //
             && ((p->qWorldY >= qTop) && (p->qWorldY <= qBottom))) {
             // _080393B4
-            bool32 r4 = FALSE;
+            bool32 isInside = FALSE;
             s32 width, height;
 
             if (rail->kind == 0) {
-                r4 = TRUE;
+                isInside = TRUE;
             } else {
                 // _080393D8
 
-                width = me->d.uData[2] * TILE_WIDTH;
-                height = me->d.uData[3] * TILE_WIDTH;
+                width = me->params.rawParams[2] * TILE_WIDTH;
+                height = me->params.rawParams[3] * TILE_WIDTH;
 
-                if (sub_8039538(qLeft, qTop, width, height, rail->kind, p)) {
-                    r4 = TRUE;
+                if (GrindRail_IsPlayerInTriangle(qLeft, qTop, width, height, rail->kind, p)) {
+                    isInside = TRUE;
                 }
             }
 
-            if (r4) {
+            if (isInside) {
 #ifndef NON_MATCHING
-                asm("" ::"r"(r4));
+                asm("" ::"r"(isInside));
 #endif
                 // _08039400
-                p->charFlags.unk2C_01 = 1;
+                p->identityBits.reserved2CBit0 = 1;
 
-                if (p->charFlags.unk2D_0 != rail->unkD) {
+                if (p->identityBits.grindRailId != rail->railId) {
                     // _08039420
 #ifndef NON_MATCHING
                     register u8 *layer asm("sl");
@@ -143,40 +143,40 @@ void Task_8039230(void)
                     u32 diff;
 #endif
                     s32 res;
-                    s16 r1;
+                    s16 effectiveFallSpeed;
 
-                    p->layer = PLAYER_LAYER_FRONT;
+                    p->layer = PLAYER_LAYER_ID_FRONT;
 #ifndef NON_MATCHING
-                    anim0 = p->charFlags.anim0;
-                    diff = (u16)(anim0 - 231);
+                    anim0 = p->identityBits.animState;
+                    diff = (u16)(anim0 - PAS_KNUCKLES_GLIDE);
                     layer = &p->layer;
-                    if ((diff <= 1) || (anim0 == 234)) {
-                        r1 = I(p->qSpeedAirY) + 4;
+                    if ((diff <= 1) || (anim0 == PAS_KNUCKLES_GLIDE_SLIDE)) {
+                        effectiveFallSpeed = I(p->qSpeedAirY) + 4;
                     } else {
-                        r1 = I(p->qSpeedAirY);
+                        effectiveFallSpeed = I(p->qSpeedAirY);
                     }
 #else
-                    if ((p->charFlags.anim0 == 231) //
-                        || (p->charFlags.anim0 == 232) //
-                        || (p->charFlags.anim0 == 234)) {
-                        r1 = I(p->qSpeedAirY) + 4;
+                    if ((p->identityBits.animState == PAS_KNUCKLES_GLIDE) //
+                        || (p->identityBits.animState == PAS_KNUCKLES_GLIDE_TURN) //
+                        || (p->identityBits.animState == PAS_KNUCKLES_GLIDE_SLIDE)) {
+                        effectiveFallSpeed = I(p->qSpeedAirY) + 4;
                     } else {
-                        r1 = I(p->qSpeedAirY);
+                        effectiveFallSpeed = I(p->qSpeedAirY);
                     }
 #endif
 
-                    if (!(p->moveState & MOVESTATE_GRAVITY_SWITCHED)) {
-                        res = sa2__sub_801E6D4(I(p->qWorldY) + p->spriteOffsetY, I(p->qWorldX), 0, +8, &sp08[0], sa2__sub_801EE64);
-                        if (res >= r1) {
-                            if (!(p->moveState & MOVESTATE_GRAVITY_SWITCHED)) {
+                    if (!(p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) {
+                        res = Terrain_ScanSurfaceDistanceFar(I(p->qWorldY) + p->spriteOffsetY, I(p->qWorldX), 0, +8, &probeAngle[0], Terrain_ProbeTileAngleAlongY);
+                        if (res >= effectiveFallSpeed) {
+                            if (!(p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) {
 #ifndef NON_MATCHING
                                 {
-                                    register u8 b asm("r0") = PLAYER_LAYER_BACK;
+                                    register u8 b asm("r0") = PLAYER_LAYER_ID_BACK;
                                     *layer = b;
                                 }
                                 goto next_iter;
 #else
-                                p->layer = PLAYER_LAYER_BACK;
+                                p->layer = PLAYER_LAYER_ID_BACK;
                                 continue;
 #endif
                             }
@@ -186,35 +186,35 @@ void Task_8039230(void)
                     }
                     // _08039490
 
-                    res = sa2__sub_801E6D4(I(p->qWorldY) - p->spriteOffsetY, I(p->qWorldX), 0, -8, &sp08[0], sa2__sub_801EE64);
-                    if (res < r1) {
+                    res = Terrain_ScanSurfaceDistanceFar(I(p->qWorldY) - p->spriteOffsetY, I(p->qWorldX), 0, -8, &probeAngle[0], Terrain_ProbeTileAngleAlongY);
+                    if (res < effectiveFallSpeed) {
                         // _080394B8
                     skip_other_check:
-                        if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
+                        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                             p->qWorldY -= Q(res);
                         } else {
                             p->qWorldY += Q(res);
                         }
 
-                        if (p->moveState & MOVESTATE_GRAVITY_SWITCHED) {
-                            sp08[0] += 0x80;
+                        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                            probeAngle[0] += 0x80;
                         }
                         // _080394F0
 
-                        p->unk26 = sp08[0];
+                        p->rotation = probeAngle[0];
 
-                        p->unkA4 = rail->unkD;
+                        p->gimmickArg = rail->railId;
 
-                        SetPlayerCallback(p, Player_80098D8);
+                        PlayerState_AssignHandler(p, PlayerGimmick_StartGrinding);
                         return;
                     } else {
 #ifndef NON_MATCHING
                         {
-                            register u8 b asm("r0") = PLAYER_LAYER_BACK;
+                            register u8 b asm("r0") = PLAYER_LAYER_ID_BACK;
                             *layer = b;
                         }
 #else
-                        p->layer = PLAYER_LAYER_BACK;
+                        p->layer = PLAYER_LAYER_ID_BACK;
 #endif
                     }
                 }
@@ -233,7 +233,7 @@ void Task_8039230(void)
     }
 }
 
-bool16 sub_8039538(s32 qLeft, s32 qTop, s32 width, s32 height, u8 kind, Player *p)
+bool16 GrindRail_IsPlayerInTriangle(s32 qLeft, s32 qTop, s32 width, s32 height, u8 kind, PlayerActor *p)
 {
     s32 playerRailBoxX = I(p->qWorldX - qLeft);
     s32 playerRailBoxY = I(p->qWorldY - qTop);
@@ -320,120 +320,120 @@ bool16 sub_8039538(s32 qLeft, s32 qTop, s32 width, s32 height, u8 kind, Player *
     return FALSE;
 }
 
-void Task_Interactable073Main(void)
+void GrindRailCutoff_TaskWatchPlayers(void)
 {
-    IA073_074 *ia = TASK_DATA(gCurTask);
-    MapEntity *me = ia->base.me;
+    GrindRailZone *ia = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = ia->base.placement;
     s32 worldX, worldY;
     s32 qLeft, qRight;
     s32 qTop, qBottom;
     s32 i;
 
-    worldX = TO_WORLD_POS(ia->base.meX, ia->base.regionX);
-    worldY = TO_WORLD_POS(me->y, ia->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(ia->base.savedPlacementX, ia->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, ia->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, ia->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, ia->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    qTop = Q(worldY) + Q(me->d.sData[1] * TILE_WIDTH);
-    qBottom = qTop + Q(me->d.uData[3] * TILE_WIDTH);
-    qLeft = Q(worldX) + Q(me->d.sData[0] * TILE_WIDTH);
-    qRight = qLeft + Q(me->d.uData[2] * TILE_WIDTH);
+    qTop = Q(worldY) + Q(me->params.signedParams[1] * TILE_WIDTH);
+    qBottom = qTop + Q(me->params.rawParams[3] * TILE_WIDTH);
+    qLeft = Q(worldX) + Q(me->params.signedParams[0] * TILE_WIDTH);
+    qRight = qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        if ((CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) || (i == 0)) {
-            Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) || (i == 0)) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4))
-                && !(p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) && (p->qWorldX > qLeft) && (p->qWorldX < qRight)
+            if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4))
+                && !(p->moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_DEAD)) && (p->qWorldX > qLeft) && (p->qWorldX < qRight)
                 && (p->qWorldY > qTop) && (p->qWorldY < qBottom)) {
 
-                if (p->moveState & MOVESTATE_GRINDING) {
-                    SetPlayerCallback(p, Player_800D978);
+                if (p->moveState & MOVE_FLAG_GRINDING) {
+                    PlayerState_AssignHandler(p, PlayerGimmick_LeaveGrindRail);
                 }
 
-                p->layer = PLAYER_LAYER_BACK;
+                p->layer = PLAYER_LAYER_ID_BACK;
             }
         }
     }
 }
 
-void Task_Interactable074Main(void)
+void GrindRailLaunch_TaskWatchPlayers(void)
 {
-    IA073_074 *ia = TASK_DATA(gCurTask);
-    MapEntity *me = ia->base.me;
+    GrindRailZone *ia = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = ia->base.placement;
     s32 worldX, worldY;
     s32 qLeft, qRight;
     s32 qTop, qBottom;
     s32 i;
 
-    worldX = TO_WORLD_POS(ia->base.meX, ia->base.regionX);
-    worldY = TO_WORLD_POS(me->y, ia->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(ia->base.savedPlacementX, ia->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, ia->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, ia->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, ia->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    qTop = Q(worldY) + Q(me->d.sData[1] * TILE_WIDTH);
-    qBottom = qTop + Q(me->d.uData[3] * TILE_WIDTH);
-    qLeft = Q(worldX) + Q(me->d.sData[0] * TILE_WIDTH);
-    qRight = qLeft + Q(me->d.uData[2] * TILE_WIDTH);
+    qTop = Q(worldY) + Q(me->params.signedParams[1] * TILE_WIDTH);
+    qBottom = qTop + Q(me->params.rawParams[3] * TILE_WIDTH);
+    qLeft = Q(worldX) + Q(me->params.signedParams[0] * TILE_WIDTH);
+    qRight = qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        if ((CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) || (i == 0)) {
-            Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) || (i == 0)) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            if (((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4))
-                && !(p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD))
-                && ((p->moveState & MOVESTATE_GRINDING) && (p->qWorldX > qLeft) && (p->qWorldX < qRight) && (p->qWorldY > qTop)
+            if (((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4))
+                && !(p->moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_DEAD))
+                && ((p->moveState & MOVE_FLAG_GRINDING) && (p->qWorldX > qLeft) && (p->qWorldX < qRight) && (p->qWorldY > qTop)
                     && (p->qWorldY < qBottom))) {
                 {
-                    Player_800D9B4(p);
+                    PlayerGimmick_LaunchOffGrindRailEnd(p);
                 }
             }
         }
     }
 }
 
-void CreateEntity_GrindRail0(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateGrindRail(0, me, regionX, regionY, id); }
+void GrindRail_CreateFull(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { GrindRail_CreateOfKind(0, me, regionX, regionY, id); }
 
-void CreateEntity_GrindRail1(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateGrindRail(1, me, regionX, regionY, id); }
+void GrindRail_CreateUpperLeft(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { GrindRail_CreateOfKind(1, me, regionX, regionY, id); }
 
-void CreateEntity_GrindRail2(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateGrindRail(2, me, regionX, regionY, id); }
+void GrindRail_CreateLowerLeft(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { GrindRail_CreateOfKind(2, me, regionX, regionY, id); }
 
-void CreateEntity_GrindRail3(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateGrindRail(3, me, regionX, regionY, id); }
+void GrindRail_CreateUpperRight(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { GrindRail_CreateOfKind(3, me, regionX, regionY, id); }
 
-void CreateEntity_GrindRail4(MapEntity *me, u16 regionX, u16 regionY, u8 id) { CreateGrindRail(4, me, regionX, regionY, id); }
+void GrindRail_CreateLowerRight(EntityPlacement *me, u16 regionX, u16 regionY, u8 id) { GrindRail_CreateOfKind(4, me, regionX, regionY, id); }
 
-void CreateEntity_Interactable073(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GrindRailCutoff_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Interactable073Main, sizeof(IA073_074), 0x2100, 0, NULL);
-    IA073_074 *ia = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(GrindRailCutoff_TaskWatchPlayers, sizeof(GrindRailZone), 0x2100, 0, NULL);
+    GrindRailZone *ia = TASK_PAYLOAD(t);
 
     ia->base.regionX = regionX;
     ia->base.regionY = regionY;
-    ia->base.me = me;
-    ia->base.meX = me->x;
+    ia->base.placement = me;
+    ia->base.savedPlacementX = me->x;
     ia->base.id = id;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Interactable074(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GrindRailLaunch_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Interactable074Main, sizeof(IA073_074), 0x2100, 0, NULL);
-    IA073_074 *ia = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(GrindRailLaunch_TaskWatchPlayers, sizeof(GrindRailZone), 0x2100, 0, NULL);
+    GrindRailZone *ia = TASK_PAYLOAD(t);
 
     ia->base.regionX = regionX;
     ia->base.regionY = regionY;
-    ia->base.me = me;
-    ia->base.meX = me->x;
+    ia->base.placement = me;
+    ia->base.savedPlacementX = me->x;
     ia->base.id = id;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }

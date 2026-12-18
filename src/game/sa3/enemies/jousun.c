@@ -3,277 +3,277 @@
 #include "malloc_vram.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u16 unk6;
-    /* 0x08 */ u16 unk8;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u16 bobPhase;
+    /* 0x08 */ u16 reserved08;
     /* 0x0A */ u16 region[2];
     /* 0x0E */ s8 direction;
-    /* 0x0F */ u8 unkF;
-    /* 0x10 */ s32 qUnk10;
-    /* 0x14 */ s32 qUnk14;
-    /* 0x18 */ s32 qUnk18;
-    /* 0x1C */ s32 qUnk1C;
-    /* 0x20 */ Vec2_32 qPos;
-    /* 0x28 */ Vec2_32 qUnk28;
-    /* 0x30 */ Sprite s;
-    /* 0x58 */ Hitbox reserved;
-} Jousun; /* size: 0x60 */
+    /* 0x0F */ u8 pad0F;
+    /* 0x10 */ s32 reserved10;
+    /* 0x14 */ s32 qTargetY;
+    /* 0x18 */ s32 qHomeX;
+    /* 0x1C */ s32 qHomeY;
+    /* 0x20 */ PointS32 qPos;
+    /* 0x28 */ PointS32 qLungeOrigin;
+    /* 0x30 */ SpriteInstance s;
+    /* 0x58 */ HitboxSlot reserved;
+} JousunBadnik; /* size: 0x60 */
 
-extern const TileInfo2 gUnknown_080D1F2C[4]; // Jousun
+extern const TileLoadEntryAnimFirst kJousunSprites[4]; // JousunBadnik
 
-void sub_805BB08(void);
-bool32 sub_805BB80(Jousun *);
-bool32 sub_805BC24(Jousun *);
-bool32 sub_805BD08(Jousun *);
-void Task_805BEAC(void);
-void sub_805BF04(Jousun *);
-void sub_805BF38(Jousun *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id);
-AnimCmdResult sub_805BF7C(Jousun *);
-bool32 sub_805BFEC(Jousun *);
-void TaskDestructor_Jousun(struct Task *);
+void Jousun_TaskReturn(void);
+bool32 Jousun_UpdateLunge(JousunBadnik *);
+bool32 Jousun_UpdateReturn(JousunBadnik *);
+bool32 Jousun_DetectPlayerAhead(JousunBadnik *);
+void Jousun_TaskPrepareLunge(void);
+void Jousun_UpdateHover(JousunBadnik *);
+void Jousun_Init(JousunBadnik *enemy, EntityPlacement *me, u16 regionX, u16 regionY, u8 id);
+AnimStepResult Jousun_UpdateSprite(JousunBadnik *);
+bool32 Jousun_CheckDefeatOrOffscreen(JousunBadnik *);
+void Jousun_OnDestroy(struct TaskNode *);
 
-#define isBetween(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
+#define IN_HALF_OPEN_RANGE(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
 
-void sub_805B980(Jousun *enemy)
+void Jousun_InitSprite(JousunBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_JOUSUN);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_JOUSUN);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D1F2C[0].anim;
-    s->variant = gUnknown_080D1F2C[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->animId = kJousunSprites[0].animId;
+    s->variant = kJousunSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_JousunMain(void)
+void Jousun_TaskHover(void)
 {
-    Jousun *enemy = TASK_DATA(gCurTask);
+    JousunBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_805BF04(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Jousun_UpdateHover(enemy);
     }
 
-    if (sub_805BFEC(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Jousun_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_805BF7C(enemy);
+    Jousun_UpdateSprite(enemy);
 
-    if (sub_805BD08(enemy) == TRUE) {
-        Sprite *s = &enemy->s;
+    if (Jousun_DetectPlayerAhead(enemy) == TRUE) {
+        SpriteInstance *s = &enemy->s;
 
-        s->anim = gUnknown_080D1F2C[1].anim;
-        s->variant = gUnknown_080D1F2C[1].variant;
-        enemy->qUnk28.x = enemy->qPos.x;
-        enemy->qUnk28.y = enemy->qPos.y;
-        gCurTask->main = Task_805BEAC;
+        s->animId = kJousunSprites[1].animId;
+        s->variant = kJousunSprites[1].variant;
+        enemy->qLungeOrigin.x = enemy->qPos.x;
+        enemy->qLungeOrigin.y = enemy->qPos.y;
+        gRunningTask->entryFn = Jousun_TaskPrepareLunge;
     }
 }
 
-void sub_805BA78()
+void Jousun_TaskLunge()
 {
-    Jousun *enemy = TASK_DATA(gCurTask);
+    JousunBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805BF7C(enemy);
+    Jousun_UpdateSprite(enemy);
 
-    if (sub_805BFEC(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Jousun_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) && (sub_805BB80(enemy) == TRUE)) {
-        Sprite *s = &enemy->s;
+    if (((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) && (Jousun_UpdateLunge(enemy) == TRUE)) {
+        SpriteInstance *s = &enemy->s;
 
-        s->anim = gUnknown_080D1F2C[3].anim;
-        s->variant = gUnknown_080D1F2C[3].variant;
+        s->animId = kJousunSprites[3].animId;
+        s->variant = kJousunSprites[3].variant;
 
-        CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
+        CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
 
-        gCurTask->main = sub_805BB08;
+        gRunningTask->entryFn = Jousun_TaskReturn;
     }
 }
 
-void sub_805BB08()
+void Jousun_TaskReturn()
 {
-    Jousun *enemy = TASK_DATA(gCurTask);
+    JousunBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    if (sub_805BFEC(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Jousun_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) && (sub_805BC24(enemy) == TRUE)) {
-        Sprite *s = &enemy->s;
+    if (((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) && (Jousun_UpdateReturn(enemy) == TRUE)) {
+        SpriteInstance *s = &enemy->s;
 
-        s->anim = gUnknown_080D1F2C[0].anim;
-        s->variant = gUnknown_080D1F2C[0].variant;
+        s->animId = kJousunSprites[0].animId;
+        s->variant = kJousunSprites[0].variant;
 
-        sub_805BF7C(enemy);
+        Jousun_UpdateSprite(enemy);
 
-        gCurTask->main = Task_JousunMain;
+        gRunningTask->entryFn = Jousun_TaskHover;
     } else {
-        sub_805BF7C(enemy);
+        Jousun_UpdateSprite(enemy);
     }
 }
 
-bool32 sub_805BB80(Jousun *enemy)
+bool32 Jousun_UpdateLunge(JousunBadnik *enemy)
 {
-    s32 r5 = 2;
-    u8 r4 = 0;
-    Sprite *s;
+    s32 speedShift = 2;
+    u8 axesDone = 0;
+    SpriteInstance *s;
 
-    if (enemy->qUnk1C < enemy->qUnk14 - (enemy->region[1] << 16)) {
+    if (enemy->qHomeY < enemy->qTargetY - (enemy->region[1] << 16)) {
         enemy->qPos.y += Q(4);
 
-        if (enemy->qPos.y > enemy->qUnk14 - (enemy->region[1] << 16)) {
-            enemy->qPos.y = enemy->qUnk14 - (enemy->region[1] << 16);
-            r4 = 1;
+        if (enemy->qPos.y > enemy->qTargetY - (enemy->region[1] << 16)) {
+            enemy->qPos.y = enemy->qTargetY - (enemy->region[1] << 16);
+            axesDone = 1;
         }
     } else {
         enemy->qPos.y -= Q(4);
 
-        if (enemy->qPos.y < enemy->qUnk14 - (enemy->region[1] << 16)) {
-            enemy->qPos.y = enemy->qUnk14 - (enemy->region[1] << 16);
-            r4 = 1;
+        if (enemy->qPos.y < enemy->qTargetY - (enemy->region[1] << 16)) {
+            enemy->qPos.y = enemy->qTargetY - (enemy->region[1] << 16);
+            axesDone = 1;
         }
     }
 
     s = &enemy->s;
 
-    if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
-        enemy->qPos.x -= (1 << (r5 + 8));
+    if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
+        enemy->qPos.x -= (1 << (speedShift + 8));
 
-        if (enemy->qPos.x <= enemy->qUnk28.x - Q(60)) {
-            enemy->qPos.x = enemy->qUnk28.x - Q(60);
-            r4++;
+        if (enemy->qPos.x <= enemy->qLungeOrigin.x - Q(60)) {
+            enemy->qPos.x = enemy->qLungeOrigin.x - Q(60);
+            axesDone++;
         }
     } else {
-        enemy->qPos.x += (1 << (r5 + 8));
+        enemy->qPos.x += (1 << (speedShift + 8));
 
-        if (enemy->qPos.x >= enemy->qUnk28.x + Q(60)) {
-            enemy->qPos.x = enemy->qUnk28.x + Q(60);
-            r4++;
+        if (enemy->qPos.x >= enemy->qLungeOrigin.x + Q(60)) {
+            enemy->qPos.x = enemy->qLungeOrigin.x + Q(60);
+            axesDone++;
         }
     }
 
-    if (r4 == 2) {
+    if (axesDone == 2) {
         return TRUE;
     } else {
         return FALSE;
     }
 }
 
-bool32 sub_805BC24(Jousun *enemy)
+bool32 Jousun_UpdateReturn(JousunBadnik *enemy)
 {
-    u8 r3 = 0;
+    u8 axesDone = 0;
 
-    if (enemy->qUnk28.x <= enemy->qPos.x) {
+    if (enemy->qLungeOrigin.x <= enemy->qPos.x) {
         enemy->qPos.x -= Q(1);
 
-        if (enemy->qUnk28.x >= enemy->qPos.x) {
-            enemy->qPos.x = enemy->qUnk28.x;
-            r3 = 1;
+        if (enemy->qLungeOrigin.x >= enemy->qPos.x) {
+            enemy->qPos.x = enemy->qLungeOrigin.x;
+            axesDone = 1;
         }
     } else {
         enemy->qPos.x += Q(1);
 
-        if (enemy->qUnk28.x <= enemy->qPos.x) {
-            enemy->qPos.x = enemy->qUnk28.x;
-            r3 = 1;
+        if (enemy->qLungeOrigin.x <= enemy->qPos.x) {
+            enemy->qPos.x = enemy->qLungeOrigin.x;
+            axesDone = 1;
         }
     }
 
-    if (enemy->qPos.y > enemy->qUnk28.y) {
+    if (enemy->qPos.y > enemy->qLungeOrigin.y) {
         enemy->qPos.y -= Q(1);
     } else {
-        enemy->qPos.y = enemy->qUnk28.y;
-        r3++;
+        enemy->qPos.y = enemy->qLungeOrigin.y;
+        axesDone++;
     }
 
-    if (r3 == 2) {
+    if (axesDone == 2) {
         return TRUE;
     } else {
         return FALSE;
     }
 }
 
-void sub_805BC80(Jousun *enemy)
+void Jousun_FacePlayer(JousunBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
-    Player *p = NULL;
+    SpriteInstance *s = &enemy->s;
+    PlayerActor *p = NULL;
     u8 i;
 
     s32 enemyWorldX = I(enemy->qPos.x);
-    enemyWorldX = TO_WORLD_POS_RAW(enemyWorldX, enemy->region[0]);
+    enemyWorldX = WORLD_FROM_REGION_PX(enemyWorldX, enemy->region[0]);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+        if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
             if (I(p->qWorldX) >= enemyWorldX) {
-                SPRITE_FLAG_CLEAR(s, X_FLIP);
+                FRAME_BIT_LOWER(s, X_FLIP);
             }
         }
 
-        if (!(s->frameFlags & SPRITE_FLAG(X_FLIP, 1))) {
+        if (!(s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1))) {
             if (I(p->qWorldX) < enemyWorldX) {
-                SPRITE_FLAG_SET(s, X_FLIP);
+                FRAME_BIT_RAISE(s, X_FLIP);
             }
         }
     }
 }
 
-bool32 sub_805BD08(Jousun *enemy)
+bool32 Jousun_DetectPlayerAhead(JousunBadnik *enemy)
 {
-    Player *p;
+    PlayerActor *p;
     s32 worldX;
     s32 worldY;
-    s32 dir;
+    s32 qDeltaY;
     u8 i;
 
     worldX = I(enemy->qPos.x);
     worldY = I(enemy->qPos.y);
-    worldX = (TO_WORLD_POS_RAW(worldX, enemy->region[0]));
-    worldY = (TO_WORLD_POS_RAW(worldY, enemy->region[1]));
+    worldX = (WORLD_FROM_REGION_PX(worldX, enemy->region[0]));
+    worldY = (WORLD_FROM_REGION_PX(worldY, enemy->region[1]));
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Sprite *s;
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        SpriteInstance *s;
 
-        Player *p = EUC_GetPlayer(i);
+        PlayerActor *p = Badnik_GetPlayer(i);
         if (p == NULL)
             break;
 
         // NOTE/BUG?: Result ignored!
-        sa2__sub_8004418(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
+        Sprite_CalcVectorAngle(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
 
-        dir = (p->qWorldY - (enemy->region[1] << 16)) - enemy->qPos.y;
+        qDeltaY = (p->qWorldY - (enemy->region[1] << 16)) - enemy->qPos.y;
 
-        if (dir >= 0) {
+        if (qDeltaY >= 0) {
 #ifndef NON_MATCHING
-            if (dir > Q(2))
+            if (qDeltaY > Q(2))
 #endif
-                if (dir > Q(2)) {
+                if (qDeltaY > Q(2)) {
                     continue;
                 }
         } else {
@@ -283,7 +283,7 @@ bool32 sub_805BD08(Jousun *enemy)
         }
 
         s = &enemy->s;
-        if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+        if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
 #ifndef NON_MATCHING
             if ((p->qWorldX - (enemy->region[0] << 16)) > enemy->qPos.x)
 #endif
@@ -296,75 +296,75 @@ bool32 sub_805BD08(Jousun *enemy)
             }
         }
 
-        enemy->qUnk10 = p->qWorldX;
-        enemy->qUnk14 = p->qWorldY;
+        enemy->reserved10 = p->qWorldX;
+        enemy->qTargetY = p->qWorldY;
         return TRUE;
     }
 
     return FALSE;
 }
 
-void CreateEntity_Jousun_Right(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Jousun_CreateFacingRight(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_JousunMain, sizeof(Jousun), 0x2100, 0, TaskDestructor_Jousun);
-    Jousun *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Jousun_TaskHover, sizeof(JousunBadnik), 0x2100, 0, Jousun_OnDestroy);
+    JousunBadnik *enemy = TASK_PAYLOAD(t);
 
-    sub_805BF38(enemy, me, regionX, regionY, id);
-    sub_805B980(enemy);
+    Jousun_Init(enemy, me, regionX, regionY, id);
+    Jousun_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Jousun_Left(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Jousun_CreateFacingLeft(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_JousunMain, sizeof(Jousun), 0x2100, 0, TaskDestructor_Jousun);
-    Jousun *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Jousun_TaskHover, sizeof(JousunBadnik), 0x2100, 0, Jousun_OnDestroy);
+    JousunBadnik *enemy = TASK_PAYLOAD(t);
 
-    sub_805BF38(enemy, me, regionX, regionY, id);
-    sub_805B980(enemy);
+    Jousun_Init(enemy, me, regionX, regionY, id);
+    Jousun_InitSprite(enemy);
 
-    enemy->s.frameFlags |= SPRITE_FLAG(X_FLIP, 1);
+    enemy->s.frameFlags |= FRAME_BIT_FIELD(X_FLIP, 1);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_805BEAC(void)
+void Jousun_TaskPrepareLunge(void)
 {
-    Jousun *enemy = TASK_DATA(gCurTask);
+    JousunBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = sub_805BF7C(enemy);
+    AnimStepResult acmdRes = Jousun_UpdateSprite(enemy);
 
-    if (sub_805BFEC(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Jousun_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        Sprite *s = &enemy->s;
-        s->anim = gUnknown_080D1F2C[2].anim;
-        s->variant = gUnknown_080D1F2C[2].variant;
-        gCurTask->main = sub_805BA78;
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        SpriteInstance *s = &enemy->s;
+        s->animId = kJousunSprites[2].animId;
+        s->variant = kJousunSprites[2].variant;
+        gRunningTask->entryFn = Jousun_TaskLunge;
     }
 }
 
-void sub_805BF04(Jousun *enemy)
+void Jousun_UpdateHover(JousunBadnik *enemy)
 {
-    if (enemy->unk6 < 0x100) {
-        enemy->unk6++;
+    if (enemy->bobPhase < 0x100) {
+        enemy->bobPhase++;
     } else {
-        enemy->unk6 = 0;
+        enemy->bobPhase = 0;
     }
 
-    enemy->qPos.x = enemy->qUnk18;
-    enemy->qPos.y = enemy->qUnk1C + SIN_24_8((u8)enemy->unk6 * 4) * 32;
+    enemy->qPos.x = enemy->qHomeX;
+    enemy->qPos.y = enemy->qHomeY + SIN_AS_Q8((u8)enemy->bobPhase * 4) * 32;
 }
 
-void sub_805BF38(Jousun *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Jousun_Init(JousunBadnik *enemy, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -374,64 +374,64 @@ void sub_805BF38(Jousun *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk18 = enemy->qPos.x;
-    enemy->qUnk1C = enemy->qPos.y;
-    enemy->unk6 = 0;
-    enemy->unk8 = 0;
+    enemy->qHomeX = enemy->qPos.x;
+    enemy->qHomeY = enemy->qPos.y;
+    enemy->bobPhase = 0;
+    enemy->reserved08 = 0;
 
-    CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
+    CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
 }
 
-AnimCmdResult sub_805BF7C(Jousun *enemy)
+AnimStepResult Jousun_UpdateSprite(JousunBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_805BFC0(Jousun *enemy, EnemyUnknownStruc0 *param1)
+bool32 Jousun_CheckPlayerHit(JousunBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_805BFEC(Jousun *enemy)
+bool32 Jousun_CheckDefeatOrOffscreen(JousunBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_805BFC0(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnk18;
-    unk.posY = enemy->qUnk1C;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Jousun_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qHomeX;
+    ctx.posY = enemy->qHomeY;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Jousun(struct Task *t)
+void Jousun_OnDestroy(struct TaskNode *t)
 {
-    Jousun *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    JousunBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }

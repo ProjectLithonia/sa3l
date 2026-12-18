@@ -3,66 +3,66 @@
 #include "trig.h"
 #include "malloc_vram.h"
 #include "game/shared/stage/camera.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/shared/stage/entity.h"
 #include "game/sa3/stage/stage.h"
 
-#define NUM_BODY_SEGMENTS 5
-typedef enum UutsuboType {
-    UUTYPE_A,
-    UUTYPE_B,
-    UUTYPE_C,
-    UUTYPE_D,
-} UutsuboType;
+#define UUTSUBO_SEGMENT_COUNT 5
+typedef enum UutsuboOrientation {
+    UUTSUBO_FACING_LEFT,
+    UUTSUBO_FACING_RIGHT,
+    UUTSUBO_FACING_UP,
+    UUTSUBO_FACING_DOWN,
+} UutsuboOrientation;
 
-typedef struct Uutsubo {
-    /* 0x00 */ MapEntity *me;
+typedef struct UutsuboBadnik {
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
-    /* 0x07 */ u8 unk7;
-    /* 0x08 */ u16 unk8[NUM_BODY_SEGMENTS];
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 reserved06;
+    /* 0x07 */ u8 pad07;
+    /* 0x08 */ u16 extendProgress[UUTSUBO_SEGMENT_COUNT];
     /* 0x12 */ u16 region[2];
-    /* 0x12 */ u16 unk16[2];
-    /* 0x1A */ u16 unk1A[NUM_BODY_SEGMENTS];
-    /* 0x24 */ u16 unk24;
-    /* 0x26 */ u8 filler26[0x2];
-    /* 0x60 */ Vec2_32 qUnk28;
-    /* 0x30 */ Vec2_32 qBodyPositions[NUM_BODY_SEGMENTS];
-    /* 0x58 */ Vec2_32 qHeadPos;
-    /* 0x60 */ Vec2_32 qPos;
-    /* 0x68 */ SpriteTransform tf;
-    /* 0x74 */ Sprite2 s;
-    /* 0xA4 */ Sprite2 s2;
-} Uutsubo; /* 0xD4 */
+    /* 0x12 */ u16 swayCounters[2];
+    /* 0x1A */ u16 segmentSwayPhases[UUTSUBO_SEGMENT_COUNT];
+    /* 0x24 */ u16 reserved24;
+    /* 0x26 */ u8 pad26[0x2];
+    /* 0x60 */ PointS32 qTargetPos;
+    /* 0x30 */ PointS32 qSegmentPositions[UUTSUBO_SEGMENT_COUNT];
+    /* 0x58 */ PointS32 qHeadPos;
+    /* 0x60 */ PointS32 qPos;
+    /* 0x68 */ SpriteAffineParams tf;
+    /* 0x74 */ SpriteInstanceHb2 s;
+    /* 0xA4 */ SpriteInstanceHb2 sprSegment;
+} UutsuboBadnik; /* 0xD4 */
 
-void CreateEntity_Uutsubo_0(MapEntity *me, u16 regionX, u16 regionY, u8 id);
-void CreateEntity_Uutsubo_1(MapEntity *me, u16 regionX, u16 regionY, u8 id);
-void CreateEntity_Uutsubo_2(MapEntity *me, u16 regionX, u16 regionY, u8 id);
-void CreateEntity_Uutsubo_3(MapEntity *me, u16 regionX, u16 regionY, u8 id);
-void CreateEntity_Uutsubo_Shared(Uutsubo *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id);
+void Uutsubo_CreateFacingLeft(EntityPlacement *me, u16 regionX, u16 regionY, u8 id);
+void Uutsubo_CreateFacingRight(EntityPlacement *me, u16 regionX, u16 regionY, u8 id);
+void Uutsubo_CreateFacingUp(EntityPlacement *me, u16 regionX, u16 regionY, u8 id);
+void Uutsubo_CreateFacingDown(EntityPlacement *me, u16 regionX, u16 regionY, u8 id);
+void Uutsubo_InitCommon(UutsuboBadnik *enemy, EntityPlacement *me, u16 regionX, u16 regionY, u8 id);
 
-void sub_805D188(Uutsubo *enemy, u8 type);
-void sub_805D298(Sprite2 *arg0, SpriteTransform *tf, u8 type);
-void Task_805D3EC(void);
-bool32 sub_805D5F0(Uutsubo *enemy);
-void sub_805D708(Uutsubo *enemy, Vec2_32 *param2, u16 *param3, s32 param4);
-bool32 sub_805D8D4(Uutsubo *enemy);
-bool32 sub_805D9C0(Uutsubo *enemy, Sprite2 *s, Vec2_32 *param2);
-AnimCmdResult sub_805DADC(Uutsubo *enemy);
-void Task_805DDCC(void);
-void sub_805DE34(void);
-void TaskDestructor_Uutsubo(struct Task *t);
-bool32 sub_805DE9C(Uutsubo *enemy, Sprite2 *s, Vec2_32 *arg2, EnemyUnknownStruc0 *strc);
+void Uutsubo_InitSprites(UutsuboBadnik *enemy, u8 type);
+void Uutsubo_ApplyOrientation(SpriteInstanceHb2 *s, SpriteAffineParams *tf, u8 type);
+void Uutsubo_TaskRetract(void);
+bool32 Uutsubo_Retract(UutsuboBadnik *enemy);
+void Uutsubo_SwayBody(UutsuboBadnik *enemy, PointS32 *unusedPos, u16 *pHeadPhase, s32 unusedParam);
+bool32 Uutsubo_AcquireTarget(UutsuboBadnik *enemy);
+bool32 Uutsubo_CheckDefeatOrDespawn(UutsuboBadnik *enemy, SpriteInstanceHb2 *s, PointS32 *unusedPos);
+AnimStepResult Uutsubo_UpdateSprites(UutsuboBadnik *enemy);
+void Uutsubo_TaskWaitForPlayer(void);
+void Uutsubo_TaskLunge(void);
+void Uutsubo_OnDestroy(struct TaskNode *t);
+bool32 Uutsubo_CheckPlayerHit(UutsuboBadnik *enemy, SpriteInstanceHb2 *s, PointS32 *qPartPos, BadnikHitContext *hitInfo);
 
-extern const TileInfo2 gUnknown_080D1F4C[2];
+extern const TileLoadEntryAnimFirst kUutsuboSprites[2];
 
-void CreateEntity_Uutsubo_Shared(Uutsubo *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Uutsubo_InitCommon(UutsuboBadnik *enemy, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     u8 i;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -70,200 +70,200 @@ void CreateEntity_Uutsubo_Shared(Uutsubo *enemy, MapEntity *me, u16 regionX, u16
     enemy->qPos.y = Q(me->y * TILE_WIDTH);
     enemy->qHeadPos.x = enemy->qPos.x;
     enemy->qHeadPos.y = enemy->qPos.y;
-    enemy->unk16[0] = 0;
-    enemy->unk16[1] = 0;
-    enemy->unk24 = 0;
+    enemy->swayCounters[0] = 0;
+    enemy->swayCounters[1] = 0;
+    enemy->reserved24 = 0;
     enemy->tf.rotation = 0;
 
-    for (i = 0; i < NUM_BODY_SEGMENTS; i++) {
-        enemy->qBodyPositions[i].x = enemy->qHeadPos.x;
-        enemy->qBodyPositions[i].y = enemy->qHeadPos.y;
-        enemy->unk1A[i] = 0;
-        enemy->unk8[i] = 0;
+    for (i = 0; i < UUTSUBO_SEGMENT_COUNT; i++) {
+        enemy->qSegmentPositions[i].x = enemy->qHeadPos.x;
+        enemy->qSegmentPositions[i].y = enemy->qHeadPos.y;
+        enemy->segmentSwayPhases[i] = 0;
+        enemy->extendProgress[i] = 0;
     }
 
-    CpuFill16(0, &enemy->s.hitboxes[1].b, sizeof(enemy->s.hitboxes[1].b));
-    CpuFill16(0, &enemy->s2.hitboxes[1].b, sizeof(enemy->s.hitboxes[1].b));
+    CpuFill16(0, &enemy->s.hitboxSlots[1].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->sprSegment.hitboxSlots[1].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
 
-    CpuFill16(0, &enemy->s.hitboxes[0].b, sizeof(enemy->s.hitboxes[1].b));
-    CpuFill16(0, &enemy->s2.hitboxes[0].b, sizeof(enemy->s.hitboxes[1].b));
+    CpuFill16(0, &enemy->s.hitboxSlots[0].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->sprSegment.hitboxSlots[0].bounds, sizeof(enemy->s.hitboxSlots[1].bounds));
 }
 
-void sub_805D188(Uutsubo *enemy, u8 type)
+void Uutsubo_InitSprites(UutsuboBadnik *enemy, u8 type)
 {
-    SpriteTransform *tf;
-    Uutsubo *sp4;
-    Sprite2 *s;
+    SpriteAffineParams *tf;
+    UutsuboBadnik *unusedEnemy;
+    SpriteInstanceHb2 *s;
     u8 *vram;
 
     tf = &enemy->tf;
-    vram = VramMalloc(0x20U);
-    s = &enemy->s2;
+    vram = VramHeap_Acquire(0x20U);
+    s = &enemy->sprSegment;
     s->tiles = vram;
-    vram += (gUnknown_080D1F4C[1].numTiles * TILE_SIZE_4BPP);
-    s->anim = gUnknown_080D1F4C[1].anim;
-    s->variant = gUnknown_080D1F4C[1].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    sub_805D298(s, tf, type);
-    UpdateSpriteAnimation((Sprite *)s);
+    vram += (kUutsuboSprites[1].tileCount * TILE_SIZE_4BPP);
+    s->animId = kUutsuboSprites[1].animId;
+    s->variant = kUutsuboSprites[1].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    Uutsubo_ApplyOrientation(s, tf, type);
+    SpriteAnim_Step((SpriteInstance *)s);
 
     s = &enemy->s;
     enemy->s.tiles = vram;
-    s->anim = gUnknown_080D1F4C[0].anim;
-    s->variant = gUnknown_080D1F4C[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
-    sub_805D298(s, tf, type);
-    UpdateSpriteAnimation((Sprite *)s);
+    s->animId = kUutsuboSprites[0].animId;
+    s->variant = kUutsuboSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
+    Uutsubo_ApplyOrientation(s, tf, type);
+    SpriteAnim_Step((SpriteInstance *)s);
 }
 
-void sub_805D298(Sprite2 *s, SpriteTransform *tf, u8 type)
+void Uutsubo_ApplyOrientation(SpriteInstanceHb2 *s, SpriteAffineParams *tf, u8 type)
 {
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     switch (type) {
         case 1:
-            s->frameFlags |= SPRITE_FLAG(PRIORITY, 1);
+            s->frameFlags |= FRAME_BIT_FIELD(PRIORITY, 1);
             s->frameFlags |= 0x400;
             break;
         case 2:
-            s->frameFlags |= (0xA | SPRITE_FLAG_MASK_ROT_SCALE_ENABLE | SPRITE_FLAG_MASK_ROT_SCALE_DOUBLE_SIZE);
-            s->frameFlags |= SPRITE_FLAG(PRIORITY, 1);
+            s->frameFlags |= (0xA | FRAME_BIT_MASK_ROT_SCALE_ENABLE | FRAME_BIT_MASK_ROT_SCALE_DOUBLE_SIZE);
+            s->frameFlags |= FRAME_BIT_FIELD(PRIORITY, 1);
             tf->rotation = 0x100;
             tf->x = s->x;
             tf->y = s->y;
             tf->qScaleX = Q(1);
             tf->qScaleY = Q(1);
-            TransformSprite((Sprite *)s, (SpriteTransform *)tf);
+            SpriteXform_Apply((SpriteInstance *)s, (SpriteAffineParams *)tf);
             break;
         case 3:
-            s->frameFlags |= (0xB | SPRITE_FLAG_MASK_ROT_SCALE_ENABLE | SPRITE_FLAG_MASK_ROT_SCALE_DOUBLE_SIZE);
-            s->frameFlags |= SPRITE_FLAG(PRIORITY, 1);
+            s->frameFlags |= (0xB | FRAME_BIT_MASK_ROT_SCALE_ENABLE | FRAME_BIT_MASK_ROT_SCALE_DOUBLE_SIZE);
+            s->frameFlags |= FRAME_BIT_FIELD(PRIORITY, 1);
             tf->rotation = 0x300;
             tf->x = s->x;
             tf->y = s->y;
             tf->qScaleX = Q(1);
             tf->qScaleY = Q(1);
-            TransformSprite((Sprite *)s, (SpriteTransform *)tf);
+            SpriteXform_Apply((SpriteInstance *)s, (SpriteAffineParams *)tf);
             break;
     }
 }
 
-void sub_805D314()
+void Uutsubo_TaskSway()
 {
-    Vec2_32 *temp_r6;
-    AnimCmdResult temp_r7;
-    u16 temp_r0;
-    u8 var_r3;
+    PointS32 *pos;
+    AnimStepResult acmdRes;
+    u16 unusedHalf;
+    u8 i;
 
-    Uutsubo *enemy = TASK_DATA(gCurTask);
+    UutsuboBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    temp_r7 = sub_805DADC(enemy);
-    if (((u32)(u8)(gStageData.unk4 - 1) > 1U) && (gStageData.unk4 != 4)) {
-        temp_r6 = &enemy->qPos;
-        sub_805D708(enemy, temp_r6, &enemy->unk16[1], 0);
-        if (temp_r7 == 0) {
-            enemy->s.prevVariant = -1;
-            enemy->s.prevAnim = 255;
-            enemy->s.qAnimDelay = 0;
+    acmdRes = Uutsubo_UpdateSprites(enemy);
+    if (((u32)(u8)(gStageData.stageState - 1) > 1U) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        pos = &enemy->qPos;
+        Uutsubo_SwayBody(enemy, pos, &enemy->swayCounters[1], 0);
+        if (acmdRes == 0) {
+            enemy->s.lastVariantId = -1;
+            enemy->s.lastAnimId = 255;
+            enemy->s.qFrameTimer = 0;
         }
 
-        if (enemy->unk16[0] < 0x80) {
-            enemy->unk16[0]++;
+        if (enemy->swayCounters[0] < 0x80) {
+            enemy->swayCounters[0]++;
 
-            if (sub_805D9C0(enemy, &enemy->s, temp_r6) == 1) {
-                TaskDestroy(gCurTask);
+            if (Uutsubo_CheckDefeatOrDespawn(enemy, &enemy->s, pos) == 1) {
+                Tasks_Kill(gRunningTask);
             }
         } else {
-            enemy->unk16[0] = 0;
-            enemy->unk16[1] = 0;
+            enemy->swayCounters[0] = 0;
+            enemy->swayCounters[1] = 0;
 
-            for (var_r3 = 0; var_r3 < 5; var_r3++) {
-                enemy->unk1A[var_r3] = 0;
+            for (i = 0; i < 5; i++) {
+                enemy->segmentSwayPhases[i] = 0;
             }
 
-            gCurTask->main = Task_805D3EC;
+            gRunningTask->entryFn = Uutsubo_TaskRetract;
         }
     }
 }
 
-void Task_805D3EC(void)
+void Uutsubo_TaskRetract(void)
 {
-    Uutsubo *enemy = TASK_DATA(gCurTask);
+    UutsuboBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        if (sub_805D5F0(enemy) == TRUE) {
-            sub_805DADC(enemy);
-            enemy->unk6 = 0;
-            CpuFill16(0, enemy->unk8, sizeof(enemy->unk8));
-            gCurTask->main = Task_805DDCC;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if (Uutsubo_Retract(enemy) == TRUE) {
+            Uutsubo_UpdateSprites(enemy);
+            enemy->reserved06 = 0;
+            CpuFill16(0, enemy->extendProgress, sizeof(enemy->extendProgress));
+            gRunningTask->entryFn = Uutsubo_TaskWaitForPlayer;
             return;
         }
     }
 
-    sub_805DADC(enemy);
-    if (sub_805D9C0(enemy, &enemy->s, &enemy->qPos) == 1) {
-        TaskDestroy(gCurTask);
+    Uutsubo_UpdateSprites(enemy);
+    if (Uutsubo_CheckDefeatOrDespawn(enemy, &enemy->s, &enemy->qPos) == 1) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-bool32 sub_805D47C(Uutsubo *enemy)
+bool32 Uutsubo_ExtendToTarget(UutsuboBadnik *enemy)
 {
-    Vec2_32 sp[2];
-    s32 var_r3_2;
-    s32 var_r4;
+    PointS32 sp[2];
+    s32 followGap;
+    s32 gap;
     u8 i;
     bool32 result;
 
-    sp[1].x = enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]));
-    sp[1].y = enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]));
+    sp[1].x = enemy->qTargetPos.x - Q(WORLD_FROM_REGION_TILE(0, enemy->region[0]));
+    sp[1].y = enemy->qTargetPos.y - Q(WORLD_FROM_REGION_TILE(0, enemy->region[1]));
     sp[0].x = enemy->qHeadPos.x;
     sp[0].y = enemy->qHeadPos.y;
-    enemy->qPos.y = sp[0].y + (((sp[1].y - sp[0].y) >> 6) * (enemy->unk8[0] >> 6));
-    enemy->qPos.x = sp[0].x + (((sp[1].x - sp[0].x) >> 6) * (enemy->unk8[0] >> 6));
-    enemy->unk8[0] += 0x80;
+    enemy->qPos.y = sp[0].y + (((sp[1].y - sp[0].y) >> 6) * (enemy->extendProgress[0] >> 6));
+    enemy->qPos.x = sp[0].x + (((sp[1].x - sp[0].x) >> 6) * (enemy->extendProgress[0] >> 6));
+    enemy->extendProgress[0] += 0x80;
 
-    if ((enemy->unk8[0] >> 6) >= 0x40 || (enemy->tf.rotation == 0 && (ABS(enemy->qPos.x - enemy->qHeadPos.x) > 0x39FF))
+    if ((enemy->extendProgress[0] >> 6) >= 0x40 || (enemy->tf.rotation == 0 && (ABS(enemy->qPos.x - enemy->qHeadPos.x) > 0x39FF))
         || (enemy->tf.rotation != 0 && (ABS(enemy->qPos.y - sp[0].y) > 0x39FF))) {
         result = 1;
     } else {
         result = 0;
     }
 
-    enemy->qBodyPositions[0].x = enemy->qPos.x;
-    enemy->qBodyPositions[0].y = enemy->qPos.y;
+    enemy->qSegmentPositions[0].x = enemy->qPos.x;
+    enemy->qSegmentPositions[0].y = enemy->qPos.y;
 
     for (i = 0; i < 4; i++) {
         if (i == 0) {
-            var_r3_2 = 14;
+            followGap = 14;
         } else {
-            var_r3_2 = 10;
+            followGap = 10;
         }
         if (enemy->tf.rotation == 0) {
-            var_r4 = ((enemy->qBodyPositions[i].x - enemy->qBodyPositions[i + 1].x) >= 0)
-                ? (enemy->qBodyPositions[i].x - enemy->qBodyPositions[i + 1].x)
-                : (enemy->qBodyPositions[i + 1].x - enemy->qBodyPositions[i].x);
+            gap = ((enemy->qSegmentPositions[i].x - enemy->qSegmentPositions[i + 1].x) >= 0)
+                ? (enemy->qSegmentPositions[i].x - enemy->qSegmentPositions[i + 1].x)
+                : (enemy->qSegmentPositions[i + 1].x - enemy->qSegmentPositions[i].x);
         } else {
-            var_r4 = ((enemy->qBodyPositions[i].y - enemy->qBodyPositions[i + 1].y) >= 0)
-                ? (enemy->qBodyPositions[i].y - enemy->qBodyPositions[i + 1].y)
-                : (enemy->qBodyPositions[i + 1].y - enemy->qBodyPositions[i].y);
+            gap = ((enemy->qSegmentPositions[i].y - enemy->qSegmentPositions[i + 1].y) >= 0)
+                ? (enemy->qSegmentPositions[i].y - enemy->qSegmentPositions[i + 1].y)
+                : (enemy->qSegmentPositions[i + 1].y - enemy->qSegmentPositions[i].y);
         }
-        if (var_r4 >= Q(var_r3_2)) {
+        if (gap >= Q(followGap)) {
 #ifndef NON_MATCHING
             // TODO: Fake-match
             s32 shift = 7;
@@ -271,14 +271,14 @@ bool32 sub_805D47C(Uutsubo *enemy)
 #endif
             sp[0].x = enemy->qHeadPos.x;
             sp[0].y = enemy->qHeadPos.y;
-            enemy->qBodyPositions[i + 1].y = sp[0].y;
-            enemy->qBodyPositions[i + 1].x = sp[0].x;
-            enemy->qBodyPositions[i + 1].y += (((sp[1].y - sp[0].y) >> 6) * (enemy->unk8[i + 1] >> 6));
-            enemy->qBodyPositions[i + 1].x += (((sp[1].x - sp[0].x) >> 6) * (enemy->unk8[i + 1] >> 6));
+            enemy->qSegmentPositions[i + 1].y = sp[0].y;
+            enemy->qSegmentPositions[i + 1].x = sp[0].x;
+            enemy->qSegmentPositions[i + 1].y += (((sp[1].y - sp[0].y) >> 6) * (enemy->extendProgress[i + 1] >> 6));
+            enemy->qSegmentPositions[i + 1].x += (((sp[1].x - sp[0].x) >> 6) * (enemy->extendProgress[i + 1] >> 6));
 #ifndef NON_MATCHING
-            enemy->unk8[i + 1] += 1 << shift;
+            enemy->extendProgress[i + 1] += 1 << shift;
 #else
-            enemy->unk8[i + 1] += 0x80;
+            enemy->extendProgress[i + 1] += 0x80;
 #endif
         }
     }
@@ -286,133 +286,133 @@ bool32 sub_805D47C(Uutsubo *enemy)
     return result;
 }
 
-bool32 sub_805D5F0(Uutsubo *enemy)
+bool32 Uutsubo_Retract(UutsuboBadnik *enemy)
 {
-    Vec2_32 sp[2];
+    PointS32 sp[2];
     u8 i;
-    u8 var_r8 = 0;
+    u8 numRetracted = 0;
 
     sp[0].x = enemy->qHeadPos.x;
     sp[0].y = enemy->qHeadPos.y;
-    sp[1].x = enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]));
-    sp[1].y = enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]));
+    sp[1].x = enemy->qTargetPos.x - Q(WORLD_FROM_REGION_TILE(0, enemy->region[0]));
+    sp[1].y = enemy->qTargetPos.y - Q(WORLD_FROM_REGION_TILE(0, enemy->region[1]));
 
-    enemy->qPos.y = sp[0].y + (((sp[1].y - sp[0].y) >> 6) * (enemy->unk8[0] >> 6));
-    enemy->qPos.x = sp[0].x + (((sp[1].x - sp[0].x) >> 6) * (enemy->unk8[0] >> 6));
-    enemy->unk8[0] -= 64;
-    if ((enemy->unk8[0] >> 6) > 0x3FU) {
-        enemy->unk8[0] = 0;
-        var_r8 = 1;
+    enemy->qPos.y = sp[0].y + (((sp[1].y - sp[0].y) >> 6) * (enemy->extendProgress[0] >> 6));
+    enemy->qPos.x = sp[0].x + (((sp[1].x - sp[0].x) >> 6) * (enemy->extendProgress[0] >> 6));
+    enemy->extendProgress[0] -= 64;
+    if ((enemy->extendProgress[0] >> 6) > 0x3FU) {
+        enemy->extendProgress[0] = 0;
+        numRetracted = 1;
     }
-    enemy->qBodyPositions[0].x = enemy->qPos.x;
+    enemy->qSegmentPositions[0].x = enemy->qPos.x;
 
     for (i = 0; i < 4; i++) {
         sp[0].x = enemy->qHeadPos.x;
         sp[0].y = enemy->qHeadPos.y;
-        sp[1].x = enemy->qUnk28.x - Q(TO_WORLD_POS(0, enemy->region[0]));
-        sp[1].y = enemy->qUnk28.y - Q(TO_WORLD_POS(0, enemy->region[1]));
-        enemy->qBodyPositions[i + 1].y = sp[0].y;
-        enemy->qBodyPositions[i + 1].x = sp[0].x;
-        enemy->qBodyPositions[i + 1].y += (((sp[1].y - sp[0].y) >> 6) * (enemy->unk8[i + 1] >> 6));
-        enemy->qBodyPositions[i + 1].x += (((sp[1].x - sp[0].x) >> 6) * (enemy->unk8[i + 1] >> 6));
-        enemy->unk8[i + 1] -= 64;
-        if ((enemy->unk8[i + 1] >> 6) > 0x3FU) {
-            enemy->unk8[i + 1] = 0;
-            var_r8 += 1;
+        sp[1].x = enemy->qTargetPos.x - Q(WORLD_FROM_REGION_TILE(0, enemy->region[0]));
+        sp[1].y = enemy->qTargetPos.y - Q(WORLD_FROM_REGION_TILE(0, enemy->region[1]));
+        enemy->qSegmentPositions[i + 1].y = sp[0].y;
+        enemy->qSegmentPositions[i + 1].x = sp[0].x;
+        enemy->qSegmentPositions[i + 1].y += (((sp[1].y - sp[0].y) >> 6) * (enemy->extendProgress[i + 1] >> 6));
+        enemy->qSegmentPositions[i + 1].x += (((sp[1].x - sp[0].x) >> 6) * (enemy->extendProgress[i + 1] >> 6));
+        enemy->extendProgress[i + 1] -= 64;
+        if ((enemy->extendProgress[i + 1] >> 6) > 0x3FU) {
+            enemy->extendProgress[i + 1] = 0;
+            numRetracted += 1;
         }
     }
 
-    if (var_r8 == 5) {
+    if (numRetracted == 5) {
         return TRUE;
     }
 
     return FALSE;
 }
 
-void sub_805D708(Uutsubo *enemy, Vec2_32 *param2, u16 *param3, s32 param4)
+void Uutsubo_SwayBody(UutsuboBadnik *enemy, PointS32 *unusedPos, u16 *pHeadPhase, s32 unusedParam)
 {
-    s32 var_r3;
-    s32 var_r4;
+    s32 followGap;
+    s32 gap;
     u8 i;
 
-    if (enemy->unk16[1] < 0x100U) {
-        enemy->unk16[1] += 2;
+    if (enemy->swayCounters[1] < 0x100U) {
+        enemy->swayCounters[1] += 2;
     } else {
-        enemy->unk16[1] = 0;
+        enemy->swayCounters[1] = 0;
     }
     if (enemy->tf.rotation == 0) {
-        enemy->qPos.x -= COS_24_8((((*param3 * 8) & 0xFF) * 4));
-        enemy->qPos.y += SIN_24_8((((*param3 * 4) & 0xFF) * 4));
+        enemy->qPos.x -= COS_AS_Q8((((*pHeadPhase * 8) & 0xFF) * 4));
+        enemy->qPos.y += SIN_AS_Q8((((*pHeadPhase * 4) & 0xFF) * 4));
     } else {
-        enemy->qPos.x += SIN_24_8((((*param3 * 4) & 0xFF) * 4));
-        enemy->qPos.y -= COS_24_8((((*param3 * 8) & 0xFF) * 4));
+        enemy->qPos.x += SIN_AS_Q8((((*pHeadPhase * 4) & 0xFF) * 4));
+        enemy->qPos.y -= COS_AS_Q8((((*pHeadPhase * 8) & 0xFF) * 4));
     }
 
-    enemy->qBodyPositions[0].x = enemy->qPos.x;
-    enemy->qBodyPositions[0].y = enemy->qPos.y;
+    enemy->qSegmentPositions[0].x = enemy->qPos.x;
+    enemy->qSegmentPositions[0].y = enemy->qPos.y;
 
     for (i = 0; i < 4; i++) {
         if (i == 0) {
-            var_r3 = 7;
+            followGap = 7;
         } else {
-            var_r3 = 5;
+            followGap = 5;
         }
 
         if (enemy->tf.rotation == 0) {
-            var_r4 = ABS(enemy->qBodyPositions[i].x - enemy->qBodyPositions[i + 1].x);
+            gap = ABS(enemy->qSegmentPositions[i].x - enemy->qSegmentPositions[i + 1].x);
         } else {
-            var_r4 = ABS(enemy->qBodyPositions[i].y - enemy->qBodyPositions[i + 1].y);
+            gap = ABS(enemy->qSegmentPositions[i].y - enemy->qSegmentPositions[i + 1].y);
         }
 
-        if (var_r4 >= Q(var_r3)) {
-            if (enemy->unk1A[(i + 1)] < 0x100U) {
-                enemy->unk1A[(i + 1)] += 2;
+        if (gap >= Q(followGap)) {
+            if (enemy->segmentSwayPhases[(i + 1)] < 0x100U) {
+                enemy->segmentSwayPhases[(i + 1)] += 2;
             } else {
-                enemy->unk1A[(i + 1)] = 0;
+                enemy->segmentSwayPhases[(i + 1)] = 0;
             }
 
             if (enemy->tf.rotation == 0) {
-                enemy->qBodyPositions[(i + 1)].x -= COS_24_8((((enemy->unk1A[(i + 1)] - ((i + 1) * 2)) * 8) & 0xFF) * 4) >> (i + 1);
-                enemy->qBodyPositions[(i + 1)].y += SIN_24_8((((enemy->unk1A[(i + 1)] - ((i + 1) * 2)) * 4) & 0xFF) * 4) >> (i + 1);
+                enemy->qSegmentPositions[(i + 1)].x -= COS_AS_Q8((((enemy->segmentSwayPhases[(i + 1)] - ((i + 1) * 2)) * 8) & 0xFF) * 4) >> (i + 1);
+                enemy->qSegmentPositions[(i + 1)].y += SIN_AS_Q8((((enemy->segmentSwayPhases[(i + 1)] - ((i + 1) * 2)) * 4) & 0xFF) * 4) >> (i + 1);
             } else {
-                enemy->qBodyPositions[(i + 1)].x += SIN_24_8((((enemy->unk1A[(i + 1)] - ((i + 1) * 2)) * 4) & 0xFF) * 4) >> (i + 1);
-                enemy->qBodyPositions[(i + 1)].y -= COS_24_8((((enemy->unk1A[(i + 1)] - ((i + 1) * 2)) * 8) & 0xFF) * 4) >> (i + 1);
+                enemy->qSegmentPositions[(i + 1)].x += SIN_AS_Q8((((enemy->segmentSwayPhases[(i + 1)] - ((i + 1) * 2)) * 4) & 0xFF) * 4) >> (i + 1);
+                enemy->qSegmentPositions[(i + 1)].y -= COS_AS_Q8((((enemy->segmentSwayPhases[(i + 1)] - ((i + 1) * 2)) * 8) & 0xFF) * 4) >> (i + 1);
             }
         }
     }
 }
 
-bool32 sub_805D8D4(Uutsubo *enemy)
+bool32 Uutsubo_AcquireTarget(UutsuboBadnik *enemy)
 {
-    Player *p;
+    PlayerActor *p;
     s32 dx, dy;
     u8 i;
     s32 max;
 
     for (i = 0, max = Q(5); i < 2; i++) {
-        p = EUC_GetPlayer(i);
+        p = Badnik_GetPlayer(i);
         if (p == NULL)
             break;
 
         if (enemy->tf.rotation == 0) {
             dy = p->qWorldY - (enemy->region[1] << 0x10);
             if (ABS(dy - enemy->qPos.y) <= max) {
-                if ((!(enemy->s.frameFlags & 0x400) && ((p->qWorldX - Q(TO_WORLD_POS(0, enemy->region[0]))) <= enemy->qPos.x))
-                    || ((enemy->s.frameFlags & 0x400) && (p->qWorldX - Q(TO_WORLD_POS(0, enemy->region[0])) >= enemy->qPos.x))) {
-                    enemy->qUnk28.x = p->qWorldX;
-                    enemy->qUnk28.y = p->qWorldY;
+                if ((!(enemy->s.frameFlags & 0x400) && ((p->qWorldX - Q(WORLD_FROM_REGION_TILE(0, enemy->region[0]))) <= enemy->qPos.x))
+                    || ((enemy->s.frameFlags & 0x400) && (p->qWorldX - Q(WORLD_FROM_REGION_TILE(0, enemy->region[0])) >= enemy->qPos.x))) {
+                    enemy->qTargetPos.x = p->qWorldX;
+                    enemy->qTargetPos.y = p->qWorldY;
                     return TRUE;
                 }
             }
         } else {
-            dx = p->qWorldX - Q(TO_WORLD_POS(0, enemy->region[0]));
+            dx = p->qWorldX - Q(WORLD_FROM_REGION_TILE(0, enemy->region[0]));
             if (ABS(dx - enemy->qPos.x) <= max) {
                 u32 rot = enemy->tf.rotation;
-                if (((rot == 0x100) && ((p->qWorldY - Q(TO_WORLD_POS(0, enemy->region[1]))) <= enemy->qPos.y))
-                    || ((rot == 0x300) && ((p->qWorldY - Q(TO_WORLD_POS(0, enemy->region[1]))) >= enemy->qPos.y))) {
+                if (((rot == 0x100) && ((p->qWorldY - Q(WORLD_FROM_REGION_TILE(0, enemy->region[1]))) <= enemy->qPos.y))
+                    || ((rot == 0x300) && ((p->qWorldY - Q(WORLD_FROM_REGION_TILE(0, enemy->region[1]))) >= enemy->qPos.y))) {
                 blk:
-                    enemy->qUnk28.x = p->qWorldX;
-                    enemy->qUnk28.y = p->qWorldY;
+                    enemy->qTargetPos.x = p->qWorldX;
+                    enemy->qTargetPos.y = p->qWorldY;
                     return TRUE;
                 }
             }
@@ -422,82 +422,82 @@ bool32 sub_805D8D4(Uutsubo *enemy)
     return FALSE;
 }
 
-bool32 sub_805D9C0(Uutsubo *enemy, Sprite2 *unused_s, Vec2_32 *param2)
+bool32 Uutsubo_CheckDefeatOrDespawn(UutsuboBadnik *enemy, SpriteInstanceHb2 *unused_s, PointS32 *unusedPos)
 {
-    EnemyUnknownStruc0 strc;
-    Sprite2 *s;
-    Vec2_16 sp28;
-    Vec2_32 *qPos;
+    BadnikHitContext hitInfo;
+    SpriteInstanceHb2 *s;
+    PointS16 spriteOffset;
+    PointS32 *qPos;
     u32 res;
-    SpriteTransform *tf = &enemy->tf;
+    SpriteAffineParams *tf = &enemy->tf;
     u8 i = 0;
-    Vec2_16 *pSP28 = &sp28;
+    PointS16 *pSpriteOffset = &spriteOffset;
 
     for (i = 0; i < 4; i++) {
         if (i == 2 || i == 3) {
-            qPos = &enemy->qBodyPositions[i];
-            s = &enemy->s2;
-            strc.unk4 = sub_805DE9C(enemy, s, qPos, &strc);
-            strc.spr = (Sprite *)s;
-            strc.posX = qPos->x;
-            strc.posY = qPos->y;
-            strc.regionX = enemy->region[0];
-            strc.regionY = enemy->region[1];
-            strc.me = enemy->me;
-            strc.meX = enemy->meX;
+            qPos = &enemy->qSegmentPositions[i];
+            s = &enemy->sprSegment;
+            hitInfo.defeated = Uutsubo_CheckPlayerHit(enemy, s, qPos, &hitInfo);
+            hitInfo.spr = (SpriteInstance *)s;
+            hitInfo.posX = qPos->x;
+            hitInfo.posY = qPos->y;
+            hitInfo.regionX = enemy->region[0];
+            hitInfo.regionY = enemy->region[1];
+            hitInfo.mapEntity = enemy->mapEntry;
+            hitInfo.mapEntityX = enemy->savedEntryX;
         }
     }
 
     qPos = &enemy->qPos;
     s = &enemy->s;
-    strc.unk4 = sub_805DE9C(enemy, s, qPos, &strc);
-    strc.spr = (Sprite *)&enemy->s;
-    strc.posX = Q(s->x + gCamera.x);
-    strc.posY = Q(s->y + gCamera.y);
-    strc.regionX = 0U;
-    strc.regionY = 0U;
-    strc.me = enemy->me;
-    strc.meX = enemy->meX;
+    hitInfo.defeated = Uutsubo_CheckPlayerHit(enemy, s, qPos, &hitInfo);
+    hitInfo.spr = (SpriteInstance *)&enemy->s;
+    hitInfo.posX = Q(s->x + gCameraState.x);
+    hitInfo.posY = Q(s->y + gCameraState.y);
+    hitInfo.regionX = 0U;
+    hitInfo.regionY = 0U;
+    hitInfo.mapEntity = enemy->mapEntry;
+    hitInfo.mapEntityX = enemy->savedEntryX;
 
-    pSP28->x = 0U;
-    pSP28->y = 0U;
+    pSpriteOffset->x = 0U;
+    pSpriteOffset->y = 0U;
 
     if (tf->rotation == 0x100) {
-        pSP28->x = 20;
-        pSP28->y = 22;
+        pSpriteOffset->x = 20;
+        pSpriteOffset->y = 22;
     } else if (tf->rotation == 0x300) {
-        pSP28->x = 10;
-        pSP28->y = 50;
+        pSpriteOffset->x = 10;
+        pSpriteOffset->y = 50;
     }
 
-    strc.spr->x += pSP28->x;
-    strc.spr->y += pSP28->y;
-    res = sub_805C280(&strc);
-    strc.spr->x -= pSP28->x;
-    strc.spr->y -= pSP28->y;
+    hitInfo.spr->x += pSpriteOffset->x;
+    hitInfo.spr->y += pSpriteOffset->y;
+    res = Badnik_CheckDefeatOrDespawn(&hitInfo);
+    hitInfo.spr->x -= pSpriteOffset->x;
+    hitInfo.spr->y -= pSpriteOffset->y;
 
     return res;
 }
 
 // TODO: Fake-matches
-AnimCmdResult sub_805DADC(Uutsubo *enemy)
+AnimStepResult Uutsubo_UpdateSprites(UutsuboBadnik *enemy)
 {
-    Vec2_16 worldPos;
-    Vec2_16 *pWorldPos = &worldPos;
-    AnimCmdResult acmdRes;
-    Sprite2 *s;
-    SpriteTransform *tf;
+    PointS16 worldPos;
+    PointS16 *pWorldPos = &worldPos;
+    AnimStepResult acmdRes;
+    SpriteInstanceHb2 *s;
+    SpriteAffineParams *tf;
     u8 i;
     s32 v;
 
     {
 #ifndef NON_MATCHING
-        s32 x = TO_WORLD_POS(0, enemy->region[0]) - gCamera.x;
+        s32 x = WORLD_FROM_REGION_TILE(0, enemy->region[0]) - gCameraState.x;
         asm("strh %0, [%1]" ::"r"(x), "r"(&pWorldPos->x));
 #else
-        pWorldPos->x = (TO_WORLD_POS(0, enemy->region[0]) - gCamera.x);
+        pWorldPos->x = (WORLD_FROM_REGION_TILE(0, enemy->region[0]) - gCameraState.x);
 #endif
-        pWorldPos->y = (TO_WORLD_POS(0, enemy->region[1]) - gCamera.y);
+        pWorldPos->y = (WORLD_FROM_REGION_TILE(0, enemy->region[1]) - gCameraState.y);
     }
 
     s = &enemy->s;
@@ -520,127 +520,127 @@ AnimCmdResult sub_805DADC(Uutsubo *enemy)
         tf = &enemy->tf;
         tf->x = s->x;
         tf->y = s->y;
-        TransformSprite((Sprite *)s, tf);
+        SpriteXform_Apply((SpriteInstance *)s, tf);
     }
-    acmdRes = UpdateSpriteAnimation((Sprite *)s);
-    DisplaySprite((Sprite *)s);
+    acmdRes = SpriteAnim_Step((SpriteInstance *)s);
+    SpriteDraw_Emit((SpriteInstance *)s);
 
     for (i = 1; i < 5; i++) {
-        s = &enemy->s2;
-        s->x = I(enemy->qBodyPositions[i].x) + worldPos.x;
-        s->y = I(enemy->qBodyPositions[i].y) + worldPos.y;
+        s = &enemy->sprSegment;
+        s->x = I(enemy->qSegmentPositions[i].x) + worldPos.x;
+        s->y = I(enemy->qSegmentPositions[i].y) + worldPos.y;
 
         if (s->frameFlags & 0x20) {
             tf = &enemy->tf;
             tf->x = s->x;
             tf->y = s->y;
-            TransformSprite((Sprite *)s, tf);
+            SpriteXform_Apply((SpriteInstance *)s, tf);
         }
-        DisplaySprite((Sprite *)s);
+        SpriteDraw_Emit((SpriteInstance *)s);
     }
 
-    s = &enemy->s2;
+    s = &enemy->sprSegment;
     s->x = I(enemy->qHeadPos.x) + worldPos.x;
     s->y = I(enemy->qHeadPos.y) + worldPos.y;
     if (s->frameFlags & 0x20) {
         tf = &enemy->tf;
         tf->x = s->x;
         tf->y = s->y;
-        TransformSprite((Sprite *)s, tf);
+        SpriteXform_Apply((SpriteInstance *)s, tf);
     }
-    DisplaySprite((Sprite *)s);
+    SpriteDraw_Emit((SpriteInstance *)s);
     return acmdRes;
 }
 
-void CreateEntity_Uutsubo_1(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Uutsubo_CreateFacingRight(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Uutsubo *enemy;
+    UutsuboBadnik *enemy;
 
-    enemy = TASK_DATA(TaskCreate(Task_805DDCC, sizeof(Uutsubo), 0x2100U, 0U, TaskDestructor_Uutsubo));
-    CreateEntity_Uutsubo_Shared(enemy, me, regionX, regionY, id);
-    sub_805D188(enemy, UUTYPE_B);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    enemy = TASK_PAYLOAD(Tasks_Spawn(Uutsubo_TaskWaitForPlayer, sizeof(UutsuboBadnik), 0x2100U, 0U, Uutsubo_OnDestroy));
+    Uutsubo_InitCommon(enemy, me, regionX, regionY, id);
+    Uutsubo_InitSprites(enemy, UUTSUBO_FACING_RIGHT);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Uutsubo_0(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Uutsubo_CreateFacingLeft(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Uutsubo *enemy;
+    UutsuboBadnik *enemy;
 
-    enemy = TASK_DATA(TaskCreate(Task_805DDCC, sizeof(Uutsubo), 0x2100U, 0U, TaskDestructor_Uutsubo));
-    CreateEntity_Uutsubo_Shared(enemy, me, regionX, regionY, id);
-    sub_805D188(enemy, UUTYPE_A);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    enemy = TASK_PAYLOAD(Tasks_Spawn(Uutsubo_TaskWaitForPlayer, sizeof(UutsuboBadnik), 0x2100U, 0U, Uutsubo_OnDestroy));
+    Uutsubo_InitCommon(enemy, me, regionX, regionY, id);
+    Uutsubo_InitSprites(enemy, UUTSUBO_FACING_LEFT);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Uutsubo_2(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Uutsubo_CreateFacingUp(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Uutsubo *enemy;
+    UutsuboBadnik *enemy;
 
-    enemy = TASK_DATA(TaskCreate(Task_805DDCC, sizeof(Uutsubo), 0x2100U, 0U, TaskDestructor_Uutsubo));
-    CreateEntity_Uutsubo_Shared(enemy, me, regionX, regionY, id);
-    sub_805D188(enemy, UUTYPE_C);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    enemy = TASK_PAYLOAD(Tasks_Spawn(Uutsubo_TaskWaitForPlayer, sizeof(UutsuboBadnik), 0x2100U, 0U, Uutsubo_OnDestroy));
+    Uutsubo_InitCommon(enemy, me, regionX, regionY, id);
+    Uutsubo_InitSprites(enemy, UUTSUBO_FACING_UP);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void CreateEntity_Uutsubo_3(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Uutsubo_CreateFacingDown(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    Uutsubo *enemy;
+    UutsuboBadnik *enemy;
 
-    enemy = TASK_DATA(TaskCreate(Task_805DDCC, sizeof(Uutsubo), 0x2100U, 0U, TaskDestructor_Uutsubo));
-    CreateEntity_Uutsubo_Shared(enemy, me, regionX, regionY, id);
-    sub_805D188(enemy, UUTYPE_D);
-    SET_MAP_ENTITY_INITIALIZED(me);
+    enemy = TASK_PAYLOAD(Tasks_Spawn(Uutsubo_TaskWaitForPlayer, sizeof(UutsuboBadnik), 0x2100U, 0U, Uutsubo_OnDestroy));
+    Uutsubo_InitCommon(enemy, me, regionX, regionY, id);
+    Uutsubo_InitSprites(enemy, UUTSUBO_FACING_DOWN);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void Task_805DDCC(void)
+void Uutsubo_TaskWaitForPlayer(void)
 {
-    Uutsubo *enemy = TASK_DATA(gCurTask);
+    UutsuboBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805DADC(enemy);
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        if (sub_805D8D4(enemy) == 1) {
-            gCurTask->main = sub_805DE34;
+    Uutsubo_UpdateSprites(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if (Uutsubo_AcquireTarget(enemy) == 1) {
+            gRunningTask->entryFn = Uutsubo_TaskLunge;
             return;
         }
     }
 
-    if (sub_805D9C0(enemy, &enemy->s, &enemy->qPos) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Uutsubo_CheckDefeatOrDespawn(enemy, &enemy->s, &enemy->qPos) == TRUE) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void sub_805DE34(void)
+void Uutsubo_TaskLunge(void)
 {
-    Uutsubo *enemy = TASK_DATA(gCurTask);
+    UutsuboBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805DADC(enemy);
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        if (sub_805D47C(enemy) == 1) {
-            gCurTask->main = sub_805D314;
+    Uutsubo_UpdateSprites(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if (Uutsubo_ExtendToTarget(enemy) == 1) {
+            gRunningTask->entryFn = Uutsubo_TaskSway;
             return;
         }
     }
 
-    if (sub_805D9C0(enemy, &enemy->s, &enemy->qPos) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Uutsubo_CheckDefeatOrDespawn(enemy, &enemy->s, &enemy->qPos) == TRUE) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-u32 sub_805DE9C(Uutsubo *enemy, Sprite2 *s, Vec2_32 *arg2, EnemyUnknownStruc0 *strc)
+u32 Uutsubo_CheckPlayerHit(UutsuboBadnik *enemy, SpriteInstanceHb2 *s, PointS32 *qPartPos, BadnikHitContext *hitInfo)
 {
-    strc->me = NULL;
-    strc->meX = 0;
-    strc->unk4 = 0;
-    strc->spr = (Sprite *)s;
-    strc->posX = arg2->x;
-    strc->posY = arg2->y;
-    strc->regionX = enemy->region[0];
-    strc->regionY = enemy->region[1];
-    return sub_805C63C(strc);
+    hitInfo->mapEntity = NULL;
+    hitInfo->mapEntityX = 0;
+    hitInfo->defeated = 0;
+    hitInfo->spr = (SpriteInstance *)s;
+    hitInfo->posX = qPartPos->x;
+    hitInfo->posY = qPartPos->y;
+    hitInfo->regionX = enemy->region[0];
+    hitInfo->regionY = enemy->region[1];
+    return Badnik_HandlePlayerContact(hitInfo);
 }
 
-void TaskDestructor_Uutsubo(struct Task *t)
+void Uutsubo_OnDestroy(struct TaskNode *t)
 {
-    Uutsubo *enemy = TASK_DATA(t);
-    VramFree(enemy->s2.tiles);
+    UutsuboBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->sprSegment.tiles);
 }

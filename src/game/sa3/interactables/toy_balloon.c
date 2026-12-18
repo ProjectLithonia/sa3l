@@ -1,7 +1,7 @@
 #include "sprite.h"
 #include "malloc_vram.h"
 #include "task.h"
-#include "game/game_over.h" // sub_8003DF0
+#include "game/game_over.h" // StageAudio_PlaySong
 
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
@@ -14,149 +14,149 @@
 #include "constants/songs.h"
 
 // There is difference between the two types.
-// The type gets ignored in CreateEntity_ToyBalloon.
-// The color (/sprite variant) gets determined by the MapEntity's data:
+// The type gets ignored in ToyBalloon_Spawn.
+// The color (/sprite variant) gets determined by the EntityPlacement's data:
 // (me->d.uData[4] >> 6)
-#define TOY_BALLOON_TYPE_0 0
-#define TOY_BALLOON_TYPE_1 1
+#define TOY_BALLOON_SPAWN_ARG_A 0
+#define TOY_BALLOON_SPAWN_ARG_B 1
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ s16 destructDelay;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ s16 popCountdown;
     /* 0x36 */ u8 variant;
-    /* 0x37 */ u8 unk37;
+    /* 0x37 */ u8 launchDirection;
     /* 0x38 */ s32 worldX;
     /* 0x3C */ s32 worldY;
-} ToyBalloon; /* size: 0x40 */
+} ToyBalloonEntity; /* size: 0x40 */
 
-static void Task_ToyBalloon(void);
-static void TaskDestructor_ToyBalloon(struct Task *);
-static void ToyBalloon_Update(void);
-static void ToyBalloon_InitSprite(Sprite *s, u16 variant);
-static void sub_804BAEC(Sprite *s, u16 variant);
+static void ToyBalloon_TaskLaunchPlayers(void);
+static void ToyBalloon_OnDestroy(struct TaskNode *);
+static void ToyBalloon_DrawOrDespawn(void);
+static void ToyBalloon_LoadSprite(SpriteInstance *s, u16 variant);
+static void ToyBalloon_SetPoppedSprite(SpriteInstance *s, u16 variant);
 
-static void CreateEntity_ToyBalloon(u32 type, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+static void ToyBalloon_Spawn(u32 type, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_ToyBalloon, sizeof(ToyBalloon), 0x2100, 0, TaskDestructor_ToyBalloon);
-    ToyBalloon *balloon = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(ToyBalloon_TaskLaunchPlayers, sizeof(ToyBalloonEntity), 0x2100, 0, ToyBalloon_OnDestroy);
+    ToyBalloonEntity *balloon = TASK_PAYLOAD(t);
+    SpriteInstance *s;
     s16 i;
 
     balloon->base.regionX = regionX;
     balloon->base.regionY = regionY;
-    balloon->base.me = me;
-    balloon->base.meX = me->x;
+    balloon->base.placement = me;
+    balloon->base.savedPlacementX = me->x;
     balloon->base.id = id;
-    balloon->destructDelay = 0;
-    balloon->variant = (me->d.uData[4] >> 6);
+    balloon->popCountdown = 0;
+    balloon->variant = (me->params.rawParams[4] >> 6);
 
-    i = GetFirstSetBitIndex(me->d.uData[4], 6);
+    i = FIRST_SET_BIT(me->params.rawParams[4], 6);
 
-    balloon->unk37 = 0;
+    balloon->launchDirection = 0;
 
-    balloon->worldX = TO_WORLD_POS(me->x, regionX);
-    balloon->worldY = TO_WORLD_POS(me->y, regionY);
+    balloon->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    balloon->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
     s = &balloon->s;
-    ToyBalloon_InitSprite(s, balloon->variant);
+    ToyBalloon_LoadSprite(s, balloon->variant);
 }
 
-static void Task_ToyBalloon(void)
+static void ToyBalloon_TaskLaunchPlayers(void)
 {
-    ToyBalloon *balloon = TASK_DATA(gCurTask);
-    Sprite *s = &balloon->s;
-    Player *p;
+    ToyBalloonEntity *balloon = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &balloon->s;
+    PlayerActor *p;
     s16 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C0D4(p) && (s->anim == ANIM_TOY_BALLOON)) {
-            if (sub_8020700(s, balloon->worldX, balloon->worldY, 0, p, 0)) {
+        if (!EntitiesManager_IsPlayerIntangible(p) && (s->animId == ANIMATION_TOY_BALLOON)) {
+            if (Player_HitboxOverlapsSprite(s, balloon->worldX, balloon->worldY, 0, p, 0)) {
                 if (p->qSpeedAirX > Q(2.5)) {
-                    SetPlayerCallback(p, Player_8009B4C);
+                    PlayerState_AssignHandler(p, PlayerGimmick_SpringLaunchFast);
                 } else {
-                    SetPlayerCallback(p, Player_800EA0C);
+                    PlayerState_AssignHandler(p, PlayerGimmick_EnterSpringLaunch);
                 }
 
-                p->unkA4 = balloon->unk37 & 7;
-                sub_804BAEC(s, balloon->variant);
+                p->gimmickArg = balloon->launchDirection & 7;
+                ToyBalloon_SetPoppedSprite(s, balloon->variant);
 
-                balloon->destructDelay = -10;
-                sub_8003DF0(SE_MINECART_DESTROYED);
+                balloon->popCountdown = -10;
+                StageAudio_PlaySong(SFX_MINECART_DESTROYED);
             }
         }
     }
 
-    ToyBalloon_Update();
+    ToyBalloon_DrawOrDespawn();
 }
 
-static void ToyBalloon_Update(void)
+static void ToyBalloon_DrawOrDespawn(void)
 {
-    ToyBalloon *balloon = TASK_DATA(gCurTask);
-    Sprite *s = &balloon->s;
-    MapEntity *me = balloon->base.me;
+    ToyBalloonEntity *balloon = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &balloon->s;
+    EntityPlacement *me = balloon->base.placement;
     s16 worldX, worldY;
 
     worldX = balloon->worldX;
     worldY = balloon->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        me->x = balloon->base.meX;
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        me->x = balloon->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     }
 
     // TODO: Merge the two ifs
-    if ((balloon->destructDelay < 0) && (++balloon->destructDelay == 0)) {
-        me->x = balloon->base.meX;
-        TaskDestroy(gCurTask);
+    if ((balloon->popCountdown < 0) && (++balloon->popCountdown == 0)) {
+        me->x = balloon->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void CreateEntity_Interactable129(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void ToyBalloon_CreateType0(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_ToyBalloon(TOY_BALLOON_TYPE_0, me, regionX, regionY, id);
+    ToyBalloon_Spawn(TOY_BALLOON_SPAWN_ARG_A, me, regionX, regionY, id);
 }
 
-void CreateEntity_Interactable130(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void ToyBalloon_CreateType1(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    CreateEntity_ToyBalloon(TOY_BALLOON_TYPE_1, me, regionX, regionY, id);
+    ToyBalloon_Spawn(TOY_BALLOON_SPAWN_ARG_B, me, regionX, regionY, id);
 }
 
-static void TaskDestructor_ToyBalloon(struct Task *t)
+static void ToyBalloon_OnDestroy(struct TaskNode *t)
 {
-    ToyBalloon *balloon = TASK_DATA(t);
-    VramFree(balloon->s.tiles);
+    ToyBalloonEntity *balloon = TASK_PAYLOAD(t);
+    VramHeap_Release(balloon->s.tiles);
 }
 
-static void ToyBalloon_InitSprite(Sprite *s, u16 variant)
+static void ToyBalloon_LoadSprite(SpriteInstance *s, u16 variant)
 {
-    s->tiles = ALLOC_TILES(ANIM_TOY_BALLOON);
-    s->anim = ANIM_TOY_BALLOON;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_TOY_BALLOON);
+    s->animId = ANIMATION_TOY_BALLOON;
     s->variant = variant;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
 
-static void sub_804BAEC(Sprite *s, u16 variant)
+static void ToyBalloon_SetPoppedSprite(SpriteInstance *s, u16 variant)
 {
-    s->anim = ANIM_TOY_BALLOON_POPPED;
+    s->animId = ANIMATION_TOY_BALLOON_POPPED;
     s->variant = variant;
 }

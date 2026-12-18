@@ -19,26 +19,26 @@ typedef struct {
     /* 0x54 */ u8 unk54;
     /* 0x55 */ u8 unk55; // used to determine item type in MP itemboxes (15 + (unk55 & 0x1))
     /* 0x56 */ u8 unk56;
-} Struct_03001060; /* size: ??? */
+} MpLinkSession; /* size: ??? */
 
-u8 gUnknown_030010AC[4] = { 0 };
+u8 gLinkLobbyPeerCharacters[4] = { 0 };
 
 void *ewram_end = 0;
 void *iwram_end = 0;
 char gNumMusicPlayers = 4;
 int gMaxLines = 0;
 
-u8 gUnknown_02035000[0xA000] = {};
-u8 gUnknown_0203F000[0x1000] = {};
-ScreenFade gUnknown_030010C0 = {};
-u8 gUnknown_03000970[4][4] = { 0 };
-Struct_03001060 gUnknown_03001060 = {};
-Player gPlayers[4] = { 0 };
-u8 gUnknown_03001D00 = 0;
-StageData gStageData = {};
-SaveGame gLoadedSaveGame = {};
-SaveGame gUnknown_03000980 = {};
-SaveSectorData gSaveSectorData = {};
+u8 gMultiBootAssetBlock[0xA000] = {};
+u8 gEntitiesManagerDecompBuf[0x1000] = {};
+ScreenFadeState gGameOverFade = {};
+u8 gVsRivalWinTally[4][4] = { 0 };
+MpLinkSession gMpLinkSyncSession = {};
+PlayerActor gPlayers[4] = { 0 };
+u8 gBonusGameDefeatedCount = 0;
+StageSession gStageData = {};
+SaveProfile gLoadedSaveGame = {};
+SaveProfile gSaveGameShadow = {};
+SaveSectorImage gSaveSectorData = {};
 u8 sGBPInterruptState = 0;
 
 void Stop() { }
@@ -46,7 +46,7 @@ void Stop() { }
 void /* 0x080C7558 */ SoundBiasReset() { }
 void /* 0x080C7560 */ SoundBiasSet() { }
 
-typedef struct SomeSubStruct_3001BF0 {
+typedef struct PlayerFxAfterImageFrame {
     /* 0x00 */ s32 qWorldX;
     /* 0x04 */ s32 qWorldY;
     /* 0x08 */ u32 frameFlags;
@@ -55,14 +55,14 @@ typedef struct SomeSubStruct_3001BF0 {
     /* 0x12 */ s16 rotation;
     /* 0x14 */ s8 state1;
     /* 0x15 */ s8 animSpeed;
-} SomeSubStruct_3001BF0; /* size: 0x18 */
-typedef struct Strc_03001BF0 {
-    SomeSubStruct_3001BF0 unk0[8];
-    Player *unkC0;
+} PlayerFxAfterImageFrame; /* size: 0x18 */
+typedef struct PlayerFxAfterImageHistory {
+    PlayerFxAfterImageFrame frames[8];
+    PlayerActor *owner;
     u8 index;
-} Strc_03001BF0;
+} PlayerFxAfterImageHistory;
 
-Strc_03001BF0 gUnknown_03001BF0 = {};
-PlayerSpriteInfo gUnknown_030010D0 = {};
-PlayerSpriteInfo gUnknown_0300110C = {};
-PlayerSpriteInfo gUnknown_03001B00 = {};
+PlayerFxAfterImageHistory gPlayerAfterImageHistory = {};
+PlayerDrawBlock gPlayerTailsDrawBlock = {};
+PlayerDrawBlock gPlayerCreamDrawBlock = {};
+PlayerDrawBlock gPlayerBodyDrawBlocks = {};

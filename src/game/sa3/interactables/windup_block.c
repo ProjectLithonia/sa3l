@@ -19,91 +19,91 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ Sprite s2;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ SpriteInstance blockSprite;
     /* 0x5C */ s16 worldX;
     /* 0x5E */ s16 worldY;
 
-    /* 0x60 */ s16 unk60;
-    /* 0x62 */ s16 unk62;
-    /* 0x64 */ s16 unk64;
-    /* 0x66 */ s16 unk66;
-    /* 0x68 */ s16 unk68; // s2X
-    /* 0x6A */ s16 unk6A; // s2Y
-    /* 0x6C */ u8 unk6C_05 : 6;
-    /* 0x6C */ u8 unk6C_67 : 2;
-    /* 0x6D */ u8 unk6D;
-    /* 0x6E */ u8 unk6E;
-    /* 0x6F */ u8 unk6F;
-} WindupBlock;
+    /* 0x60 */ s16 restX;
+    /* 0x62 */ s16 restY;
+    /* 0x64 */ s16 pushLimitX;
+    /* 0x66 */ s16 pushLimitY;
+    /* 0x68 */ s16 blockX; // s2X
+    /* 0x6A */ s16 blockY; // s2Y
+    /* 0x6C */ u8 releaseTimer : 6;
+    /* 0x6C */ u8 pushStepDelay : 2;
+    /* 0x6D */ u8 state;
+    /* 0x6E */ u8 launchStrength;
+    /* 0x6F */ u8 orientation;
+} CrankBlock;
 
-void Task_WindupBlock(void);
-void TaskDestructor_WindupBlock(struct Task *t);
-void sub_804783C(WindupBlock *block);
-void sub_80479B0(void);
+void WindupBlock_TaskWindAndRelease(void);
+void WindupBlock_OnDestroy(struct TaskNode *t);
+void WindupBlock_InitSprites(CrankBlock *block);
+void WindupBlock_DisplayOrDestroy(void);
 
 // TODO: Would "Charge Launcher" be a better name for this entity?
 
-void CreateEntity_WindupBlock(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void WindupBlock_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_WindupBlock, sizeof(WindupBlock), 0x2100, 0, TaskDestructor_WindupBlock);
-    WindupBlock *block = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(WindupBlock_TaskWindAndRelease, sizeof(CrankBlock), 0x2100, 0, WindupBlock_OnDestroy);
+    CrankBlock *block = TASK_PAYLOAD(t);
     s32 worldX, worldY;
-    Sprite *s;
+    SpriteInstance *s;
 
     block->base.regionX = regionX;
     block->base.regionY = regionY;
-    block->base.me = me;
-    block->base.meX = me->x;
+    block->base.placement = me;
+    block->base.savedPlacementX = me->x;
     block->base.id = id;
 
-    worldX = TO_WORLD_POS(me->x, regionX);
+    worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
     block->worldX = worldX;
-    block->unk64 = worldX;
-    block->unk68 = worldX;
+    block->pushLimitX = worldX;
+    block->blockX = worldX;
 
-    worldY = TO_WORLD_POS(me->y, regionY);
+    worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
     block->worldY = worldY;
-    block->unk66 = worldY;
-    block->unk6A = worldY;
-    block->unk6C_05 = 0;
-    block->unk6E = 0;
-    block->unk6F = me->d.uData[4] & 0x3;
-    block->unk6D = 0;
+    block->pushLimitY = worldY;
+    block->blockY = worldY;
+    block->releaseTimer = 0;
+    block->launchStrength = 0;
+    block->orientation = me->params.rawParams[4] & 0x3;
+    block->state = 0;
 
-    if (block->unk6F & 0x1) {
-        block->unk6A -= 0x60;
-        block->unk66 -= 0x10;
-    } else if (!(block->unk6F & 0x2)) {
-        block->unk68 += 0x60;
-        block->unk64 += 0x10;
+    if (block->orientation & 0x1) {
+        block->blockY -= 0x60;
+        block->pushLimitY -= 0x10;
+    } else if (!(block->orientation & 0x2)) {
+        block->blockX += 0x60;
+        block->pushLimitX += 0x10;
     } else {
-        block->unk68 -= 0x60;
-        block->unk64 -= 0x10;
+        block->blockX -= 0x60;
+        block->pushLimitX -= 0x10;
     }
 
-    block->unk60 = block->unk68;
-    block->unk62 = block->unk6A;
+    block->restX = block->blockX;
+    block->restY = block->blockY;
 
     s = &block->s;
-    s->x = block->worldX - gCamera.x;
-    s->y = block->worldY - gCamera.y;
+    s->x = block->worldX - gCameraState.x;
+    s->y = block->worldY - gCameraState.y;
 
-    s = &block->s2;
-    s->x = block->unk68 - gCamera.x;
-    s->y = block->unk6A - gCamera.y;
+    s = &block->blockSprite;
+    s->x = block->blockX - gCameraState.x;
+    s->y = block->blockY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_804783C(block);
+    WindupBlock_InitSprites(block);
 }
 
-void Task_WindupBlock(void)
+void WindupBlock_TaskWindAndRelease(void)
 {
-    WindupBlock *block = TASK_DATA(gCurTask);
-    Sprite *s2 = &block->s2;
-    Player *p;
+    CrankBlock *block = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s2 = &block->blockSprite;
+    PlayerActor *p;
     s16 i;
 
 #ifndef NON_MATCHING
@@ -113,46 +113,46 @@ void Task_WindupBlock(void)
     i = 8; i = 9; i = 10; i = 11; i = 12;
 #endif
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
         s32 res;
 
-        p = GET_SP_PLAYER_V0(i);
-        if (sub_802C0D4(p)) {
+        p = PLAYER_FROM_SLOT_A(i);
+        if (EntitiesManager_IsPlayerIntangible(p)) {
             continue;
         }
 
-        res = sub_8020950(s2, block->unk68, block->unk6A, p, 0);
+        res = Player_CollideSolidSprite(s2, block->blockX, block->blockY, p, 0);
 
-        if (block->unk6F & 0x1) {
-            if (block->unk6D != 2) {
-                if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s2)) {
+        if (block->orientation & 0x1) {
+            if (block->state != 2) {
+                if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s2)) {
                     bool32 pushing = FALSE;
 
-                    if (GAME_MODE_IS_SINGLE_PLAYER(CURRENT_GAME_MODE)) {
-                        if ((p->charFlags.anim0 == 2) || (p->charFlags.anim0 == 5)) {
+                    if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) {
+                        if ((p->identityBits.animState == PAS_LOOK_DOWN) || (p->identityBits.animState == PAS_TAG_ACTION_LOOK_DOWN)) {
                             pushing = TRUE;
                         }
                     } else {
-                        u16 r0 = p->charFlags.anim2 - gPlayerCharacterIdleAnims[p->charFlags.character];
+                        u16 animOffset = p->identityBits.animIndex - kPlayerCharAnimBases[p->identityBits.character];
 
-                        if ((r0 == 2) || (r0 == 5)) {
+                        if ((animOffset == 2) || (animOffset == 5)) {
                             pushing = TRUE;
                         }
                     }
 
                     if (pushing) {
-                        block->unk6C_67--;
-                        if (block->unk6C_67 == 0) {
-                            block->unk6A += 2;
-                            block->unk6C_67 = 3;
+                        block->pushStepDelay--;
+                        if (block->pushStepDelay == 0) {
+                            block->blockY += 2;
+                            block->pushStepDelay = 3;
                         }
 
                         p->qWorldY += Q(3);
-                        block->unk6C_05 = 4;
-                        block->unk6D = 1;
+                        block->releaseTimer = 4;
+                        block->state = 1;
 
-                        if (block->unk6A < block->unk66) {
-                            sub_8003E0C(SE_WINDUP_BLOCK_PUSH);
+                        if (block->blockY < block->pushLimitY) {
+                            StageAudio_PlaySongOrContinue(SFX_WINDUP_BLOCK_PUSH);
                         }
                     }
                 }
@@ -168,17 +168,17 @@ void Task_WindupBlock(void)
                     p->qSpeedAirX = Q(0);
                     p->qSpeedGround = Q(0);
                 }
-            } else if (sub_8020700(s2, block->unk68, block->unk6A, 0, p, 0)) {
-                p->qSpeedAirY = -((block->unk6E + 8) * Q(0.4375));
+            } else if (Player_HitboxOverlapsSprite(s2, block->blockX, block->blockY, 0, p, 0)) {
+                p->qSpeedAirY = -((block->launchStrength + 8) * Q(0.4375));
                 p->qWorldY -= Q(8);
 
-                sub_8016F28(p);
+                PlayerTag_AbortCharge(p);
 
-                p->qCamOffsetY = 0;
-                p->moveState &= ~MOVESTATE_40;
-                p->moveState |= MOVESTATE_IN_AIR;
+                p->qLookShiftY = 0;
+                p->moveState &= ~MOVE_FLAG_PUSHING;
+                p->moveState |= MOVE_FLAG_IN_AIR;
 
-                SetPlayerCallback(p, Player_800DB30);
+                PlayerState_AssignHandler(p, Player_EnterSpinFall);
             }
         } else {
             if (res & 0x10000) {
@@ -193,45 +193,45 @@ void Task_WindupBlock(void)
                 continue;
             }
 
-            if (block->unk6D != 2) {
-                if (!(block->unk6F & 0x2)) {
-                    if ((res & 0x40000) && (block->unk68 > block->unk64)) {
+            if (block->state != 2) {
+                if (!(block->orientation & 0x2)) {
+                    if ((res & 0x40000) && (block->blockX > block->pushLimitX)) {
                         p->qWorldX += Q((s8)((u32)res >> 8));
 
-                        if (!(p->moveState & MOVESTATE_IN_AIR)
-                            && ((p->charFlags.anim0 == 0) || (p->charFlags.anim0 == 8) || (p->charFlags.anim0 == 0x21)
-                                || (p->charFlags.anim0 == 9))) {
-                            block->unk68 -= (s8)((u32)res >> 8) >> 1;
+                        if (!(p->moveState & MOVE_FLAG_IN_AIR)
+                            && ((p->identityBits.animState == PAS_IDLE) || (p->identityBits.animState == PAS_RUN) || (p->identityBits.animState == PAS_PUSH)
+                                || (p->identityBits.animState == PAS_TAG_ACTION_RUN))) {
+                            block->blockX -= (s8)((u32)res >> 8) >> 1;
 
-                            if ((p->keyInput & DPAD_LEFT) || (p->charFlags.someIndex == 3)) {
-                                block->unk6C_05 = 15;
+                            if ((p->heldKeys & DPAD_LEFT) || (p->identityBits.inputSource == 3)) {
+                                block->releaseTimer = 15;
                                 p->qWorldX -= Q(1);
-                                p->moveState |= MOVESTATE_40;
+                                p->moveState |= MOVE_FLAG_PUSHING;
                             }
 
-                            block->unk6D = 1;
-                            sub_8003E0C(SE_WINDUP_BLOCK_PUSH);
+                            block->state = 1;
+                            StageAudio_PlaySongOrContinue(SFX_WINDUP_BLOCK_PUSH);
                         }
                     } else {
                         p->qWorldX += Q((s8)(res >> 8));
                     }
                 } else {
-                    if ((res & 0x80000) && (block->unk68 < block->unk64)) {
+                    if ((res & 0x80000) && (block->blockX < block->pushLimitX)) {
                         p->qWorldX += Q((s8)((u32)res >> 8));
 
-                        if (!(p->moveState & MOVESTATE_IN_AIR)
-                            && ((p->charFlags.anim0 == 0) || (p->charFlags.anim0 == 8) || (p->charFlags.anim0 == 0x21)
-                                || (p->charFlags.anim0 == 9))) {
-                            block->unk68 -= (s8)((u32)res >> 8) >> 1;
+                        if (!(p->moveState & MOVE_FLAG_IN_AIR)
+                            && ((p->identityBits.animState == PAS_IDLE) || (p->identityBits.animState == PAS_RUN) || (p->identityBits.animState == PAS_PUSH)
+                                || (p->identityBits.animState == PAS_TAG_ACTION_RUN))) {
+                            block->blockX -= (s8)((u32)res >> 8) >> 1;
 
-                            if ((p->keyInput & DPAD_RIGHT) || (p->charFlags.someIndex == 3)) {
-                                block->unk6C_05 = 15;
+                            if ((p->heldKeys & DPAD_RIGHT) || (p->identityBits.inputSource == 3)) {
+                                block->releaseTimer = 15;
                                 p->qWorldX += Q(1);
-                                p->moveState |= MOVESTATE_40;
+                                p->moveState |= MOVE_FLAG_PUSHING;
                             }
 
-                            block->unk6D = 1;
-                            sub_8003E0C(SE_WINDUP_BLOCK_PUSH);
+                            block->state = 1;
+                            StageAudio_PlaySongOrContinue(SFX_WINDUP_BLOCK_PUSH);
                         }
                     } else {
                         p->qWorldX += Q((s8)(res >> 8));
@@ -241,230 +241,230 @@ void Task_WindupBlock(void)
                 p->qSpeedAirX = Q(0);
                 p->qSpeedGround = Q(0);
 
-                if (!(p->moveState & MOVESTATE_IN_AIR)
-                    && ((p->charFlags.anim0 == 0) || (p->charFlags.anim0 == 8) || (p->charFlags.anim0 == 0x21)
-                        || (p->charFlags.anim0 == 9))) {
+                if (!(p->moveState & MOVE_FLAG_IN_AIR)
+                    && ((p->identityBits.animState == PAS_IDLE) || (p->identityBits.animState == PAS_RUN) || (p->identityBits.animState == PAS_PUSH)
+                        || (p->identityBits.animState == PAS_TAG_ACTION_RUN))) {
                     if (res & 0x40000) {
-                        if ((p->keyInput & DPAD_LEFT) || (p->charFlags.someIndex == 3)) {
-                            if (!(block->unk6F & 0x2)) {
-                                block->unk6C_05 = 15;
+                        if ((p->heldKeys & DPAD_LEFT) || (p->identityBits.inputSource == 3)) {
+                            if (!(block->orientation & 0x2)) {
+                                block->releaseTimer = 15;
                             }
                             p->qWorldX -= Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
                     } else if (res & 0x80000) {
-                        if ((p->keyInput & DPAD_RIGHT) || (p->charFlags.someIndex == 3)) {
-                            if (block->unk6F & 0x2) {
-                                block->unk6C_05 = 15;
+                        if ((p->heldKeys & DPAD_RIGHT) || (p->identityBits.inputSource == 3)) {
+                            if (block->orientation & 0x2) {
+                                block->releaseTimer = 15;
                             }
                             p->qWorldX += Q(1);
-                            p->moveState |= MOVESTATE_40;
+                            p->moveState |= MOVE_FLAG_PUSHING;
                         }
                     }
                 }
-            } else if (sub_8020700(s2, block->unk68, block->unk6A, 0, p, 0)) {
-                p->qSpeedGround = block->unk6E << 7;
+            } else if (Player_HitboxOverlapsSprite(s2, block->blockX, block->blockY, 0, p, 0)) {
+                p->qSpeedGround = block->launchStrength << 7;
 
-                if (block->unk6F & 0x2) {
+                if (block->orientation & 0x2) {
                     p->qSpeedGround *= -1;
-                    p->moveState |= MOVESTATE_FACING_LEFT;
+                    p->moveState |= MOVE_FLAG_FACING_LEFT;
                 } else {
-                    p->moveState &= ~MOVESTATE_FACING_LEFT;
+                    p->moveState &= ~MOVE_FLAG_FACING_LEFT;
                 }
 
                 p->qWorldX += Q((s8)(res >> 8)) * 2;
-                p->moveState &= ~MOVESTATE_40;
+                p->moveState &= ~MOVE_FLAG_PUSHING;
 
-                SetPlayerCallback(p, Player_800891C);
+                PlayerState_AssignHandler(p, Player_EnterRoll);
             }
         }
     }
 
-    if (block->unk6F & 0x1) {
-        if (block->unk6A > block->unk66) {
-            block->unk6A = block->unk66;
-            sub_8003E28(SE_WINDUP_BLOCK_PUSH);
+    if (block->orientation & 0x1) {
+        if (block->blockY > block->pushLimitY) {
+            block->blockY = block->pushLimitY;
+            StageAudio_StopSong(SFX_WINDUP_BLOCK_PUSH);
         }
-    } else if (!(block->unk6F & 0x2)) {
-        if (block->unk68 <= block->unk64) {
-            block->unk68 = block->unk64;
-            sub_8003E28(SE_WINDUP_BLOCK_PUSH);
+    } else if (!(block->orientation & 0x2)) {
+        if (block->blockX <= block->pushLimitX) {
+            block->blockX = block->pushLimitX;
+            StageAudio_StopSong(SFX_WINDUP_BLOCK_PUSH);
         }
     } else {
-        if (block->unk68 >= block->unk64) {
-            block->unk68 = block->unk64;
-            sub_8003E28(SE_WINDUP_BLOCK_PUSH);
+        if (block->blockX >= block->pushLimitX) {
+            block->blockX = block->pushLimitX;
+            StageAudio_StopSong(SFX_WINDUP_BLOCK_PUSH);
         }
     }
 
-    if (block->unk6C_05 != 0) {
-        block->unk6C_05--;
+    if (block->releaseTimer != 0) {
+        block->releaseTimer--;
     }
 
-    if ((block->unk6C_05 == 0) && (block->unk6D == 1)) {
+    if ((block->releaseTimer == 0) && (block->state == 1)) {
         s32 maxDiff;
 
-        sub_8003E28(SE_WINDUP_BLOCK_PUSH);
-        block->unk6D = 2;
+        StageAudio_StopSong(SFX_WINDUP_BLOCK_PUSH);
+        block->state = 2;
 
-        if (ABS(block->unk68 - block->unk60) > ABS(block->unk6A - block->unk62)) {
-            maxDiff = ABS(block->unk68 - block->unk60);
+        if (ABS(block->blockX - block->restX) > ABS(block->blockY - block->restY)) {
+            maxDiff = ABS(block->blockX - block->restX);
         } else {
-            maxDiff = ABS(block->unk6A - block->unk62);
+            maxDiff = ABS(block->blockY - block->restY);
         }
 
-        block->unk6E = (maxDiff >> 2) + 1;
+        block->launchStrength = (maxDiff >> 2) + 1;
     }
 
-    if (block->unk6D == 2) {
-        if (*(s32 *)&block->unk68 == *(s32 *)&block->unk60) {
-            block->unk6D = 0;
+    if (block->state == 2) {
+        if (*(s32 *)&block->blockX == *(s32 *)&block->restX) {
+            block->state = 0;
         } else {
-            if (block->unk68 < block->unk60) {
-                block->unk68 += 16;
-                if (block->unk68 > block->unk60) {
-                    block->unk68 = block->unk60;
+            if (block->blockX < block->restX) {
+                block->blockX += 16;
+                if (block->blockX > block->restX) {
+                    block->blockX = block->restX;
                 }
-            } else if (block->unk68 > block->unk60) {
-                block->unk68 -= 16;
-                if (block->unk68 < block->unk60) {
-                    block->unk68 = block->unk60;
+            } else if (block->blockX > block->restX) {
+                block->blockX -= 16;
+                if (block->blockX < block->restX) {
+                    block->blockX = block->restX;
                 }
             }
 
-            if (block->unk6A < block->unk62) {
-                block->unk6A += 16;
-                if (block->unk6A > block->unk62) {
-                    block->unk6A = block->unk62;
+            if (block->blockY < block->restY) {
+                block->blockY += 16;
+                if (block->blockY > block->restY) {
+                    block->blockY = block->restY;
                 }
-            } else if (block->unk6A > block->unk62) {
-                block->unk6A -= 16;
-                if (block->unk6A < block->unk62) {
-                    block->unk6A = block->unk62;
+            } else if (block->blockY > block->restY) {
+                block->blockY -= 16;
+                if (block->blockY < block->restY) {
+                    block->blockY = block->restY;
                 }
             }
         }
     }
 
-    sub_80479B0();
+    WindupBlock_DisplayOrDestroy();
 }
 
-void sub_804783C(WindupBlock *block)
+void WindupBlock_InitSprites(CrankBlock *block)
 {
     u32 mask = 0;
-    Sprite *s = &block->s;
+    SpriteInstance *s = &block->s;
 
-    if (block->unk6F & 0x1) {
-        if (gStageData.zone == ZONE_7) {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_WINDUP_BLOCK_7, 3);
-            s->anim = ANIM_WINDUP_BLOCK_7;
+    if (block->orientation & 0x1) {
+        if (gStageData.zone == ZONE_INDEX_6) {
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_WINDUP_BLOCK_7, 3);
+            s->animId = ANIMATION_WINDUP_BLOCK_7;
             s->variant = 3;
         } else {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_WINDUP_BLOCK, 1);
-            s->anim = ANIM_WINDUP_BLOCK;
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_WINDUP_BLOCK, 1);
+            s->animId = ANIMATION_WINDUP_BLOCK;
             s->variant = 3;
         }
 
-        if (!(block->unk6F & 0x2)) {
-            mask = SPRITE_FLAG(X_FLIP, 1);
+        if (!(block->orientation & 0x2)) {
+            mask = FRAME_BIT_FIELD(X_FLIP, 1);
         }
 
     } else {
-        if (gStageData.zone == ZONE_7) {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_WINDUP_BLOCK_7, 1);
-            s->anim = ANIM_WINDUP_BLOCK_7;
+        if (gStageData.zone == ZONE_INDEX_6) {
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_WINDUP_BLOCK_7, 1);
+            s->animId = ANIMATION_WINDUP_BLOCK_7;
             s->variant = 1;
         } else {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_WINDUP_BLOCK, 1);
-            s->anim = ANIM_WINDUP_BLOCK;
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_WINDUP_BLOCK, 1);
+            s->animId = ANIMATION_WINDUP_BLOCK;
             s->variant = 1;
         }
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1) | mask;
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1) | mask;
+    SpriteAnim_Step(s);
 
-    s = &block->s2;
+    s = &block->blockSprite;
 
-    if (block->unk6F & 0x1) {
-        if ((gStageData.zone == ZONE_7) && (gStageData.act != ACT_BONUS_ENEMIES)) {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_WINDUP_BLOCK_7, 2);
-            s->anim = ANIM_WINDUP_BLOCK_7;
+    if (block->orientation & 0x1) {
+        if ((gStageData.zone == ZONE_INDEX_6) && (gStageData.act != ACT_SLOT_BONUS_ENEMIES)) {
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_WINDUP_BLOCK_7, 2);
+            s->animId = ANIMATION_WINDUP_BLOCK_7;
             s->variant = 2;
 
         } else {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_WINDUP_BLOCK, 2);
-            s->anim = ANIM_WINDUP_BLOCK;
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_WINDUP_BLOCK, 2);
+            s->animId = ANIMATION_WINDUP_BLOCK;
             s->variant = 2;
         }
     } else {
-        if ((gStageData.zone == ZONE_7) && (gStageData.act != ACT_BONUS_ENEMIES)) {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_WINDUP_BLOCK_7, 0);
-            s->anim = ANIM_WINDUP_BLOCK_7;
+        if ((gStageData.zone == ZONE_INDEX_6) && (gStageData.act != ACT_SLOT_BONUS_ENEMIES)) {
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_WINDUP_BLOCK_7, 0);
+            s->animId = ANIMATION_WINDUP_BLOCK_7;
             s->variant = 0;
         } else {
-            s->tiles = ALLOC_TILES_VARIANT(ANIM_WINDUP_BLOCK, 0);
-            s->anim = ANIM_WINDUP_BLOCK;
+            s->tiles = ANIM_VRAM_RESERVE_VARIANT(ANIMATION_WINDUP_BLOCK, 0);
+            s->animId = ANIMATION_WINDUP_BLOCK;
             s->variant = 0;
         }
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1) | mask;
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1) | mask;
+    SpriteAnim_Step(s);
 }
 
-void sub_80479B0(void)
+void WindupBlock_DisplayOrDestroy(void)
 {
-    WindupBlock *block = TASK_DATA(gCurTask);
-    MapEntity *me = block->base.me;
-    Sprite *s2 = &block->s2;
+    CrankBlock *block = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = block->base.placement;
+    SpriteInstance *s2 = &block->blockSprite;
     s16 i;
 
-    s2->x = block->unk68 - gCamera.x;
-    s2->y = block->unk6A - gCamera.y;
+    s2->x = block->blockX - gCameraState.x;
+    s2->y = block->blockY - gCameraState.y;
 
-    if (!sub_802C140(block->worldX, block->worldY, s2->x, s2->y)) {
-        sub_8003E28(SE_WINDUP_BLOCK_PUSH);
+    if (!EntitiesManager_IsWorldOrScreenPtActive(block->worldX, block->worldY, s2->x, s2->y)) {
+        StageAudio_StopSong(SFX_WINDUP_BLOCK_PUSH);
 
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
-            ResolvePlayerSpriteCollision(s2, p);
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
+            PlayerCollision_DetachFromSprite(s2, p);
         }
 
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, block->base.meX);
-        TaskDestroy(gCurTask);
+        MARK_PLACEMENT_PENDING(me, block->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        Sprite *s;
+        SpriteInstance *s;
 
-        UpdateSpriteAnimation(s2);
-        DisplaySprite(s2);
+        SpriteAnim_Step(s2);
+        SpriteDraw_Emit(s2);
 
         s = &block->s;
-        s->x = block->worldX - gCamera.x;
-        s->y = block->worldY - gCamera.y;
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        s->x = block->worldX - gCameraState.x;
+        s->y = block->worldY - gCameraState.y;
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_WindupBlock(struct Task *t)
+void WindupBlock_OnDestroy(struct TaskNode *t)
 {
-    WindupBlock *block = TASK_DATA(t);
-    VramFree(block->s.tiles);
-    VramFree(block->s2.tiles);
+    CrankBlock *block = TASK_PAYLOAD(t);
+    VramHeap_Release(block->s.tiles);
+    VramHeap_Release(block->blockSprite.tiles);
 }

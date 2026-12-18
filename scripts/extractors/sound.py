@@ -67,7 +67,7 @@ def _song_sym_name(hdr_off: int) -> str:
     if hdr_off == DUMMY_SONG_START:
         return "sDummySongHeader"
     if hdr_off == SONG117_OFF:
-        return "song117"
+        return "kSong117"
     return f"sSong_{hdr_off:06X}"
 
 
@@ -434,7 +434,7 @@ def extract_sound(rom: bytes, assets_dir: Path = Path("extracted/assets")) -> st
     for _, h, _ in song_blocks:
         sym = _song_sym_name(h)
         if h == SONG117_OFF:
-            fwd_decls.append("extern const struct MP2KSongHeader song117;")
+            fwd_decls.append("extern const struct MP2KSongHeader kSong117;")
         else:
             tc = rom[h]
             fwd_decls.append(f"static const struct MP2KSongHeader_{tc} {sym};")

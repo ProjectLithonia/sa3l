@@ -3,48 +3,48 @@
 #include "task.h"
 #include "trig.h"
 #include "game/shared/stage/camera.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/shared/stage/entity.h"
 #include "game/sa3/stage/stage.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ s8 unk6;
-    /* 0x07 */ s8 unk7;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ s8 floorDist;
+    /* 0x07 */ s8 pad07;
     /* 0x08 */ u16 region[2];
-    /* 0x0C */ u16 unkC;
-    /* 0x0E */ u16 unkE;
-    /* 0x10 */ Vec2_32 qUnk10;
-    /* 0x18 */ Vec2_32 qPos;
-    /* 0x20 */ Vec2_32 qUnk20;
-    /* 0x28 */ Sprite s;
-    /* 0x50 */ Sprite s2;
-    /* 0x78 */ u8 filler78[0x4];
-    /* 0x7C */ u8 unk7C[0x4];
-} Minimole; /* size: 0x80 */
+    /* 0x0C */ u16 hopPhase;
+    /* 0x0E */ u16 hopCooldown;
+    /* 0x10 */ PointS32 qHomePos;
+    /* 0x18 */ PointS32 qPos;
+    /* 0x20 */ PointS32 qGroundSpritePos;
+    /* 0x28 */ SpriteInstance sprMound;
+    /* 0x50 */ SpriteInstance sprBody;
+    /* 0x78 */ u8 pad78[0x4];
+    /* 0x7C */ u8 reserved7C[0x4];
+} MinimoleBadnik; /* size: 0x80 */
 
-void Task_Minimole(void);
-void Task_805B1CC(void);
-void TaskDestructor_Minimole(struct Task *);
+void Minimole_TaskWait(void);
+void Minimole_TaskHop(void);
+void Minimole_OnDestroy(struct TaskNode *);
 
-void sub_805AF38(Minimole *);
-AnimCmdResult sub_805B158(Minimole *);
-bool32 sub_805B0EC(Minimole *);
-bool32 sub_805B22C(Minimole *);
-bool32 sub_805B2A4(Minimole *);
+void Minimole_InitSprites(MinimoleBadnik *);
+AnimStepResult Minimole_UpdateSprites(MinimoleBadnik *);
+bool32 Minimole_StepHop(MinimoleBadnik *);
+bool32 Minimole_CheckPlayerNear(MinimoleBadnik *);
+bool32 Minimole_HandleDefeatOrDespawn(MinimoleBadnik *);
 
-extern TileInfo2 gUnknown_080D1EF4[4];
+extern TileLoadEntryAnimFirst kMinimoleSprites[4];
 
-void CreateEntity_Minimole(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Minimole_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Minimole, sizeof(Minimole), 0x2100, 0, TaskDestructor_Minimole);
-    Minimole *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Minimole_TaskWait, sizeof(MinimoleBadnik), 0x2100, 0, Minimole_OnDestroy);
+    MinimoleBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -54,178 +54,178 @@ void CreateEntity_Minimole(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk10.x = qX;
-    enemy->qUnk10.y = qY;
-    enemy->qUnk20.x = qX;
-    enemy->qUnk20.y = qY;
+    enemy->qHomePos.x = qX;
+    enemy->qHomePos.y = qY;
+    enemy->qGroundSpritePos.x = qX;
+    enemy->qGroundSpritePos.y = qY;
     enemy->qPos.x = qX;
     enemy->qPos.y = Q(me->y * TILE_WIDTH);
-    enemy->unkE = 0;
-    enemy->unkC = 0;
+    enemy->hopCooldown = 0;
+    enemy->hopPhase = 0;
 
-    enemy->unk6 = 0;
+    enemy->floorDist = 0;
 
-    CpuFill16(0, &enemy->unk7C, sizeof(enemy->unk7C));
+    CpuFill16(0, &enemy->reserved7C, sizeof(enemy->reserved7C));
 
-    sub_805AF38(enemy);
+    Minimole_InitSprites(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_805AF38(Minimole *enemy)
+void Minimole_InitSprites(MinimoleBadnik *enemy)
 {
     // TODO/NOTE:
-    // Usually we want to use ALLOC_TILES() instead,
+    // Usually we want to use ANIM_VRAM_RESERVE() instead,
     // but for this enemy, tiles are stored in a "pseudo-compressed" way,
     // so we have to come up with a different macro.
-    void *tiles = VramMalloc(22);
-    Sprite *s = &enemy->s;
+    void *tiles = VramHeap_Acquire(22);
+    SpriteInstance *s = &enemy->sprMound;
     u32 tileSize;
     s->tiles = tiles;
 
-    tiles += gUnknown_080D1EF4[2].numTiles * TILE_SIZE_4BPP;
-    s->anim = gUnknown_080D1EF4[2].anim;
-    s->variant = gUnknown_080D1EF4[2].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    tiles += kMinimoleSprites[2].tileCount * TILE_SIZE_4BPP;
+    s->animId = kMinimoleSprites[2].animId;
+    s->variant = kMinimoleSprites[2].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
-    s = &enemy->s2;
+    s = &enemy->sprBody;
     s->tiles = tiles;
-    s->anim = gUnknown_080D1EF4[0].anim;
-    s->variant = gUnknown_080D1EF4[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(19);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 2);
+    s->animId = kMinimoleSprites[0].animId;
+    s->variant = kMinimoleSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 2);
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_Minimole(void)
+void Minimole_TaskWait(void)
 {
-    Minimole *enemy = TASK_DATA(gCurTask);
-    sub_805CD70(&enemy->qUnk20, NULL, enemy->region, &enemy->unk6);
-    sub_805CD70(&enemy->qPos, &enemy->qUnk10, enemy->region, &enemy->unk6);
+    MinimoleBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    Badnik_SnapToFloor(&enemy->qGroundSpritePos, NULL, enemy->region, &enemy->floorDist);
+    Badnik_SnapToFloor(&enemy->qPos, &enemy->qHomePos, enemy->region, &enemy->floorDist);
 
-    if (sub_805B2A4(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Minimole_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_805B158(enemy);
+    Minimole_UpdateSprites(enemy);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        if (sub_805B22C(enemy) == TRUE) {
-            if (enemy->unkE == 0) {
-                Sprite *s = &enemy->s2;
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        if (Minimole_CheckPlayerNear(enemy) == TRUE) {
+            if (enemy->hopCooldown == 0) {
+                SpriteInstance *s = &enemy->sprBody;
 
-                s->anim = gUnknown_080D1EF4[0].anim;
-                s->variant = gUnknown_080D1EF4[0].variant;
+                s->animId = kMinimoleSprites[0].animId;
+                s->variant = kMinimoleSprites[0].variant;
 
-                gCurTask->main = Task_805B1CC;
+                gRunningTask->entryFn = Minimole_TaskHop;
             } else {
-                enemy->unkE--;
+                enemy->hopCooldown--;
             }
         }
     }
 }
 
-bool32 sub_805B0EC(Minimole *enemy)
+bool32 Minimole_StepHop(MinimoleBadnik *enemy)
 {
-    if (enemy->unkC < Q(0.5)) {
-        if (!((enemy->unkC >= Q(0.1875)) && (enemy->unkC <= Q(0.3125)))) {
-            enemy->unkC = enemy->unkC + 2;
+    if (enemy->hopPhase < Q(0.5)) {
+        if (!((enemy->hopPhase >= Q(0.1875)) && (enemy->hopPhase <= Q(0.3125)))) {
+            enemy->hopPhase = enemy->hopPhase + 2;
         } else {
-            enemy->unkC = enemy->unkC + 1;
+            enemy->hopPhase = enemy->hopPhase + 1;
         }
 
-        if (enemy->unkC > Q(0.25)) {
-            Sprite *s = &enemy->s2;
-            s->anim = gUnknown_080D1EF4[1].anim;
-            s->variant = gUnknown_080D1EF4[1].variant;
+        if (enemy->hopPhase > Q(0.25)) {
+            SpriteInstance *s = &enemy->sprBody;
+            s->animId = kMinimoleSprites[1].animId;
+            s->variant = kMinimoleSprites[1].variant;
         }
 
-        enemy->qPos.y = enemy->qUnk10.y - SIN_24_8((enemy->unkC & 0xFF) * 4) * 64;
-        enemy->qPos.x = enemy->qUnk10.x;
+        enemy->qPos.y = enemy->qHomePos.y - SIN_AS_Q8((enemy->hopPhase & 0xFF) * 4) * 64;
+        enemy->qPos.x = enemy->qHomePos.x;
 
         return FALSE;
     } else {
-        enemy->unkC = 0;
-        enemy->qPos.y = enemy->qUnk10.y + Q(20);
+        enemy->hopPhase = 0;
+        enemy->qPos.y = enemy->qHomePos.y + Q(20);
         return TRUE;
     }
 }
 
-AnimCmdResult sub_805B158(Minimole *enemy)
+AnimStepResult Minimole_UpdateSprites(MinimoleBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s2;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y + 20;
+    SpriteInstance *s = &enemy->sprBody;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y + 20;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
-    s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qUnk20.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qUnk20.y), enemy->region[1]) - gCamera.y;
+    s = &enemy->sprMound;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qGroundSpritePos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qGroundSpritePos.y), enemy->region[1]) - gCameraState.y;
 
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-void Task_805B1CC(void)
+void Minimole_TaskHop(void)
 {
-    Minimole *enemy = TASK_DATA(gCurTask);
+    MinimoleBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_805B158(enemy);
+    Minimole_UpdateSprites(enemy);
 
-    if (sub_805B2A4(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Minimole_HandleDefeatOrDespawn(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (gStageData.unk4 != 1 && gStageData.unk4 != 2 && gStageData.unk4 != 4) {
-        if (sub_805B0EC(enemy) == TRUE) {
-            enemy->unkE = 60;
-            gCurTask->main = Task_Minimole;
+    if (gStageData.stageState != STAGE_STATE_INTRO && gStageData.stageState != STAGE_STATE_WAIT_START && gStageData.stageState != STAGE_STATE_FROZEN) {
+        if (Minimole_StepHop(enemy) == TRUE) {
+            enemy->hopCooldown = 60;
+            gRunningTask->entryFn = Minimole_TaskWait;
         }
     }
 }
 
 // TODO: Match without goto
-bool32 sub_805B22C(Minimole *enemy)
+bool32 Minimole_CheckPlayerNear(MinimoleBadnik *enemy)
 {
     u8 i;
     s32 worldX = I(enemy->qPos.x);
-    worldX = TO_WORLD_POS_RAW(worldX, enemy->region[0]);
+    worldX = WORLD_FROM_REGION_PX(worldX, enemy->region[0]);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
         s32 playerToMoleX;
-        Player *p;
+        PlayerActor *p;
 
-        p = EUC_GetPlayer(i);
+        p = Badnik_GetPlayer(i);
         if (!p) {
             break;
         }
@@ -246,42 +246,42 @@ bool32 sub_805B22C(Minimole *enemy)
     return FALSE;
 }
 
-bool32 sub_805B274(Minimole *enemy, EnemyUnknownStruc0 *param1)
+bool32 Minimole_CheckPlayerHit(MinimoleBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
-    s = &enemy->s2;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y + Q(20);
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    s = &enemy->sprBody;
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y + Q(20);
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_805B2A4(Minimole *enemy)
+bool32 Minimole_HandleDefeatOrDespawn(MinimoleBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_805B274(enemy, &unk);
-    unk.spr = &enemy->s2;
-    unk.posX = enemy->qUnk10.x;
-    unk.posY = enemy->qUnk10.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Minimole_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->sprBody;
+    ctx.posX = enemy->qHomePos.x;
+    ctx.posY = enemy->qHomePos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Minimole(struct Task *t)
+void Minimole_OnDestroy(struct TaskNode *t)
 {
-    Minimole *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    MinimoleBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->sprMound.tiles);
 }

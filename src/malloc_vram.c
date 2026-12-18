@@ -2,58 +2,58 @@
 #include "core.h"
 #include "malloc_vram.h"
 
-void *VramMalloc(u32 numTiles)
+void *VramHeap_Acquire(u32 numTiles)
 {
     u16 i, j;
     u32 count = numTiles;
-    count = (count + (VRAM_TILE_SLOTS_PER_SEGMENT - 1)) / VRAM_TILE_SLOTS_PER_SEGMENT; // round up
+    count = (count + (TILE_HEAP_UNITS_PER_SEGMENT - 1)) / TILE_HEAP_UNITS_PER_SEGMENT; // round up
 
-    for (i = 0; i < gVramHeapMaxTileSlots / VRAM_TILE_SLOTS_PER_SEGMENT; i++) {
-        if (gVramHeapState[i] == 0) {
+    for (i = 0; i < gVramHeapCapacityTiles / TILE_HEAP_UNITS_PER_SEGMENT; i++) {
+        if (gVramHeapSegments[i] == 0) {
             for (j = 0; j < count; j++) {
-                if (i + j >= (gVramHeapMaxTileSlots / VRAM_TILE_SLOTS_PER_SEGMENT)) {
+                if (i + j >= (gVramHeapCapacityTiles / TILE_HEAP_UNITS_PER_SEGMENT)) {
                     return ewram_end;
                 }
-                if (gVramHeapState[i + j] != 0) {
+                if (gVramHeapSegments[i + j] != 0) {
                     break;
                 }
             }
 
             if (j == count) {
-                gVramHeapState[i] = count;
-                return (void *)(gVramHeapStartAddr + i * VRAM_HEAP_SEGMENT_SIZE);
+                gVramHeapSegments[i] = count;
+                return (void *)(gVramHeapBase + i * TILE_HEAP_SEGMENT_BYTES);
             }
         } else {
-            i = (gVramHeapState[i] - 1) + i; // next slot to check, -1 because of ++i
+            i = (gVramHeapSegments[i] - 1) + i; // next slot to check, -1 because of ++i
         }
     }
     return ewram_end;
 }
 
-void VramResetHeapState(void) { DmaFill16(3, 0, gVramHeapState, sizeof(gVramHeapState)); }
+void VramHeap_ClearAll(void) { DmaFill16(3, 0, gVramHeapSegments, sizeof(gVramHeapSegments)); }
 
-void VramFree(void *addr)
+void VramHeap_Release(void *addr)
 {
     u16 segmentId;
 
     if (ewram_end != addr) {
-        segmentId = (u32)(addr - gVramHeapStartAddr) / VRAM_HEAP_SEGMENT_SIZE;
-        gVramHeapState[segmentId] = 0;
+        segmentId = (u32)(addr - gVramHeapBase) / TILE_HEAP_SEGMENT_BYTES;
+        gVramHeapSegments[segmentId] = 0;
     }
 }
 
-#if (GAME == GAME_SA3 || GAME == GAME_KATAM)
-u16 VramGetTotalAllocatedTiles(void)
+#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3 || GAME_TITLE_ACTIVE == GAME_TITLE_KATAM)
+u16 VramHeap_CountUsedTiles(void)
 {
     u16 i;
     u16 count = 0;
 
-    for (i = 0; i < gVramHeapMaxTileSlots / VRAM_TILE_SLOTS_PER_SEGMENT; ++i) {
-        if (gVramHeapState[i]) {
-            count += gVramHeapState[i];
-            i = gVramHeapState[i] - 1 + i; // next slot to check, -1 because of ++i
+    for (i = 0; i < gVramHeapCapacityTiles / TILE_HEAP_UNITS_PER_SEGMENT; ++i) {
+        if (gVramHeapSegments[i]) {
+            count += gVramHeapSegments[i];
+            i = gVramHeapSegments[i] - 1 + i; // next slot to check, -1 because of ++i
         }
     }
-    return count * VRAM_TILE_SLOTS_PER_SEGMENT;
+    return count * TILE_HEAP_UNITS_PER_SEGMENT;
 }
 #endif

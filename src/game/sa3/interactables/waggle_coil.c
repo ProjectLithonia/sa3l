@@ -1,7 +1,7 @@
 #include "global.h"
 #include "malloc_vram.h"
 #include "task.h"
-#include "game/game_over.h" // sub_8003DF0
+#include "game/game_over.h" // StageAudio_PlaySong
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/player.h"
@@ -17,149 +17,149 @@
 // The "Waggle Coil Spring thingy" from Sunset Hill
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
-    /* 0x34 */ u8 unk34;
-} WaggleCoil; /* size: 0x38 */
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
+    /* 0x34 */ u8 forcedFacing;
+} WobbleCoil; /* size: 0x38 */
 
-void Task_WaggleCoil(void);
-void sub_8040140(Sprite *s);
-void sub_804018C(void);
-void TaskDestructor_WaggleCoil(struct Task *t);
+void WaggleCoil_TaskMain(void);
+void sub_8040140(SpriteInstance *s);
+void WaggleCoil_UpdateSprite(void);
+void WaggleCoil_OnDestroy(struct TaskNode *t);
 
-void Task_WaggleCoil(void)
+void WaggleCoil_TaskMain(void)
 {
-    WaggleCoil *coil = TASK_DATA(gCurTask);
-    Sprite *s = &coil->s;
-    MapEntity *me = coil->base.me;
-    Player *p;
+    WobbleCoil *coil = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &coil->s;
+    EntityPlacement *me = coil->base.placement;
+    PlayerActor *p;
     s16 worldX, worldY;
     s16 i;
 
-    worldX = TO_WORLD_POS(coil->base.meX, coil->base.regionX);
-    worldY = TO_WORLD_POS(me->y, coil->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(coil->base.savedPlacementX, coil->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, coil->base.regionY);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if (!(p->moveState & MOVESTATE_COLLIDING_ENT) || p->sprColliding != s) {
-            if (!sub_802C080(p)) {
-                u32 collision = sub_8020874(s, worldX, worldY, 0, p, 0, 0);
+        if (!(p->moveState & MOVE_FLAG_ON_ENTITY) || p->touchedSprite != s) {
+            if (!EntitiesManager_IsPlayerOutOfLocalPlay(p)) {
+                u32 collision = Player_GetSpriteHitboxContact(s, worldX, worldY, 0, p, 0, 0);
 
                 if (collision != 0) {
-                    bool32 r1;
+                    bool32 faceLeft;
 
-                    sub_8016F28(p);
+                    PlayerTag_AbortCharge(p);
 
-                    if (coil->unk34 != 0) {
-                        u32 xored = (coil->unk34 ^ 0x1);
-                        r1 = (-xored | xored) >> 31;
+                    if (coil->forcedFacing != 0) {
+                        u32 xored = (coil->forcedFacing ^ 0x1);
+                        faceLeft = (-xored | xored) >> 31;
                     } else if (collision & 0xC0000) {
-                        r1 = -(collision & 0x40000) >> 31;
+                        faceLeft = -(collision & 0x40000) >> 31;
                     } else {
                         if (I(p->qWorldX) != worldX) {
-                            r1 = FALSE;
+                            faceLeft = FALSE;
 
                             if (I(p->qWorldX) < worldX) {
-                                r1 = TRUE;
+                                faceLeft = TRUE;
                             }
                         } else {
-                            r1 = (p->moveState & MOVESTATE_FACING_LEFT);
+                            faceLeft = (p->moveState & MOVE_FLAG_FACING_LEFT);
                         }
                     }
 
-                    if (r1 == FALSE) {
-                        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
-                        p->moveState &= ~MOVESTATE_FACING_LEFT;
+                    if (faceLeft == FALSE) {
+                        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
+                        p->moveState &= ~MOVE_FLAG_FACING_LEFT;
                     } else {
 #ifndef NON_MATCHING
-                        asm("" ::"r"(r1));
+                        asm("" ::"r"(faceLeft));
 #endif
-                        s->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
-                        p->moveState |= MOVESTATE_FACING_LEFT;
+                        s->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
+                        p->moveState |= MOVE_FLAG_FACING_LEFT;
                     }
 
-                    p->moveState |= MOVESTATE_COLLIDING_ENT;
-                    p->sprColliding = s;
+                    p->moveState |= MOVE_FLAG_ON_ENTITY;
+                    p->touchedSprite = s;
                     p->qWorldX = Q(worldX);
                     p->qWorldY = Q(worldY);
 
                     s->variant = 1;
 
-                    sub_8003DF0(SE_WAGGLE_COIL);
-                    SetPlayerCallback(p, Player_800A4C8);
+                    StageAudio_PlaySong(SFX_WAGGLE_COIL);
+                    PlayerState_AssignHandler(p, PlayerGimmick_GrabWaggleCoil);
                 }
             }
         }
     }
 
-    sub_804018C();
+    WaggleCoil_UpdateSprite();
 }
 
-void WaggleCoil_InitSprite(Sprite *s)
+void WaggleCoil_SetupSprite(SpriteInstance *s)
 {
-    s->tiles = ALLOC_TILES(ANIM_WAGGLE_COIL);
-    s->anim = ANIM_WAGGLE_COIL;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_WAGGLE_COIL);
+    s->animId = ANIMATION_WAGGLE_COIL;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
     s->x = 0;
     s->y = 0;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    UpdateSpriteAnimation(s);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    SpriteAnim_Step(s);
 }
 
-void sub_804018C(void)
+void WaggleCoil_UpdateSprite(void)
 {
-    WaggleCoil *coil = TASK_DATA(gCurTask);
-    Sprite *s = &coil->s;
-    MapEntity *me = coil->base.me;
+    WobbleCoil *coil = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &coil->s;
+    EntityPlacement *me = coil->base.placement;
     s32 worldX, worldY;
 
-    worldX = TO_WORLD_POS(coil->base.meX, coil->base.regionX);
-    worldY = TO_WORLD_POS(me->y, coil->base.regionY);
+    worldX = WORLD_FROM_REGION_TILE(coil->base.savedPlacementX, coil->base.regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, coil->base.regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        me->x = coil->base.meX;
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        me->x = coil->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
-    if (UpdateSpriteAnimation(s) == ACMD_RESULT__ENDED) {
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
+    if (SpriteAnim_Step(s) == ANIM_STEP_FINISHED) {
         if (s->variant == 1) {
             s->variant = 0;
         }
     }
 
-    DisplaySprite(s);
+    SpriteDraw_Emit(s);
 }
 
-void CreateEntity_Interactable093(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void WaggleCoil_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_WaggleCoil, sizeof(WaggleCoil), 0x2100, 0, TaskDestructor_WaggleCoil);
-    WaggleCoil *coil = TASK_DATA(t);
-    Sprite *s = &coil->s;
+    struct TaskNode *t = Tasks_Spawn(WaggleCoil_TaskMain, sizeof(WobbleCoil), 0x2100, 0, WaggleCoil_OnDestroy);
+    WobbleCoil *coil = TASK_PAYLOAD(t);
+    SpriteInstance *s = &coil->s;
 
     coil->base.regionX = regionX;
     coil->base.regionY = regionY;
-    coil->base.me = me;
-    coil->base.meX = me->x;
+    coil->base.placement = me;
+    coil->base.savedPlacementX = me->x;
     coil->base.id = id;
-    coil->unk34 = me->d.uData[4] & 0x3;
-    SET_MAP_ENTITY_INITIALIZED(me);
+    coil->forcedFacing = me->params.rawParams[4] & 0x3;
+    MARK_PLACEMENT_SPAWNED(me);
 
-    WaggleCoil_InitSprite(s);
+    WaggleCoil_SetupSprite(s);
 }
 
-void TaskDestructor_WaggleCoil(struct Task *t)
+void WaggleCoil_OnDestroy(struct TaskNode *t)
 {
-    WaggleCoil *coil = TASK_DATA(t);
-    VramFree(coil->s.tiles);
+    WobbleCoil *coil = TASK_PAYLOAD(t);
+    VramHeap_Release(coil->s.tiles);
 }

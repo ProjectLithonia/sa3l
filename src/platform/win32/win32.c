@@ -12,7 +12,7 @@
 
 #include "platform/shared/input.h"
 
-extern void GameInit(void);
+extern void Game_BootInit(void);
 
 DWORD WINAPI GameThread(void *pThreadParam);
 LRESULT CALLBACK Win32_WindowCallback(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
@@ -112,13 +112,13 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR lpCmdLine, 
 
             Win32_ProcessPendingMessages(sWindowHandle);
 
-            // If this isn't set, gFlags gets set to FLAGS_200, leading to the MP menu being
+            // If this isn't set, gCoreFlags gets set to FLAGS_SIO_ACTIVE_AT_BOOT, leading to the MP menu being
             // loaded instead of the main loop
             REG_RCNT = 0x8000;
             REG_KEYINPUT = 0x3FF;
 
-            EngineInit();
-            GameInit();
+            Core_BootEngine();
+            Game_BootInit();
 
             DWORD threadId;
 
@@ -127,8 +127,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR lpCmdLine, 
             while (sRunning) {
                 memset(sImageBuffer, 0, sizeof(sImageBuffer));
 
-                gFlags |= 0x4000;
-                EngineMainLoop();
+                gCoreFlags |= 0x4000;
+                Core_RunFrameLoop();
                 //    REG_KEYINPUT ^= (A_BUTTON | START_BUTTON);
 
                 // NOTE: This is an OR because sInputKeys can get set
@@ -152,8 +152,8 @@ DWORD WINAPI GameThread(void *pThreadParam)
     REG_KEYINPUT &= ~START_BUTTON;
     // while (sRunning)
     {
-        gFlags |= 0x4000;
-        EngineMainLoop();
+        gCoreFlags |= 0x4000;
+        Core_RunFrameLoop();
         REG_KEYINPUT ^= (A_BUTTON | START_BUTTON);
         REG_KEYINPUT |= (DPAD_RIGHT);
     }
@@ -320,7 +320,7 @@ static void Win32_ProcessPendingMessages(HWND window)
 // Converts GBA -> Win32 RGB value
 #define RGB_SHIFT(value) (((value >> 10) & 0x1F) | (value & 0x3E0) | (((value & 0x1F) << 10)))
 
-void Platform_DisplaySprite(Sprite *sprite, u8 oamPaletteNum)
+void Platform_DisplaySprite(SpriteInstance *sprite, u8 oamPaletteNum)
 {
     if (sprite->graphics.src == NULL)
         return;
@@ -332,12 +332,12 @@ void Platform_DisplaySprite(Sprite *sprite, u8 oamPaletteNum)
         //  return;
 #endif
 
-    const SpriteOffset *dims = sprite->dimensions;
+    const SpriteFrameInfo *dims = sprite->dimensions;
 
-    bool32 xFlip = SPRITE_FLAG_GET(sprite, X_FLIP);
-    bool32 yFlip = SPRITE_FLAG_GET(sprite, Y_FLIP);
+    bool32 xFlip = FRAME_BIT_GET(sprite, X_FLIP);
+    bool32 yFlip = FRAME_BIT_GET(sprite, Y_FLIP);
 
-    // printf("Sprite: %d\n", sprite->graphics.anim);
+    // printf("SpriteInstance: %d\n", sprite->graphics.anim);
 
     s32 x, y, sprWidth, sprHeight;
 
@@ -348,21 +348,21 @@ void Platform_DisplaySprite(Sprite *sprite, u8 oamPaletteNum)
         // TEMP - from sprite.c
         sprWidth = dims->width;
         sprHeight = dims->height;
-        if (sprite->frameFlags & SPRITE_FLAG_MASK_ROT_SCALE_ENABLE) {
-            if (sprite->frameFlags & SPRITE_FLAG_MASK_ROT_SCALE_DOUBLE_SIZE) {
+        if (sprite->frameFlags & FRAME_BIT_MASK_ROT_SCALE_ENABLE) {
+            if (sprite->frameFlags & FRAME_BIT_MASK_ROT_SCALE_DOUBLE_SIZE) {
                 x -= dims->width / 2;
                 y -= dims->height / 2;
                 sprWidth *= 2;
                 sprHeight *= 2;
             }
         } else {
-            if (sprite->frameFlags & SPRITE_FLAG_MASK_Y_FLIP) {
+            if (sprite->frameFlags & FRAME_BIT_MASK_Y_FLIP) {
                 y -= sprHeight - dims->offsetY;
             } else {
                 y -= dims->offsetY;
             }
 
-            if (sprite->frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
+            if (sprite->frameFlags & FRAME_BIT_MASK_X_FLIP) {
                 x -= sprWidth - dims->offsetX;
             } else {
                 x -= dims->offsetX;

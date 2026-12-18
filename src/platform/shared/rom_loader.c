@@ -112,11 +112,11 @@ bool32 RomLoader_Init(int argc, char **argv)
         return FALSE;
     }
 
-    if (memcmp(buf + SA3_HEADER_TITLE_OFFSET, "SONIC ADVANC", SA3_HEADER_TITLE_LEN) != 0
+    if (memcmp(buf + SA3_HEADER_TITLE_OFFSET, "CHARACTER_SONIC ADVANC", SA3_HEADER_TITLE_LEN) != 0
         || memcmp(buf + SA3_HEADER_CODE_OFFSET, "B3SP", SA3_HEADER_CODE_LEN) != 0) {
         fprintf(stderr,
                 "Error: ROM header mismatch in '%s'.\n"
-                "Expected GBA title 'SONIC ADVANC' and game code 'B3SP' (Sonic Advance 3 Europe, sa3.sha1).\n",
+                "Expected GBA title 'CHARACTER_SONIC ADVANC' and game code 'B3SP' (Sonic Advance 3 Europe, sa3.sha1).\n",
                 romPath);
         free(buf);
         return FALSE;

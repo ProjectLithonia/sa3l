@@ -6,65 +6,65 @@
 #include "game/shared/stage/player_callbacks.h"
 #include "game/sa3/stage/stage.h"
 
-#define LAYER_TYPE_FRONT PLAYER_LAYER_FRONT
-#define LAYER_TYPE_BACK  PLAYER_LAYER_BACK
-#define LAYER_TYPE_SWAP  2
+#define LAYER_TOGGLE_FRONT PLAYER_LAYER_ID_FRONT
+#define LAYER_TOGGLE_BACK  PLAYER_LAYER_ID_BACK
+#define LAYER_TOGGLE_SWAP  2
 
 // NOTE(Jace): LAYER_TYPE and Interactable-IDs do differ!
-// IA000: LAYER_TYPE_SWAP(2)
-// IA001: LAYER_TYPE_FRONT(0)
-// IA002: LAYER_TYPE_BACK(1)
+// IA000: LAYER_TOGGLE_SWAP(2)
+// IA001: LAYER_TOGGLE_FRONT(0)
+// IA002: LAYER_TOGGLE_BACK(1)
 
 typedef struct {
-    SpriteBase base;
-} TogglePlayerLayer;
+    EntitySpawnRef base;
+} LayerToggleEntity;
 
-void Task_Toggle_PlayerLayer(void);
-void sub_802E4C8(u16 layerType, MapEntity *me, u16 regionX, u16 regionY, u8 id);
+void LayerToggle_TaskCheckPlayers(void);
+void LayerToggle_Spawn(u16 layerType, EntityPlacement *me, u16 regionX, u16 regionY, u8 id);
 
-void Task_Toggle_PlayerLayer(void)
+void LayerToggle_TaskCheckPlayers(void)
 {
-    TogglePlayerLayer *layer = TASK_DATA(gCurTask);
-    MapEntity *me = layer->base.me;
-    Player *p;
+    LayerToggleEntity *layer = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = layer->base.placement;
+    PlayerActor *p;
     u8 meX;
     s32 regionX, regionY;
     s32 worldX, worldY;
     u8 i;
 
-    meX = layer->base.unk8;
+    meX = layer->base.meXAlt;
     regionX = layer->base.regionX;
     regionY = layer->base.regionY;
-    worldX = TO_WORLD_POS(meX, regionX);
-    worldY = TO_WORLD_POS(me->y, regionY);
+    worldX = WORLD_FROM_REGION_TILE(meX, regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-    if (!IsWorldPtActive(worldX, worldY)) {
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
         me->x = meX;
-        TaskDestroy(gCurTask);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
     for (i = 0; i < 2; i++) {
-        if ((CURRENT_GAME_MODE != GAME_MODE_MP_SINGLE_PACK) || (i == 0)) {
-            p = GET_SP_PLAYER_V0(i);
+        if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) || (i == 0)) {
+            p = PLAYER_FROM_SLOT_A(i);
 
-            if (p->charFlags.someIndex == 1 || p->charFlags.someIndex == 2 || p->charFlags.someIndex == 4) {
-                if ((p->callback != Player_800DDD0) && (worldX <= I(p->qWorldX)) && (worldX + me->d.uData[2] * TILE_WIDTH >= I(p->qWorldX))
-                    && (worldY <= I(p->qWorldY)) && (worldY + me->d.uData[3] * TILE_WIDTH >= I(p->qWorldY))) {
-                    switch (layer->base.unk9) {
-                        case LAYER_TYPE_FRONT: {
-                            p->layer = layer->base.unk9;
+            if (p->identityBits.inputSource == 1 || p->identityBits.inputSource == 2 || p->identityBits.inputSource == 4) {
+                if ((p->stateFn != PlayerGimmick_StateMazeTravel) && (worldX <= I(p->qWorldX)) && (worldX + me->params.rawParams[2] * TILE_WIDTH >= I(p->qWorldX))
+                    && (worldY <= I(p->qWorldY)) && (worldY + me->params.rawParams[3] * TILE_WIDTH >= I(p->qWorldY))) {
+                    switch (layer->base.idAlt) {
+                        case LAYER_TOGGLE_FRONT: {
+                            p->layer = layer->base.idAlt;
                         } break;
 
-                        case LAYER_TYPE_BACK: {
-                            p->layer = layer->base.unk9;
+                        case LAYER_TOGGLE_BACK: {
+                            p->layer = layer->base.idAlt;
                         } break;
 
-                        case LAYER_TYPE_SWAP: {
-                            u32 newLayer = LAYER_TYPE_FRONT;
+                        case LAYER_TOGGLE_SWAP: {
+                            u32 newLayer = LAYER_TOGGLE_FRONT;
 
-                            if (p->layer == LAYER_TYPE_FRONT) {
-                                newLayer = LAYER_TYPE_BACK;
+                            if (p->layer == LAYER_TOGGLE_FRONT) {
+                                newLayer = LAYER_TOGGLE_BACK;
                             }
 
                             p->layer = newLayer;
@@ -76,31 +76,31 @@ void Task_Toggle_PlayerLayer(void)
     }
 }
 
-void CreateEntity_Toggle_PlayerLayer_Swap(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void LayerToggle_CreateSwap(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    sub_802E4C8(LAYER_TYPE_SWAP, me, regionX, regionY, id);
+    LayerToggle_Spawn(LAYER_TOGGLE_SWAP, me, regionX, regionY, id);
 }
 
-void CreateEntity_Toggle_PlayerLayer_Front(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void LayerToggle_CreateFront(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    sub_802E4C8(LAYER_TYPE_FRONT, me, regionX, regionY, id);
+    LayerToggle_Spawn(LAYER_TOGGLE_FRONT, me, regionX, regionY, id);
 }
 
-void CreateEntity_Toggle_PlayerLayer_Back(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void LayerToggle_CreateBack(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    sub_802E4C8(LAYER_TYPE_BACK, me, regionX, regionY, id);
+    LayerToggle_Spawn(LAYER_TOGGLE_BACK, me, regionX, regionY, id);
 }
 
-void sub_802E4C8(u16 layerType, MapEntity *me, u16 regionX, u16 regionY, u8 UNUSED id)
+void LayerToggle_Spawn(u16 layerType, EntityPlacement *me, u16 regionX, u16 regionY, u8 UNUSED id)
 {
-    struct Task *t = TaskCreate(Task_Toggle_PlayerLayer, sizeof(TogglePlayerLayer), 0x2000, 0, NULL);
-    TogglePlayerLayer *layer = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(LayerToggle_TaskCheckPlayers, sizeof(LayerToggleEntity), 0x2000, 0, NULL);
+    LayerToggleEntity *layer = TASK_PAYLOAD(t);
 
     layer->base.regionX = regionX;
     layer->base.regionY = regionY;
-    layer->base.me = me;
-    layer->base.unk8 = me->x;
-    layer->base.unk9 = layerType;
+    layer->base.placement = me;
+    layer->base.meXAlt = me->x;
+    layer->base.idAlt = layerType;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }

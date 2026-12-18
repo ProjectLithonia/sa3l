@@ -3,82 +3,82 @@
 #include "malloc_vram.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
-#define NUM_SPRITES         3
-#define NUM_SEGMENT_SPRITES 4
+#define GURUGURU_SPRITE_COUNT         3
+#define GURUGURU_SEGMENT_COUNT 4
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 flipY;
     /* 0x07 */ s8 direction;
-    /* 0x08 */ u16 unk8[5]; // TODO: check size, 4 or 5?
+    /* 0x08 */ u16 pathPhase[5]; // TODO: check size, 4 or 5?
     /* 0x12 */ u16 region[2];
     /* 0x18 */ s32 qLeft;
     /* 0x1C */ s32 qRight;
-    /* 0x20 */ Vec2_32 qUnk20[NUM_SEGMENT_SPRITES];
-    /* 0x40 */ Vec2_32 qUnk40;
-    /* 0x48 */ Vec2_32 qPos;
-    /* 0x50 */ Sprite2 s[NUM_SPRITES];
-} GuruGuru; /* size: 0xE0 */
+    /* 0x20 */ PointS32 qSegmentPos[GURUGURU_SEGMENT_COUNT];
+    /* 0x40 */ PointS32 qPathCenter;
+    /* 0x48 */ PointS32 qPos;
+    /* 0x50 */ SpriteInstanceHb2 s[GURUGURU_SPRITE_COUNT];
+} GuruGuruBadnik; /* size: 0xE0 */
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x01 */ s8 unk1;
-    /* 0x02 */ s8 unk2;
+    /* 0x00 */ u8 pad00;
+    /* 0x01 */ s8 pad01;
+    /* 0x02 */ s8 pad02;
     /* 0x04 */ u16 region[2];
-    /* 0x08 */ u16 unk8;
-    /* 0x0A */ u16 unkA;
-    /* 0x0C */ s16 unkC;
-    /* 0x10 */ Vec2_32 qPos;
-    /* 0x18 */ Sprite s;
-    /* 0x40 */ Hitbox reserved;
-} GuruGuruProjectile; /* size: 0x48 */
+    /* 0x08 */ u16 pad08;
+    /* 0x0A */ u16 pad0A;
+    /* 0x0C */ s16 pad0C;
+    /* 0x10 */ PointS32 qPos;
+    /* 0x18 */ SpriteInstance s;
+    /* 0x40 */ HitboxSlot reserved;
+} GuruGuruShot; /* size: 0x48 */
 
-extern const TileInfo2 gUnknown_080D1F2C[4]; // Jousun
+extern const TileLoadEntryAnimFirst kJousunSprites[4]; // Jousun
 
 void Task_GuruGuru(void);
-void sub_8060654(void);
-void sub_80606CC(GuruGuru *enemy);
-AnimCmdResult sub_8060704(GuruGuru *enemy);
-bool32 sub_8060774(GuruGuru *enemy);
-void sub_8060384(GuruGuru *enemy);
-void sub_80604F0(GuruGuruProjectile *proj);
-void sub_8065544(GuruGuru *enemy, Vec2_32 *param1, u8 param2);
-bool32 sub_8065634(GuruGuru *enemy, Sprite2 *arg1, Vec2_32 *arg2, EnemyUnknownStruc0 *arg3);
-s32 sub_80656B0(GuruGuru *enemy);
-s32 sub_8065884(GuruGuru *enemy, Sprite2 *s, Vec2_32 *param2);
-static bool32 CheckPlayerCollision(GuruGuru *enemy);
-static void UpdateProjectilePos(GuruGuruProjectile *proj);
-static AnimCmdResult DisplayProjectile(GuruGuruProjectile *proj);
-void Task_80608CC(void);
-bool32 sub_8060940(GuruGuruProjectile *proj);
-void TaskDestructor_GuruGuru(struct Task *t);
+void Ginpe_TaskTurnAround(void);
+void Ginpe_StepPatrol(GuruGuruBadnik *enemy);
+AnimStepResult Ginpe_UpdateSprite(GuruGuruBadnik *enemy);
+bool32 Ginpe_CheckDefeatOrOffscreen(GuruGuruBadnik *enemy);
+void Ginpe_InitSprite(GuruGuruBadnik *enemy);
+void GinpeProjectile_InitSprite(GuruGuruShot *proj);
+void GuruGuru_UpdatePartPos(GuruGuruBadnik *enemy, PointS32 *pos, u8 part);
+bool32 GuruGuru_CheckPartPlayerHit(GuruGuruBadnik *enemy, SpriteInstanceHb2 *partSprite, PointS32 *partPos, BadnikHitContext *ctx);
+s32 GuruGuru_DrawParts(GuruGuruBadnik *enemy);
+s32 GuruGuru_CheckPartDefeatOrOffscreen(GuruGuruBadnik *enemy, SpriteInstanceHb2 *s, PointS32 *pos);
+static bool32 CheckPlayerCollision(GuruGuruBadnik *enemy);
+static void UpdateProjectilePos(GuruGuruShot *proj);
+static AnimStepResult DisplayProjectile(GuruGuruShot *proj);
+void GinpeProjectile_TaskExplode(void);
+bool32 GinpeProjectile_CheckOffscreen(GuruGuruShot *proj);
+void GuruGuru_OnDestroy(struct TaskNode *t);
 void CreateGuruGuruProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u8 param4);
 void Task_GuruGuruProjectileInit(void);
-void TaskDestructor_GuruGuruProjectile(struct Task *t);
+void TaskDestructor_GuruGuruProjectile(struct TaskNode *t);
 
-extern const TileInfo2 gUnknown_080D2004[4]; // GuruGuru
-extern const TileInfo2 gUnknown_080D2014[4]; // proj
-extern const u8 gUnknown_080D1FF8[12];
-extern const TileInfo2 gUnknown_080D2180[6];
+extern const TileLoadEntryAnimFirst kGinpeSprites[4]; // GuruGuruBadnik
+extern const TileLoadEntryAnimFirst kGinpeProjectileSprites[4]; // proj
+extern const u8 kYadokkProjectileRiseSpeeds[12];
+extern const TileLoadEntryAnimFirst kGuruGuruSprites[6];
 
-#define isBetween(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
+#define IN_HALF_OPEN_RANGE(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
 
-void sub_80651D0(GuruGuru *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GuruGuru_Init(GuruGuruBadnik *enemy, EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     s32 qX, qY;
     u16 value;
     u8 i;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -87,294 +87,294 @@ void sub_80651D0(GuruGuru *enemy, MapEntity *me, u16 regionX, u16 regionY, u8 id
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk40.x = qX;
-    enemy->qUnk40.y = qY;
+    enemy->qPathCenter.x = qX;
+    enemy->qPathCenter.y = qY;
 
-    enemy->qLeft = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->qRight = enemy->qLeft + Q(me->d.uData[2] * TILE_WIDTH);
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    if ((me->d.uData[4] & 0x10) >> 4) {
-        enemy->unk6 = 1;
+    if ((me->params.rawParams[4] & 0x10) >> 4) {
+        enemy->flipY = 1;
     } else {
-        enemy->unk6 = 0;
+        enemy->flipY = 0;
     }
 
-    for (i = 0; i < (s32)ARRAY_COUNT(enemy->qUnk20); i++) {
-        enemy->qUnk20[i].x = enemy->qUnk40.x;
-        enemy->qUnk20[i].y = enemy->qUnk40.y;
-        enemy->unk8[i] = 0;
+    for (i = 0; i < (s32)ARRAY_COUNT(enemy->qSegmentPos); i++) {
+        enemy->qSegmentPos[i].x = enemy->qPathCenter.x;
+        enemy->qSegmentPos[i].y = enemy->qPathCenter.y;
+        enemy->pathPhase[i] = 0;
     }
 
-    CpuFill16(0, &enemy->s[0].hitboxes[1].b, sizeof(enemy->s[0].hitboxes[1].b));
-    CpuFill16(0, &enemy->s[1].hitboxes[1].b, sizeof(enemy->s[1].hitboxes[1].b));
-    CpuFill16(0, &enemy->s[2].hitboxes[1].b, sizeof(enemy->s[2].hitboxes[1].b));
-    CpuFill16(0, &enemy->s[0].hitboxes[0].b, sizeof(enemy->s[0].hitboxes[0].b));
-    CpuFill16(0, &enemy->s[1].hitboxes[0].b, sizeof(enemy->s[1].hitboxes[0].b));
-    CpuFill16(0, &enemy->s[2].hitboxes[0].b, sizeof(enemy->s[2].hitboxes[0].b));
+    CpuFill16(0, &enemy->s[0].hitboxSlots[1].bounds, sizeof(enemy->s[0].hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->s[1].hitboxSlots[1].bounds, sizeof(enemy->s[1].hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->s[2].hitboxSlots[1].bounds, sizeof(enemy->s[2].hitboxSlots[1].bounds));
+    CpuFill16(0, &enemy->s[0].hitboxSlots[0].bounds, sizeof(enemy->s[0].hitboxSlots[0].bounds));
+    CpuFill16(0, &enemy->s[1].hitboxSlots[0].bounds, sizeof(enemy->s[1].hitboxSlots[0].bounds));
+    CpuFill16(0, &enemy->s[2].hitboxSlots[0].bounds, sizeof(enemy->s[2].hitboxSlots[0].bounds));
 }
 
-void sub_8065300(GuruGuru *enemy)
+void GuruGuru_InitSprites(GuruGuruBadnik *enemy)
 {
-    Sprite2 *s;
+    SpriteInstanceHb2 *s;
     u8 *vram;
 
-    vram = VramMalloc(0x16U);
-    s = &enemy->s[NUM_SPRITES - 1];
+    vram = VramHeap_Acquire(0x16U);
+    s = &enemy->s[GURUGURU_SPRITE_COUNT - 1];
     s->tiles = vram;
-    vram += (gUnknown_080D2180[NUM_SPRITES - 1].numTiles << 5);
-    s->anim = gUnknown_080D2180[NUM_SPRITES - 1].anim;
-    s->variant = gUnknown_080D2180[NUM_SPRITES - 1].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    vram += (kGuruGuruSprites[GURUGURU_SPRITE_COUNT - 1].tileCount << 5);
+    s->animId = kGuruGuruSprites[GURUGURU_SPRITE_COUNT - 1].animId;
+    s->variant = kGuruGuruSprites[GURUGURU_SPRITE_COUNT - 1].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x1000;
-    if (enemy->unk6 != 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
+    if (enemy->flipY != 0) {
+        s->frameFlags |= FRAME_BIT_MASK_Y_FLIP;
         s->frameFlags |= 0x1000;
     }
-    UpdateSpriteAnimation((Sprite *)s);
+    SpriteAnim_Step((SpriteInstance *)s);
 
     s = &enemy->s[0];
     s->tiles = vram;
-    vram += (gUnknown_080D2180[0].numTiles << 5);
-    s->anim = gUnknown_080D2180[0].anim;
-    s->variant = gUnknown_080D2180[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    vram += (kGuruGuruSprites[0].tileCount << 5);
+    s->animId = kGuruGuruSprites[0].animId;
+    s->variant = kGuruGuruSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x1000;
-    if (enemy->unk6 != 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
+    if (enemy->flipY != 0) {
+        s->frameFlags |= FRAME_BIT_MASK_Y_FLIP;
         s->frameFlags |= 0x1000;
     }
-    UpdateSpriteAnimation((Sprite *)s);
+    SpriteAnim_Step((SpriteInstance *)s);
 
     s = &enemy->s[1];
     s->tiles = vram;
-    s->anim = gUnknown_080D2180[1].anim;
-    s->variant = gUnknown_080D2180[1].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = 0x480;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->animId = kGuruGuruSprites[1].animId;
+    s->variant = kGuruGuruSprites[1].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = 0x480;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x1000;
-    if (enemy->unk6 != 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
+    if (enemy->flipY != 0) {
+        s->frameFlags |= FRAME_BIT_MASK_Y_FLIP;
         s->frameFlags |= 0x1000;
     }
-    UpdateSpriteAnimation((Sprite *)s);
+    SpriteAnim_Step((SpriteInstance *)s);
 }
 
-void Task_GuruguruInit()
+void GuruGuru_TaskTrackPath()
 {
-    Vec2_32 *temp_r1;
-    u32 var_r4_2;
-    u8 var_r4;
+    PointS32 *segmentPos;
+    u32 unusedCounter;
+    u8 segment;
 
-    GuruGuru *enemy = TASK_DATA(gCurTask);
+    GuruGuruBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    sub_80656B0(enemy);
-    if (((u32)(u8)(gStageData.unk4 - 1) > 1U) && (gStageData.unk4 != 4)) {
-        sub_8065544(enemy, &enemy->qPos, 0U);
+    GuruGuru_DrawParts(enemy);
+    if (((u32)(u8)(gStageData.stageState - 1) > 1U) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        GuruGuru_UpdatePartPos(enemy, &enemy->qPos, 0U);
     }
 
-    for (var_r4 = 0; var_r4 < 4; var_r4++) {
-        temp_r1 = &enemy->qUnk20[var_r4];
-        sub_8065544(enemy, temp_r1, var_r4 + 1);
+    for (segment = 0; segment < 4; segment++) {
+        segmentPos = &enemy->qSegmentPos[segment];
+        GuruGuru_UpdatePartPos(enemy, segmentPos, segment + 1);
     }
 
-    if (sub_8065884(enemy, enemy->s, &enemy->qUnk40) == 1) {
-        TaskDestroy(gCurTask);
+    if (GuruGuru_CheckPartDefeatOrOffscreen(enemy, enemy->s, &enemy->qPathCenter) == 1) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    for (var_r4 = 0; var_r4 < 4; var_r4++) {
+    for (segment = 0; segment < 4; segment++) {
         s8 *meX;
-        if (var_r4 != 0) {
-            if (var_r4 < 2) {
-                sub_8065884(enemy, &enemy->s[2], &enemy->qUnk20[var_r4]);
+        if (segment != 0) {
+            if (segment < 2) {
+                GuruGuru_CheckPartDefeatOrOffscreen(enemy, &enemy->s[2], &enemy->qSegmentPos[segment]);
             } else {
-                sub_8065884(enemy, &enemy->s[1], &enemy->qUnk20[var_r4]);
+                GuruGuru_CheckPartDefeatOrOffscreen(enemy, &enemy->s[1], &enemy->qSegmentPos[segment]);
             }
         }
 
         // TODO: Macro?
-        meX = (s8 *)&enemy->me->x;
-        *meX = MAP_ENTITY_STATE_INITIALIZED;
+        meX = (s8 *)&enemy->mapEntry->x;
+        *meX = PLACEMENT_MARK_SPAWNED;
     }
 }
 
-void sub_8065544(GuruGuru *enemy, Vec2_32 *param1, u8 param2)
+void GuruGuru_UpdatePartPos(GuruGuruBadnik *enemy, PointS32 *pos, u8 part)
 {
-    s16 var_r5;
+    s16 phaseStep;
 
     if (enemy->direction < 0) {
-        var_r5 = 3;
+        phaseStep = 3;
     } else {
-        var_r5 = -3;
+        phaseStep = -3;
     }
 
-    if (param2 == 0) {
-        enemy->unk8[0] = enemy->unk8[0] + (var_r5 * 64);
-    } else if (param2 == 1) {
-        enemy->unk8[1] = enemy->unk8[0] - (var_r5 * 512);
-    } else if (param2 > 2) {
-        if (param2 == 3) {
-            s32 shift6 = (var_r5 << 6);
-            s32 shift9 = (var_r5 << 9);
-            enemy->unk8[3] = (enemy->unk8[2] - shift9 - shift6);
+    if (part == 0) {
+        enemy->pathPhase[0] = enemy->pathPhase[0] + (phaseStep * 64);
+    } else if (part == 1) {
+        enemy->pathPhase[1] = enemy->pathPhase[0] - (phaseStep * 512);
+    } else if (part > 2) {
+        if (part == 3) {
+            s32 shift6 = (phaseStep << 6);
+            s32 shift9 = (phaseStep << 9);
+            enemy->pathPhase[3] = (enemy->pathPhase[2] - shift9 - shift6);
         } else {
-            enemy->unk8[param2] = enemy->unk8[param2 - 1] - ((var_r5 << 0x10) >> 7);
+            enemy->pathPhase[part] = enemy->pathPhase[part - 1] - ((phaseStep << 0x10) >> 7);
         }
     } else {
-        enemy->unk8[param2] = enemy->unk8[param2 - 1] - ((var_r5 << 0x10) >> 7);
+        enemy->pathPhase[part] = enemy->pathPhase[part - 1] - ((phaseStep << 0x10) >> 7);
     }
     if (enemy->direction < 0) {
-        if (enemy->unk8[param2] > 0xFF00U) {
-            enemy->unk8[param2] = 0;
+        if (enemy->pathPhase[part] > 0xFF00U) {
+            enemy->pathPhase[part] = 0;
         }
     } else {
-        if (enemy->unk8[param2] > 0xFF00U) {
-            enemy->unk8[param2] = 0xFF00;
+        if (enemy->pathPhase[part] > 0xFF00U) {
+            enemy->pathPhase[part] = 0xFF00;
         }
     }
-    param1->x = enemy->qUnk40.x + ((SIN(((enemy->unk8[param2] >> 0x8) % 256u) * 4) >> 0x6) << 5);
-    param1->y = enemy->qUnk40.y + ((SIN(((enemy->unk8[param2] >> 0x7) % 256u) * 4) >> 0x6) * 0x10);
+    pos->x = enemy->qPathCenter.x + ((SIN(((enemy->pathPhase[part] >> 0x8) % 256u) * 4) >> 0x6) << 5);
+    pos->y = enemy->qPathCenter.y + ((SIN(((enemy->pathPhase[part] >> 0x7) % 256u) * 4) >> 0x6) * 0x10);
 }
 
-bool32 sub_8065634(GuruGuru *enemy, Sprite2 *arg1, Vec2_32 *arg2, EnemyUnknownStruc0 *arg3)
+bool32 GuruGuru_CheckPartPlayerHit(GuruGuruBadnik *enemy, SpriteInstanceHb2 *partSprite, PointS32 *partPos, BadnikHitContext *ctx)
 {
-    arg3->me = NULL;
-    arg3->meX = 0;
-    arg3->unk4 = 0;
-    arg3->spr = (Sprite *)arg1;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
+    ctx->spr = (SpriteInstance *)partSprite;
 
-    if (arg1 == &enemy->s[0]) {
-        arg3->posX = Q(enemy->s[0].x + gCamera.x);
-        arg3->posY = Q(enemy->s[0].y + gCamera.y);
-        arg3->regionX = 0;
-        arg3->regionY = 0;
+    if (partSprite == &enemy->s[0]) {
+        ctx->posX = Q(enemy->s[0].x + gCameraState.x);
+        ctx->posY = Q(enemy->s[0].y + gCameraState.y);
+        ctx->regionX = 0;
+        ctx->regionY = 0;
     } else {
-        arg3->spr->hitboxes[1].b.left = -6;
-        arg3->spr->hitboxes[1].b.top = -6;
-        arg3->spr->hitboxes[1].b.right = +6;
-        arg3->spr->hitboxes[1].b.bottom = +6;
-        arg3->posX = arg2->x;
-        arg3->posY = arg2->y;
-        arg3->regionX = enemy->region[0];
-        arg3->regionY = enemy->region[1];
+        ctx->spr->hitboxSlots[1].bounds.xMin = -6;
+        ctx->spr->hitboxSlots[1].bounds.yMin = -6;
+        ctx->spr->hitboxSlots[1].bounds.xMax = +6;
+        ctx->spr->hitboxSlots[1].bounds.yMax = +6;
+        ctx->posX = partPos->x;
+        ctx->posY = partPos->y;
+        ctx->regionX = enemy->region[0];
+        ctx->regionY = enemy->region[1];
     }
 
-    return sub_805C63C(arg3);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-s32 sub_80656B0(GuruGuru *enemy)
+s32 GuruGuru_DrawParts(GuruGuruBadnik *enemy)
 {
-    Sprite2 *var_r3;
-    u32 var_r0;
-    u32 var_r0_2;
-    u8 var_r5;
+    SpriteInstanceHb2 *spr;
+    u32 unusedScratch;
+    u32 unusedScratch2;
+    u8 segment;
     u16 v;
 
-    var_r3 = enemy->s;
-    var_r3->x = ((enemy->qPos.x >> 8) + (enemy->region[0] << 8)) - gCamera.x;
-    var_r3->y = ((enemy->qPos.y >> 8) + (enemy->region[1] << 8)) - gCamera.y;
-    if ((u16)(enemy->unk8[0] - Q(64)) > Q(132)) {
+    spr = enemy->s;
+    spr->x = ((enemy->qPos.x >> 8) + (enemy->region[0] << 8)) - gCameraState.x;
+    spr->y = ((enemy->qPos.y >> 8) + (enemy->region[1] << 8)) - gCameraState.y;
+    if ((u16)(enemy->pathPhase[0] - Q(64)) > Q(132)) {
         if (enemy->direction >= 0) {
-            var_r3->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
+            spr->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
         } else {
-            var_r3->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+            spr->frameFlags |= FRAME_BIT_MASK_X_FLIP;
         }
     } else if (enemy->direction < 0) {
-        var_r3->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
+        spr->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
     } else {
-        var_r3->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+        spr->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    if (enemy->unk6 != 0) {
-        var_r3->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
+    if (enemy->flipY != 0) {
+        spr->frameFlags |= FRAME_BIT_MASK_Y_FLIP;
     }
-    DisplaySprite((Sprite *)var_r3);
+    SpriteDraw_Emit((SpriteInstance *)spr);
 
-    for (var_r5 = 0; var_r5 < 4; var_r5++) {
-        var_r3 = &enemy->s[1];
-        if (var_r5 < 2) {
-            var_r3 = &enemy->s[2];
+    for (segment = 0; segment < 4; segment++) {
+        spr = &enemy->s[1];
+        if (segment < 2) {
+            spr = &enemy->s[2];
         }
-        var_r3->x = TO_WORLD_POS_RAW(I(enemy->qUnk20[var_r5].x), enemy->region[0]) - gCamera.x;
-        var_r3->y = TO_WORLD_POS_RAW(I(enemy->qUnk20[var_r5].y), enemy->region[1]) - gCamera.y;
+        spr->x = WORLD_FROM_REGION_PX(I(enemy->qSegmentPos[segment].x), enemy->region[0]) - gCameraState.x;
+        spr->y = WORLD_FROM_REGION_PX(I(enemy->qSegmentPos[segment].y), enemy->region[1]) - gCameraState.y;
 
-        if ((u16)(enemy->unk8[var_r5] - Q(64)) > Q(132)) {
+        if ((u16)(enemy->pathPhase[segment] - Q(64)) > Q(132)) {
             if (enemy->direction >= 0) {
-                var_r3->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
+                spr->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
             } else {
-                var_r3->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+                spr->frameFlags |= FRAME_BIT_MASK_X_FLIP;
             }
         } else if (enemy->direction < 0) {
-            var_r3->frameFlags &= ~SPRITE_FLAG_MASK_X_FLIP;
+            spr->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
         } else {
-            var_r3->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+            spr->frameFlags |= FRAME_BIT_MASK_X_FLIP;
         }
 
-        if (enemy->unk6 != 0) {
-            var_r3->frameFlags |= SPRITE_FLAG_MASK_Y_FLIP;
+        if (enemy->flipY != 0) {
+            spr->frameFlags |= FRAME_BIT_MASK_Y_FLIP;
         }
-        DisplaySprite((Sprite *)var_r3);
+        SpriteDraw_Emit((SpriteInstance *)spr);
     }
 
     return 1;
 }
 
-void CreateEntity_GuruGuru(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GuruGuru_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    GuruGuru *enemy;
+    GuruGuruBadnik *enemy;
 
-    enemy = TASK_DATA(TaskCreate(Task_GuruguruInit, sizeof(GuruGuru), 0x2100U, 0U, TaskDestructor_GuruGuru));
-    sub_80651D0(enemy, me, regionX, regionY, id);
-    sub_8065300(enemy);
+    enemy = TASK_PAYLOAD(Tasks_Spawn(GuruGuru_TaskTrackPath, sizeof(GuruGuruBadnik), 0x2100U, 0U, GuruGuru_OnDestroy));
+    GuruGuru_Init(enemy, me, regionX, regionY, id);
+    GuruGuru_InitSprites(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-s32 sub_8065884(GuruGuru *enemy, Sprite2 *s, Vec2_32 *param2)
+s32 GuruGuru_CheckPartDefeatOrOffscreen(GuruGuruBadnik *enemy, SpriteInstanceHb2 *s, PointS32 *pos)
 {
-    EnemyUnknownStruc0 strc0;
-    strc0.unk4 = sub_8065634(enemy, s, param2, &strc0);
-    strc0.spr = (Sprite *)s;
-    strc0.posX = param2->x;
-    strc0.posY = param2->y;
-    strc0.regionX = enemy->region[0];
-    strc0.regionY = enemy->region[1];
-    strc0.me = enemy->me;
-    strc0.meX = enemy->meX;
-    return sub_805C280(&strc0);
+    BadnikHitContext ctx;
+    ctx.defeated = GuruGuru_CheckPartPlayerHit(enemy, s, pos, &ctx);
+    ctx.spr = (SpriteInstance *)s;
+    ctx.posX = pos->x;
+    ctx.posY = pos->y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_GuruGuru(Task *t)
+void GuruGuru_OnDestroy(TaskNode *t)
 {
-    GuruGuru *enemy = TASK_DATA(t);
-    VramFree(enemy->s[NUM_SPRITES - 1].tiles);
+    GuruGuruBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s[GURUGURU_SPRITE_COUNT - 1].tiles);
 }

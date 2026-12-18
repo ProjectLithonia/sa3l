@@ -1,1607 +1,1607 @@
 #include "global.h"
 #include "core.h"
 #include "flags.h"
-#include "code_z_1.h" // CopyObjPaletteMasked
+#include "palette_filter.h" // PaletteFilter_UploadObjThroughMap
 #include "lib/m4a/m4a.h"
-#include "multi_sio_stuff.h" // gUnknown_03001060
+#include "mp_link_sync.h" // gMpLinkSyncSession
 #include "game/sa3/character_select.h"
-#include "game/save.h" // LOADED_SAVE
+#include "game/save.h" // ACTIVE_SAVE_PTR
 #include "game/sa3/stage/stage.h"
 #include "constants/songs.h"
 
-void CharSelectMP_InitBackgrounds(CharacterSelectMP *cs);
-static void CharSelectMP_InitSprites(CharacterSelectMP *cs);
+void CharSelectMp_InitBackgrounds(CharSelectLinkMenu *cs);
+static void CharSelectMp_InitSprites(CharSelectLinkMenu *cs);
 
-void Task_809FCFC(void);
-void Task_809FEB0(void);
-void Task_80A0080(void);
-void Task_80A010C(void);
-void Task_80A021C(void);
-void Task_80A0344(void);
-void Task_80A03F8(void);
-void Task_80A04D8(void);
-void Task_80A0644(void);
-void Task_80A06E8(void);
-void Task_80A07E0(void);
-void Task_80A087C(void);
-void Task_80A094C(void);
-void sub_80A0A08(CharacterSelectMP *cs);
-void Task_80A0ADC(void);
-void Task_80A0B9C(void);
-void Task_80A0C5C(void);
-void Task_80A0D20(void);
-void sub_80A0EA8(CharacterSelectMP *cs);
+void CharSelectMp_TaskInit(void);
+void CharSelectMp_TaskChoosePlayer(void);
+void CharSelectMp_TaskSlideInFromLeft(void);
+void CharSelectMp_TaskSlideInFromRight(void);
+void CharSelectMp_TaskWaitPeerChoice(void);
+void CharSelectMp_TaskSlideToPartnerPick(void);
+void CharSelectMp_TaskSettlePartnerPick(void);
+void CharSelectMp_TaskChoosePartner(void);
+void CharSelectMp_TaskSlidePartnerIn(void);
+void CharSelectMp_TaskConfirmPartner(void);
+void CharSelectMp_TaskSlideToTeam(void);
+void CharSelectMp_TaskFadeToTeam(void);
+void CharSelectMp_TaskShowTeam(void);
+void CharSelectMp_ShowTeamDescription(CharSelectLinkMenu *cs);
+void CharSelectMp_TaskFadeInTeam(void);
+void CharSelectMp_TaskAnnounceTeam(void);
+void CharSelectMp_TaskFadeOutTeam(void);
+void CharSelectMp_TaskFinish(void);
+void CharSelectMp_RebuildNameBackgrounds(CharSelectLinkMenu *cs);
 
-void sub_80A0DC8(CharacterSelectMP *cs);
-void sub_80A1030(CharacterSelectMP *cs);
-void sub_80A10B0(CharacterSelectMP *cs);
-void sub_80A1110(CharacterSelectMP *cs);
-void sub_80A11B8(CharacterSelectMP *cs);
-void TaskDestructor_80A13B0(Task *t);
-void Task_80A13F4(void);
-void Task_80A1430(void);
-s32 sub_80A14E4(CharacterSelectMP *cs);
-void Task_80A13B4(void);
-void Task_80A13F4(void);
-void Task_80A1430(void);
-void Task_80A14AC(void);
-s32 sub_80A1540(CharacterSelectMP *cs);
-s32 sub_80A1598(CharacterSelectMP *cs);
-s32 sub_80A15E8(CharacterSelectMP *cs);
-s32 sub_80A163C(CharacterSelectMP *cs);
-s32 sub_80A1668(CharacterSelectMP *cs);
-s32 sub_80A1694(CharacterSelectMP *cs);
-s32 sub_80A16EC(CharacterSelectMP *cs);
-s32 sub_80A1740(CharacterSelectMP *cs, u8 param1);
-s32 sub_80A1768(CharacterSelectMP *cs);
-s32 sub_80A1798(CharacterSelectMP *cs);
-s32 sub_80A17FC(CharacterSelectMP *cs);
-s32 sub_80A1908(CharacterSelectMP *cs);
-s32 sub_80A182C(CharacterSelectMP *cs);
-s32 sub_80A185C(CharacterSelectMP *cs);
-s32 sub_80A1888(CharacterSelectMP *cs);
-s32 sub_80A18B8(CharacterSelectMP *cs);
-s32 sub_80A18E0(CharacterSelectMP *cs);
-s32 sub_80A1938(CharacterSelectMP *cs);
-s32 sub_80A1968(CharacterSelectMP *cs);
-void sub_80A19C0(CharacterSelectMP *cs);
-void sub_80A1A04(CharacterSelectMP *cs);
-void sub_80A1A28(CharacterSelectMP *cs);
-void sub_80A137C(CharacterSelectMP *cs);
-void sub_80A10B0(CharacterSelectMP *cs);
-void sub_80A1110(CharacterSelectMP *cs);
-void sub_80A11B8(CharacterSelectMP *cs);
-void sub_80A124C(CharacterSelectMP *cs);
+void CharSelectMp_ShowCursorName(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawArrows(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawHeader(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawPlayerNameTag(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawPartnerNameTag(CharSelectLinkMenu *cs);
+void CharSelectMp_OnDestroy(TaskNode *t);
+void CharSelectMp_TaskWaitLinkDoneDestroy(void);
+void CharSelectMp_TaskRestartPick(void);
+s32 CharSelectMp_SlideOutRight(CharSelectLinkMenu *cs);
+void CharSelectMp_TaskWaitLinkDone(void);
+void CharSelectMp_TaskWaitLinkDoneDestroy(void);
+void CharSelectMp_TaskRestartPick(void);
+void CharSelectMp_TaskAbort(void);
+s32 CharSelectMp_SlideOutLeft(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideInFromRight(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideInFromLeft(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideActiveToTeam(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideChosenToTeam(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideBothOffRight(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideBothToTeamX(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideChosenTo(CharSelectLinkMenu *cs, u8 targetX);
+s32 CharSelectMp_SlideActiveToPair(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideTextBgsIn(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideNameBgToTeam(CharSelectLinkMenu *cs);
+s32 CharSelectMp_RaisePartnerNameTag(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideNameBgRight(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SlideTextBgLeft(CharSelectLinkMenu *cs);
+s32 CharSelectMp_RaisePlayerNameTag(CharSelectLinkMenu *cs);
+s32 CharSelectMp_LowerPlayerNameTag(CharSelectLinkMenu *cs);
+s32 CharSelectMp_StepArrowPulse(CharSelectLinkMenu *cs);
+s32 CharSelectMp_LowerPartnerNameTag(CharSelectLinkMenu *cs);
+s32 CharSelectMp_SwapNameTagsX(CharSelectLinkMenu *cs);
+void CharSelectMp_UpdateNameAffine(CharSelectLinkMenu *cs);
+void CharSelectMp_ApplyScrollTwoBgs(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawTakenMarker(CharSelectLinkMenu *cs);
+void CharSelectMp_ApplyScrollThreeBgs(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawHeader(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawPlayerNameTag(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawPartnerNameTag(CharSelectLinkMenu *cs);
+void CharSelectMp_DrawTeamNameTags(CharSelectLinkMenu *cs);
 
-extern void sub_809BFE8(u8 arg0);
+extern void VsMatchup_Create(u8 isPostMatch);
 
-extern void *CreateSomeTask_809BF3C(void *param0, void *param1, void *param2, void *param3, void *tiles);
-extern void sub_802613C(void);
+extern void *CharPortrait_Create(void *charListIndexPtr, void *selectStatePtr, void *qPosXPtr, void *qPosYPtr, void *vramStart);
+extern void LinkError_Show(void);
 
-extern u8 gUnknown_030010AC[4];
-extern const u8 gUnknown_080D8F95[NUM_CHARACTERS * 8][3];
-extern const u8 gUnknown_080D8F1D[NUM_CHARACTERS * 8][3];
-extern const u16 gAnnouncerSelect1st[NUM_CHARACTERS];
-extern const u16 gAnnouncerSelect2nd[NUM_CHARACTERS];
-extern const u16 gCharacterSelectedVoices[NUM_CHARACTERS];
-extern const u8 gCharacterSelectOrderLUT[NUM_CHARACTERS];
-extern const ColorRaw gUnknown_08E2EE50[10][16];
-extern const ColorRaw gUnknown_08E2EEF0[16];
+extern u8 gLinkLobbyPeerCharacters[4];
+extern const u8 kCharSelectPairNameXLatin[PLAYABLE_COUNT * 8][3];
+extern const u8 kCharSelectPairNameXJp[PLAYABLE_COUNT * 8][3];
+extern const u16 kCharSelectAnnounceFirst[PLAYABLE_COUNT];
+extern const u16 kCharSelectAnnounceSecond[PLAYABLE_COUNT];
+extern const u16 kCharSelectConfirmVoices[PLAYABLE_COUNT];
+extern const u8 kCreditsCharacterSlotOrder[PLAYABLE_COUNT];
+extern const ColorBits kCharSelectCharacterPalettes[10][16];
+extern const ColorBits kCharSelectLockedPalette[16];
 
 // TODO: Fake-match!
-void CreateCharacterSelectMultiplayer(SDC_EC *strcEC)
+void CharSelectMp_Create(CharSelectLinkData *linkData)
 {
-    CharacterSelectMP *cs;
+    CharSelectLinkMenu *cs;
     u8 i;
 
-    gDispCnt = DISPCNT_BG0_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_1;
-    cs = TASK_DATA(TaskCreate(Task_809FCFC, sizeof(CharacterSelectMP), 0x100U, 0U, TaskDestructor_80A13B0));
-    cs->language = LOADED_SAVE->language;
+    gDisplayControl = DISPCNT_BG0_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_1;
+    cs = TASK_PAYLOAD(Tasks_Spawn(CharSelectMp_TaskInit, sizeof(CharSelectLinkMenu), 0x100U, 0U, CharSelectMp_OnDestroy));
+    cs->language = ACTIVE_SAVE_PTR->language;
 
     for (i = 0; i < 4; i++) {
-        cs->unk1C[i] = &strcEC->unkE[i];
+        cs->reserved1C[i] = &linkData->peerCharacters[i];
     }
 
-    cs->unk30 = (s8 *)&strcEC->unk12;
-    cs->unk2C = &strcEC->unk14;
-    cs->unk18 = &strcEC->unk17;
-    cs->unk3 = strcEC->unk17;
-    cs->unk14 = &strcEC->unk16;
-    strcEC->unk16 = 1;
-    cs->listIndex[CS_CHARID_PLAYER] = strcEC->unk12;
+    cs->linkCursorPtr = (s8 *)&linkData->displayIndex;
+    cs->reserved2C = &linkData->peerStatus;
+    cs->linkPhasePtr = &linkData->linkPhase;
+    cs->charAnimState = linkData->linkPhase;
+    cs->readyFlagPtr = &linkData->readyFlag;
+    linkData->readyFlag = 1;
+    cs->menuSlot[CHARSEL_SLOT_LEAD] = linkData->displayIndex;
     {
 #ifndef NON_MATCHING
-        register s32 r0 asm("r0");
-        asm("mov %0, #1" : "=r"(r0));
+        register s32 initFlag asm("r0");
+        asm("mov %0, #1" : "=r"(initFlag));
 #else
-        s32 r0 = 1;
+        s32 initFlag = 1;
 #endif
-        cs->unk6 = r0;
+        cs->fadeSetupPending = initFlag;
     }
-    cs->unk8 = 0;
-    cs->unk4 = 0;
-    cs->unkA = 0;
-    cs->qBgCharNameScale = Q(16);
-    cs->qUnk4C = Q(DISPLAY_CENTER_X);
-    cs->qUnk50 = Q(DISPLAY_CENTER_Y);
-    cs->qUnk54 = Q(DISPLAY_CENTER_X);
-    cs->qUnk58 = Q(DISPLAY_CENTER_Y);
-    cs->qUnk34 = Q(DISPLAY_CENTER_X);
-    cs->qUnk38 = Q(17);
-    cs->qUnk3C = Q(DISPLAY_CENTER_X);
-    cs->qUnk40 = Q(17);
-    cs->qUnk44 = Q(0);
-    cs->qUnk48 = Q(0);
-    cs->qUnk7C = Q(0);
-    cs->qUnk80 = Q(0);
-    cs->qUnk6C = Q(DISPLAY_CENTER_X);
-    cs->qUnk70 = Q(DISPLAY_CENTER_Y + 5);
-    cs->qUnk74 = Q(201);
-    cs->qUnk78 = Q(22);
-    cs->qNameTagPos[CS_CHARID_PLAYER].x = Q(DISPLAY_CENTER_X);
-    cs->qNameTagPos[CS_CHARID_PLAYER].y = Q(DISPLAY_HEIGHT - 15);
-    cs->qNameTagPos[CS_CHARID_PARTNER].x = Q(DISPLAY_WIDTH + 60);
-    cs->qNameTagPos[CS_CHARID_PARTNER].y = Q(DISPLAY_HEIGHT - 15);
-    cs->tilesCharacters[CS_CHARID_ACTIVE] = OBJ_VRAM0;
-    CharSelectMP_InitSprites(cs);
-    CharSelectMP_InitBackgrounds(cs);
+    cs->qFadeBrightness = 0;
+    cs->announceTimer = 0;
+    cs->nameAngle = 0;
+    cs->qNameSpinScale = Q(16);
+    cs->qActiveCharX = Q(DISPLAY_CENTER_X);
+    cs->qActiveCharY = Q(DISPLAY_CENTER_Y);
+    cs->qChosenCharX = Q(DISPLAY_CENTER_X);
+    cs->qChosenCharY = Q(DISPLAY_CENTER_Y);
+    cs->qDescriptionX = Q(DISPLAY_CENTER_X);
+    cs->qDescriptionY = Q(17);
+    cs->qHeaderX = Q(DISPLAY_CENTER_X);
+    cs->qHeaderY = Q(17);
+    cs->qArrowSpread = Q(0);
+    cs->qArrowY = Q(0);
+    cs->qBackdropScrollX = Q(0);
+    cs->qBackdropScrollY = Q(0);
+    cs->qNameBgX = Q(DISPLAY_CENTER_X);
+    cs->qNameBgY = Q(DISPLAY_CENTER_Y + 5);
+    cs->qNameTextBgX = Q(201);
+    cs->qNameTextBgY = Q(22);
+    cs->qTagPos[CHARSEL_SLOT_LEAD].x = Q(DISPLAY_CENTER_X);
+    cs->qTagPos[CHARSEL_SLOT_LEAD].y = Q(DISPLAY_HEIGHT - 15);
+    cs->qTagPos[CHARSEL_SLOT_PARTNER].x = Q(DISPLAY_WIDTH + 60);
+    cs->qTagPos[CHARSEL_SLOT_PARTNER].y = Q(DISPLAY_HEIGHT - 15);
+    cs->portraitTiles[CHARSEL_SLOT_ACTIVE] = OBJ_VRAM0;
+    CharSelectMp_InitSprites(cs);
+    CharSelectMp_InitBackgrounds(cs);
     m4aMPlayAllStop();
-    m4aSongNumStart(MUS_CHARACTER_SELECT);
+    m4aSongNumStart(BGM_CHARACTER_SELECT);
 }
 
-static void CharSelectMP_InitSprites(CharacterSelectMP *cs)
+static void CharSelectMp_InitSprites(CharSelectLinkMenu *cs)
 {
     u8 *vram = OBJ_VRAM0;
     u16 language;
     s32 index2;
 
     {
-        Sprite *s = &cs->sprDC;
+        SpriteInstance *s = &cs->sprHeaderBackdrop;
         s->tiles = vram;
         vram += (45 * TILE_SIZE_4BPP);
-        s->anim = gTileInfo_CharSelect3_HeaderBackdrop->anim;
-        s->variant = gTileInfo_CharSelect3_HeaderBackdrop->variant;
-        s->prevVariant = 0xFF;
-        s->x = I(cs->qUnk3C);
-        s->y = I(cs->qUnk40);
-        s->oamFlags = 0x40;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->animId = kCharSelectHeaderTiles->animId;
+        s->variant = kCharSelectHeaderTiles->variant;
+        s->lastVariantId = 0xFF;
+        s->x = I(cs->qHeaderX);
+        s->y = I(cs->qHeaderY);
+        s->oamOrderBits = 0x40;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &cs->sprB4;
+        SpriteInstance *s = &cs->sprDescription;
         s->tiles = vram;
         vram += 0x640;
-        s->anim = gTileInfo_CharSelect3_TeamDescriptions[cs->language * 8].anim;
-        s->variant = gTileInfo_CharSelect3_TeamDescriptions[cs->language * 8].variant;
-        s->prevVariant = -1;
-        s->x = I(cs->qUnk34);
-        s->y = I(cs->qUnk38);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->animId = kCharSelectBlurbTiles[cs->language * 8].animId;
+        s->variant = kCharSelectBlurbTiles[cs->language * 8].variant;
+        s->lastVariantId = -1;
+        s->x = I(cs->qDescriptionX);
+        s->y = I(cs->qDescriptionY);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &cs->spr1A4;
+        SpriteInstance *s = &cs->sprNameJoiner;
         s->tiles = vram;
         vram += 0x80;
-        s->anim = 0x574;
+        s->animId = 0x574;
         s->variant = 5;
-        s->prevVariant = -1;
+        s->lastVariantId = -1;
         s->x = DISPLAY_CENTER_X;
-        s->y = I(cs->qNameTagPos[CS_CHARID_PLAYER].y);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->y = I(cs->qTagPos[CHARSEL_SLOT_LEAD].y);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &cs->spr8C;
+        SpriteInstance *s = &cs->sprArrow;
         s->tiles = vram;
         vram += 0x200;
-        s->anim = gUnknown_080D8F08[0].anim;
-        s->variant = gUnknown_080D8F08[0].variant;
-        s->prevVariant = -1;
-        s->x = (s16)((s32)cs->qUnk44 >> 8);
-        s->y = (s16)((s32)cs->qUnk48 >> 8);
-        s->oamFlags = -0x40;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->animId = kCharSelectArrowTileInfo[0].animId;
+        s->variant = kCharSelectArrowTileInfo[0].variant;
+        s->lastVariantId = -1;
+        s->x = (s16)((s32)cs->qArrowSpread >> 8);
+        s->y = (s16)((s32)cs->qArrowY >> 8);
+        s->oamOrderBits = -0x40;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &cs->spr104;
+        SpriteInstance *s = &cs->sprPlayerName;
         language = (cs->language == 0) ? 0 : 1;
-        index2 = (gCharSelect_DisplayOrder[cs->listIndex[CS_CHARID_PLAYER]]);
+        index2 = (kCharSelectSlotCharacters[cs->menuSlot[CHARSEL_SLOT_LEAD]]);
         s->tiles = vram;
         vram += 14 * TILE_SIZE_4BPP;
-        s->anim = gTileInfo_CharSelect3_NameTagNames[index2 += language * sizeof(TileInfo2)].anim;
-        s->variant = gTileInfo_CharSelect3_NameTagNames[index2].variant;
-        s->prevVariant = -1;
-        s->x = I(cs->qNameTagPos[CS_CHARID_PLAYER].x);
-        s->y = I(cs->qNameTagPos[CS_CHARID_PLAYER].y);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->animId = kCharSelectNameLabelTiles[index2 += language * sizeof(TileLoadEntryAnimFirst)].animId;
+        s->variant = kCharSelectNameLabelTiles[index2].variant;
+        s->lastVariantId = -1;
+        s->x = I(cs->qTagPos[CHARSEL_SLOT_LEAD].x);
+        s->y = I(cs->qTagPos[CHARSEL_SLOT_LEAD].y);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &cs->spr154;
+        SpriteInstance *s = &cs->sprPartnerName;
         language = (cs->language == 0) ? 0 : 1;
-        index2 = (gCharSelect_DisplayOrder[cs->listIndex[CS_CHARID_PLAYER]]);
+        index2 = (kCharSelectSlotCharacters[cs->menuSlot[CHARSEL_SLOT_LEAD]]);
         s->tiles = vram;
         vram += 0x1C0;
-        s->anim = gTileInfo_CharSelect3_NameTagNames[index2 += language * sizeof(TileInfo2)].anim;
-        s->variant = gTileInfo_CharSelect3_NameTagNames[index2].variant;
-        s->prevVariant = -1;
-        s->x = I(cs->qNameTagPos[CS_CHARID_PARTNER].x);
-        s->y = I(cs->qNameTagPos[CS_CHARID_PARTNER].y);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->animId = kCharSelectNameLabelTiles[index2 += language * sizeof(TileLoadEntryAnimFirst)].animId;
+        s->variant = kCharSelectNameLabelTiles[index2].variant;
+        s->lastVariantId = -1;
+        s->x = I(cs->qTagPos[CHARSEL_SLOT_PARTNER].x);
+        s->y = I(cs->qTagPos[CHARSEL_SLOT_PARTNER].y);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &cs->spr12C;
+        SpriteInstance *s = &cs->sprNameTagBack;
         s->tiles = vram;
         vram += 0x300;
-        s->anim = gUnknown_080D8EF8[0].anim;
-        s->variant = gUnknown_080D8EF8[0].variant;
-        s->prevVariant = -1;
-        s->x = I(cs->qNameTagPos[CS_CHARID_PLAYER].x);
-        s->y = I(cs->qNameTagPos[CS_CHARID_PLAYER].y);
-        s->oamFlags = 0x40;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->animId = kCharSelectNameTagBackdropTileInfo[0].animId;
+        s->variant = kCharSelectNameTagBackdropTileInfo[0].variant;
+        s->lastVariantId = -1;
+        s->x = I(cs->qTagPos[CHARSEL_SLOT_LEAD].x);
+        s->y = I(cs->qTagPos[CHARSEL_SLOT_LEAD].y);
+        s->oamOrderBits = 0x40;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
     {
-        Sprite *s = &cs->spr1CC;
+        SpriteInstance *s = &cs->sprTakenMarker;
         s->tiles = vram;
         vram += 0x200;
-        s->anim = gUnknown_080D8F10[0].anim;
-        s->variant = gUnknown_080D8F10[0].variant;
-        s->prevVariant = -1;
-        s->x = (s16)((s32)cs->qUnk4C >> 8);
-        s->y = (s16)((s32)cs->qUnk50 >> 8);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->animId = kCharSelectCrossTileInfo[0].animId;
+        s->variant = kCharSelectCrossTileInfo[0].variant;
+        s->lastVariantId = -1;
+        s->x = (s16)((s32)cs->qActiveCharX >> 8);
+        s->y = (s16)((s32)cs->qActiveCharY >> 8);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 
-    cs->tilesCharacters[0] = vram;
+    cs->portraitTiles[0] = vram;
 }
 
-void CharSelectMP_InitBackgrounds(CharacterSelectMP *cs)
+void CharSelectMp_InitBackgrounds(CharSelectLinkMenu *cs)
 {
-    gBgCntRegs[0] = BGCNT_CHARBASE(1) | BGCNT_SCREENBASE(14) | BGCNT_TXT512x256 | BGCNT_16COLOR | BGCNT_PRIORITY(3);
-    gBgScrollRegs[0][0] = 0;
-    gBgScrollRegs[0][1] = 0;
+    gBgControlRegs[0] = BGCNT_CHARBASE(1) | BGCNT_SCREENBASE(14) | BGCNT_TXT512x256 | BGCNT_16COLOR | BGCNT_PRIORITY(3);
+    gBgScrollShadow[0][0] = 0;
+    gBgScrollShadow[0][1] = 0;
     {
-        Background *bg = &cs->bg1F4;
-        bg->graphics.dest = BG_CHAR_ADDR(1);
-        bg->graphics.anim = 0;
-        bg->layoutVram = BG_SCREEN_ADDR(14);
-        bg->unk18 = 0;
-        bg->unk1A = 0;
-        bg->tilemapId = gCharSelect3_Tilemaps[CSTMI_BACKDROP];
-        bg->unk1E = 0;
-        bg->unk20 = 0;
-        bg->unk22 = 0;
-        bg->unk24 = 0;
-        bg->targetTilesX = 360 / TILE_WIDTH;
-        bg->targetTilesY = 160 / TILE_WIDTH;
+        BgLayerState *bg = &cs->bgBackdrop;
+        bg->tileGfx.dstAddr = BG_CHAR_ADDR(1);
+        bg->tileGfx.animId = 0;
+        bg->vramMap = BG_SCREEN_ADDR(14);
+        bg->reserved18 = 0;
+        bg->reserved1A = 0;
+        bg->mapAssetId = kCharSelectTilemapIds[CHARSEL_TILEMAP_BACKDROP];
+        bg->srcTileX = 0;
+        bg->srcTileY = 0;
+        bg->destTileX = 0;
+        bg->destTileY = 0;
+        bg->viewTilesX = 360 / TILE_WIDTH;
+        bg->viewTilesY = 160 / TILE_WIDTH;
         bg->paletteOffset = 0;
-        bg->flags = BACKGROUND_FLAGS_BG_ID(0);
-        DrawBackground(bg);
+        bg->flags = BGLAYER_FLAGS_SLOT(0);
+        BgLayer_RenderTilemap(bg);
     }
 
-    gBgCntRegs[1] = BGCNT_CHARBASE(3) | BGCNT_SCREENBASE(3) | BGCNT_TXT256x256 | BGCNT_16COLOR | BGCNT_PRIORITY(2);
-    gBgScrollRegs[1][0] = 0;
-    gBgScrollRegs[1][1] = 0;
+    gBgControlRegs[1] = BGCNT_CHARBASE(3) | BGCNT_SCREENBASE(3) | BGCNT_TXT256x256 | BGCNT_16COLOR | BGCNT_PRIORITY(2);
+    gBgScrollShadow[1][0] = 0;
+    gBgScrollShadow[1][1] = 0;
     {
-        Background *bg = &cs->bg234;
-        bg->graphics.dest = BG_CHAR_ADDR(3);
-        bg->graphics.anim = 0;
-        bg->layoutVram = BG_SCREEN_ADDR(3);
-        bg->unk18 = 0;
-        bg->unk1A = 0;
-        bg->tilemapId = gCharSelect3_Tilemaps[CSTMI_TXTMAP_NAMES + CSLI_TAILS];
-        bg->unk1E = 0;
-        bg->unk20 = 0;
-        bg->unk22 = 0;
-        bg->unk24 = 0;
-        bg->targetTilesX = 128 / TILE_WIDTH;
-        bg->targetTilesY = 128 / TILE_WIDTH;
+        BgLayerState *bg = &cs->bgNameText;
+        bg->tileGfx.dstAddr = BG_CHAR_ADDR(3);
+        bg->tileGfx.animId = 0;
+        bg->vramMap = BG_SCREEN_ADDR(3);
+        bg->reserved18 = 0;
+        bg->reserved1A = 0;
+        bg->mapAssetId = kCharSelectTilemapIds[CHARSEL_TILEMAP_STATIC_NAMES + CHARSEL_ORDER_TAILS];
+        bg->srcTileX = 0;
+        bg->srcTileY = 0;
+        bg->destTileX = 0;
+        bg->destTileY = 0;
+        bg->viewTilesX = 128 / TILE_WIDTH;
+        bg->viewTilesY = 128 / TILE_WIDTH;
         bg->paletteOffset = 0;
-        bg->flags = BACKGROUND_FLAGS_BG_ID(1);
-        DrawBackground(bg);
+        bg->flags = BGLAYER_FLAGS_SLOT(1);
+        BgLayer_RenderTilemap(bg);
     }
 
-    gBgCntRegs[2] = BGCNT_CHARBASE(2) | BGCNT_SCREENBASE(27) | BGCNT_AFF128x128 | BGCNT_256COLOR | BGCNT_PRIORITY(1);
-    gBgScrollRegs[2][0] = 0;
-    gBgScrollRegs[2][1] = 0;
+    gBgControlRegs[2] = BGCNT_CHARBASE(2) | BGCNT_SCREENBASE(27) | BGCNT_AFF128x128 | BGCNT_256COLOR | BGCNT_PRIORITY(1);
+    gBgScrollShadow[2][0] = 0;
+    gBgScrollShadow[2][1] = 0;
     {
-        Background *bg = &cs->bg274;
-        bg->graphics.dest = BG_CHAR_ADDR(2);
-        bg->graphics.anim = 0;
-        bg->layoutVram = BG_SCREEN_ADDR(27);
-        bg->unk18 = 0;
-        bg->unk1A = 0;
-        bg->tilemapId = gCharSelect3_Tilemaps[CSTMI_AFFINE_NAMES + cs->listIndex[CS_CHARID_PLAYER]];
-        bg->unk1E = 0;
-        bg->unk20 = 0;
-        bg->unk22 = 0;
-        bg->unk24 = 0;
-        bg->targetTilesX = 128 / TILE_WIDTH;
-        bg->targetTilesY = 128 / TILE_WIDTH;
+        BgLayerState *bg = &cs->bgNameAffine;
+        bg->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+        bg->tileGfx.animId = 0;
+        bg->vramMap = BG_SCREEN_ADDR(27);
+        bg->reserved18 = 0;
+        bg->reserved1A = 0;
+        bg->mapAssetId = kCharSelectTilemapIds[CHARSEL_TILEMAP_SPIN_NAMES + cs->menuSlot[CHARSEL_SLOT_LEAD]];
+        bg->srcTileX = 0;
+        bg->srcTileY = 0;
+        bg->destTileX = 0;
+        bg->destTileY = 0;
+        bg->viewTilesX = 128 / TILE_WIDTH;
+        bg->viewTilesY = 128 / TILE_WIDTH;
         bg->paletteOffset = 0;
-        bg->flags = BACKGROUND_FLAG_4 | BACKGROUND_FLAGS_BG_ID(2);
-        DrawBackground(bg);
+        bg->flags = BGLAYER_FLAG_AFFINE_HINT | BGLAYER_FLAGS_SLOT(2);
+        BgLayer_RenderTilemap(bg);
     }
 }
 
-void Task_809FCFC(void)
+void CharSelectMp_TaskInit(void)
 {
-    struct Task *t;
+    struct TaskNode *t;
     u8 pid;
     u8 playerIndex;
 
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    sub_80A19C0(cs);
-    sub_80A1030(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_DrawArrows(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
 
-    cs->tilesCharacters[CS_CHARID_PARTNER] = CreateSomeTask_809BF3C(&cs->listIndex[CS_CHARID_PLAYER], &cs->unk3, &cs->qUnk4C, &cs->qUnk50,
-                                                                    cs->tilesCharacters[CS_CHARID_PLAYER]);
+    cs->portraitTiles[CHARSEL_SLOT_PARTNER] = CharPortrait_Create(&cs->menuSlot[CHARSEL_SLOT_LEAD], &cs->charAnimState, &cs->qActiveCharX, &cs->qActiveCharY,
+                                                                    cs->portraitTiles[CHARSEL_SLOT_LEAD]);
 
     {
-        gPlayers[PLAYER_1].charFlags.character = SONIC;
-        gPlayers[PLAYER_1].charFlags.partnerIndex = PLAYER_3;
-        gPlayers[PLAYER_2].charFlags.character = SONIC;
-        gPlayers[PLAYER_2].charFlags.partnerIndex = PLAYER_4;
-        gPlayers[PLAYER_3].charFlags.character = TAILS;
-        gPlayers[PLAYER_3].charFlags.partnerIndex = PLAYER_1;
-        gPlayers[PLAYER_4].charFlags.character = TAILS;
-        gPlayers[PLAYER_4].charFlags.partnerIndex = PLAYER_2;
+        gPlayers[PLAYER_SLOT_A].identityBits.character = CHARACTER_SONIC;
+        gPlayers[PLAYER_SLOT_A].identityBits.partnerIndex = PLAYER_SLOT_C;
+        gPlayers[PLAYER_SLOT_B].identityBits.character = CHARACTER_SONIC;
+        gPlayers[PLAYER_SLOT_B].identityBits.partnerIndex = PLAYER_SLOT_D;
+        gPlayers[PLAYER_SLOT_C].identityBits.character = CHARACTER_TAILS;
+        gPlayers[PLAYER_SLOT_C].identityBits.partnerIndex = PLAYER_SLOT_A;
+        gPlayers[PLAYER_SLOT_D].identityBits.character = CHARACTER_TAILS;
+        gPlayers[PLAYER_SLOT_D].identityBits.partnerIndex = PLAYER_SLOT_B;
 
-        for (pid = 0; pid < NUM_MULTI_PLAYER_CHARS; pid++) {
+        for (pid = 0; pid < MULTI_ROSTER_SIZE; pid++) {
             if (gStageData.playerIndex == pid) {
-                gPlayers[pid].charFlags.someIndex = 1;
+                gPlayers[pid].identityBits.inputSource = 1;
             } else {
-                gPlayers[pid].charFlags.someIndex = 3;
-                gPlayers[pid].charFlags.playerIndex = pid;
+                gPlayers[pid].identityBits.inputSource = 3;
+                gPlayers[pid].identityBits.playerIndex = pid;
             }
         }
     }
 
-    if (*cs->unk18 == 0x23) {
-        *cs->unk18 = 29;
-        cs->unk3 = *cs->unk18;
-        cs->qUnk54 = cs->qUnk4C = Q(310);
-        gCurTask->main = Task_80A13F4;
-    } else if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x23) {
+        *cs->linkPhasePtr = 29;
+        cs->charAnimState = *cs->linkPhasePtr;
+        cs->qChosenCharX = cs->qActiveCharX = Q(310);
+        gRunningTask->entryFn = CharSelectMp_TaskWaitLinkDoneDestroy;
+    } else if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
     } else {
-        gCurTask->main = Task_809FEB0;
+        gRunningTask->entryFn = CharSelectMp_TaskChoosePlayer;
     }
 }
 
-void Task_809FEB0(void)
+void CharSelectMp_TaskChoosePlayer(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    s32 var_r6;
-    s8 temp_r0_2;
-    u8 *temp_r1;
-    u8 temp_r0;
-    u8 temp_r1_2;
-    u8 var_r5;
-    void (*var_r0)(CharacterSelectMP *);
-    void *temp_r2;
-    s16 temp_r5 = gStageData.playerIndex;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    s32 slideDir;
+    s8 unusedS8;
+    u8 *phasePtr;
+    u8 phase;
+    u8 unusedByte;
+    u8 peerIndex;
+    void (*unusedCallback)(CharSelectLinkMenu *);
+    void *unusedPtr;
+    s16 localSlot = gStageData.playerIndex;
 
-    var_r6 = 0;
-    temp_r1 = cs->unk18;
-    temp_r0 = *temp_r1;
-    if (temp_r0 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    slideDir = 0;
+    phasePtr = cs->linkPhasePtr;
+    phase = *phasePtr;
+    if (phase == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
-    if (temp_r0 == 0x23) {
-        *temp_r1 = 0x1D;
-        cs->unk3 = *cs->unk18;
-        cs->listIndex[CS_CHARID_PARTNER] = cs->listIndex[CS_CHARID_PLAYER];
-        cs->qUnk4C = 0x13600;
-        cs->qUnk54 = 0x13600;
-        sub_80A19C0(cs);
-        sub_80A10B0(cs);
-        sub_80A1110(cs);
-        gCurTask->main = Task_80A13F4;
+    if (phase == 0x23) {
+        *phasePtr = 0x1D;
+        cs->charAnimState = *cs->linkPhasePtr;
+        cs->menuSlot[CHARSEL_SLOT_PARTNER] = cs->menuSlot[CHARSEL_SLOT_LEAD];
+        cs->qActiveCharX = 0x13600;
+        cs->qChosenCharX = 0x13600;
+        CharSelectMp_UpdateNameAffine(cs);
+        CharSelectMp_DrawHeader(cs);
+        CharSelectMp_DrawPlayerNameTag(cs);
+        gRunningTask->entryFn = CharSelectMp_TaskWaitLinkDoneDestroy;
         return;
     }
-    sub_80A19C0(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    if ((temp_r5 <= 1U) && (cs->listIndex[CS_CHARID_PLAYER] == (s8)*cs->unk30)) {
-        for (var_r5 = 0; var_r5 < 4; var_r5++) {
-            u8 *ptr = gUnknown_030010AC;
-            const ECharacters *order = gCharSelect_DisplayOrder;
-            if (temp_r5 != var_r5) {
-                if (ptr[var_r5] == order[*cs->unk30]) {
-                    sub_80A1A28(cs);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    if ((localSlot <= 1U) && (cs->menuSlot[CHARSEL_SLOT_LEAD] == (s8)*cs->linkCursorPtr)) {
+        for (peerIndex = 0; peerIndex < 4; peerIndex++) {
+            u8 *ptr = gLinkLobbyPeerCharacters;
+            const PlayableId *order = kCharSelectSlotCharacters;
+            if (localSlot != peerIndex) {
+                if (ptr[peerIndex] == order[*cs->linkCursorPtr]) {
+                    CharSelectMp_DrawTakenMarker(cs);
                 }
             }
         }
     }
-    if ((u32)*cs->unk18 > 0xBU) {
-        *cs->unk14 = 0;
-        cs->unk3 = *cs->unk18;
-        gCurTask->main = Task_80A021C;
+    if ((u32)*cs->linkPhasePtr > 0xBU) {
+        *cs->readyFlagPtr = 0;
+        cs->charAnimState = *cs->linkPhasePtr;
+        gRunningTask->entryFn = CharSelectMp_TaskWaitPeerChoice;
         return;
     }
-    if (cs->listIndex[CS_CHARID_PLAYER] != (s8)*cs->unk30) {
-        *cs->unk14 = 0;
-        if ((cs->listIndex[CS_CHARID_PLAYER] == 0) && ((s8)*cs->unk30 == 4)) {
-            var_r6 = 1;
+    if (cs->menuSlot[CHARSEL_SLOT_LEAD] != (s8)*cs->linkCursorPtr) {
+        *cs->readyFlagPtr = 0;
+        if ((cs->menuSlot[CHARSEL_SLOT_LEAD] == 0) && ((s8)*cs->linkCursorPtr == 4)) {
+            slideDir = 1;
         } else {
-            if ((cs->listIndex[CS_CHARID_PLAYER] == 4) && ((s8)*cs->unk30 == 0)) {
-                var_r6 = 2;
-            } else if (cs->listIndex[CS_CHARID_PLAYER] > *cs->unk30) {
-                var_r6 = 1;
-            } else if (cs->listIndex[CS_CHARID_PLAYER] < *cs->unk30) {
-                var_r6 = 2;
+            if ((cs->menuSlot[CHARSEL_SLOT_LEAD] == 4) && ((s8)*cs->linkCursorPtr == 0)) {
+                slideDir = 2;
+            } else if (cs->menuSlot[CHARSEL_SLOT_LEAD] > *cs->linkCursorPtr) {
+                slideDir = 1;
+            } else if (cs->menuSlot[CHARSEL_SLOT_LEAD] < *cs->linkCursorPtr) {
+                slideDir = 2;
             }
         }
     }
 
-    if (var_r6 != 0) {
-        sub_80A18B8(cs);
+    if (slideDir != 0) {
+        CharSelectMp_LowerPlayerNameTag(cs);
     } else {
-        sub_80A18E0(cs);
-        sub_80A1030(cs);
+        CharSelectMp_StepArrowPulse(cs);
+        CharSelectMp_DrawArrows(cs);
     }
-    switch (var_r6) { /* irregular */
+    switch (slideDir) { /* irregular */
         case 1:
-            if (sub_80A14E4(cs) == 1) {
-                cs->qUnk4C = -0x3C00;
-                cs->listIndex[CS_CHARID_PLAYER] = *cs->unk30;
-                sub_80A0DC8(cs);
-                gCurTask->main = Task_80A0080;
+            if (CharSelectMp_SlideOutRight(cs) == 1) {
+                cs->qActiveCharX = -0x3C00;
+                cs->menuSlot[CHARSEL_SLOT_LEAD] = *cs->linkCursorPtr;
+                CharSelectMp_ShowCursorName(cs);
+                gRunningTask->entryFn = CharSelectMp_TaskSlideInFromLeft;
                 return;
             }
             break;
         case 2:
-            if (sub_80A1540(cs) == 1) {
-                cs->qUnk4C = 0x12C00;
-                cs->listIndex[CS_CHARID_PLAYER] = *cs->unk30;
-                sub_80A0DC8(cs);
-                gCurTask->main = Task_80A010C;
+            if (CharSelectMp_SlideOutLeft(cs) == 1) {
+                cs->qActiveCharX = 0x12C00;
+                cs->menuSlot[CHARSEL_SLOT_LEAD] = *cs->linkCursorPtr;
+                CharSelectMp_ShowCursorName(cs);
+                gRunningTask->entryFn = CharSelectMp_TaskSlideInFromRight;
                 return;
             }
             break;
     }
 }
 
-void Task_80A0080(void)
+void CharSelectMp_TaskSlideInFromLeft(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
 
-    sub_80A19C0(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
 
-    if ((sub_80A15E8(cs) == 1) && (sub_80A1888(cs) == 1)) {
-        *cs->unk14 = 1;
-        gCurTask->main = Task_809FEB0;
+    if ((CharSelectMp_SlideInFromLeft(cs) == 1) && (CharSelectMp_RaisePlayerNameTag(cs) == 1)) {
+        *cs->readyFlagPtr = 1;
+        gRunningTask->entryFn = CharSelectMp_TaskChoosePlayer;
     } else {
-        if (*cs->unk18 == 0x23) {
-            *cs->unk18 = 0x1D;
-            cs->unk3 = *cs->unk18;
-            cs->qUnk54 = cs->qUnk4C = Q(0x136);
-            gCurTask->main = Task_80A13F4;
+        if (*cs->linkPhasePtr == 0x23) {
+            *cs->linkPhasePtr = 0x1D;
+            cs->charAnimState = *cs->linkPhasePtr;
+            cs->qChosenCharX = cs->qActiveCharX = Q(0x136);
+            gRunningTask->entryFn = CharSelectMp_TaskWaitLinkDoneDestroy;
         }
     }
 }
 
-void Task_80A010C(void)
+void CharSelectMp_TaskSlideInFromRight(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
 
-    sub_80A19C0(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
 
-    if ((sub_80A1598(cs) == 1) && (sub_80A1888(cs) == 1)) {
-        *cs->unk14 = 1;
-        gCurTask->main = Task_809FEB0;
-    } else if (*cs->unk18 == 0x23) {
-        *cs->unk18 = 0x1D;
-        cs->unk3 = *cs->unk18;
-        cs->qUnk4C = Q(0x136);
-        cs->qUnk54 = Q(0x136);
-        gCurTask->main = Task_80A13F4;
+    if ((CharSelectMp_SlideInFromRight(cs) == 1) && (CharSelectMp_RaisePlayerNameTag(cs) == 1)) {
+        *cs->readyFlagPtr = 1;
+        gRunningTask->entryFn = CharSelectMp_TaskChoosePlayer;
+    } else if (*cs->linkPhasePtr == 0x23) {
+        *cs->linkPhasePtr = 0x1D;
+        cs->charAnimState = *cs->linkPhasePtr;
+        cs->qActiveCharX = Q(0x136);
+        cs->qChosenCharX = Q(0x136);
+        gRunningTask->entryFn = CharSelectMp_TaskWaitLinkDoneDestroy;
     }
 }
 
-void sub_80A0198(void)
+void CharSelectMp_TaskSlideOutRestart(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    u8 r5 = 0;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    u8 doneCount = 0;
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
 
-    sub_80A19C0(cs);
-    sub_80A1A04(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_ApplyScrollTwoBgs(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
 
-    if (sub_80A1694(cs) == 1) {
-        r5 += 1;
+    if (CharSelectMp_SlideBothOffRight(cs) == 1) {
+        doneCount += 1;
     }
 
-    if (sub_80A1740(cs, 0x78) == 1) {
-        r5 += 1;
+    if (CharSelectMp_SlideChosenTo(cs, 0x78) == 1) {
+        doneCount += 1;
     }
 
-    if (r5 == 2) {
-        cs->unk3 = 0x1D;
-        cs->qUnk54 = Q(0x136);
-        gCurTask->main = Task_80A1430;
+    if (doneCount == 2) {
+        cs->charAnimState = 0x1D;
+        cs->qChosenCharX = Q(0x136);
+        gRunningTask->entryFn = CharSelectMp_TaskRestartPick;
     }
 }
 
-void Task_80A021C(void)
+void CharSelectMp_TaskWaitPeerChoice(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    if (*cs->unk18 == 34) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 34) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
-    } else if (*cs->unk18 == 13) {
-        Sprite *s = &cs->sprB4;
-        s->anim = gTileInfo_CharSelect3_TeamDescriptions[(cs->language * 8) + 1].anim;
-        s->variant = gTileInfo_CharSelect3_TeamDescriptions[(cs->language * 8) + 1].variant;
-        UpdateSpriteAnimation(s);
-        cs->qUnk6C = 0x12C00;
-        cs->qUnk4C = 0x12C00;
-        cs->listIndex[1] = cs->listIndex[0];
-        cs->listIndex[0] = (u8)*cs->unk30;
-        cs->qUnk74 = 0xC900;
-        sub_80A0EA8(cs);
-        cs->qUnk54 = 0x7800;
-        cs->qUnk58 = 0x5000;
-        CreateSomeTask_809BF3C(&cs->listIndex[1], &cs->unk3, &cs->qUnk54, &cs->qUnk58, cs->tilesCharacters[1]);
-        cs->unk3 = *cs->unk18;
-        sub_80A19C0(cs);
-        sub_80A1A04(cs);
-        sub_80A10B0(cs);
-        gCurTask->main = Task_80A0344;
+    } else if (*cs->linkPhasePtr == 13) {
+        SpriteInstance *s = &cs->sprDescription;
+        s->animId = kCharSelectBlurbTiles[(cs->language * 8) + 1].animId;
+        s->variant = kCharSelectBlurbTiles[(cs->language * 8) + 1].variant;
+        SpriteAnim_Step(s);
+        cs->qNameBgX = 0x12C00;
+        cs->qActiveCharX = 0x12C00;
+        cs->menuSlot[1] = cs->menuSlot[0];
+        cs->menuSlot[0] = (u8)*cs->linkCursorPtr;
+        cs->qNameTextBgX = 0xC900;
+        CharSelectMp_RebuildNameBackgrounds(cs);
+        cs->qChosenCharX = 0x7800;
+        cs->qChosenCharY = 0x5000;
+        CharPortrait_Create(&cs->menuSlot[1], &cs->charAnimState, &cs->qChosenCharX, &cs->qChosenCharY, cs->portraitTiles[1]);
+        cs->charAnimState = *cs->linkPhasePtr;
+        CharSelectMp_UpdateNameAffine(cs);
+        CharSelectMp_ApplyScrollTwoBgs(cs);
+        CharSelectMp_DrawHeader(cs);
+        gRunningTask->entryFn = CharSelectMp_TaskSlideToPartnerPick;
         return;
-    } else if (*cs->unk18 == 2) {
-        sub_80A19C0(cs);
-        sub_80A1A04(cs);
-        sub_80A10B0(cs);
-        sub_80A1110(cs);
-        *cs->unk14 = 1;
-        *cs->unk18 = 1;
-        cs->unk3 = *cs->unk18;
-        gCurTask->main = Task_809FEB0;
+    } else if (*cs->linkPhasePtr == 2) {
+        CharSelectMp_UpdateNameAffine(cs);
+        CharSelectMp_ApplyScrollTwoBgs(cs);
+        CharSelectMp_DrawHeader(cs);
+        CharSelectMp_DrawPlayerNameTag(cs);
+        *cs->readyFlagPtr = 1;
+        *cs->linkPhasePtr = 1;
+        cs->charAnimState = *cs->linkPhasePtr;
+        gRunningTask->entryFn = CharSelectMp_TaskChoosePlayer;
         return;
     } else {
-        sub_80A19C0(cs);
-        sub_80A1A04(cs);
-        sub_80A10B0(cs);
-        sub_80A1110(cs);
+        CharSelectMp_UpdateNameAffine(cs);
+        CharSelectMp_ApplyScrollTwoBgs(cs);
+        CharSelectMp_DrawHeader(cs);
+        CharSelectMp_DrawPlayerNameTag(cs);
         return;
     }
 }
 
-void Task_80A0344(void)
+void CharSelectMp_TaskSlideToPartnerPick(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    u8 var_r5;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    u8 doneCount;
 
-    var_r5 = 0;
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    doneCount = 0;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
-    sub_80A19C0(cs);
-    sub_80A1A04(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
-    if (sub_80A1798(cs) == 1) {
-        var_r5 = 1;
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_ApplyScrollTwoBgs(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
+    if (CharSelectMp_SlideTextBgsIn(cs) == 1) {
+        doneCount = 1;
     }
-    if (sub_80A17FC(cs) == 1) {
-        var_r5 += 1;
+    if (CharSelectMp_SlideNameBgToTeam(cs) == 1) {
+        doneCount += 1;
     }
-    if (sub_80A1668(cs) == 1) {
-        var_r5 += 1;
+    if (CharSelectMp_SlideChosenToTeam(cs) == 1) {
+        doneCount += 1;
     }
-    if (sub_80A163C(cs) == 1) {
-        var_r5 += 1;
+    if (CharSelectMp_SlideActiveToTeam(cs) == 1) {
+        doneCount += 1;
     }
-    cs->qNameTagPos[0].x = cs->qUnk54;
-    cs->qNameTagPos[1].x = cs->qUnk4C;
-    if ((var_r5 == 4) && (sub_80A1908(cs) == 1)) {
-        *cs->unk18 = 0xE;
-        cs->unk3 = *cs->unk18;
-        gCurTask->main = Task_80A03F8;
+    cs->qTagPos[0].x = cs->qChosenCharX;
+    cs->qTagPos[1].x = cs->qActiveCharX;
+    if ((doneCount == 4) && (CharSelectMp_RaisePartnerNameTag(cs) == 1)) {
+        *cs->linkPhasePtr = 0xE;
+        cs->charAnimState = *cs->linkPhasePtr;
+        gRunningTask->entryFn = CharSelectMp_TaskSettlePartnerPick;
     }
 }
 
-void Task_80A03F8(void)
+void CharSelectMp_TaskSettlePartnerPick(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    u8 var_r5 = 0;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    u8 doneCount = 0;
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
 
-    sub_80A19C0(cs);
-    sub_80A1A04(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_ApplyScrollTwoBgs(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
 
-    if (cs->unk3 == *cs->unk18) {
-        if (sub_80A1798(cs) == 1) {
-            var_r5 += 1;
+    if (cs->charAnimState == *cs->linkPhasePtr) {
+        if (CharSelectMp_SlideTextBgsIn(cs) == 1) {
+            doneCount += 1;
         }
-        if (sub_80A17FC(cs) == 1) {
-            var_r5 += 1;
+        if (CharSelectMp_SlideNameBgToTeam(cs) == 1) {
+            doneCount += 1;
         }
-        if (sub_80A1668(cs) == 1) {
-            var_r5 += 1;
+        if (CharSelectMp_SlideChosenToTeam(cs) == 1) {
+            doneCount += 1;
         }
-        if (sub_80A163C(cs) == 1) {
-            var_r5 += 1;
+        if (CharSelectMp_SlideActiveToTeam(cs) == 1) {
+            doneCount += 1;
         }
-        if (sub_80A1908(cs) == 1) {
-            var_r5 += 1;
+        if (CharSelectMp_RaisePartnerNameTag(cs) == 1) {
+            doneCount += 1;
         }
 
-        if (var_r5 == 5) {
-            cs->unk3 = *cs->unk18;
-            *cs->unk14 = 1;
-            cs->qUnk74 = Q(0x105);
-            cs->qUnk7C = Q(0x78);
-            cs->qUnk6C = Q(0xB4);
-            cs->qUnk54 = Q(0x3C);
-            cs->qUnk4C = Q(0xB4);
-            cs->qNameTagPos[1].y = Q(0x91);
-            gCurTask->main = Task_80A0644;
+        if (doneCount == 5) {
+            cs->charAnimState = *cs->linkPhasePtr;
+            *cs->readyFlagPtr = 1;
+            cs->qNameTextBgX = Q(0x105);
+            cs->qBackdropScrollX = Q(0x78);
+            cs->qNameBgX = Q(0xB4);
+            cs->qChosenCharX = Q(0x3C);
+            cs->qActiveCharX = Q(0xB4);
+            cs->qTagPos[1].y = Q(0x91);
+            gRunningTask->entryFn = CharSelectMp_TaskSlidePartnerIn;
         }
     }
 }
 
-void Task_80A04D8(void)
+void CharSelectMp_TaskChoosePartner(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    u8 *temp_r1;
-    u8 temp_r0;
-    u8 var_r5;
-    s16 var_r7 = gStageData.playerIndex;
-    u8 var_r8 = 0;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    u8 *phasePtr;
+    u8 phase;
+    u8 peerIndex;
+    s16 localSlot = gStageData.playerIndex;
+    u8 doneCount = 0;
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
-    sub_80A19C0(cs);
-    sub_80A1A04(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
-    if ((u32)(u16)var_r7 <= 1U) {
-        var_r7 += 2;
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_ApplyScrollTwoBgs(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
+    if ((u32)(u16)localSlot <= 1U) {
+        localSlot += 2;
     }
-    if (*cs->unk18 == 0x15) {
-        *cs->unk14 = 0;
+    if (*cs->linkPhasePtr == 0x15) {
+        *cs->readyFlagPtr = 0;
         return;
     }
-    for (var_r5 = 0; var_r5 < 4; var_r5++) {
-        u8 *ptr = gUnknown_030010AC;
-        const ECharacters *order = gCharSelect_DisplayOrder;
-        if (var_r7 != var_r5) {
-            if (ptr[var_r5] == order[*cs->unk30]) {
-                sub_80A1A28(cs);
+    for (peerIndex = 0; peerIndex < 4; peerIndex++) {
+        u8 *ptr = gLinkLobbyPeerCharacters;
+        const PlayableId *order = kCharSelectSlotCharacters;
+        if (localSlot != peerIndex) {
+            if (ptr[peerIndex] == order[*cs->linkCursorPtr]) {
+                CharSelectMp_DrawTakenMarker(cs);
             }
         }
     }
 
-    temp_r1 = cs->unk18;
-    temp_r0 = *temp_r1;
-    if (temp_r0 == 0x14) {
-        cs->listIndex[0] = (u8)*cs->unk30;
-        cs->unk3 = *temp_r1;
-        gCurTask->main = Task_80A06E8;
+    phasePtr = cs->linkPhasePtr;
+    phase = *phasePtr;
+    if (phase == 0x14) {
+        cs->menuSlot[0] = (u8)*cs->linkCursorPtr;
+        cs->charAnimState = *phasePtr;
+        gRunningTask->entryFn = CharSelectMp_TaskConfirmPartner;
         return;
     }
-    if (temp_r0 == 0x13) {
-        *cs->unk14 = 1;
+    if (phase == 0x13) {
+        *cs->readyFlagPtr = 1;
     }
-    if (cs->listIndex[0] != (s8)(u8)*cs->unk30) {
-        *cs->unk14 = 0;
-        if (sub_80A1694(cs) == 1) {
-            var_r8 += 1;
+    if (cs->menuSlot[0] != (s8)(u8)*cs->linkCursorPtr) {
+        *cs->readyFlagPtr = 0;
+        if (CharSelectMp_SlideBothOffRight(cs) == 1) {
+            doneCount += 1;
         }
-        if (sub_80A1938(cs) == 1) {
-            var_r8 += 1;
+        if (CharSelectMp_LowerPartnerNameTag(cs) == 1) {
+            doneCount += 1;
         }
-        if (var_r8 == 2) {
-            cs->qUnk4C = 0x12C00;
-            cs->listIndex[0] = (u8)*cs->unk30;
-            sub_80A0DC8(cs);
-            gCurTask->main = Task_80A0644;
+        if (doneCount == 2) {
+            cs->qActiveCharX = 0x12C00;
+            cs->menuSlot[0] = (u8)*cs->linkCursorPtr;
+            CharSelectMp_ShowCursorName(cs);
+            gRunningTask->entryFn = CharSelectMp_TaskSlidePartnerIn;
         }
-    } else if ((u32)*cs->unk18 <= 0x13U) {
-        sub_80A18E0(cs);
-        sub_80A1030(cs);
+    } else if ((u32)*cs->linkPhasePtr <= 0x13U) {
+        CharSelectMp_StepArrowPulse(cs);
+        CharSelectMp_DrawArrows(cs);
     }
 }
 
-void Task_80A0644(void)
+void CharSelectMp_TaskSlidePartnerIn(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    s32 temp_r1;
-    s32 temp_r1_2;
-    s32 var_r0;
-    u8 var_r5 = 0;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    s32 curY;
+    s32 newY;
+    s32 reachedY;
+    u8 doneCount = 0;
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
-    sub_80A19C0(cs);
-    sub_80A1A04(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_ApplyScrollTwoBgs(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
 
-    if (sub_80A16EC(cs) == 1) {
-        var_r5 += 1;
+    if (CharSelectMp_SlideBothToTeamX(cs) == 1) {
+        doneCount += 1;
     }
-    temp_r1 = cs->qNameTagPos[1].y;
+    curY = cs->qTagPos[1].y;
 
     // TODO: Expand the if-cond
-    if ((temp_r1 <= 0x9100) || (temp_r1_2 = temp_r1 - Q(6), cs->qNameTagPos[1].y = temp_r1_2, (temp_r1_2 < 0x9100))) {
-        cs->qNameTagPos[1].y = 0x9100;
-        var_r0 = 1;
+    if ((curY <= 0x9100) || (newY = curY - Q(6), cs->qTagPos[1].y = newY, (newY < 0x9100))) {
+        cs->qTagPos[1].y = 0x9100;
+        reachedY = 1;
     } else {
-        var_r0 = 0;
+        reachedY = 0;
     }
-    if (var_r0 == 1) {
-        var_r5 += 1;
+    if (reachedY == 1) {
+        doneCount += 1;
     }
-    if (var_r5 == 2) {
-        *cs->unk14 = 1;
-        gCurTask->main = Task_80A04D8;
+    if (doneCount == 2) {
+        *cs->readyFlagPtr = 1;
+        gRunningTask->entryFn = CharSelectMp_TaskChoosePartner;
     }
 }
 
-void Task_80A06E8(void)
+void CharSelectMp_TaskConfirmPartner(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     } else {
-        gBgSprites_Unknown1[2] = 0;
-        gBgSprites_Unknown2[2][0] = 0;
-        gBgSprites_Unknown2[2][1] = 0;
-        gBgSprites_Unknown2[2][2] = 0xFF;
-        gBgSprites_Unknown2[2][3] = 0x40;
-        cs->qUnk6C = +Q(142);
-        cs->qUnk70 = +Q(22);
+        gBgFillTiles[2] = 0;
+        gBgFillRects[2][0] = 0;
+        gBgFillRects[2][1] = 0;
+        gBgFillRects[2][2] = 0xFF;
+        gBgFillRects[2][3] = 0x40;
+        cs->qNameBgX = +Q(142);
+        cs->qNameBgY = +Q(22);
 
-        gBgScrollRegs[2][0] = 142;
-        gBgScrollRegs[2][1] = -22;
-        gDispCnt = DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
-        gBgCntRegs[2] = BGCNT_CHARBASE(2) | BGCNT_SCREENBASE(27) | BGCNT_AFF128x128 | BGCNT_16COLOR | BGCNT_PRIORITY(1);
+        gBgScrollShadow[2][0] = 142;
+        gBgScrollShadow[2][1] = -22;
+        gDisplayControl = DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
+        gBgControlRegs[2] = BGCNT_CHARBASE(2) | BGCNT_SCREENBASE(27) | BGCNT_AFF128x128 | BGCNT_16COLOR | BGCNT_PRIORITY(1);
         {
-            Background *bg2 = &cs->bg274;
-            u8 order = gCharSelect_DisplayOrder[cs->listIndex[CS_CHARID_PLAYER]];
-            bg2->graphics.dest = BG_CHAR_ADDR(2);
-            bg2->graphics.anim = 0;
-            bg2->layoutVram = BG_SCREEN_ADDR(27);
-            bg2->unk18 = 0;
-            bg2->unk1A = 0;
-            bg2->tilemapId = gCharSelect3_Tilemaps[CSTMI_TXTMAP_NAMES + order];
-            bg2->unk1E = 0;
-            bg2->unk20 = 0;
-            bg2->unk22 = 0;
-            bg2->unk24 = 0;
-            bg2->targetTilesX = 0x10;
-            bg2->targetTilesY = 0x10;
+            BgLayerState *bg2 = &cs->bgNameAffine;
+            u8 order = kCharSelectSlotCharacters[cs->menuSlot[CHARSEL_SLOT_LEAD]];
+            bg2->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+            bg2->tileGfx.animId = 0;
+            bg2->vramMap = BG_SCREEN_ADDR(27);
+            bg2->reserved18 = 0;
+            bg2->reserved1A = 0;
+            bg2->mapAssetId = kCharSelectTilemapIds[CHARSEL_TILEMAP_STATIC_NAMES + order];
+            bg2->srcTileX = 0;
+            bg2->srcTileY = 0;
+            bg2->destTileX = 0;
+            bg2->destTileY = 0;
+            bg2->viewTilesX = 0x10;
+            bg2->viewTilesY = 0x10;
             bg2->paletteOffset = 0;
-            bg2->flags = BACKGROUND_FLAGS_BG_ID(2);
-            DrawBackground(bg2);
+            bg2->flags = BGLAYER_FLAGS_SLOT(2);
+            BgLayer_RenderTilemap(bg2);
         }
-        sub_80A10B0(cs);
-        sub_80A1110(cs);
-        sub_80A11B8(cs);
-        gCurTask->main = Task_80A07E0;
+        CharSelectMp_DrawHeader(cs);
+        CharSelectMp_DrawPlayerNameTag(cs);
+        CharSelectMp_DrawPartnerNameTag(cs);
+        gRunningTask->entryFn = CharSelectMp_TaskSlideToTeam;
         return;
     }
 }
 
-void Task_80A07E0(void)
+void CharSelectMp_TaskSlideToTeam(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    u8 var_r5 = 0;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    u8 doneCount = 0;
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
 
-    sub_80A137C(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
+    CharSelectMp_ApplyScrollThreeBgs(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
 
-    if (sub_80A1740(cs, 90) == 1) {
-        var_r5 += 1;
+    if (CharSelectMp_SlideChosenTo(cs, 90) == 1) {
+        doneCount += 1;
     }
-    if (sub_80A1768(cs) == 1) {
-        var_r5 += 1;
+    if (CharSelectMp_SlideActiveToPair(cs) == 1) {
+        doneCount += 1;
     }
-    if (sub_80A185C(cs) == 1) {
-        var_r5 += 1;
+    if (CharSelectMp_SlideTextBgLeft(cs) == 1) {
+        doneCount += 1;
     }
-    if (sub_80A182C(cs) == 1) {
-        var_r5 += 1;
+    if (CharSelectMp_SlideNameBgRight(cs) == 1) {
+        doneCount += 1;
     }
-    cs->qNameTagPos[0].x = cs->qUnk54;
-    cs->qNameTagPos[1].x = cs->qUnk4C + 5;
-    if (var_r5 == 4) {
-        gCurTask->main = Task_80A087C;
+    cs->qTagPos[0].x = cs->qChosenCharX;
+    cs->qTagPos[1].x = cs->qActiveCharX + 5;
+    if (doneCount == 4) {
+        gRunningTask->entryFn = CharSelectMp_TaskFadeToTeam;
     }
 }
 
-void Task_80A087C(void)
+void CharSelectMp_TaskFadeToTeam(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
 
-    sub_80A19C0(cs);
-    sub_80A1A04(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_ApplyScrollTwoBgs(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
 
-    if (cs->unk6 != 0) {
-        gDispCnt |= DISPCNT_WIN0_ON;
-        gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-        gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-        gWinRegs[4] |= 0x3F;
-        gWinRegs[5] |= 0x1F;
-        gBldRegs.bldCnt = 0x3FBF;
-        gBldRegs.bldY = 0;
-        cs->unk6 = 0;
-        cs->unk8 = 0;
+    if (cs->fadeSetupPending != 0) {
+        gDisplayControl |= DISPCNT_WIN0_ON;
+        gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+        gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+        gWindowRegs[4] |= 0x3F;
+        gWindowRegs[5] |= 0x1F;
+        gBlendRegs.ctrlBits = 0x3FBF;
+        gBlendRegs.fadeAmount = 0;
+        cs->fadeSetupPending = 0;
+        cs->qFadeBrightness = 0;
     }
 
-    if (gBldRegs.bldY < 0x10) {
-        gBldRegs.bldY = I(cs->unk8);
-        cs->unk8 += 0x100;
+    if (gBlendRegs.fadeAmount < 0x10) {
+        gBlendRegs.fadeAmount = I(cs->qFadeBrightness);
+        cs->qFadeBrightness += 0x100;
     } else {
-        gBldRegs.bldY = 0x10;
-        *cs->unk18 = 0x16;
-        cs->unk3 = *cs->unk18;
-        cs->unk6 = 1;
-        gCurTask->main = Task_80A094C;
+        gBlendRegs.fadeAmount = 0x10;
+        *cs->linkPhasePtr = 0x16;
+        cs->charAnimState = *cs->linkPhasePtr;
+        cs->fadeSetupPending = 1;
+        gRunningTask->entryFn = CharSelectMp_TaskShowTeam;
     }
 }
 
-void Task_80A094C(void)
+void CharSelectMp_TaskShowTeam(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
     } else {
-        gDispCnt = 0x1541;
-        gBgCntRegs[2] = BGCNT_CHARBASE(2) | BGCNT_SCREENBASE(27) | BGCNT_AFF128x128 | BGCNT_256COLOR | BGCNT_PRIORITY(1);
-        gBgScrollRegs[2][0] = 0;
-        gBgScrollRegs[2][1] = 0;
-        cs->qUnk6C = 0x7800;
-        cs->qUnk70 = 0x5500;
+        gDisplayControl = 0x1541;
+        gBgControlRegs[2] = BGCNT_CHARBASE(2) | BGCNT_SCREENBASE(27) | BGCNT_AFF128x128 | BGCNT_256COLOR | BGCNT_PRIORITY(1);
+        gBgScrollShadow[2][0] = 0;
+        gBgScrollShadow[2][1] = 0;
+        cs->qNameBgX = 0x7800;
+        cs->qNameBgY = 0x5500;
         {
-            Background *bg2 = &cs->bg274;
-            bg2->graphics.dest = BG_CHAR_ADDR(2);
-            bg2->graphics.anim = 0;
-            bg2->layoutVram = BG_SCREEN_ADDR(27);
-            bg2->unk18 = 0;
-            bg2->unk1A = 0;
-            bg2->tilemapId = gCharSelect3_Tilemaps[0xF];
-            bg2->unk1E = 0;
-            bg2->unk20 = 0;
-            bg2->unk22 = 0;
-            bg2->unk24 = 0;
-            bg2->targetTilesX = 0x10;
-            bg2->targetTilesY = 0x10;
+            BgLayerState *bg2 = &cs->bgNameAffine;
+            bg2->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+            bg2->tileGfx.animId = 0;
+            bg2->vramMap = BG_SCREEN_ADDR(27);
+            bg2->reserved18 = 0;
+            bg2->reserved1A = 0;
+            bg2->mapAssetId = kCharSelectTilemapIds[0xF];
+            bg2->srcTileX = 0;
+            bg2->srcTileY = 0;
+            bg2->destTileX = 0;
+            bg2->destTileY = 0;
+            bg2->viewTilesX = 0x10;
+            bg2->viewTilesY = 0x10;
             bg2->paletteOffset = 0;
             bg2->flags = 6;
-            DrawBackground(bg2);
+            BgLayer_RenderTilemap(bg2);
         }
 
-        sub_80A0A08(cs);
-        gCurTask->main = Task_80A0ADC;
+        CharSelectMp_ShowTeamDescription(cs);
+        gRunningTask->entryFn = CharSelectMp_TaskFadeInTeam;
     }
 }
 
-void sub_80A0A08(CharacterSelectMP *cs)
+void CharSelectMp_ShowTeamDescription(CharSelectLinkMenu *cs)
 {
-    Sprite *s;
-    Sprite *temp_r7;
-    s32 var_r4 = 0;
-    u8 temp_r4;
-    u8 temp_r5;
+    SpriteInstance *s;
+    SpriteInstance *descSprite;
+    s32 descIndex = 0;
+    u8 charPartner;
+    u8 charPlayer;
 
-    s = &cs->spr12C;
-    s->anim = gUnknown_080D8F00[0].anim;
-    s->variant = gUnknown_080D8F00[0].variant;
-    s->prevVariant = 0xFF;
-    s->x = (s16)((s32)cs->qNameTagPos[0].x >> 8);
-    s->y = I(cs->qNameTagPos[0].y);
-    s->oamFlags = 0x40;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    s = &cs->sprNameTagBack;
+    s->animId = kCharSelectCombinedBackdropTileInfo[0].animId;
+    s->variant = kCharSelectCombinedBackdropTileInfo[0].variant;
+    s->lastVariantId = 0xFF;
+    s->x = (s16)((s32)cs->qTagPos[0].x >> 8);
+    s->y = I(cs->qTagPos[0].y);
+    s->oamOrderBits = 0x40;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0;
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 
-    temp_r7 = &cs->sprB4;
-    temp_r4 = gCharSelect_DisplayOrder[cs->listIndex[1]];
-    temp_r5 = gCharSelect_DisplayOrder[cs->listIndex[0]];
-    if (((u32)temp_r4 > 4U) || ((u32)temp_r5 > 4U)) {
-        sub_802613C();
+    descSprite = &cs->sprDescription;
+    charPartner = kCharSelectSlotCharacters[cs->menuSlot[1]];
+    charPlayer = kCharSelectSlotCharacters[cs->menuSlot[0]];
+    if (((u32)charPartner > 4U) || ((u32)charPlayer > 4U)) {
+        LinkError_Show();
     }
-    if ((temp_r4 == 0) || (temp_r5 == 0)) {
-        if ((temp_r4 == 2) || (temp_r5 == 2)) {
-            var_r4 = 4;
-        } else if ((temp_r4 == 3) || (temp_r5 == 3)) {
-            var_r4 = 6;
-        } else if ((temp_r4 == 4) || (temp_r5 == 4)) {
-            var_r4 = 3;
+    if ((charPartner == 0) || (charPlayer == 0)) {
+        if ((charPartner == 2) || (charPlayer == 2)) {
+            descIndex = 4;
+        } else if ((charPartner == 3) || (charPlayer == 3)) {
+            descIndex = 6;
+        } else if ((charPartner == 4) || (charPlayer == 4)) {
+            descIndex = 3;
         } else {
             goto block_19;
         }
-    } else if (((temp_r4 == 4) && (temp_r5 == 1)) || ((temp_r4 == 1) && (temp_r5 == 4))) {
-        var_r4 = 5;
+    } else if (((charPartner == 4) && (charPlayer == 1)) || ((charPartner == 1) && (charPlayer == 4))) {
+        descIndex = 5;
     } else {
     block_19:
-        var_r4 = 2;
+        descIndex = 2;
     }
-    temp_r7->anim = gTileInfo_CharSelect3_TeamDescriptions[var_r4 + (cs->language * 8)].anim;
-    temp_r7->variant = gTileInfo_CharSelect3_TeamDescriptions[var_r4 + (cs->language * 8)].variant;
-    UpdateSpriteAnimation(temp_r7);
+    descSprite->animId = kCharSelectBlurbTiles[descIndex + (cs->language * 8)].animId;
+    descSprite->variant = kCharSelectBlurbTiles[descIndex + (cs->language * 8)].variant;
+    SpriteAnim_Step(descSprite);
 }
 
-void Task_80A0ADC(void)
+void CharSelectMp_TaskFadeInTeam(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
-    sub_80A19C0(cs);
-    sub_80A10B0(cs);
-    sub_80A124C(cs);
-    if (cs->unk6 != 0) {
-        gDispCnt |= 0x2000;
-        gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-        gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-        gWinRegs[4] |= 0x3F;
-        gWinRegs[5] |= 0x1F;
-        gBldRegs.bldCnt = 0x3FBF;
-        gBldRegs.bldY = 0x10;
-        cs->unk8 = 0x1000;
-        cs->unk6 = 0;
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawTeamNameTags(cs);
+    if (cs->fadeSetupPending != 0) {
+        gDisplayControl |= 0x2000;
+        gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+        gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+        gWindowRegs[4] |= 0x3F;
+        gWindowRegs[5] |= 0x1F;
+        gBlendRegs.ctrlBits = 0x3FBF;
+        gBlendRegs.fadeAmount = 0x10;
+        cs->qFadeBrightness = 0x1000;
+        cs->fadeSetupPending = 0;
     }
-    if (gBldRegs.bldY != 0) {
-        gBldRegs.bldY = (u16)((u16)cs->unk8 >> 8);
-        cs->unk8 -= Q(1);
+    if (gBlendRegs.fadeAmount != 0) {
+        gBlendRegs.fadeAmount = (u16)((u16)cs->qFadeBrightness >> 8);
+        cs->qFadeBrightness -= Q(1);
         return;
     }
-    cs->unk6 = 1;
-    gBldRegs.bldY = 0;
-    gCurTask->main = Task_80A0B9C;
+    cs->fadeSetupPending = 1;
+    gBlendRegs.fadeAmount = 0;
+    gRunningTask->entryFn = CharSelectMp_TaskAnnounceTeam;
 }
 
-void Task_80A0B9C(void)
+void CharSelectMp_TaskAnnounceTeam(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    u16 temp_r0;
-    u16 temp_r0_2;
-    u8 charPartner = gCharSelect_DisplayOrder[cs->listIndex[CS_CHARID_PARTNER]];
-    u8 charPlayer = gCharSelect_DisplayOrder[cs->listIndex[CS_CHARID_PLAYER]];
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    u16 unusedU16A;
+    u16 unusedU16B;
+    u8 charPartner = kCharSelectSlotCharacters[cs->menuSlot[CHARSEL_SLOT_PARTNER]];
+    u8 charPlayer = kCharSelectSlotCharacters[cs->menuSlot[CHARSEL_SLOT_LEAD]];
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
-    sub_80A19C0(cs);
-    sub_80A10B0(cs);
-    sub_80A124C(cs);
-    if (cs->unk4 == 0) {
-        m4aSongNumStart(gAnnouncerSelect1st[gCharacterSelectOrderLUT[charPartner]]);
-    } else if (cs->unk4 == 60) {
-        m4aSongNumStart(VOICE__ANNOUNCER__AND);
-    } else if (cs->unk4 == 90) {
-        m4aSongNumStart(gAnnouncerSelect2nd[gCharacterSelectOrderLUT[charPlayer]]);
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawTeamNameTags(cs);
+    if (cs->announceTimer == 0) {
+        m4aSongNumStart(kCharSelectAnnounceFirst[kCreditsCharacterSlotOrder[charPartner]]);
+    } else if (cs->announceTimer == 60) {
+        m4aSongNumStart(SFX_VOICE_ANNOUNCER_AND);
+    } else if (cs->announceTimer == 90) {
+        m4aSongNumStart(kCharSelectAnnounceSecond[kCreditsCharacterSlotOrder[charPlayer]]);
     }
 
-    if (++cs->unk4 >= 120) {
-        gCurTask->main = Task_80A0C5C;
+    if (++cs->announceTimer >= 120) {
+        gRunningTask->entryFn = CharSelectMp_TaskFadeOutTeam;
     }
 }
 
-void Task_80A0C5C(void)
+void CharSelectMp_TaskFadeOutTeam(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
-    sub_80A19C0(cs);
-    sub_80A10B0(cs);
-    sub_80A124C(cs);
-    if (cs->unk6 != 0) {
-        gDispCnt |= 0x2000;
-        gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-        gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-        gWinRegs[4] |= 0x3F;
-        gWinRegs[5] |= 0x1F;
-        gBldRegs.bldCnt = 0x3FFF;
-        cs->unk6 = 0;
-        cs->unk8 = 0;
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawTeamNameTags(cs);
+    if (cs->fadeSetupPending != 0) {
+        gDisplayControl |= 0x2000;
+        gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+        gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+        gWindowRegs[4] |= 0x3F;
+        gWindowRegs[5] |= 0x1F;
+        gBlendRegs.ctrlBits = 0x3FFF;
+        cs->fadeSetupPending = 0;
+        cs->qFadeBrightness = 0;
     }
-    if ((u32)gBldRegs.bldY <= 0xFU) {
-        gBldRegs.bldY = (u16)((u16)cs->unk8 >> 8);
-        cs->unk8 += 0x100;
+    if ((u32)gBlendRegs.fadeAmount <= 0xFU) {
+        gBlendRegs.fadeAmount = (u16)((u16)cs->qFadeBrightness >> 8);
+        cs->qFadeBrightness += 0x100;
         return;
     }
-    gBldRegs.bldY = 0x10;
-    cs->qUnk4C = 0x13600;
-    cs->qUnk54 = 0x13600;
-    cs->unk3 = 0x1D;
-    *cs->unk18 = 0x1D;
-    cs->unk4 = 0;
-    gCurTask->main = Task_80A13B4;
+    gBlendRegs.fadeAmount = 0x10;
+    cs->qActiveCharX = 0x13600;
+    cs->qChosenCharX = 0x13600;
+    cs->charAnimState = 0x1D;
+    *cs->linkPhasePtr = 0x1D;
+    cs->announceTimer = 0;
+    gRunningTask->entryFn = CharSelectMp_TaskWaitLinkDone;
 }
 
-void Task_80A0D20(void)
+void CharSelectMp_TaskFinish(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
     u8 i;
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
 
-    for (i = 0; i < NUM_MULTI_PLAYER_CHARS; i++) {
+    for (i = 0; i < MULTI_ROSTER_SIZE; i++) {
         // NOTE(Jace): This is so stupid, but I cannot match it otherwise...
-        Player *p = gPlayers;
+        PlayerActor *p = gPlayers;
         p += i;
-        p->charFlags.character = gUnknown_030010AC[i];
+        p->identityBits.character = gLinkLobbyPeerCharacters[i];
     }
 
-    TasksDestroyAll();
-    PAUSE_BACKGROUNDS_QUEUE();
-    gBgSpritesCount = 0;
-    PAUSE_GRAPHICS_QUEUE();
-    sub_809BFE8(0);
+    TASKS_DESTROY_EVERY();
+    BG_UPDATE_QUEUE_STALL();
+    gBgSpriteListCount = 0;
+    VRAM_COPY_QUEUE_STALL();
+    VsMatchup_Create(0);
 }
 
-void sub_80A0DC8(CharacterSelectMP *cs)
+void CharSelectMp_ShowCursorName(CharSelectLinkMenu *cs)
 {
-    Background *bg2 = &cs->bg274;
-    u8 temp_r6 = gCharSelect_DisplayOrder[cs->listIndex[0]];
-    s32 var_r5 = 0;
+    BgLayerState *bg2 = &cs->bgNameAffine;
+    u8 character = kCharSelectSlotCharacters[cs->menuSlot[0]];
+    s32 paletteSlot = 0;
 
-    bg2->graphics.dest = BG_CHAR_ADDR(2);
-    bg2->graphics.anim = 0;
-    bg2->layoutVram = BG_SCREEN_ADDR(27);
-    bg2->unk18 = 0;
-    bg2->unk1A = 0;
-    bg2->tilemapId = gCharSelect3_Tilemaps[temp_r6 + 5];
-    bg2->unk1E = 0;
-    bg2->unk20 = 0;
-    bg2->unk22 = 0;
-    bg2->unk24 = 0;
-    bg2->targetTilesX = 0x10;
-    bg2->targetTilesY = 0x10;
+    bg2->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+    bg2->tileGfx.animId = 0;
+    bg2->vramMap = BG_SCREEN_ADDR(27);
+    bg2->reserved18 = 0;
+    bg2->reserved1A = 0;
+    bg2->mapAssetId = kCharSelectTilemapIds[character + 5];
+    bg2->srcTileX = 0;
+    bg2->srcTileY = 0;
+    bg2->destTileX = 0;
+    bg2->destTileY = 0;
+    bg2->viewTilesX = 0x10;
+    bg2->viewTilesY = 0x10;
     bg2->paletteOffset = 0;
     bg2->flags = 6;
-    DrawBackground(bg2);
-    cs->qUnk50 = 0x5000;
-    if ((u32)*cs->unk18 <= 0xBU) {
-        var_r5 = 6;
+    BgLayer_RenderTilemap(bg2);
+    cs->qActiveCharY = 0x5000;
+    if ((u32)*cs->linkPhasePtr <= 0xBU) {
+        paletteSlot = 6;
     } else {
-        var_r5 = 7;
+        paletteSlot = 7;
     }
-    if (gFlags & FLAGS_20000) {
-        CopyObjPaletteMasked(gUnknown_08E2EE50[temp_r6], var_r5 * PALETTE_LEN_4BPP, PALETTE_LEN_4BPP);
+    if (gCoreFlags & FLAGS_PALETTE_FILTER_OBJ) {
+        PaletteFilter_UploadObjThroughMap(kCharSelectCharacterPalettes[character], paletteSlot * PAL_BANK_COLORS, PAL_BANK_COLORS);
     } else {
-        DmaCopy16(3, &gUnknown_08E2EE50[temp_r6], &gObjPalette[var_r5 * PALETTE_LEN_4BPP], PALETTE_LEN_4BPP * sizeof(ColorRaw));
-        gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+        DmaCopy16(3, &kCharSelectCharacterPalettes[character], &gObjPaletteShadow[paletteSlot * PAL_BANK_COLORS], PAL_BANK_COLORS * sizeof(ColorBits));
+        gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
     }
-    gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+    gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
 }
 
-void sub_80A0EA8(CharacterSelectMP *cs)
+void CharSelectMp_RebuildNameBackgrounds(CharSelectLinkMenu *cs)
 {
-    u8 temp_r1;
+    u8 character;
 
-    temp_r1 = gCharSelect_DisplayOrder[cs->listIndex[0]];
-    if (0x20000 & gFlags) {
-        CopyObjPaletteMasked(gUnknown_08E2EE50[temp_r1], 0x70U, 16);
+    character = kCharSelectSlotCharacters[cs->menuSlot[0]];
+    if (0x20000 & gCoreFlags) {
+        PaletteFilter_UploadObjThroughMap(kCharSelectCharacterPalettes[character], 0x70U, 16);
     } else {
-        DmaCopy16(3, gUnknown_08E2EE50[temp_r1], &gObjPalette[0x70], 16 * sizeof(ColorRaw));
-        gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+        DmaCopy16(3, kCharSelectCharacterPalettes[character], &gObjPaletteShadow[0x70], 16 * sizeof(ColorBits));
+        gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
     }
-    gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
-    gDispCnt = DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_1;
-    gBgSprites_Unknown1[1] = 0;
-    gBgSprites_Unknown2[1][0] = 0;
-    gBgSprites_Unknown2[1][1] = 0;
-    gBgSprites_Unknown2[1][2] = 0xFF;
-    gBgSprites_Unknown2[1][3] = 0x40;
-    gBgCntRegs[1] = BGCNT_SCREENBASE(3) | BGCNT_CHARBASE(3) | BGCNT_16COLOR | BGCNT_TXT256x256 | BGCNT_PRIORITY(2);
-    gBgScrollRegs[1][0] = 0;
-    gBgScrollRegs[1][1] = 0;
+    gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
+    gDisplayControl = DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_BG2_ON | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_1;
+    gBgFillTiles[1] = 0;
+    gBgFillRects[1][0] = 0;
+    gBgFillRects[1][1] = 0;
+    gBgFillRects[1][2] = 0xFF;
+    gBgFillRects[1][3] = 0x40;
+    gBgControlRegs[1] = BGCNT_SCREENBASE(3) | BGCNT_CHARBASE(3) | BGCNT_16COLOR | BGCNT_TXT256x256 | BGCNT_PRIORITY(2);
+    gBgScrollShadow[1][0] = 0;
+    gBgScrollShadow[1][1] = 0;
 
     {
-        Background *bg1 = &cs->bg234;
-        u8 index = gCharSelect_DisplayOrder[cs->listIndex[CS_CHARID_PARTNER]];
-        bg1->graphics.dest = BG_CHAR_ADDR(3);
-        bg1->graphics.anim = 0;
-        bg1->layoutVram = BG_SCREEN_ADDR(3);
-        bg1->unk18 = 0;
-        bg1->unk1A = 0;
-        bg1->tilemapId = gCharSelect3_Tilemaps[CSTMI_TXTMAP_NAMES + index];
-        bg1->unk1E = 0;
-        bg1->unk20 = 0;
-        bg1->unk22 = 0;
-        bg1->unk24 = 0;
-        bg1->targetTilesX = 0x10;
-        bg1->targetTilesY = 0x10;
+        BgLayerState *bg1 = &cs->bgNameText;
+        u8 index = kCharSelectSlotCharacters[cs->menuSlot[CHARSEL_SLOT_PARTNER]];
+        bg1->tileGfx.dstAddr = BG_CHAR_ADDR(3);
+        bg1->tileGfx.animId = 0;
+        bg1->vramMap = BG_SCREEN_ADDR(3);
+        bg1->reserved18 = 0;
+        bg1->reserved1A = 0;
+        bg1->mapAssetId = kCharSelectTilemapIds[CHARSEL_TILEMAP_STATIC_NAMES + index];
+        bg1->srcTileX = 0;
+        bg1->srcTileY = 0;
+        bg1->destTileX = 0;
+        bg1->destTileY = 0;
+        bg1->viewTilesX = 0x10;
+        bg1->viewTilesY = 0x10;
         bg1->paletteOffset = 0;
         bg1->flags = 1;
-        DrawBackground(bg1);
+        BgLayer_RenderTilemap(bg1);
     }
-    gBgCntRegs[2] = 0x1B89;
-    gBgScrollRegs[2][0] = 0;
-    gBgScrollRegs[2][1] = 0;
+    gBgControlRegs[2] = 0x1B89;
+    gBgScrollShadow[2][0] = 0;
+    gBgScrollShadow[2][1] = 0;
     {
-        Background *bg2 = &cs->bg274;
-        u8 index = gCharSelect_DisplayOrder[cs->listIndex[CS_CHARID_PLAYER]];
-        bg2->graphics.dest = BG_CHAR_ADDR(2);
-        bg2->graphics.anim = 0;
-        bg2->layoutVram = BG_SCREEN_ADDR(27);
-        bg2->unk18 = 0;
-        bg2->unk1A = 0;
-        bg2->tilemapId = gCharSelect3_Tilemaps[5 + index];
-        bg2->unk1E = 0;
-        bg2->unk20 = 0;
-        bg2->unk22 = 0;
-        bg2->unk24 = 0;
-        bg2->targetTilesX = 0x10;
-        bg2->targetTilesY = 0x10;
+        BgLayerState *bg2 = &cs->bgNameAffine;
+        u8 index = kCharSelectSlotCharacters[cs->menuSlot[CHARSEL_SLOT_LEAD]];
+        bg2->tileGfx.dstAddr = BG_CHAR_ADDR(2);
+        bg2->tileGfx.animId = 0;
+        bg2->vramMap = BG_SCREEN_ADDR(27);
+        bg2->reserved18 = 0;
+        bg2->reserved1A = 0;
+        bg2->mapAssetId = kCharSelectTilemapIds[5 + index];
+        bg2->srcTileX = 0;
+        bg2->srcTileY = 0;
+        bg2->destTileX = 0;
+        bg2->destTileY = 0;
+        bg2->viewTilesX = 0x10;
+        bg2->viewTilesY = 0x10;
         bg2->paletteOffset = 0;
         bg2->flags = 6;
-        DrawBackground(bg2);
+        BgLayer_RenderTilemap(bg2);
     }
 }
 
-void sub_80A1030(CharacterSelectMP *cs)
+void CharSelectMp_DrawArrows(CharSelectLinkMenu *cs)
 {
-    s16 var_r0;
-    u32 var_r0_2;
-    u8 var_r6;
-    Sprite *s = &cs->spr8C;
+    s16 unusedS16;
+    u32 unusedU32;
+    u8 arrowIndex;
+    SpriteInstance *s = &cs->sprArrow;
     u32 max = 2;
-    s32 var_r1 = (*cs->unk18 > 0xDU) ? 0xB4 : 0x78;
-    s32 r7, r8;
+    s32 centerX = (*cs->linkPhasePtr > 0xDU) ? 0xB4 : 0x78;
+    s32 xRight, xLeft;
 
-    for (var_r6 = 0, r8 = -40 + var_r1, r7 = +40 + var_r1; var_r6 < max; var_r6++) {
-        if (var_r6 != 0) {
-            s->x = r8 - I(cs->qUnk44);
-            s->y = I(cs->qUnk48);
+    for (arrowIndex = 0, xLeft = -40 + centerX, xRight = +40 + centerX; arrowIndex < max; arrowIndex++) {
+        if (arrowIndex != 0) {
+            s->x = xLeft - I(cs->qArrowSpread);
+            s->y = I(cs->qArrowY);
         } else {
-            s->x = r7 + I(cs->qUnk44);
-            s->y = I(cs->qUnk48);
+            s->x = xRight + I(cs->qArrowSpread);
+            s->y = I(cs->qArrowY);
         }
-        if (var_r6 != 0) {
+        if (arrowIndex != 0) {
             s->frameFlags |= 0x400;
         } else {
             s->frameFlags &= ~0x400;
         }
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_80A10B0(CharacterSelectMP *cs)
+void CharSelectMp_DrawHeader(CharSelectLinkMenu *cs)
 {
-    u32 var_r0;
-    u8 var_r6;
-    Sprite *s;
+    u32 unusedU32;
+    u8 flipIndex;
+    SpriteInstance *s;
 
-    for (var_r6 = 0; var_r6 < 2; var_r6++) {
-        s = &cs->sprDC;
-        s->x = (s16)((s32)cs->qUnk3C >> 8);
-        s->y = (s16)((s32)cs->qUnk40 >> 8);
-        if (var_r6 != 0) {
+    for (flipIndex = 0; flipIndex < 2; flipIndex++) {
+        s = &cs->sprHeaderBackdrop;
+        s->x = (s16)((s32)cs->qHeaderX >> 8);
+        s->y = (s16)((s32)cs->qHeaderY >> 8);
+        if (flipIndex != 0) {
             s->frameFlags &= ~0x400;
         } else {
             s->frameFlags |= 0x400;
         }
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
     }
 
     {
-        s = &cs->sprB4;
-        s->x = (s16)((s32)cs->qUnk34 >> 8);
-        s->y = (s16)((s32)cs->qUnk38 >> 8);
-        DisplaySprite(s);
+        s = &cs->sprDescription;
+        s->x = (s16)((s32)cs->qDescriptionX >> 8);
+        s->y = (s16)((s32)cs->qDescriptionY >> 8);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_80A1110(CharacterSelectMP *cs)
+void CharSelectMp_DrawPlayerNameTag(CharSelectLinkMenu *cs)
 {
-    Sprite *temp_r4;
-    const TileInfo2 *temp_r0;
-    u32 var_r0;
+    SpriteInstance *nameSprite;
+    const TileLoadEntryAnimFirst *unusedTileInfo;
+    u32 unusedU32;
     u8 language;
-    u8 var_r0_2;
-    u8 var_r6;
+    u8 character;
+    u8 flipIndex;
 
-    for (var_r6 = 0; var_r6 < 2; var_r6++) {
-        Sprite *s = &cs->spr12C;
-        s->x = (s16)((s32)cs->qNameTagPos[0].x >> 8);
-        s->y = I(cs->qNameTagPos[0].y);
-        s->palId = 0;
-        if (var_r6 != 0) {
+    for (flipIndex = 0; flipIndex < 2; flipIndex++) {
+        SpriteInstance *s = &cs->sprNameTagBack;
+        s->x = (s16)((s32)cs->qTagPos[0].x >> 8);
+        s->y = I(cs->qTagPos[0].y);
+        s->paletteSlot = 0;
+        if (flipIndex != 0) {
             s->frameFlags |= 0x400;
         } else {
             s->frameFlags &= ~0x400;
         }
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
     }
 
     language = (cs->language == 0) ? 0 : 1;
-    if ((u32)*cs->unk18 > 0xCU) {
-        var_r0_2 = gCharSelect_DisplayOrder[cs->listIndex[1]];
+    if ((u32)*cs->linkPhasePtr > 0xCU) {
+        character = kCharSelectSlotCharacters[cs->menuSlot[1]];
     } else {
-        var_r0_2 = gCharSelect_DisplayOrder[cs->listIndex[0]];
+        character = kCharSelectSlotCharacters[cs->menuSlot[0]];
     }
-    temp_r4 = &cs->spr104;
-    temp_r4->anim = gTileInfo_CharSelect3_NameTagNames[var_r0_2 + (language * 8)].anim;
-    temp_r4->variant = gTileInfo_CharSelect3_NameTagNames[var_r0_2 + (language * 8)].variant;
-    temp_r4->x = (s16)((s32)cs->qNameTagPos[0].x >> 8);
-    temp_r4->y = I(cs->qNameTagPos[0].y);
-    UpdateSpriteAnimation(temp_r4);
-    DisplaySprite(temp_r4);
+    nameSprite = &cs->sprPlayerName;
+    nameSprite->animId = kCharSelectNameLabelTiles[character + (language * 8)].animId;
+    nameSprite->variant = kCharSelectNameLabelTiles[character + (language * 8)].variant;
+    nameSprite->x = (s16)((s32)cs->qTagPos[0].x >> 8);
+    nameSprite->y = I(cs->qTagPos[0].y);
+    SpriteAnim_Step(nameSprite);
+    SpriteDraw_Emit(nameSprite);
 }
 
-void sub_80A11B8(CharacterSelectMP *cs)
+void CharSelectMp_DrawPartnerNameTag(CharSelectLinkMenu *cs)
 {
-    TileInfo2 *temp_r0;
-    u32 var_r0;
-    u8 temp_r1;
-    u8 var_r6;
+    TileLoadEntryAnimFirst *unusedTileInfo;
+    u32 unusedU32;
+    u8 unusedByte;
+    u8 flipIndex;
     u8 language;
 
-    u8 var_r0_2;
+    u8 character;
 
-    for (var_r6 = 0; var_r6 < 2; var_r6++) {
-        Sprite *s = &cs->spr12C;
-        s->x = (s16)((s32)cs->qNameTagPos[1].x >> 8);
-        s->y = I(cs->qNameTagPos[1].y);
-        s->palId = 1;
-        if (var_r6 != 0) {
+    for (flipIndex = 0; flipIndex < 2; flipIndex++) {
+        SpriteInstance *s = &cs->sprNameTagBack;
+        s->x = (s16)((s32)cs->qTagPos[1].x >> 8);
+        s->y = I(cs->qTagPos[1].y);
+        s->paletteSlot = 1;
+        if (flipIndex != 0) {
             s->frameFlags |= 0x400;
         } else {
             s->frameFlags &= ~0x400;
         }
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
     }
 
     language = (cs->language == 0) ? 0 : 1;
-    var_r0_2 = gCharSelect_DisplayOrder[cs->listIndex[0]];
-    temp_r1 = cs->language;
+    character = kCharSelectSlotCharacters[cs->menuSlot[0]];
+    unusedByte = cs->language;
 
     {
-        Sprite *s = &cs->spr154;
-        s->anim = gTileInfo_CharSelect3_NameTagNames[var_r0_2 + (language * 8)].anim;
-        s->variant = gTileInfo_CharSelect3_NameTagNames[var_r0_2 + (language * 8)].variant;
-        s->x = (s16)((s32)cs->qNameTagPos[1].x >> 8);
-        s->y = I(cs->qNameTagPos[1].y);
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteInstance *s = &cs->sprPartnerName;
+        s->animId = kCharSelectNameLabelTiles[character + (language * 8)].animId;
+        s->variant = kCharSelectNameLabelTiles[character + (language * 8)].variant;
+        s->x = (s16)((s32)cs->qTagPos[1].x >> 8);
+        s->y = I(cs->qTagPos[1].y);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_80A124C(CharacterSelectMP *cs)
+void CharSelectMp_DrawTeamNameTags(CharSelectLinkMenu *cs)
 {
-    Sprite *temp_r4;
-    u8 var_r6;
-    const u8 *temp_r7;
-    u8 listIndexPlayer = cs->listIndex[CS_CHARID_PLAYER];
-    u8 listIndexPartner = cs->listIndex[CS_CHARID_PARTNER];
+    SpriteInstance *backSprite;
+    u8 flipIndex;
+    const u8 *layoutRow;
+    u8 listIndexPlayer = cs->menuSlot[CHARSEL_SLOT_LEAD];
+    u8 listIndexPartner = cs->menuSlot[CHARSEL_SLOT_PARTNER];
 
     if ((listIndexPartner > 4U) || (listIndexPlayer > 4U)) {
         if (gStageData.playerIndex > 1U) {
-            cs->listIndex[1] = gUnknown_03001060.unk4C[(gStageData.playerIndex & 1) + 0];
-            cs->listIndex[0] = gUnknown_03001060.unk4C[gStageData.playerIndex];
+            cs->menuSlot[1] = gMpLinkSyncSession.slotCharacters[(gStageData.playerIndex & 1) + 0];
+            cs->menuSlot[0] = gMpLinkSyncSession.slotCharacters[gStageData.playerIndex];
         } else {
-            cs->listIndex[1] = gUnknown_03001060.unk4C[gStageData.playerIndex];
-            cs->listIndex[0] = gUnknown_03001060.unk4C[(gStageData.playerIndex & 1) + 2];
+            cs->menuSlot[1] = gMpLinkSyncSession.slotCharacters[gStageData.playerIndex];
+            cs->menuSlot[0] = gMpLinkSyncSession.slotCharacters[(gStageData.playerIndex & 1) + 2];
         }
     }
     if (cs->language != 0) {
-        temp_r7 = gUnknown_080D8F95[(cs->listIndex[1] * 8) + cs->listIndex[0]];
+        layoutRow = kCharSelectPairNameXLatin[(cs->menuSlot[1] * 8) + cs->menuSlot[0]];
     } else {
-        temp_r7 = gUnknown_080D8F1D[(cs->listIndex[1] * 8) + cs->listIndex[0]];
+        layoutRow = kCharSelectPairNameXJp[(cs->menuSlot[1] * 8) + cs->menuSlot[0]];
     }
-    if ((temp_r7[0] == 0) || (temp_r7[1] == 0) || (temp_r7[2] == 0)) {
-        sub_802613C();
+    if ((layoutRow[0] == 0) || (layoutRow[1] == 0) || (layoutRow[2] == 0)) {
+        LinkError_Show();
     }
-    for (var_r6 = 0; var_r6 < 2; var_r6++) {
-        temp_r4 = &cs->spr12C;
-        temp_r4->x = 0x78;
-        temp_r4->y = I(cs->qNameTagPos[0].y);
-        if (var_r6 != 0) {
-            temp_r4->frameFlags |= 0x400;
+    for (flipIndex = 0; flipIndex < 2; flipIndex++) {
+        backSprite = &cs->sprNameTagBack;
+        backSprite->x = 0x78;
+        backSprite->y = I(cs->qTagPos[0].y);
+        if (flipIndex != 0) {
+            backSprite->frameFlags |= 0x400;
         } else {
-            temp_r4->frameFlags &= ~0x400;
+            backSprite->frameFlags &= ~0x400;
         }
-        DisplaySprite(temp_r4);
+        SpriteDraw_Emit(backSprite);
     }
 
     {
-        Sprite *s = &cs->spr104;
-        s->x = (s16)temp_r7[0];
-        s->y = I(cs->qNameTagPos[0].y);
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteInstance *s = &cs->sprPlayerName;
+        s->x = (s16)layoutRow[0];
+        s->y = I(cs->qTagPos[0].y);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
     {
-        Sprite *s = &cs->spr1A4;
-        s->x = (s16)temp_r7[1];
-        s->y = I(cs->qNameTagPos[0].y);
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteInstance *s = &cs->sprNameJoiner;
+        s->x = (s16)layoutRow[1];
+        s->y = I(cs->qTagPos[0].y);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
     {
-        Sprite *s = &cs->spr154;
-        s->x = (s16)temp_r7[2];
-        s->y = I(cs->qNameTagPos[1].y);
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteInstance *s = &cs->sprPartnerName;
+        s->x = (s16)layoutRow[2];
+        s->y = I(cs->qTagPos[1].y);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_80A137C(CharacterSelectMP *cs)
+void CharSelectMp_ApplyScrollThreeBgs(CharSelectLinkMenu *cs)
 {
-    gBgScrollRegs[1][0] = +I(cs->qUnk74);
-    gBgScrollRegs[1][1] = -I(cs->qUnk78);
-    gBgScrollRegs[0][0] = +I(cs->qUnk7C);
-    gBgScrollRegs[0][1] = +I(cs->qUnk80);
-    gBgScrollRegs[2][0] = +I(cs->qUnk6C);
-    gBgScrollRegs[2][1] = -I(cs->qUnk70);
+    gBgScrollShadow[1][0] = +I(cs->qNameTextBgX);
+    gBgScrollShadow[1][1] = -I(cs->qNameTextBgY);
+    gBgScrollShadow[0][0] = +I(cs->qBackdropScrollX);
+    gBgScrollShadow[0][1] = +I(cs->qBackdropScrollY);
+    gBgScrollShadow[2][0] = +I(cs->qNameBgX);
+    gBgScrollShadow[2][1] = -I(cs->qNameBgY);
 }
 
-void TaskDestructor_80A13B0(Task *t) { }
+void CharSelectMp_OnDestroy(TaskNode *t) { }
 
-void Task_80A13B4(void)
+void CharSelectMp_TaskWaitLinkDone(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
-    } else if (cs->unk3 == 0x25) {
-        *cs->unk18 = 0x26;
-        gCurTask->main = Task_80A0D20;
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
+    } else if (cs->charAnimState == 0x25) {
+        *cs->linkPhasePtr = 0x26;
+        gRunningTask->entryFn = CharSelectMp_TaskFinish;
     }
 }
 
-void Task_80A13F4(void)
+void CharSelectMp_TaskWaitLinkDoneDestroy(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
 
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
-    } else if (cs->unk3 == 0x25) {
-        *cs->unk18 = 0x26;
-        TaskDestroy(gCurTask);
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
+    } else if (cs->charAnimState == 0x25) {
+        *cs->linkPhasePtr = 0x26;
+        Tasks_Kill(gRunningTask);
     }
 }
 
-void Task_80A1430(void)
+void CharSelectMp_TaskRestartPick(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    if (*cs->unk18 == 0x22) {
-        gCurTask->main = Task_80A14AC;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    if (*cs->linkPhasePtr == 0x22) {
+        gRunningTask->entryFn = CharSelectMp_TaskAbort;
         return;
     }
-    sub_80A19C0(cs);
-    sub_80A1A04(cs);
-    sub_80A10B0(cs);
-    sub_80A1110(cs);
-    sub_80A11B8(cs);
-    cs->qUnk4C = 0x7800;
-    *cs->unk14 = 1;
-    *cs->unk18 = 1;
-    cs->unk3 = *cs->unk18;
-    gCurTask->main = Task_809FEB0;
+    CharSelectMp_UpdateNameAffine(cs);
+    CharSelectMp_ApplyScrollTwoBgs(cs);
+    CharSelectMp_DrawHeader(cs);
+    CharSelectMp_DrawPlayerNameTag(cs);
+    CharSelectMp_DrawPartnerNameTag(cs);
+    cs->qActiveCharX = 0x7800;
+    *cs->readyFlagPtr = 1;
+    *cs->linkPhasePtr = 1;
+    cs->charAnimState = *cs->linkPhasePtr;
+    gRunningTask->entryFn = CharSelectMp_TaskChoosePlayer;
 }
 
-void Task_CallDestroy_80A1498(void) { TaskDestroy(gCurTask); }
+void CharSelectMp_TaskDestroySelf(void) { Tasks_Kill(gRunningTask); }
 
-void Task_80A14AC(void)
+void CharSelectMp_TaskAbort(void)
 {
-    CharacterSelectMP *cs = TASK_DATA(gCurTask);
-    cs->qUnk4C = Q(0x136);
-    cs->qUnk54 = Q(0x136);
-    cs->unk3 = 0x1D;
-    *cs->unk18 = 0x1D;
-    cs->unk4 = 0;
-    gCurTask->main = Task_CallDestroy_80A1498;
+    CharSelectLinkMenu *cs = TASK_PAYLOAD(gRunningTask);
+    cs->qActiveCharX = Q(0x136);
+    cs->qChosenCharX = Q(0x136);
+    cs->charAnimState = 0x1D;
+    *cs->linkPhasePtr = 0x1D;
+    cs->announceTimer = 0;
+    gRunningTask->entryFn = CharSelectMp_TaskDestroySelf;
 }
 
-s32 sub_80A14E4(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideOutRight(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0_2;
-    s32 temp_r0_4;
-    u8 var_r2;
+    s32 unusedValueA;
+    s32 unusedValueB;
+    u8 doneCount;
 
-    var_r2 = 0;
-    if (cs->qUnk4C >= Q(300)) {
-        cs->qUnk4C = Q(300);
-        var_r2 += 1;
+    doneCount = 0;
+    if (cs->qActiveCharX >= Q(300)) {
+        cs->qActiveCharX = Q(300);
+        doneCount += 1;
     } else {
-        cs->qUnk4C += Q(14);
-        if (cs->qUnk4C >= Q(300)) {
-            cs->qUnk4C = Q(300);
-            var_r2 += 1;
+        cs->qActiveCharX += Q(14);
+        if (cs->qActiveCharX >= Q(300)) {
+            cs->qActiveCharX = Q(300);
+            doneCount += 1;
         }
     }
 
-    if (cs->qUnk6C < Q(330)) {
-        cs->qUnk6C += Q(14);
+    if (cs->qNameBgX < Q(330)) {
+        cs->qNameBgX += Q(14);
     }
 
-    if (cs->qUnk6C >= Q(330)) {
-        cs->qUnk6C = -Q(60);
-        var_r2 += 1;
+    if (cs->qNameBgX >= Q(330)) {
+        cs->qNameBgX = -Q(60);
+        doneCount += 1;
     }
 
-    if (var_r2 == 2) {
+    if (doneCount == 2) {
         return 1;
     } else {
         return 0;
     }
 }
 
-s32 sub_80A1540(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideOutLeft(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 temp_r0_3;
-    s32 temp_r0_4;
-    u8 var_r3;
+    s32 unusedValueA;
+    s32 newActiveX;
+    s32 curBgX;
+    s32 newBgX;
+    u8 doneCount;
 
-    var_r3 = 0;
-    if ((cs->qUnk4C <= -Q(60)) || (temp_r0_2 = cs->qUnk4C + -Q(14), cs->qUnk4C = temp_r0_2, (temp_r0_2 <= -Q(60)))) {
-        cs->qUnk4C = -0x3C00;
-        var_r3 += 1;
+    doneCount = 0;
+    if ((cs->qActiveCharX <= -Q(60)) || (newActiveX = cs->qActiveCharX + -Q(14), cs->qActiveCharX = newActiveX, (newActiveX <= -Q(60)))) {
+        cs->qActiveCharX = -0x3C00;
+        doneCount += 1;
     }
-    temp_r0_3 = cs->qUnk6C;
-    if ((temp_r0_3 <= -Q(90)) || (temp_r0_4 = temp_r0_3 + -Q(14), cs->qUnk6C = temp_r0_4, (temp_r0_4 <= -Q(90)))) {
-        cs->qUnk6C = Q(300);
-        var_r3 += 1;
+    curBgX = cs->qNameBgX;
+    if ((curBgX <= -Q(90)) || (newBgX = curBgX + -Q(14), cs->qNameBgX = newBgX, (newBgX <= -Q(90)))) {
+        cs->qNameBgX = Q(300);
+        doneCount += 1;
     }
-    if (var_r3 == 2) {
+    if (doneCount == 2) {
         return 1;
     }
     return 0;
 }
 
 // TODO: Fake-match!
-s32 sub_80A1598(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideInFromRight(CharSelectLinkMenu *cs)
 {
-    u8 var_r3 = 0;
+    u8 doneCount = 0;
     s32 max;
 
-    if (cs->qUnk4C <= 0x7800) {
-        cs->qUnk4C = 0x7800;
-        var_r3 += 1;
+    if (cs->qActiveCharX <= 0x7800) {
+        cs->qActiveCharX = 0x7800;
+        doneCount += 1;
     } else {
-        cs->qUnk4C -= Q(14);
-        if (cs->qUnk4C <= 0x7800) {
-            cs->qUnk4C = 0x7800;
-            var_r3 += 1;
+        cs->qActiveCharX -= Q(14);
+        if (cs->qActiveCharX <= 0x7800) {
+            cs->qActiveCharX = 0x7800;
+            doneCount += 1;
         }
     }
     {
 #ifndef NON_MATCHING
-        register s32 r0 asm("r0");
-        asm("mov %0, #120" : "=r"(r0));
+        register s32 scratch asm("r0");
+        asm("mov %0, #120" : "=r"(scratch));
 #else
-        s32 r0 = 120;
+        s32 scratch = 120;
 #endif
-        max = Q(r0);
-        r0 = cs->qUnk6C;
-        if (r0 > max) {
-            cs->qUnk6C -= Q(14);
-            if (cs->qUnk6C <= max) {
-                cs->qUnk6C = max;
-                var_r3 += 1;
+        max = Q(scratch);
+        scratch = cs->qNameBgX;
+        if (scratch > max) {
+            cs->qNameBgX -= Q(14);
+            if (cs->qNameBgX <= max) {
+                cs->qNameBgX = max;
+                doneCount += 1;
             }
         } else {
-            cs->qUnk6C = max;
-            var_r3 += 1;
+            cs->qNameBgX = max;
+            doneCount += 1;
         }
-        if (var_r3 == 2) {
+        if (doneCount == 2) {
             return 1;
         } else {
             return 0;
@@ -1610,340 +1610,340 @@ s32 sub_80A1598(CharacterSelectMP *cs)
 }
 
 // TODO: Fake-match!
-s32 sub_80A15E8(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideInFromLeft(CharSelectLinkMenu *cs)
 {
-    u8 var_r3 = 0;
+    u8 doneCount = 0;
 
-    if (cs->qUnk4C >= 0x7800) {
-        cs->qUnk4C = 0x7800;
-        var_r3 += 1;
+    if (cs->qActiveCharX >= 0x7800) {
+        cs->qActiveCharX = 0x7800;
+        doneCount += 1;
     } else {
-        cs->qUnk4C += 0xE00;
-        if (cs->qUnk4C >= 0x7800) {
-            cs->qUnk4C = 0x7800;
-            var_r3 += 1;
+        cs->qActiveCharX += 0xE00;
+        if (cs->qActiveCharX >= 0x7800) {
+            cs->qActiveCharX = 0x7800;
+            doneCount += 1;
         }
     }
 
     {
 #ifndef NON_MATCHING
-        s32 r0;
+        s32 scratch;
         s32 max;
-        asm("mov %0, #120" : "=r"(r0));
+        asm("mov %0, #120" : "=r"(scratch));
 #else
-        s32 r0 = 120;
+        s32 scratch = 120;
         s32 max;
 #endif
-        max = Q(r0);
-        if (cs->qUnk6C < max) {
-            cs->qUnk6C += 0xE00;
-            if (cs->qUnk6C >= max) {
-                cs->qUnk6C = max;
-                var_r3 += 1;
+        max = Q(scratch);
+        if (cs->qNameBgX < max) {
+            cs->qNameBgX += 0xE00;
+            if (cs->qNameBgX >= max) {
+                cs->qNameBgX = max;
+                doneCount += 1;
             }
         } else {
-            cs->qUnk6C = max;
-            var_r3 += 1;
+            cs->qNameBgX = max;
+            doneCount += 1;
         }
     }
-    if (var_r3 == 2) {
+    if (doneCount == 2) {
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A163C(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideActiveToTeam(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
+    s32 curX;
+    s32 newX;
 
-    temp_r0 = cs->qUnk4C;
-    if ((temp_r0 <= 0xB400) || (temp_r0_2 = temp_r0 + 0xFFFFF740, cs->qUnk4C = temp_r0_2, (temp_r0_2 <= 0xB3))) {
-        cs->qUnk4C = 0xB400;
+    curX = cs->qActiveCharX;
+    if ((curX <= 0xB400) || (newX = curX + 0xFFFFF740, cs->qActiveCharX = newX, (newX <= 0xB3))) {
+        cs->qActiveCharX = 0xB400;
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A1668(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideChosenToTeam(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
+    s32 curX;
+    s32 newX;
 
-    temp_r0 = cs->qUnk54;
-    if ((temp_r0 <= 0x3C00) || (temp_r0_2 = temp_r0 + 0xFFFFF740, cs->qUnk54 = temp_r0_2, (temp_r0_2 <= 0x3B))) {
-        cs->qUnk54 = 0x3C00;
+    curX = cs->qChosenCharX;
+    if ((curX <= 0x3C00) || (newX = curX + 0xFFFFF740, cs->qChosenCharX = newX, (newX <= 0x3B))) {
+        cs->qChosenCharX = 0x3C00;
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A1694(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideBothOffRight(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 temp_r0_3;
-    s32 temp_r0_4;
-    u8 var_r2 = 0;
+    s32 unusedValueA;
+    s32 unusedValueB;
+    s32 unusedValueC;
+    s32 newBgX;
+    u8 doneCount = 0;
 
-    if (cs->qUnk4C >= Q(300)) {
-        cs->qUnk4C = Q(300);
-        var_r2 += 1;
+    if (cs->qActiveCharX >= Q(300)) {
+        cs->qActiveCharX = Q(300);
+        doneCount += 1;
     } else {
-        cs->qUnk4C += 0x8C0;
-        if (cs->qUnk4C >= Q(300)) {
-            cs->qUnk4C = Q(300);
-            var_r2 += 1;
+        cs->qActiveCharX += 0x8C0;
+        if (cs->qActiveCharX >= Q(300)) {
+            cs->qActiveCharX = Q(300);
+            doneCount += 1;
         }
     }
-    if ((cs->qUnk6C >= Q(300)) || (temp_r0_4 = cs->qUnk6C + 0x840, cs->qUnk6C = temp_r0_4, (temp_r0_4 >= Q(300)))) {
-        cs->qUnk6C = Q(300);
-        var_r2 += 1;
+    if ((cs->qNameBgX >= Q(300)) || (newBgX = cs->qNameBgX + 0x840, cs->qNameBgX = newBgX, (newBgX >= Q(300)))) {
+        cs->qNameBgX = Q(300);
+        doneCount += 1;
     }
-    if (var_r2 == 2) {
+    if (doneCount == 2) {
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A16EC(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideBothToTeamX(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 temp_r0_3;
-    s32 temp_r0_4;
-    u8 var_r3;
+    s32 curActiveX;
+    s32 newActiveX;
+    s32 curBgX;
+    s32 newBgX;
+    u8 doneCount;
 
-    var_r3 = 0;
-    temp_r0 = cs->qUnk4C;
-    if ((temp_r0 <= 0xB400) || (temp_r0_2 = temp_r0 + 0xFFFFF740, cs->qUnk4C = temp_r0_2, (temp_r0_2 <= 0xB400))) {
-        cs->qUnk4C = 0xB400;
-        var_r3 = 1;
+    doneCount = 0;
+    curActiveX = cs->qActiveCharX;
+    if ((curActiveX <= 0xB400) || (newActiveX = curActiveX + 0xFFFFF740, cs->qActiveCharX = newActiveX, (newActiveX <= 0xB400))) {
+        cs->qActiveCharX = 0xB400;
+        doneCount = 1;
     }
-    temp_r0_3 = cs->qUnk6C;
-    if ((temp_r0_3 <= 0xB400) || (temp_r0_4 = temp_r0_3 + 0xFFFFF7C0, cs->qUnk6C = temp_r0_4, (temp_r0_4 <= 0xB400))) {
-        cs->qUnk6C = 0xB400;
-        var_r3 += 1;
+    curBgX = cs->qNameBgX;
+    if ((curBgX <= 0xB400) || (newBgX = curBgX + 0xFFFFF7C0, cs->qNameBgX = newBgX, (newBgX <= 0xB400))) {
+        cs->qNameBgX = 0xB400;
+        doneCount += 1;
     }
-    if (var_r3 == 2) {
+    if (doneCount == 2) {
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A1740(CharacterSelectMP *cs, u8 param1)
+s32 CharSelectMp_SlideChosenTo(CharSelectLinkMenu *cs, u8 targetX)
 {
-    s32 temp_r0_2;
+    s32 newX;
 
-    if ((cs->qUnk54 >= Q(param1)) || (temp_r0_2 = cs->qUnk54 + 0x300, cs->qUnk54 = temp_r0_2, (temp_r0_2 > Q(param1)))) {
-        cs->qUnk54 = Q(param1);
+    if ((cs->qChosenCharX >= Q(targetX)) || (newX = cs->qChosenCharX + 0x300, cs->qChosenCharX = newX, (newX > Q(targetX)))) {
+        cs->qChosenCharX = Q(targetX);
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A1768(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideActiveToPair(CharSelectLinkMenu *cs)
 {
-    s32 temp_r1;
-    s32 temp_r1_2;
+    s32 curX;
+    s32 newX;
 
-    temp_r1 = cs->qUnk4C;
-    if ((temp_r1 <= 0x9600) || (temp_r1_2 = temp_r1 + 0xFFFFFD00, cs->qUnk4C = temp_r1_2, (temp_r1_2 <= 0x95FF))) {
-        cs->qUnk4C = 0x9600;
+    curX = cs->qActiveCharX;
+    if ((curX <= 0x9600) || (newX = curX + 0xFFFFFD00, cs->qActiveCharX = newX, (newX <= 0x95FF))) {
+        cs->qActiveCharX = 0x9600;
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A1798(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideTextBgsIn(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
-    s32 temp_r0_3;
-    s32 temp_r2;
-    u8 var_r3;
+    s32 curTextX;
+    s32 newTextX;
+    s32 newBackdropX;
+    s32 curBackdropX;
+    u8 doneCount;
 
-    var_r3 = 0;
-    temp_r0 = cs->qUnk74;
-    if ((temp_r0 >= 0x10500) || (temp_r0_2 = temp_r0 + 0x600, cs->qUnk74 = temp_r0_2, (temp_r0_2 >= 0x10500))) {
-        cs->qUnk74 = 0x10500;
-        var_r3 = 1;
+    doneCount = 0;
+    curTextX = cs->qNameTextBgX;
+    if ((curTextX >= 0x10500) || (newTextX = curTextX + 0x600, cs->qNameTextBgX = newTextX, (newTextX >= 0x10500))) {
+        cs->qNameTextBgX = 0x10500;
+        doneCount = 1;
     }
-    temp_r2 = cs->qUnk7C;
-    if (temp_r2 <= 0x77FF) {
-        temp_r0_3 = temp_r2 + 0x7E0;
-        cs->qUnk7C = temp_r0_3;
-        if (temp_r0_3 > 0x7800) {
-            cs->qUnk7C = 0x7800;
-            var_r3 += 1;
+    curBackdropX = cs->qBackdropScrollX;
+    if (curBackdropX <= 0x77FF) {
+        newBackdropX = curBackdropX + 0x7E0;
+        cs->qBackdropScrollX = newBackdropX;
+        if (newBackdropX > 0x7800) {
+            cs->qBackdropScrollX = 0x7800;
+            doneCount += 1;
         }
     } else {
-        cs->qUnk7C = 0x7800;
-        var_r3 += 1;
+        cs->qBackdropScrollX = 0x7800;
+        doneCount += 1;
     }
-    if (var_r3 == 2) {
+    if (doneCount == 2) {
         return 1;
     } else {
         return 0;
     }
 }
 
-s32 sub_80A17FC(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideNameBgToTeam(CharSelectLinkMenu *cs)
 {
-    s32 temp_r1;
-    s32 temp_r1_2;
+    s32 curX;
+    s32 newX;
 
-    temp_r1 = cs->qUnk6C;
-    if ((temp_r1 <= 0xB400) || (temp_r1_2 = temp_r1 + 0xFFFFF7C0, cs->qUnk6C = temp_r1_2, (temp_r1_2 <= 0xB3FF))) {
-        cs->qUnk6C = 0xB400;
+    curX = cs->qNameBgX;
+    if ((curX <= 0xB400) || (newX = curX + 0xFFFFF7C0, cs->qNameBgX = newX, (newX <= 0xB3FF))) {
+        cs->qNameBgX = 0xB400;
         return 1;
     }
     return 0;
 }
 
 // TODO: Fake-match!
-s32 sub_80A182C(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideNameBgRight(CharSelectLinkMenu *cs)
 {
-    if (cs->qUnk6C >= Q(201)) {
-        cs->qUnk6C = Q(201);
+    if (cs->qNameBgX >= Q(201)) {
+        cs->qNameBgX = Q(201);
         return 1;
     } else {
         s32 three = 3;
 #ifndef NON_MATCHING
         asm("" ::"r"(three));
 #endif
-        cs->qUnk6C += Q(three);
-        if (cs->qUnk6C < Q(201)) {
+        cs->qNameBgX += Q(three);
+        if (cs->qNameBgX < Q(201)) {
             return 0;
         } else {
-            cs->qUnk6C = Q(201);
+            cs->qNameBgX = Q(201);
             return 1;
         }
     }
 }
 
-s32 sub_80A185C(CharacterSelectMP *cs)
+s32 CharSelectMp_SlideTextBgLeft(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0;
-    s32 temp_r0_2;
+    s32 curX;
+    s32 newX;
 
-    temp_r0 = cs->qUnk74;
-    if ((temp_r0 <= Q(201)) || (temp_r0_2 = temp_r0 - Q(3), cs->qUnk74 = temp_r0_2, (temp_r0_2 <= Q(201)))) {
-        cs->qUnk74 = Q(201);
+    curX = cs->qNameTextBgX;
+    if ((curX <= Q(201)) || (newX = curX - Q(3), cs->qNameTextBgX = newX, (newX <= Q(201)))) {
+        cs->qNameTextBgX = Q(201);
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A1888(CharacterSelectMP *cs)
+s32 CharSelectMp_RaisePlayerNameTag(CharSelectLinkMenu *cs)
 {
-    if (cs->qNameTagPos[0].y <= Q(145)) {
-        cs->qNameTagPos[0].y = Q(145);
+    if (cs->qTagPos[0].y <= Q(145)) {
+        cs->qTagPos[0].y = Q(145);
         return 1;
     } else {
-        cs->qNameTagPos[0].y -= Q(6);
-        if (cs->qNameTagPos[0].y < Q(145)) {
-            cs->qNameTagPos[0].y = Q(145);
+        cs->qTagPos[0].y -= Q(6);
+        if (cs->qTagPos[0].y < Q(145)) {
+            cs->qTagPos[0].y = Q(145);
         }
     }
     return 0;
 }
 
-s32 sub_80A18B8(CharacterSelectMP *cs)
+s32 CharSelectMp_LowerPlayerNameTag(CharSelectLinkMenu *cs)
 {
-    if (cs->qNameTagPos[0].y < Q(180)) {
-        cs->qNameTagPos[0].y += Q(6);
+    if (cs->qTagPos[0].y < Q(180)) {
+        cs->qTagPos[0].y += Q(6);
         return 0;
     } else {
-        cs->qNameTagPos[0].y = Q(180);
+        cs->qTagPos[0].y = Q(180);
         return 1;
     }
 }
 
-s32 sub_80A18E0(CharacterSelectMP *cs)
+s32 CharSelectMp_StepArrowPulse(CharSelectLinkMenu *cs)
 {
-    if (cs->qUnk44 < Q(5)) {
-        cs->qUnk44 += Q(0.25);
+    if (cs->qArrowSpread < Q(5)) {
+        cs->qArrowSpread += Q(0.25);
     } else {
-        cs->qUnk44 = Q(0);
+        cs->qArrowSpread = Q(0);
     }
-    cs->qUnk48 = Q(90);
+    cs->qArrowY = Q(90);
 
     return 1;
 }
 
-s32 sub_80A1908(CharacterSelectMP *cs)
+s32 CharSelectMp_RaisePartnerNameTag(CharSelectLinkMenu *cs)
 {
-    s32 temp_r1;
-    s32 temp_r1_2;
+    s32 curY;
+    s32 newY;
 
-    temp_r1 = cs->qNameTagPos[1].y;
-    if ((temp_r1 <= Q(145)) || (temp_r1_2 = temp_r1 - Q(6), cs->qNameTagPos[1].y = temp_r1_2, (temp_r1_2 < Q(145)))) {
-        cs->qNameTagPos[1].y = Q(145);
+    curY = cs->qTagPos[1].y;
+    if ((curY <= Q(145)) || (newY = curY - Q(6), cs->qTagPos[1].y = newY, (newY < Q(145)))) {
+        cs->qTagPos[1].y = Q(145);
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A1938(CharacterSelectMP *cs)
+s32 CharSelectMp_LowerPartnerNameTag(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0_2;
+    s32 newY;
 
-    if ((cs->qNameTagPos[1].y > 0xB3FF)
-        || (temp_r0_2 = cs->qNameTagPos[1].y + 0x600, cs->qNameTagPos[1].y = temp_r0_2, (temp_r0_2 > 0xB3FF))) {
-        cs->qNameTagPos[1].y = 0xB400;
+    if ((cs->qTagPos[1].y > 0xB3FF)
+        || (newY = cs->qTagPos[1].y + 0x600, cs->qTagPos[1].y = newY, (newY > 0xB3FF))) {
+        cs->qTagPos[1].y = 0xB400;
         return 1;
     }
     return 0;
 }
 
-s32 sub_80A1968(CharacterSelectMP *cs)
+s32 CharSelectMp_SwapNameTagsX(CharSelectLinkMenu *cs)
 {
-    s32 temp_r0_2;
-    s32 temp_r0_4;
-    u8 var_r3 = 0;
+    s32 newPlayerX;
+    s32 newPartnerX;
+    u8 doneCount = 0;
 
-    if ((cs->qNameTagPos[0].x >= 0x7800)
-        || (temp_r0_2 = cs->qNameTagPos[0].x + 0x300, cs->qNameTagPos[0].x = temp_r0_2, (temp_r0_2 >= 0x7800))) {
-        cs->qNameTagPos[0].x = 0x7800;
-        var_r3 += 1;
+    if ((cs->qTagPos[0].x >= 0x7800)
+        || (newPlayerX = cs->qTagPos[0].x + 0x300, cs->qTagPos[0].x = newPlayerX, (newPlayerX >= 0x7800))) {
+        cs->qTagPos[0].x = 0x7800;
+        doneCount += 1;
     }
-    if ((cs->qNameTagPos[1].x <= 0x7800)
-        || (temp_r0_4 = cs->qNameTagPos[1].x + 0xFFFFFD00, cs->qNameTagPos[1].x = temp_r0_4, (temp_r0_4 <= 0x7800))) {
-        cs->qNameTagPos[1].x = 0x7800;
-        var_r3 += 1;
+    if ((cs->qTagPos[1].x <= 0x7800)
+        || (newPartnerX = cs->qTagPos[1].x + 0xFFFFFD00, cs->qTagPos[1].x = newPartnerX, (newPartnerX <= 0x7800))) {
+        cs->qTagPos[1].x = 0x7800;
+        doneCount += 1;
     }
-    if (var_r3 == 2) {
+    if (doneCount == 2) {
         return 1;
     } else {
         return 0;
     }
 }
 
-void sub_80A19C0(CharacterSelectMP *cs)
+void CharSelectMp_UpdateNameAffine(CharSelectLinkMenu *cs)
 {
-    cs->unkA += 0xC0;
-    sa2__sub_8003EE4(cs->unkA >> 6, cs->qBgCharNameScale >> 4, 0x100, 0x40, 0x40, I(cs->qUnk6C), I(cs->qUnk70), gBgAffineRegs);
+    cs->nameAngle += 0xC0;
+    BgLayer_ComputeAffineReg(cs->nameAngle >> 6, cs->qNameSpinScale >> 4, 0x100, 0x40, 0x40, I(cs->qNameBgX), I(cs->qNameBgY), gBgAffineParams);
 }
 
-void sub_80A1A04(CharacterSelectMP *cs)
+void CharSelectMp_ApplyScrollTwoBgs(CharSelectLinkMenu *cs)
 {
-    gBgScrollRegs[1][0] = +I(cs->qUnk74);
-    gBgScrollRegs[1][1] = -I(cs->qUnk78);
-    gBgScrollRegs[0][0] = +I(cs->qUnk7C);
-    gBgScrollRegs[0][1] = +I(cs->qUnk80);
+    gBgScrollShadow[1][0] = +I(cs->qNameTextBgX);
+    gBgScrollShadow[1][1] = -I(cs->qNameTextBgY);
+    gBgScrollShadow[0][0] = +I(cs->qBackdropScrollX);
+    gBgScrollShadow[0][1] = +I(cs->qBackdropScrollY);
 }
 
-void sub_80A1A28(CharacterSelectMP *cs)
+void CharSelectMp_DrawTakenMarker(CharSelectLinkMenu *cs)
 {
-    Sprite *s = &cs->spr1CC;
+    SpriteInstance *s = &cs->sprTakenMarker;
 #ifndef NON_MATCHING
-    register s32 screenX asm("r0") = *(volatile u8 *)cs->unk18;
-    screenX = I(cs->qUnk4C);
+    register s32 screenX asm("r0") = *(volatile u8 *)cs->linkPhasePtr;
+    screenX = I(cs->qActiveCharX);
 #else
-    s32 screenX = I(cs->qUnk4C);
+    s32 screenX = I(cs->qActiveCharX);
 #endif
     s->x = screenX;
-    s->y = I(cs->qUnk50);
-    DisplaySprite(s);
+    s->y = I(cs->qActiveCharY);
+    SpriteDraw_Emit(s);
 }

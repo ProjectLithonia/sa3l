@@ -3,76 +3,76 @@
 #include "malloc_vram.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/sa3/stage/stage.h"
 
 #include "constants/animations.h"
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
-    /* 0x07 */ s8 unk7;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 shotTimer;
+    /* 0x07 */ s8 lastFloorDist;
     /* 0x08 */ s8 direction;
     /* 0x0A */ u16 region[2];
-    /* 0x0E */ s16 unkE;
-    /* 0x10 */ Vec2_32 qUnk10;
-    /* 0x18 */ Vec2_32 qPos;
+    /* 0x0E */ s16 pad0E;
+    /* 0x10 */ PointS32 qSpawnPos;
+    /* 0x18 */ PointS32 qPos;
     /* 0x20 */ s32 qLeft;
     /* 0x24 */ s32 qRight;
-    /* 0x28 */ Sprite s;
-    /* 0x50 */ Hitbox reserved; // TODO: Check type!
-} Ginpe; /* size: 0x58 */
+    /* 0x28 */ SpriteInstance s;
+    /* 0x50 */ HitboxSlot reserved; // TODO: Check type!
+} GinpeBadnik; /* size: 0x58 */
 
 typedef struct {
-    /* 0x00 */ u8 unk0;
-    /* 0x01 */ s8 unk1;
-    /* 0x02 */ s8 unk2;
+    /* 0x00 */ u8 reserved00;
+    /* 0x01 */ s8 movingRight;
+    /* 0x02 */ s8 launchDirY;
     /* 0x04 */ u16 region[2];
-    /* 0x08 */ u16 unk8;
-    /* 0x0A */ u16 unkA;
-    /* 0x0C */ s16 unkC;
-    /* 0x10 */ Vec2_32 qPos;
-    /* 0x18 */ Sprite s;
-    /* 0x40 */ Hitbox reserved;
-} GinpeProjectile; /* size: 0x48 */
+    /* 0x08 */ u16 reserved08;
+    /* 0x0A */ u16 reserved0A;
+    /* 0x0C */ s16 qFallSpeed;
+    /* 0x10 */ PointS32 qPos;
+    /* 0x18 */ SpriteInstance s;
+    /* 0x40 */ HitboxSlot reserved;
+} GinpeShot; /* size: 0x48 */
 
-extern const TileInfo2 gUnknown_080D1F2C[4]; // Jousun
+extern const TileLoadEntryAnimFirst kJousunSprites[4]; // Jousun
 
-void Task_Ginpe(void);
-void sub_8060654(void);
-void sub_80606CC(Ginpe *enemy);
-AnimCmdResult sub_8060704(Ginpe *enemy);
-bool32 sub_8060774(Ginpe *enemy);
-void sub_8060384(Ginpe *enemy);
-void sub_80604F0(GinpeProjectile *proj);
-static bool32 CheckPlayerCollision(Ginpe *enemy);
-static void UpdateProjectilePos(GinpeProjectile *proj);
-static AnimCmdResult DisplayProjectile(GinpeProjectile *proj);
-void Task_80608CC(void);
-bool32 sub_8060940(GinpeProjectile *proj);
-void TaskDestructor_Ginpe(struct Task *t);
-void CreateGinpeProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u8 param4);
-void Task_GinpeProjectileInit(void);
-void TaskDestructor_GinpeProjectile(struct Task *t);
+void Ginpe_TaskPatrol(void);
+void Ginpe_TaskTurnAround(void);
+void Ginpe_StepPatrol(GinpeBadnik *enemy);
+AnimStepResult Ginpe_UpdateSprite(GinpeBadnik *enemy);
+bool32 Ginpe_CheckDefeatOrOffscreen(GinpeBadnik *enemy);
+void Ginpe_InitSprite(GinpeBadnik *enemy);
+void GinpeProjectile_InitSprite(GinpeShot *proj);
+static bool32 CheckPlayerCollision(GinpeBadnik *enemy);
+static void GinpeProjectile_UpdatePosition(GinpeShot *proj);
+static AnimStepResult GinpeProjectile_Display(GinpeShot *proj);
+void GinpeProjectile_TaskExplode(void);
+bool32 GinpeProjectile_CheckOffscreen(GinpeShot *proj);
+void Ginpe_OnDestroy(struct TaskNode *t);
+void GinpeProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u8 movingRight);
+void GinpeProjectile_TaskFly(void);
+void GinpeProjectile_OnDestroy(struct TaskNode *t);
 
-extern const TileInfo2 gUnknown_080D2004[4]; // Ginpe
-extern const TileInfo2 gUnknown_080D2014[4]; // proj
-extern const u8 gUnknown_080D1FF8[12];
+extern const TileLoadEntryAnimFirst kGinpeSprites[4]; // GinpeBadnik
+extern const TileLoadEntryAnimFirst kGinpeProjectileSprites[4]; // proj
+extern const u8 kYadokkProjectileRiseSpeeds[12];
 
-#define isBetween(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
+#define IN_HALF_OPEN_RANGE(v, min, onePastMax) (((v) >= (min)) && ((v) < onePastMax))
 
-void CreateEntity_Ginpe(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Ginpe_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_Ginpe, sizeof(Ginpe), 0x2100, 0, TaskDestructor_Ginpe);
+    struct TaskNode *t = Tasks_Spawn(Ginpe_TaskPatrol, sizeof(GinpeBadnik), 0x2100, 0, Ginpe_OnDestroy);
 
-    Ginpe *enemy = TASK_DATA(t);
+    GinpeBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->meX = me->x;
+    enemy->mapEntry = me;
+    enemy->savedEntryX = me->x;
     enemy->id = id;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
@@ -82,143 +82,143 @@ void CreateEntity_Ginpe(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk10.x = qX;
-    enemy->qUnk10.y = qY;
+    enemy->qSpawnPos.x = qX;
+    enemy->qSpawnPos.y = qY;
 
-    enemy->qLeft = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->qRight = enemy->qLeft + Q(me->d.uData[2] * TILE_WIDTH);
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    enemy->unk6 = 0;
+    enemy->shotTimer = 0;
 
-    if (me->d.uData[4] & 0x8) {
+    if (me->params.rawParams[4] & 0x8) {
         enemy->direction = -1;
     } else {
         enemy->direction = +1;
     }
 
-    enemy->unk7 = 0;
+    enemy->lastFloorDist = 0;
 
-    CpuFill16(0, &enemy->reserved.b, sizeof(enemy->reserved.b));
+    CpuFill16(0, &enemy->reserved.bounds, sizeof(enemy->reserved.bounds));
 
-    sub_8060384(enemy);
+    Ginpe_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_8060384(Ginpe *enemy)
+void Ginpe_InitSprite(GinpeBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_GINPE);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_GINPE);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D2004[0].anim;
-    s->variant = gUnknown_080D2004[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kGinpeSprites[0].animId;
+    s->variant = kGinpeSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
     if (enemy->direction < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-void Task_Ginpe(void)
+void Ginpe_TaskPatrol(void)
 {
-    Ginpe *enemy = TASK_DATA(gCurTask);
-    Sprite *s = &enemy->s;
-    s->frameFlags |= SPRITE_FLAG(18, 1);
+    GinpeBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &enemy->s;
+    s->frameFlags |= FRAME_BIT_FIELD(SKIP_PALETTE_LOAD, 1);
 
-    sub_805CD70(&enemy->qPos, &enemy->qUnk10, enemy->region, &enemy->unk7);
+    Badnik_SnapToFloor(&enemy->qPos, &enemy->qSpawnPos, enemy->region, &enemy->lastFloorDist);
 
-    if ((gStageData.unk4 != 1) && (gStageData.unk4 != 2) && (gStageData.unk4 != 4)) {
-        sub_80606CC(enemy);
+    if ((gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_FROZEN)) {
+        Ginpe_StepPatrol(enemy);
     }
 
-    if (sub_8060774(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Ginpe_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    sub_8060704(enemy);
+    Ginpe_UpdateSprite(enemy);
 
     if ((enemy->qPos.x <= enemy->qLeft) || (enemy->qPos.x >= enemy->qRight)) {
         s32 spriteIndex;
 
         spriteIndex = 1;
 
-        s->anim = gUnknown_080D2004[spriteIndex].anim;
-        s->variant = gUnknown_080D2004[spriteIndex].variant;
+        s->animId = kGinpeSprites[spriteIndex].animId;
+        s->variant = kGinpeSprites[spriteIndex].variant;
 
-        gCurTask->main = sub_8060654;
-    } else if ((++enemy->unk6 >= 90)) {
-        u8 param4;
+        gRunningTask->entryFn = Ginpe_TaskTurnAround;
+    } else if ((++enemy->shotTimer >= 90)) {
+        u8 movingRight;
 
-        if (enemy->s.frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
-            param4 = 0;
+        if (enemy->s.frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
+            movingRight = 0;
         } else {
-            param4 = 1;
+            movingRight = 1;
         }
 
-        CreateGinpeProjectile(enemy->qPos.x, enemy->qPos.y - Q(22), enemy->region[0], enemy->region[1], param4);
+        GinpeProjectile_Create(enemy->qPos.x, enemy->qPos.y - Q(22), enemy->region[0], enemy->region[1], movingRight);
 
-        enemy->unk6 = 0;
+        enemy->shotTimer = 0;
     }
 }
 
-void sub_80604F0(GinpeProjectile *proj)
+void GinpeProjectile_InitSprite(GinpeShot *proj)
 {
-    void *tiles = ALLOC_TILES(ANIM_CONDOR_PROJ_EXPLOSION);
-    Sprite *s = &proj->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_CONDOR_PROJ_EXPLOSION);
+    SpriteInstance *s = &proj->s;
     s->tiles = tiles;
 
-    s->anim = gUnknown_080D2014[0].anim;
-    s->variant = gUnknown_080D2014[0].variant;
-    s->prevVariant = -1;
-    s->x = I(proj->qPos.x) - gCamera.x;
-    s->y = I(proj->qPos.y) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(19);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->animId = kGinpeProjectileSprites[0].animId;
+    s->variant = kGinpeProjectileSprites[0].variant;
+    s->lastVariantId = -1;
+    s->x = I(proj->qPos.x) - gCameraState.x;
+    s->y = I(proj->qPos.y) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(19);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-bool32 CheckPlayerCollisionProj(GinpeProjectile *proj)
+bool32 GinpeProjectile_CheckPlayerCollision(GinpeShot *proj)
 {
-    Sprite *s;
+    SpriteInstance *s;
     s32 worldX, worldY;
     u8 i;
 
-    Player *p = NULL;
+    PlayerActor *p = NULL;
 
     worldX = I(proj->qPos.x);
     worldY = I(proj->qPos.y);
 
-    worldX = TO_WORLD_POS_RAW(worldX, proj->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, proj->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, proj->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, proj->region[1]);
 
     s = &proj->s;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V0(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_A(i);
 
-        if (!sub_802C080(p) && sub_8020700(s, worldX, worldY, 1, p, 0)) {
-            if (p->framesInvincible == 0) {
-                sub_8020CE0(s, worldX, worldY, 1, p);
+        if (!EntitiesManager_IsPlayerOutOfLocalPlay(p) && Player_HitboxOverlapsSprite(s, worldX, worldY, 1, p, 0)) {
+            if (p->starPowerFrames == 0) {
+                Player_HurtOnSpriteHitbox(s, worldX, worldY, 1, p);
             }
 
             return TRUE;
@@ -228,59 +228,59 @@ bool32 CheckPlayerCollisionProj(GinpeProjectile *proj)
     return FALSE;
 }
 
-void UpdateProjectilePos(GinpeProjectile *proj)
+void GinpeProjectile_UpdatePosition(GinpeShot *proj)
 {
-    s16 r2, r5;
+    s16 qDeltaY, qDeltaX;
 
-    r2 = Q(proj->unk2) * 2;
+    qDeltaY = Q(proj->launchDirY) * 2;
 
-    if (proj->unk1 > 0) {
-        r5 = QS(proj->unk1 + 4) >> 1;
+    if (proj->movingRight > 0) {
+        qDeltaX = FIXED_SHL_SHORT(proj->movingRight + 4) >> 1;
     } else {
-        r5 = QS(proj->unk1 - 4) >> 1;
+        qDeltaX = FIXED_SHL_SHORT(proj->movingRight - 4) >> 1;
     }
 
-    proj->unkC += 0x10;
-    r2 += proj->unkC;
-    proj->unkA += 1;
-    r5 += proj->unk1;
+    proj->qFallSpeed += 0x10;
+    qDeltaY += proj->qFallSpeed;
+    proj->reserved0A += 1;
+    qDeltaX += proj->movingRight;
 
-    proj->qPos.y += r2;
-    proj->qPos.x += r5 >> 1;
+    proj->qPos.y += qDeltaY;
+    proj->qPos.x += qDeltaX >> 1;
 }
 
-void sub_8060654(void)
+void Ginpe_TaskTurnAround(void)
 {
-    Ginpe *enemy = TASK_DATA(gCurTask);
+    GinpeBadnik *enemy = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = sub_8060704(enemy);
+    AnimStepResult acmdRes = Ginpe_UpdateSprite(enemy);
 
-    if (sub_8060774(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (Ginpe_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        Sprite *s = &enemy->s;
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        SpriteInstance *s = &enemy->s;
 
-        if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
-            SPRITE_FLAG_CLEAR(s, X_FLIP);
+        if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
+            FRAME_BIT_LOWER(s, X_FLIP);
         } else {
-            SPRITE_FLAG_SET(s, X_FLIP);
+            FRAME_BIT_RAISE(s, X_FLIP);
         }
 
-        s->anim = gUnknown_080D2004[0].anim;
-        s->variant = gUnknown_080D2004[0].variant;
+        s->animId = kGinpeSprites[0].animId;
+        s->variant = kGinpeSprites[0].variant;
 
-        gCurTask->main = Task_Ginpe;
+        gRunningTask->entryFn = Ginpe_TaskPatrol;
     }
 }
 
-void sub_80606CC(Ginpe *enemy)
+void Ginpe_StepPatrol(GinpeBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
+    SpriteInstance *s = &enemy->s;
 
-    if (s->frameFlags & SPRITE_FLAG(X_FLIP, 1)) {
+    if (s->frameFlags & FRAME_BIT_FIELD(X_FLIP, 1)) {
         if (enemy->qPos.x <= enemy->qRight) {
             enemy->qPos.x += Q(0.5);
 
@@ -299,152 +299,152 @@ void sub_80606CC(Ginpe *enemy)
     }
 }
 
-AnimCmdResult sub_8060704(Ginpe *enemy)
+AnimStepResult Ginpe_UpdateSprite(GinpeBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_8060748(Ginpe *enemy, EnemyUnknownStruc0 *param1)
+bool32 Ginpe_CheckPlayerHit(GinpeBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_8060774(Ginpe *enemy)
+bool32 Ginpe_CheckDefeatOrOffscreen(GinpeBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_8060748(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnk10.x;
-    unk.posY = enemy->qUnk10.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = Ginpe_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qSpawnPos.x;
+    ctx.posY = enemy->qSpawnPos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_Ginpe(struct Task *t)
+void Ginpe_OnDestroy(struct TaskNode *t)
 {
-    Ginpe *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    GinpeBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }
 
-void CreateGinpeProjectile(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u8 param4)
+void GinpeProjectile_Create(s32 qPosX, s32 qPosY, u16 regionX, u16 regionY, u8 movingRight)
 {
-    struct Task *t = TaskCreate(Task_GinpeProjectileInit, sizeof(GinpeProjectile), 0x4040, 0, TaskDestructor_GinpeProjectile);
-    GinpeProjectile *proj = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(GinpeProjectile_TaskFly, sizeof(GinpeShot), 0x4040, 0, GinpeProjectile_OnDestroy);
+    GinpeShot *proj = TASK_PAYLOAD(t);
 
     proj->qPos.x = qPosX;
     proj->qPos.y = qPosY;
     proj->region[0] = regionX;
     proj->region[1] = regionY;
-    proj->unk0 = 0;
-    proj->unk1 = param4;
-    proj->unk2 = -1;
-    proj->unkA = 0;
-    proj->unkC = 0;
-    proj->unk8 = 0;
+    proj->reserved00 = 0;
+    proj->movingRight = movingRight;
+    proj->launchDirY = -1;
+    proj->reserved0A = 0;
+    proj->qFallSpeed = 0;
+    proj->reserved08 = 0;
 
-    CpuFill16(0, &proj->reserved.b, sizeof(proj->reserved.b));
+    CpuFill16(0, &proj->reserved.bounds, sizeof(proj->reserved.bounds));
 
-    sub_80604F0(proj);
+    GinpeProjectile_InitSprite(proj);
 }
 
-void Task_GinpeProjectileInit(void)
+void GinpeProjectile_TaskFly(void)
 {
-    GinpeProjectile *proj = TASK_DATA(gCurTask);
+    GinpeShot *proj = TASK_PAYLOAD(gRunningTask);
 
-    bool32 r6 = FALSE;
+    bool32 hitPlayer = FALSE;
 
-    UpdateProjectilePos(proj);
-    DisplayProjectile(proj);
-    if (CheckPlayerCollisionProj(proj) == TRUE) {
-        r6 = TRUE;
+    GinpeProjectile_UpdatePosition(proj);
+    GinpeProjectile_Display(proj);
+    if (GinpeProjectile_CheckPlayerCollision(proj) == TRUE) {
+        hitPlayer = TRUE;
     }
 
-    if (r6 == TRUE) {
-        Sprite *s = &proj->s;
+    if (hitPlayer == TRUE) {
+        SpriteInstance *s = &proj->s;
 
-        s->anim = gUnknown_080D2014[1].anim;
-        s->variant = gUnknown_080D2014[1].variant;
+        s->animId = kGinpeProjectileSprites[1].animId;
+        s->variant = kGinpeProjectileSprites[1].variant;
         s->frameFlags = 0;
 
-        gCurTask->main = Task_80608CC;
+        gRunningTask->entryFn = GinpeProjectile_TaskExplode;
     } else {
-        if (sub_8060940(proj) == 1) {
-            TaskDestroy(gCurTask);
+        if (GinpeProjectile_CheckOffscreen(proj) == 1) {
+            Tasks_Kill(gRunningTask);
         }
     }
 }
 
-void Task_80608CC(void)
+void GinpeProjectile_TaskExplode(void)
 {
-    GinpeProjectile *proj = TASK_DATA(gCurTask);
+    GinpeShot *proj = TASK_PAYLOAD(gRunningTask);
 
-    AnimCmdResult acmdRes = DisplayProjectile(proj);
-    CheckPlayerCollisionProj(proj);
+    AnimStepResult acmdRes = GinpeProjectile_Display(proj);
+    GinpeProjectile_CheckPlayerCollision(proj);
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        TaskDestroy(gCurTask);
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        Tasks_Kill(gRunningTask);
     }
 }
 
-static AnimCmdResult DisplayProjectile(GinpeProjectile *proj)
+static AnimStepResult GinpeProjectile_Display(GinpeShot *proj)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &proj->s;
-    s->x = TO_WORLD_POS_RAW(I(proj->qPos.x), proj->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(proj->qPos.y), proj->region[1]) - gCamera.y;
+    SpriteInstance *s = &proj->s;
+    s->x = WORLD_FROM_REGION_PX(I(proj->qPos.x), proj->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(proj->qPos.y), proj->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-bool32 sub_8060940(GinpeProjectile *proj)
+bool32 GinpeProjectile_CheckOffscreen(GinpeShot *proj)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = FALSE;
-    unk.spr = &proj->s;
-    unk.posX = proj->qPos.x;
-    unk.posY = proj->qPos.y;
-    unk.regionX = proj->region[0];
-    unk.regionY = proj->region[1];
-    unk.me = NULL;
-    unk.meX = 0;
+    ctx.defeated = FALSE;
+    ctx.spr = &proj->s;
+    ctx.posX = proj->qPos.x;
+    ctx.posY = proj->qPos.y;
+    ctx.regionX = proj->region[0];
+    ctx.regionY = proj->region[1];
+    ctx.mapEntity = NULL;
+    ctx.mapEntityX = 0;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-void TaskDestructor_GinpeProjectile(struct Task *t)
+void GinpeProjectile_OnDestroy(struct TaskNode *t)
 {
-    GinpeProjectile *proj = TASK_DATA(t);
-    VramFree(proj->s.tiles);
+    GinpeShot *proj = TASK_PAYLOAD(t);
+    VramHeap_Release(proj->s.tiles);
 }

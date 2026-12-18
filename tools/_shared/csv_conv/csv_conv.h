@@ -7,20 +7,20 @@
 #define TILE_WIDTH       8
 #endif
 
-#ifndef CAM_REGION_WIDTH
-#define CAM_REGION_WIDTH 256
+#ifndef STAGE_REGION_PX
+#define STAGE_REGION_PX 256
 #endif
 
-#ifndef TO_WORLD_POS
-#define TO_WORLD_POS(pos, region)     ((pos)*TILE_WIDTH + (region)*CAM_REGION_WIDTH)
+#ifndef WORLD_FROM_REGION_TILE
+#define WORLD_FROM_REGION_TILE(pos, region)     ((pos)*TILE_WIDTH + (region)*STAGE_REGION_PX)
 #endif
 
 #ifndef WORLD_TO_REGION
-#define WORLD_TO_REGION(worldPos)     ((worldPos) / CAM_REGION_WIDTH)
+#define WORLD_TO_REGION(worldPos)     ((worldPos) / STAGE_REGION_PX)
 #endif
 
 #ifndef WORLD_TO_ENTITY_POS
-#define WORLD_TO_ENTITY_POS(worldPos) (((worldPos) % CAM_REGION_WIDTH) / TILE_WIDTH)
+#define WORLD_TO_ENTITY_POS(worldPos) (((worldPos) % STAGE_REGION_PX) / TILE_WIDTH)
 #endif
 
 typedef enum {

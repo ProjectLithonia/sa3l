@@ -6,414 +6,414 @@
 #include "constants/songs.h"
 
 typedef struct {
-    u8 unk0;
-    u8 *initArg3;
-    u8 unk8;
-    u8 unk9;
+    u8 language;
+    u8 *activeFlagPtr;
+    u8 reserved8;
+    u8 pad09;
     s16 highlitButton;
-    s16 *initArg2;
-    u8 filler10[0x4];
-    Vec2_32 unk14[NUM_LANGUAGES];
-    Vec2_32 unk44;
-    Vec2_32 unk4C;
-    Vec2_u16 unk54;
-    Vec2_32 unk58;
-    u8 *vram60;
-    Sprite buttonsLang[NUM_LANGUAGES];
-    Sprite spr154;
-    Sprite spr17C;
-    Sprite spr1A4;
-    Background bg1CC;
-    Background bg20C;
-} OptionsLanguage; /* 0x24C */
+    s16 *valuePtr;
+    u8 pad10[0x4];
+    PointS32 buttonPos[LANG_COUNT];
+    PointS32 captionPos;
+    PointS32 scrollTrackPos;
+    PointU16 labelPos;
+    PointS32 bgScrollPos;
+    u8 *vramNext;
+    SpriteInstance buttonSprites[LANG_COUNT];
+    SpriteInstance controlsHintSprite;
+    SpriteInstance cursorSprite;
+    SpriteInstance captionSprite;
+    BgLayerState bgPanel;
+    BgLayerState bgBackdrop;
+} LanguageSelectScreen; /* 0x24C */
 
-void Options_Language(s16 highlitButton, u8 *vramBase, s16 *arg2, u8 *arg3);
-void Task_Options_Language_Init(void);
-void sub_808FDCC(OptionsLanguage *lang);
-void sub_808FCF4(OptionsLanguage *lang);
-void sub_809014C(OptionsLanguage *lang);
-void sub_80901D4(OptionsLanguage *lang);
-void sub_8090244(OptionsLanguage *lang);
-void sub_8090290(OptionsLanguage *lang);
-void TaskDestructor_Options_Language(struct Task *t);
+void LanguageSelect_Open(s16 highlitButton, u8 *vramBase, s16 *valuePtr, u8 *activeFlagPtr);
+void LanguageSelect_TaskMain(void);
+void LanguageSelect_InitSprites(LanguageSelectScreen *lang);
+void LanguageSelect_InitBackgrounds(LanguageSelectScreen *lang);
+void LanguageSelect_DisplayButtons(LanguageSelectScreen *lang);
+void LanguageSelect_DisplayCaption(LanguageSelectScreen *lang);
+void LanguageSelect_DisplayLabel(LanguageSelectScreen *lang);
+void LanguageSelect_DisplayCursor(LanguageSelectScreen *lang);
+void LanguageSelect_OnDestroy(struct TaskNode *t);
 
-extern const ColorRaw gOptionsBgPalette[256];
+extern const ColorBits kOptionsMenuBackdropPalette[256];
 
-extern const TileInfo2 gUnknown_080D701C;
-extern const TileInfo2 gUnknown_080D7024[6];
-extern const TileInfo2 gUnknown_080D70BC[2];
-extern const TileInfo2 gUnknown_080D70CC[6];
-extern const TileInfo2 gUnknown_080D70FC[7];
+extern const TileLoadEntryAnimFirst kOptionsMenuCursorAnim;
+extern const TileLoadEntryAnimFirst kOptionsControlsHintTiles[6];
+extern const TileLoadEntryAnimFirst kLanguageSelectCaptionAnims[2];
+extern const TileLoadEntryAnimFirst kLanguageSelectButtonAnims[6];
+extern const TileLoadEntryAnimFirst kLanguageSelectLabelAnims[7];
 
-void sub_809014C(OptionsLanguage *lang);
-void sub_8090244(OptionsLanguage *lang);
-void sub_80901D4(OptionsLanguage *lang);
-void sub_8090290(OptionsLanguage *lang);
+void LanguageSelect_DisplayButtons(LanguageSelectScreen *lang);
+void LanguageSelect_DisplayLabel(LanguageSelectScreen *lang);
+void LanguageSelect_DisplayCaption(LanguageSelectScreen *lang);
+void LanguageSelect_DisplayCursor(LanguageSelectScreen *lang);
 
-void Options_Language(s16 highlitButton, u8 *vramBase, s16 *arg2, u8 *arg3)
+void LanguageSelect_Open(s16 highlitButton, u8 *vramBase, s16 *valuePtr, u8 *activeFlagPtr)
 {
     u8 i;
-    OptionsLanguage *lang;
-    struct Task *t = TaskCreate(Task_Options_Language_Init, sizeof(OptionsLanguage), 0x100U, 0U, TaskDestructor_Options_Language);
+    LanguageSelectScreen *lang;
+    struct TaskNode *t = Tasks_Spawn(LanguageSelect_TaskMain, sizeof(LanguageSelectScreen), 0x100U, 0U, LanguageSelect_OnDestroy);
 
-    if (arg2 == NULL) {
-        gBgScrollRegs[1][0] = 0;
-        gBgScrollRegs[1][1] = -10;
+    if (valuePtr == NULL) {
+        gBgScrollShadow[1][0] = 0;
+        gBgScrollShadow[1][1] = -10;
     }
 
-    lang = TASK_DATA(t);
-    lang->initArg3 = arg3;
+    lang = TASK_PAYLOAD(t);
+    lang->activeFlagPtr = activeFlagPtr;
     lang->highlitButton = highlitButton;
-    lang->initArg2 = arg2;
-    lang->unk8 = 0;
+    lang->valuePtr = valuePtr;
+    lang->reserved8 = 0;
 
-    for (i = 0; i < ARRAY_COUNT(lang->unk14); i++) {
-        lang->unk14[i].x = 40 - gBgScrollRegs[1][0];
-        lang->unk14[i].y = 38 - gBgScrollRegs[1][1];
+    for (i = 0; i < ARRAY_COUNT(lang->buttonPos); i++) {
+        lang->buttonPos[i].x = 40 - gBgScrollShadow[1][0];
+        lang->buttonPos[i].y = 38 - gBgScrollShadow[1][1];
     }
 
-    lang->unk44.x = -gBgScrollRegs[1][0];
-    lang->unk44.y = -gBgScrollRegs[1][1];
-    lang->unk54.x = -gBgScrollRegs[1][0] + 100;
-    lang->unk54.y = -gBgScrollRegs[1][1];
-    lang->unk4C.x = -gBgScrollRegs[1][0];
-    lang->unk4C.y = -gBgScrollRegs[1][1];
-    lang->vram60 = vramBase;
-    lang->unk0 = LOADED_SAVE->language;
-    *lang->initArg2 = LOADED_SAVE->language;
-    lang->highlitButton = LOADED_SAVE->language;
+    lang->captionPos.x = -gBgScrollShadow[1][0];
+    lang->captionPos.y = -gBgScrollShadow[1][1];
+    lang->labelPos.x = -gBgScrollShadow[1][0] + 100;
+    lang->labelPos.y = -gBgScrollShadow[1][1];
+    lang->scrollTrackPos.x = -gBgScrollShadow[1][0];
+    lang->scrollTrackPos.y = -gBgScrollShadow[1][1];
+    lang->vramNext = vramBase;
+    lang->language = ACTIVE_SAVE_PTR->language;
+    *lang->valuePtr = ACTIVE_SAVE_PTR->language;
+    lang->highlitButton = ACTIVE_SAVE_PTR->language;
 
-    sub_808FDCC(lang);
+    LanguageSelect_InitSprites(lang);
 
-    if (arg2 == NULL) {
-        sub_808FCF4(lang);
-        CpuFastCopy(gOptionsBgPalette, gObjPalette, sizeof(gOptionsBgPalette));
-        gFlags |= FLAGS_UPDATE_SPRITE_PALETTES;
+    if (valuePtr == NULL) {
+        LanguageSelect_InitBackgrounds(lang);
+        CpuFastCopy(kOptionsMenuBackdropPalette, gObjPaletteShadow, sizeof(kOptionsMenuBackdropPalette));
+        gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
     }
 }
 
-void sub_808FCF4(OptionsLanguage *lang)
+void LanguageSelect_InitBackgrounds(LanguageSelectScreen *lang)
 {
-    gDispCnt = DISPCNT_OBJ_ON | DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_1;
+    gDisplayControl = DISPCNT_OBJ_ON | DISPCNT_BG0_ON | DISPCNT_BG1_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_1;
 
-    gBgCntRegs[0] = BGCNT_SCREENBASE(6) | BGCNT_CHARBASE(0) | BGCNT_PRIORITY(3) | BGCNT_16COLOR | BGCNT_TXT256x256;
-    gBgScrollRegs[0][0] = 0;
-    gBgScrollRegs[0][1] = 0;
+    gBgControlRegs[0] = BGCNT_SCREENBASE(6) | BGCNT_CHARBASE(0) | BGCNT_PRIORITY(3) | BGCNT_16COLOR | BGCNT_TXT256x256;
+    gBgScrollShadow[0][0] = 0;
+    gBgScrollShadow[0][1] = 0;
 
     {
-        Background *bg = &lang->bg20C;
-        bg->graphics.dest = (void *)BG_VRAM;
-        bg->graphics.anim = 0;
-        bg->layoutVram = BG_SCREEN_ADDR(6);
-        bg->unk18 = 0;
-        bg->unk1A = 0;
-        bg->tilemapId = 349;
-        bg->unk1E = 0;
-        bg->unk20 = 0;
-        bg->unk22 = 0;
-        bg->unk24 = 0;
-        bg->targetTilesX = 256 / TILE_WIDTH;
-        bg->targetTilesY = 256 / TILE_WIDTH;
+        BgLayerState *bg = &lang->bgBackdrop;
+        bg->tileGfx.dstAddr = (void *)BG_VRAM;
+        bg->tileGfx.animId = 0;
+        bg->vramMap = BG_SCREEN_ADDR(6);
+        bg->reserved18 = 0;
+        bg->reserved1A = 0;
+        bg->mapAssetId = 349;
+        bg->srcTileX = 0;
+        bg->srcTileY = 0;
+        bg->destTileX = 0;
+        bg->destTileY = 0;
+        bg->viewTilesX = 256 / TILE_WIDTH;
+        bg->viewTilesY = 256 / TILE_WIDTH;
         bg->paletteOffset = 0;
         bg->flags = 0;
-        DrawBackground(bg);
+        BgLayer_RenderTilemap(bg);
     }
 
-    gBgCntRegs[1] = BGCNT_SCREENBASE(30) | BGCNT_CHARBASE(1) | BGCNT_PRIORITY(2) | BGCNT_16COLOR | BGCNT_TXT256x256 | BGCNT_TXT512x256;
-    gBgScrollRegs[1][0] = 0;
-    gBgScrollRegs[1][1] = -10;
+    gBgControlRegs[1] = BGCNT_SCREENBASE(30) | BGCNT_CHARBASE(1) | BGCNT_PRIORITY(2) | BGCNT_16COLOR | BGCNT_TXT256x256 | BGCNT_TXT512x256;
+    gBgScrollShadow[1][0] = 0;
+    gBgScrollShadow[1][1] = -10;
 
     {
-        Background *bg;
-        bg = &lang->bg1CC;
-        bg->graphics.dest = BG_CHAR_ADDR(1);
-        bg->graphics.anim = 0;
-        bg->layoutVram = BG_SCREEN_ADDR(30);
-        bg->unk18 = 0;
-        bg->unk1A = 0;
-        bg->tilemapId = 350;
-        bg->unk1E = 0;
-        bg->unk20 = 0;
-        bg->unk22 = 0;
-        bg->unk24 = 0;
-        bg->targetTilesX = DISPLAY_WIDTH / TILE_WIDTH;
-        bg->targetTilesY = DISPLAY_HEIGHT / TILE_WIDTH;
+        BgLayerState *bg;
+        bg = &lang->bgPanel;
+        bg->tileGfx.dstAddr = BG_CHAR_ADDR(1);
+        bg->tileGfx.animId = 0;
+        bg->vramMap = BG_SCREEN_ADDR(30);
+        bg->reserved18 = 0;
+        bg->reserved1A = 0;
+        bg->mapAssetId = 350;
+        bg->srcTileX = 0;
+        bg->srcTileY = 0;
+        bg->destTileX = 0;
+        bg->destTileY = 0;
+        bg->viewTilesX = DISPLAY_WIDTH / TILE_WIDTH;
+        bg->viewTilesY = DISPLAY_HEIGHT / TILE_WIDTH;
         bg->paletteOffset = 0;
         bg->flags = 1;
-        DrawBackground(bg);
+        BgLayer_RenderTilemap(bg);
     }
 }
 
-void sub_808FDCC(OptionsLanguage *lang)
+void LanguageSelect_InitSprites(LanguageSelectScreen *lang)
 {
     u8 i;
-    Sprite *s = &lang->spr1A4;
-    s->tiles = lang->vram60;
-    lang->vram60 += 0x640;
-    s->anim = gUnknown_080D70FC[lang->unk0].anim;
-    s->variant = gUnknown_080D70FC[lang->unk0].variant;
-    s->prevVariant = -1;
-    s->x = I(lang->unk54.x);
-    s->y = I(lang->unk54.y);
-    s->oamFlags = 0;
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = 0x10;
-    s->palId = 0;
+    SpriteInstance *s = &lang->captionSprite;
+    s->tiles = lang->vramNext;
+    lang->vramNext += 0x640;
+    s->animId = kLanguageSelectLabelAnims[lang->language].animId;
+    s->variant = kLanguageSelectLabelAnims[lang->language].variant;
+    s->lastVariantId = -1;
+    s->x = I(lang->labelPos.x);
+    s->y = I(lang->labelPos.y);
+    s->oamOrderBits = 0;
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
     s->frameFlags = 0;
-    s->hitboxes[0].index = -1;
-    UpdateSpriteAnimation(s);
+    s->hitboxSlots[0].index = -1;
+    SpriteAnim_Step(s);
 
     for (i = 0; i < 6; i++) {
-        Sprite *s = &lang->buttonsLang[i];
-        s->tiles = lang->vram60;
-        lang->vram60 += gUnknown_080D70CC[i].numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D70CC[i].anim;
-        s->variant = gUnknown_080D70CC[i].variant;
-        s->prevVariant = -1;
-        s->x = I(lang->unk14[i].x);
-        s->y = I(lang->unk14[i].y);
-        s->oamFlags = SPRITE_OAM_ORDER(1);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &lang->buttonSprites[i];
+        s->tiles = lang->vramNext;
+        lang->vramNext += kLanguageSelectButtonAnims[i].tileCount * TILE_SIZE_4BPP;
+        s->animId = kLanguageSelectButtonAnims[i].animId;
+        s->variant = kLanguageSelectButtonAnims[i].variant;
+        s->lastVariantId = -1;
+        s->x = I(lang->buttonPos[i].x);
+        s->y = I(lang->buttonPos[i].y);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(1);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = &lang->spr154;
-        u16 index = (lang->unk0) ? 1 : 0;
-        s->tiles = lang->vram60;
-        if (lang->initArg2 == NULL) {
-            lang->vram60 += 42 * TILE_SIZE_4BPP;
-            s->anim = gUnknown_080D70BC[index].anim;
-            s->variant = gUnknown_080D70BC[index].variant;
+        SpriteInstance *s = &lang->controlsHintSprite;
+        u16 index = (lang->language) ? 1 : 0;
+        s->tiles = lang->vramNext;
+        if (lang->valuePtr == NULL) {
+            lang->vramNext += 42 * TILE_SIZE_4BPP;
+            s->animId = kLanguageSelectCaptionAnims[index].animId;
+            s->variant = kLanguageSelectCaptionAnims[index].variant;
         } else {
-            lang->vram60 += 45 * TILE_SIZE_4BPP;
-            s->anim = gUnknown_080D7024[lang->unk0].anim;
-            s->variant = gUnknown_080D7024[lang->unk0].variant;
+            lang->vramNext += 45 * TILE_SIZE_4BPP;
+            s->animId = kOptionsControlsHintTiles[lang->language].animId;
+            s->variant = kOptionsControlsHintTiles[lang->language].variant;
         }
-        s->prevVariant = -1;
-        s->x = I(lang->unk44.x);
-        s->y = I(lang->unk44.y);
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        s->lastVariantId = -1;
+        s->x = I(lang->captionPos.x);
+        s->y = I(lang->captionPos.y);
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
     {
-        Sprite *s = &lang->spr17C;
-        s->tiles = lang->vram60;
-        lang->vram60 += gUnknown_080D701C.numTiles * TILE_SIZE_4BPP;
-        s->anim = gUnknown_080D701C.anim;
-        s->variant = gUnknown_080D701C.variant;
-        s->prevVariant = -1;
-        s->x = lang->unk14[lang->highlitButton].x - 1;
-        s->y = lang->unk14[lang->highlitButton].y + ((u16)lang->highlitButton * 0x10) + 1;
-        s->oamFlags = 0;
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->animSpeed = 0x10;
-        s->palId = 0;
+        SpriteInstance *s = &lang->cursorSprite;
+        s->tiles = lang->vramNext;
+        lang->vramNext += kOptionsMenuCursorAnim.tileCount * TILE_SIZE_4BPP;
+        s->animId = kOptionsMenuCursorAnim.animId;
+        s->variant = kOptionsMenuCursorAnim.variant;
+        s->lastVariantId = -1;
+        s->x = lang->buttonPos[lang->highlitButton].x - 1;
+        s->y = lang->buttonPos[lang->highlitButton].y + ((u16)lang->highlitButton * 0x10) + 1;
+        s->oamOrderBits = 0;
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
         s->frameFlags = 0;
-        s->hitboxes[0].index = -1;
-        UpdateSpriteAnimation(s);
+        s->hitboxSlots[0].index = -1;
+        SpriteAnim_Step(s);
     }
 
-    gDispCnt |= DISPCNT_WIN0_ON;
+    gDisplayControl |= DISPCNT_WIN0_ON;
 
-    gWinRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
-    gWinRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
-    gWinRegs[4] |= 0x3F;
-    gWinRegs[5] |= 0x1F;
-    gBldRegs.bldCnt = 0x3FFF;
-    gBldRegs.bldY = 0;
+    gWindowRegs[0] = WIN_RANGE(0, DISPLAY_WIDTH);
+    gWindowRegs[2] = WIN_RANGE(0, DISPLAY_HEIGHT);
+    gWindowRegs[4] |= 0x3F;
+    gWindowRegs[5] |= 0x1F;
+    gBlendRegs.ctrlBits = 0x3FFF;
+    gBlendRegs.fadeAmount = 0;
 }
 
-void sub_8090314(OptionsLanguage *lang);
-extern void CreateNameEntryScreen(u8);
+void LanguageSelect_UpdatePositions(LanguageSelectScreen *lang);
+extern void NameEntry_Create(u8);
 
-void Task_Options_Language_Init(void)
+void LanguageSelect_TaskMain(void)
 {
-    OptionsLanguage *lang = TASK_DATA(gCurTask);
-    s16 *temp_r1;
-    s16 *temp_r5;
-    s16 var_r0;
-    s32 temp_r1_2;
-    u16 temp_r2;
+    LanguageSelectScreen *lang = TASK_PAYLOAD(gRunningTask);
+    s16 *unusedPtrA;
+    s16 *unusedPtrB;
+    s16 unusedValue;
+    s32 unusedValue2;
+    u16 unusedWord;
 
-    sub_8090314(lang);
+    LanguageSelect_UpdatePositions(lang);
 
-    if ((gBgScrollRegs[1][0] == 0) && (9 & gPressedKeys)) {
-        m4aSongNumStart(SE_SELECT);
+    if ((gBgScrollShadow[1][0] == 0) && (9 & gKeysDown)) {
+        m4aSongNumStart(SFX_SELECT);
 
-        if (lang->initArg2 == NULL) {
-            LOADED_SAVE->language = (u8)(u16)lang->highlitButton;
-            CreateNameEntryScreen(0);
-            TaskDestroy(gCurTask);
-            lang->unk8 = 1;
-            *lang->initArg3 = 0;
+        if (lang->valuePtr == NULL) {
+            ACTIVE_SAVE_PTR->language = (u8)(u16)lang->highlitButton;
+            NameEntry_Create(0);
+            Tasks_Kill(gRunningTask);
+            lang->reserved8 = 1;
+            *lang->activeFlagPtr = 0;
             return;
         }
     }
 
-    if ((gBgScrollRegs[1][0] <= -200) && (lang->unk4C.x <= -gBgScrollRegs[1][0])) {
-        *lang->initArg3 = 0;
-        TaskDestroy(gCurTask);
+    if ((gBgScrollShadow[1][0] <= -200) && (lang->scrollTrackPos.x <= -gBgScrollShadow[1][0])) {
+        *lang->activeFlagPtr = 0;
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    lang->unk4C.x = 0 - gBgScrollRegs[1][0];
-    if ((gBgScrollRegs[1][0] == 0) && (*lang->initArg3 != 0) && (0xC0 & gRepeatedKeys)) {
-        m4aSongNumStart(SE_DPAD_SELECT);
-        if (0x40 & gRepeatedKeys) {
+    lang->scrollTrackPos.x = 0 - gBgScrollShadow[1][0];
+    if ((gBgScrollShadow[1][0] == 0) && (*lang->activeFlagPtr != 0) && (0xC0 & gKeysAutoRepeat)) {
+        m4aSongNumStart(SFX_DPAD_SELECT);
+        if (0x40 & gKeysAutoRepeat) {
             if (lang->highlitButton == 0) {
                 lang->highlitButton = 5;
             } else {
                 lang->highlitButton -= 1;
             }
-        } else if (0x80 & gRepeatedKeys) {
+        } else if (0x80 & gKeysAutoRepeat) {
             if (lang->highlitButton == 5) {
                 lang->highlitButton = 0;
             } else {
                 lang->highlitButton += 1;
             }
         }
-        if (lang->initArg2 != NULL) {
-            *lang->initArg2 = (s16)(u16)lang->highlitButton;
+        if (lang->valuePtr != NULL) {
+            *lang->valuePtr = (s16)(u16)lang->highlitButton;
         }
     }
 
-    if (lang->initArg2 == NULL) {
-        lang->unk58.x += 0x180;
-        lang->unk58.y -= 0x180;
-        gBgScrollRegs[0][0] = I(lang->unk58.x);
-        gBgScrollRegs[0][1] = I(lang->unk58.y);
+    if (lang->valuePtr == NULL) {
+        lang->bgScrollPos.x += 0x180;
+        lang->bgScrollPos.y -= 0x180;
+        gBgScrollShadow[0][0] = I(lang->bgScrollPos.x);
+        gBgScrollShadow[0][1] = I(lang->bgScrollPos.y);
     }
-    sub_809014C(lang);
-    sub_8090244(lang);
-    sub_80901D4(lang);
-    sub_8090290(lang);
+    LanguageSelect_DisplayButtons(lang);
+    LanguageSelect_DisplayLabel(lang);
+    LanguageSelect_DisplayCaption(lang);
+    LanguageSelect_DisplayCursor(lang);
 }
 
-void sub_809014C(OptionsLanguage *lang)
+void LanguageSelect_DisplayButtons(LanguageSelectScreen *lang)
 {
-    Sprite *s;
-    s32 temp_r2;
-    u8 var_r0;
-    u8 var_r5;
-    u8 var_r7;
-    void *temp_r1;
+    SpriteInstance *s;
+    s32 unusedValue;
+    u8 unusedByte;
+    u8 i;
+    u8 selected;
+    void *unusedPtr;
 
-    if (lang->initArg2 == NULL) {
-        var_r7 = lang->highlitButton;
+    if (lang->valuePtr == NULL) {
+        selected = lang->highlitButton;
     } else {
-        var_r7 = *lang->initArg2;
+        selected = *lang->valuePtr;
     }
 
-    for (var_r5 = 0; var_r5 < 6; var_r5++) {
-        s = &lang->buttonsLang[var_r5];
-        s->anim = gUnknown_080D70CC[var_r5].anim;
-        s->variant = gUnknown_080D70CC[var_r5].variant;
-        s->x = lang->unk14[var_r5].x;
-        s->y = lang->unk14[var_r5].y + var_r5 * 0x10;
-        if (var_r5 != var_r7) {
-            s->palId = 1;
+    for (i = 0; i < 6; i++) {
+        s = &lang->buttonSprites[i];
+        s->animId = kLanguageSelectButtonAnims[i].animId;
+        s->variant = kLanguageSelectButtonAnims[i].variant;
+        s->x = lang->buttonPos[i].x;
+        s->y = lang->buttonPos[i].y + i * 0x10;
+        if (i != selected) {
+            s->paletteSlot = 1;
         } else {
-            s->palId = 0;
+            s->paletteSlot = 0;
         }
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void sub_80901D4(OptionsLanguage *lang)
+void LanguageSelect_DisplayCaption(LanguageSelectScreen *lang)
 {
-    Sprite *s;
-    u16 *var_r0;
-    u8 var_r1;
+    SpriteInstance *s;
+    u16 *unusedPtr;
+    u8 selected;
     u8 index;
 
-    if (lang->initArg2 == NULL) {
-        var_r1 = lang->highlitButton;
+    if (lang->valuePtr == NULL) {
+        selected = lang->highlitButton;
     } else {
-        var_r1 = *lang->initArg2;
+        selected = *lang->valuePtr;
     }
-    index = var_r1 ? 1 : 0;
-    s = &lang->spr154;
-    if (lang->initArg2 == NULL) {
-        s->anim = gUnknown_080D70BC[index].anim;
-        s->variant = gUnknown_080D70BC[index].variant;
+    index = selected ? 1 : 0;
+    s = &lang->controlsHintSprite;
+    if (lang->valuePtr == NULL) {
+        s->animId = kLanguageSelectCaptionAnims[index].animId;
+        s->variant = kLanguageSelectCaptionAnims[index].variant;
     } else {
-        s->anim = gUnknown_080D7024[*lang->initArg2].anim;
-        s->variant = gUnknown_080D7024[*lang->initArg2].variant;
+        s->animId = kOptionsControlsHintTiles[*lang->valuePtr].animId;
+        s->variant = kOptionsControlsHintTiles[*lang->valuePtr].variant;
     }
-    s->x = lang->unk44.x;
-    s->y = lang->unk44.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s->x = lang->captionPos.x;
+    s->y = lang->captionPos.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void sub_8090244(OptionsLanguage *lang)
+void LanguageSelect_DisplayLabel(LanguageSelectScreen *lang)
 {
-    Sprite *s;
-    u8 var_r0;
-    s16 *temp_r0 = lang->initArg2;
+    SpriteInstance *s;
+    u8 selected;
+    s16 *valuePtr = lang->valuePtr;
 
-    if (temp_r0 == NULL) {
-        var_r0 = lang->highlitButton;
+    if (valuePtr == NULL) {
+        selected = lang->highlitButton;
     } else {
-        var_r0 = *temp_r0;
+        selected = *valuePtr;
     }
 
-    s = &lang->spr1A4;
-    s->anim = gUnknown_080D70FC[var_r0].anim;
-    s->variant = gUnknown_080D70FC[var_r0].variant;
-    s->x = (s16)lang->unk54.x;
-    s->y = (s16)lang->unk54.y;
-    UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    s = &lang->captionSprite;
+    s->animId = kLanguageSelectLabelAnims[selected].animId;
+    s->variant = kLanguageSelectLabelAnims[selected].variant;
+    s->x = (s16)lang->labelPos.x;
+    s->y = (s16)lang->labelPos.y;
+    SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 }
 
-void sub_8090290(OptionsLanguage *lang)
+void LanguageSelect_DisplayCursor(LanguageSelectScreen *lang)
 {
-    Sprite *s;
-    if (lang->initArg2 != NULL) {
-        s = &lang->spr17C;
-        s->x = lang->unk14[*lang->initArg2].x - 1;
-        s->y = lang->unk14[*lang->initArg2].y + ((u16)*lang->initArg2 * 0x10) + 1;
-        DisplaySprite(&lang->spr17C);
+    SpriteInstance *s;
+    if (lang->valuePtr != NULL) {
+        s = &lang->cursorSprite;
+        s->x = lang->buttonPos[*lang->valuePtr].x - 1;
+        s->y = lang->buttonPos[*lang->valuePtr].y + ((u16)*lang->valuePtr * 0x10) + 1;
+        SpriteDraw_Emit(&lang->cursorSprite);
         return;
     } else {
-        s = &lang->spr17C;
-        s->x = lang->unk14[lang->highlitButton].x - 1;
-        s->y = lang->unk14[lang->highlitButton].y + ((u16)lang->highlitButton * 0x10) + 1;
-        DisplaySprite(s);
+        s = &lang->cursorSprite;
+        s->x = lang->buttonPos[lang->highlitButton].x - 1;
+        s->y = lang->buttonPos[lang->highlitButton].y + ((u16)lang->highlitButton * 0x10) + 1;
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_Options_Language(Task *t) { }
+void LanguageSelect_OnDestroy(TaskNode *t) { }
 
-void sub_8090314(OptionsLanguage *lang)
+void LanguageSelect_UpdatePositions(LanguageSelectScreen *lang)
 {
-    s32 temp_r1;
-    u8 var_r2;
+    s32 unusedValue;
+    u8 i;
 
-    for (var_r2 = 0; var_r2 < 6; var_r2++) {
-        lang->unk14[var_r2].x = 0x28 - gBgScrollRegs[1][0];
-        lang->unk14[var_r2].y = 0x26 - gBgScrollRegs[1][1];
+    for (i = 0; i < 6; i++) {
+        lang->buttonPos[i].x = 0x28 - gBgScrollShadow[1][0];
+        lang->buttonPos[i].y = 0x26 - gBgScrollShadow[1][1];
     }
 
-    lang->unk44.x = 120 - gBgScrollRegs[1][0];
-    lang->unk44.y = 140 - gBgScrollRegs[1][1];
-    lang->unk54.x = 120 - gBgScrollRegs[1][0];
-    lang->unk54.y = 26 - gBgScrollRegs[1][1];
+    lang->captionPos.x = 120 - gBgScrollShadow[1][0];
+    lang->captionPos.y = 140 - gBgScrollShadow[1][1];
+    lang->labelPos.x = 120 - gBgScrollShadow[1][0];
+    lang->labelPos.y = 26 - gBgScrollShadow[1][1];
 }

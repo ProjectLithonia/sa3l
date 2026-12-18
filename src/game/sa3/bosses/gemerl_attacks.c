@@ -12,696 +12,696 @@
 #include "constants/move_states.h"
 #include "constants/songs.h"
 
-void Task_10C_807A784(void);
-void sub_807B5E4(void);
-void sub_807A8B4(GemerlAttacks *strc10C);
-void sub_807A84C(GemerlAttacks *strc10C);
+void GemerlAttack_TaskFly(void);
+void GemerlAttack_TaskExplode(void);
+void GemerlAttack_DisplayExplosion(GemerlAttackUnit *attack);
+void GemerlAttack_Display(GemerlAttackUnit *attack);
 
-void sub_807A6D4(GemerlAttacks *strc10C, u8 *vram);
+void GemerlAttack_InitSprites(GemerlAttackUnit *attack, u8 *vram);
 
-bool32 sub_807B664(GemerlAttacks *strc10C, bool32 param1);
+bool32 GemerlAttack_CheckGroundHit(GemerlAttackUnit *attack, bool32 shakeOnImpact);
 
-extern const s32 gUnknown_080D5B88[10];
-extern const s32 gUnknown_080D5BB0[10];
-extern const s16 gUnknown_080D5BD8[10];
-extern const s16 gUnknown_080D5BEC[2][7];
+extern const s32 kGemerlDropColumnX[10];
+extern const s32 kGemerlRiseOffsetX[10];
+extern const s16 kGemerlSweepSpeeds[10];
+extern const s16 kGemerlAccelTable[2][7];
 
-void sub_807A574(Gemerl *gemerl, u8 param1, u8 param2, u8 param3)
+void GemerlAttack_Create(GemerlActor *gemerl, u8 behaviorIndex, u8 slotIndex, u8 serialIndex)
 {
-    Player *p;
-    GemerlAttacks *strc10C = TASK_DATA(TaskCreate(Task_10C_807A784, sizeof(GemerlAttacks), 0x2100U, 0U, NULL));
-    SpriteTransform *tf = &strc10C->tf60;
+    PlayerActor *p;
+    GemerlAttackUnit *attack = TASK_PAYLOAD(Tasks_Spawn(GemerlAttack_TaskFly, sizeof(GemerlAttackUnit), 0x2100U, 0U, NULL));
+    SpriteAffineParams *tf = &attack->tfBody;
     u32 spriteFlags;
     s32 someX;
 
-    strc10C->callback = gUnknown_080D5B00[param1].callbackA;
-    strc10C->stateIndex = param1;
-    strc10C->unk25 = param3;
-    strc10C->unk26 = param2;
-    someX = gemerl->qSomeX;
-    strc10C->unk4 = (gemerl->spr3C.frameFlags & 0x400) ? someX - Q(4) : someX + Q(4);
-    strc10C->unk8 = (gemerl->qSomeY - Q(8));
-    strc10C->unk14 = (((4 - gemerl->unk20) * 32) + 32);
-    strc10C->unk16 = 0;
-    strc10C->unk18 = 0;
-    strc10C->unk1A = 0;
-    strc10C->unk1C = &gemerl->unk24[param2];
-    strc10C->unk20 = &gemerl->unk31;
-    p = GET_SP_PLAYER_V1(PLAYER_1);
-    strc10C->players[0] = GET_SP_PLAYER_V1(PLAYER_1);
-    strc10C->players[1] = GET_SP_PLAYER_V1(PLAYER_2);
-    spriteFlags = gemerl->spr3C.frameFlags;
-    strc10C->unk27 = GetBit(spriteFlags, SPRITE_FLAG_SHIFT_X_FLIP);
-    strc10C->unk28 = gemerl->unk20;
-    strc10C->gemerl = gemerl;
+    attack->stepFn = kGemerlAttackBehaviors[behaviorIndex].primaryStepFn;
+    attack->behaviorIndex = behaviorIndex;
+    attack->serialIndex = serialIndex;
+    attack->slotIndex = slotIndex;
+    someX = gemerl->qPosX;
+    attack->qX = (gemerl->sprBody.frameFlags & 0x400) ? someX - Q(4) : someX + Q(4);
+    attack->qY = (gemerl->qPosY - Q(8));
+    attack->accel = (((4 - gemerl->hitPoints) * 32) + 32);
+    attack->qVelX = 0;
+    attack->qVelY = 0;
+    attack->timer = 0;
+    attack->activeFlag = &gemerl->missileActive[slotIndex];
+    attack->releaseFlag = &gemerl->releaseMissiles;
+    p = PLAYER_FROM_SLOT_B(PLAYER_SLOT_A);
+    attack->playerPair[0] = PLAYER_FROM_SLOT_B(PLAYER_SLOT_A);
+    attack->playerPair[1] = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
+    spriteFlags = gemerl->sprBody.frameFlags;
+    attack->facingRight = BIT_EXTRACT(spriteFlags, FRAME_BIT_POS_X_FLIP);
+    attack->launcherHitPoints = gemerl->hitPoints;
+    attack->gemerl = gemerl;
     tf->rotation = 0;
     tf->qScaleX = Q(1);
     tf->qScaleY = Q(1);
     tf->x = 0;
     tf->y = 0;
 
-    sub_807A6D4(strc10C, gemerl->vram4);
+    GemerlAttack_InitSprites(attack, gemerl->tilePool);
 
-    if (strc10C->stateIndex != 8) {
-        m4aSongNumStart(SE_527);
+    if (attack->behaviorIndex != 8) {
+        m4aSongNumStart(SFX_ATTACK_SPAWN);
     }
 }
 
-void sub_807A6D4(GemerlAttacks *strc10C, u8 *vram)
+void GemerlAttack_InitSprites(GemerlAttackUnit *attack, u8 *vram)
 {
     u8 i;
-    Sprite *s = &strc10C->spr38;
+    SpriteInstance *s = &attack->sprBody;
 
     s->tiles = vram;
-    s->anim = ANIM_GEMERL_TINY_MISSILE;
+    s->animId = ANIMATION_GEMERL_TINY_MISSILE;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = 0x10;
-    s->palId = 0;
-    s->hitboxes[0].index = -1;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = 0x10;
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x1000;
     s->x = 0;
     s->y = 0;
-    UpdateSpriteAnimation(s);
-    vram += MAX_TILES(ANIM_GEMERL_TINY_MISSILE) * TILE_SIZE_4BPP;
+    SpriteAnim_Step(s);
+    vram += ANIM_TILE_BUDGET(ANIMATION_GEMERL_TINY_MISSILE) * TILE_SIZE_4BPP;
 
-    for (i = 0; i < (s32)ARRAY_COUNT(strc10C->sprites6C); i++) {
-        s = &strc10C->sprites6C[i];
+    for (i = 0; i < (s32)ARRAY_COUNT(attack->sprTrail); i++) {
+        s = &attack->sprTrail[i];
         s->tiles = vram;
-        s->anim = ANIM_EXPLOSION_1273;
+        s->animId = ANIMATION_BOSS_EXPLOSION;
         s->variant = 1;
-        s->oamFlags = SPRITE_OAM_ORDER(10);
-        s->animCursor = 0;
-        s->qAnimDelay = 0;
-        s->prevVariant = -1;
-        s->animSpeed = 0x10;
-        s->palId = 0;
-        s->hitboxes[0].index = -1;
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(10);
+        s->scriptPos = 0;
+        s->qFrameTimer = 0;
+        s->lastVariantId = -1;
+        s->playbackRate = 0x10;
+        s->paletteSlot = 0;
+        s->hitboxSlots[0].index = -1;
         s->x = 0;
         s->y = 0;
         s->frameFlags = 0x80000;
-        UpdateSpriteAnimation(s);
+        SpriteAnim_Step(s);
     }
 }
 
-void Task_10C_807A784(void)
+void GemerlAttack_TaskFly(void)
 {
-    Gemerl *gemerl;
-    s16 temp_r5, temp_r4;
-    GemerlAttacks *strc10C = TASK_DATA(gCurTask);
-    Sprite *s = &strc10C->spr38;
+    GemerlActor *gemerl;
+    s16 worldX, worldY;
+    GemerlAttackUnit *attack = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &attack->sprBody;
     bool32 playerHit = 0;
-    gemerl = strc10C->gemerl;
+    gemerl = attack->gemerl;
 
-    if ((gemerl != NULL) && (gemerl->unk20 <= 0)) {
-        *strc10C->unk1C = 0;
-        TaskDestroy(gCurTask);
+    if ((gemerl != NULL) && (gemerl->hitPoints <= 0)) {
+        *attack->activeFlag = 0;
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    playerHit |= strc10C->callback(strc10C);
-    temp_r5 = I(strc10C->unk4);
-    temp_r4 = I(strc10C->unk8);
-    playerHit |= sub_8020CE0(s, temp_r5, temp_r4, 0, strc10C->players[0]);
-    playerHit |= sub_8020CE0(s, temp_r5, temp_r4, 0, strc10C->players[1]);
-    playerHit |= sub_807B664(strc10C, 1);
+    playerHit |= attack->stepFn(attack);
+    worldX = I(attack->qX);
+    worldY = I(attack->qY);
+    playerHit |= Player_HurtOnSpriteHitbox(s, worldX, worldY, 0, attack->playerPair[0]);
+    playerHit |= Player_HurtOnSpriteHitbox(s, worldX, worldY, 0, attack->playerPair[1]);
+    playerHit |= GemerlAttack_CheckGroundHit(attack, 1);
 
     if (playerHit) {
-        strc10C->unk1A = 0;
-        gCurTask->main = sub_807B5E4;
-        sub_807A8B4(strc10C);
-        m4aSongNumStart(SE_CAPSULE_DESTROY);
+        attack->timer = 0;
+        gRunningTask->entryFn = GemerlAttack_TaskExplode;
+        GemerlAttack_DisplayExplosion(attack);
+        m4aSongNumStart(SFX_CAPSULE_DESTROY);
     } else {
-        strc10C->unkC = strc10C->unk4;
-        strc10C->unk10 = strc10C->unk8;
-        sub_807A84C(strc10C);
+        attack->qPrevX = attack->qX;
+        attack->qPrevY = attack->qY;
+        GemerlAttack_Display(attack);
     }
 }
 
-void sub_807A84C(GemerlAttacks *strc10C)
+void GemerlAttack_Display(GemerlAttackUnit *attack)
 {
-    Sprite *s = &strc10C->spr38;
-    SpriteTransform *tf = &strc10C->tf60;
+    SpriteInstance *s = &attack->sprBody;
+    SpriteAffineParams *tf = &attack->tfBody;
 
-    s->x = I(strc10C->unk4) - gCamera.x;
-    s->y = I(strc10C->unk8) - gCamera.y;
-    s->frameFlags = (s->frameFlags & ~0x7F) | (u8)(gNextFreeAffineIndex++ | 0x60);
+    s->x = I(attack->qX) - gCameraState.x;
+    s->y = I(attack->qY) - gCameraState.y;
+    s->frameFlags = (s->frameFlags & ~0x7F) | (u8)(gAffineSlotNext++ | 0x60);
     tf->x = s->x;
     tf->y = s->y;
-    UpdateSpriteAnimation(s);
-    TransformSprite(s, tf);
-    DisplaySprite(s);
+    SpriteAnim_Step(s);
+    SpriteXform_Apply(s, tf);
+    SpriteDraw_Emit(s);
 }
 
-extern const s32 gUnknown_080D5B78[4];
+extern const s32 kGemerlExplosionOffsets[4];
 
-void sub_807A8B4(GemerlAttacks *strc10C)
+void GemerlAttack_DisplayExplosion(GemerlAttackUnit *attack)
 {
-    s16 temp_r4_2;
-    s16 temp_r5_2;
-    s32 temp_r5, temp_r4;
-    u8 var_r0;
-    u8 var_r7;
-    Sprite *s;
-    SpriteTransform *tf;
-    s32 var_r5 = (u8)(strc10C->unk1A >> 2);
+    s16 unusedY;
+    s16 unusedX;
+    s32 unusedOffset, offset;
+    u8 firstVisible;
+    u8 explosionIndex;
+    SpriteInstance *s;
+    SpriteAffineParams *tf;
+    s32 lastIndex = (u8)(attack->timer >> 2);
     s16 screenX, screenY;
 #if 0
-    s32 sp4[4] = { //
+    s32 offsets[4] = { //
         Q(0), -Q(4), //
         +Q(4), Q(0)//
     };
 #else
-    s32 sp4[4];
-    memcpy(sp4, gUnknown_080D5B78, sizeof(sp4));
+    s32 offsets[4];
+    memcpy(offsets, kGemerlExplosionOffsets, sizeof(offsets));
 #endif
-    if (var_r5 > 3U) {
-        var_r5 = 3;
+    if (lastIndex > 3U) {
+        lastIndex = 3;
     }
 
-    screenX = I(strc10C->unk4) - gCamera.x;
-    screenY = I(strc10C->unk8) - gCamera.y;
+    screenX = I(attack->qX) - gCameraState.x;
+    screenY = I(attack->qY) - gCameraState.y;
 
-    if (((strc10C->unk1A & 0x3) == 0) && (strc10C->unk1A < 13)) {
-        s = &strc10C->sprites6C[var_r5];
-        tf = &strc10C->tf60;
-        temp_r4 = sp4[var_r5];
-        s->x = screenX + ((SIN(tf->rotation) * temp_r4) >> 0x16);
-        s->y = screenY + ((COS(tf->rotation) * temp_r4) >> 0x16);
+    if (((attack->timer & 0x3) == 0) && (attack->timer < 13)) {
+        s = &attack->sprTrail[lastIndex];
+        tf = &attack->tfBody;
+        offset = offsets[lastIndex];
+        s->x = screenX + ((SIN(tf->rotation) * offset) >> 0x16);
+        s->y = screenY + ((COS(tf->rotation) * offset) >> 0x16);
     }
-    if (strc10C->unk1A < 21) {
-        var_r0 = 0;
+    if (attack->timer < 21) {
+        firstVisible = 0;
     } else {
-        var_r0 = ((strc10C->unk1A - 20) >> 2);
+        firstVisible = ((attack->timer - 20) >> 2);
     }
 
-    for (var_r7 = var_r0; var_r7 < var_r5 + 1; var_r7++) {
-        s = &strc10C->sprites6C[var_r7];
-        screenX = s->x + gCamera.x;
-        screenY = s->y + gCamera.y;
-        sub_8020CE0(s, screenX, screenY, 0, strc10C->players[0]);
-        sub_8020CE0(s, screenX, screenY, 0, strc10C->players[1]);
-        UpdateSpriteAnimation(s);
-        DisplaySprite(s);
+    for (explosionIndex = firstVisible; explosionIndex < lastIndex + 1; explosionIndex++) {
+        s = &attack->sprTrail[explosionIndex];
+        screenX = s->x + gCameraState.x;
+        screenY = s->y + gCameraState.y;
+        Player_HurtOnSpriteHitbox(s, screenX, screenY, 0, attack->playerPair[0]);
+        Player_HurtOnSpriteHitbox(s, screenX, screenY, 0, attack->playerPair[1]);
+        SpriteAnim_Step(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-bool32 sub_807AA04(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveRiseToTop(GemerlAttackUnit *attack)
 {
-    const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
+    const GemerlAttackSpec *entry = &kGemerlAttackBehaviors[attack->behaviorIndex];
 
-    strc10C->tf60.rotation = 0;
-    strc10C->unk16 = ((s32)(COS(0x300) * strc10C->unk14) >> 0xE) + strc10C->unk16;
-    strc10C->unk18 = ((s32)(SIN(0x300) * strc10C->unk14) >> 0xE) + strc10C->unk18;
-    strc10C->unk8 += strc10C->unk18;
-    if (strc10C->unk8 < Q(gCamera.minY)) {
-        strc10C->unk18 = 0;
-        strc10C->callback = entry->callbackB;
+    attack->tfBody.rotation = 0;
+    attack->qVelX = ((s32)(COS(0x300) * attack->accel) >> 0xE) + attack->qVelX;
+    attack->qVelY = ((s32)(SIN(0x300) * attack->accel) >> 0xE) + attack->qVelY;
+    attack->qY += attack->qVelY;
+    if (attack->qY < Q(gCameraState.limitTop)) {
+        attack->qVelY = 0;
+        attack->stepFn = entry->secondaryStepFn;
     }
     return 0U;
 }
 
-bool32 sub_807AA80(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveDropFromTop(GemerlAttackUnit *attack)
 {
-    s32 sp0[10];
-    void *temp_r0;
-    void *temp_r0_2;
-    void *temp_r1;
-    void *temp_r1_2;
+    s32 dropColumns[10];
+    void *unusedPtrA;
+    void *unusedPtrB;
+    void *unusedPtrC;
+    void *unusedPtrD;
     u16 angle = 0x100;
 
-    memcpy(sp0, gUnknown_080D5B88, sizeof(sp0));
-    strc10C->tf60.rotation = 0x200;
-    strc10C->unk4 = sp0[strc10C->unk25] + Q(gCamera.x);
-    strc10C->unk16 += ((COS(angle) * strc10C->unk14) >> 14);
-    strc10C->unk18 += ((SIN(angle) * strc10C->unk14) >> 14);
-    strc10C->unk8 += strc10C->unk18;
+    memcpy(dropColumns, kGemerlDropColumnX, sizeof(dropColumns));
+    attack->tfBody.rotation = 0x200;
+    attack->qX = dropColumns[attack->serialIndex] + Q(gCameraState.x);
+    attack->qVelX += ((COS(angle) * attack->accel) >> 14);
+    attack->qVelY += ((SIN(angle) * attack->accel) >> 14);
+    attack->qY += attack->qVelY;
 
     return 0U;
 }
 
-bool32 sub_807AB0C(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveRiseOffscreen(GemerlAttackUnit *attack)
 {
-    s32 sp0[10];
-    s32 temp_r1_3;
-    u16 var_r0;
-    void *temp_r0;
-    void *temp_r0_2;
-    void *temp_r1;
-    void *temp_r1_2;
-    const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
+    s32 riseOffsets[10];
+    s32 newY;
+    u16 unusedAngle;
+    void *unusedPtrA;
+    void *unusedPtrB;
+    void *unusedPtrC;
+    void *unusedPtrD;
+    const GemerlAttackSpec *entry = &kGemerlAttackBehaviors[attack->behaviorIndex];
 
-    memcpy(sp0, gUnknown_080D5BB0, sizeof(sp0));
+    memcpy(riseOffsets, kGemerlRiseOffsetX, sizeof(riseOffsets));
 
-    strc10C->unk18 = (u16)strc10C->unk18 - 0x40;
-    temp_r1_3 = strc10C->unk8 + strc10C->unk18;
-    strc10C->unk8 = temp_r1_3;
-    if (temp_r1_3 < (s32)(gCamera.minY << 8)) {
-        strc10C->tf60.rotation = 0x200;
-        if (strc10C->unk27 != 0) {
-            strc10C->unk4 -= Q(sp0[strc10C->unk26]);
-            strc10C->tf60.rotation = strc10C->tf60.rotation - 0x50;
+    attack->qVelY = (u16)attack->qVelY - 0x40;
+    newY = attack->qY + attack->qVelY;
+    attack->qY = newY;
+    if (newY < (s32)(gCameraState.limitTop << 8)) {
+        attack->tfBody.rotation = 0x200;
+        if (attack->facingRight != 0) {
+            attack->qX -= Q(riseOffsets[attack->slotIndex]);
+            attack->tfBody.rotation = attack->tfBody.rotation - 0x50;
         } else {
-            strc10C->unk4 += Q(sp0[strc10C->unk26]);
-            strc10C->tf60.rotation = strc10C->tf60.rotation + 0x50;
+            attack->qX += Q(riseOffsets[attack->slotIndex]);
+            attack->tfBody.rotation = attack->tfBody.rotation + 0x50;
         }
 
-        strc10C->unk8 = 0;
-        strc10C->unk18 = 0;
-        strc10C->unk16 = 0;
-        strc10C->callback = entry->callbackB;
+        attack->qY = 0;
+        attack->qVelY = 0;
+        attack->qVelX = 0;
+        attack->stepFn = entry->secondaryStepFn;
     }
     return 0U;
 }
 
-static inline void SetRot_gatk(SpriteTransform *tf, s32 angle) { tf->rotation = (angle - Q(1)) & 0x3FF; }
+static inline void GemerlAttack_SetRotation(SpriteAffineParams *tf, s32 angle) { tf->rotation = (angle - Q(1)) & 0x3FF; }
 
-bool32 sub_807ABB8(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveLob(GemerlAttackUnit *attack)
 {
-    if (strc10C->unk27 != 0) {
-        strc10C->unk16 += (strc10C->unk14 >> 2) + (strc10C->unk26 * 4);
+    if (attack->facingRight != 0) {
+        attack->qVelX += (attack->accel >> 2) + (attack->slotIndex * 4);
     } else {
-        strc10C->unk16 -= (strc10C->unk14 >> 2) + (strc10C->unk26 * 4);
+        attack->qVelX -= (attack->accel >> 2) + (attack->slotIndex * 4);
     }
-    strc10C->unk18 += (strc10C->unk14 >> 1) + 32;
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
-    SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)((I(strc10C->unk10 - strc10C->unk8)), (I(strc10C->unkC - strc10C->unk4))));
+    attack->qVelY += (attack->accel >> 1) + 32;
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
+    GemerlAttack_SetRotation(&attack->tfBody, Sprite_CalcVectorAngle((I(attack->qPrevY - attack->qY)), (I(attack->qPrevX - attack->qX))));
     return 0U;
 }
 
-bool32 sub_807AC48(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveLoopAround(GemerlAttackUnit *attack)
 {
-    const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
-    s32 var_r7 = 0;
-    s32 temp_r2;
+    const GemerlAttackSpec *entry = &kGemerlAttackBehaviors[attack->behaviorIndex];
+    s32 offscreen = 0;
+    s32 newX;
 
-    if ((s32)strc10C->unk18 > -Q(3)) {
-        strc10C->unk18 = (u16)strc10C->unk18 - 0x30;
+    if ((s32)attack->qVelY > -Q(3)) {
+        attack->qVelY = (u16)attack->qVelY - 0x30;
     } else {
-        if (strc10C->unk27 != 0) {
-            strc10C->unk16 += 80;
+        if (attack->facingRight != 0) {
+            attack->qVelX += 80;
         } else {
-            strc10C->unk16 -= 80;
+            attack->qVelX -= 80;
         }
     }
-    temp_r2 = strc10C->unk4 + strc10C->unk16;
-    strc10C->unk4 = temp_r2;
-    strc10C->unk8 += strc10C->unk18;
-    if (strc10C->unk27 != 0) {
-        if (temp_r2 > (s32)((gCamera.maxX + 0x14) << 8)) {
-            var_r7 = 1;
+    newX = attack->qX + attack->qVelX;
+    attack->qX = newX;
+    attack->qY += attack->qVelY;
+    if (attack->facingRight != 0) {
+        if (newX > (s32)((gCameraState.maxX + 0x14) << 8)) {
+            offscreen = 1;
         }
     } else {
-        if (temp_r2 < (s32)((gCamera.minX - 0x14) << 8)) {
-            var_r7 = 1;
+        if (newX < (s32)((gCameraState.limitLeft - 0x14) << 8)) {
+            offscreen = 1;
         }
     }
 
-    if (var_r7 != 0) {
-        s32 r2;
-        strc10C->callback = entry->callbackB;
-        strc10C->unk16 = 0;
-        strc10C->unk18 = 0;
-        r2 = (gCamera.maxY - 0x28);
-        strc10C->unk8 = (r2 - (0x46 * (1 & strc10C->unk26))) << 8;
+    if (offscreen != 0) {
+        s32 baseY;
+        attack->stepFn = entry->secondaryStepFn;
+        attack->qVelX = 0;
+        attack->qVelY = 0;
+        baseY = (gCameraState.limitBottom - 0x28);
+        attack->qY = (baseY - (0x46 * (1 & attack->slotIndex))) << 8;
 
-        if (strc10C->unk28 == 1) {
-            if (1 & strc10C->unk26) {
-                strc10C->unk8 += (strc10C->unk26 << 8);
+        if (attack->launcherHitPoints == 1) {
+            if (1 & attack->slotIndex) {
+                attack->qY += (attack->slotIndex << 8);
             } else {
-                strc10C->unk8 -= (strc10C->unk26 << 8);
+                attack->qY -= (attack->slotIndex << 8);
             }
         }
-        if (strc10C->unk27 != 0) {
-            strc10C->unk4 = ((gCamera.maxX + 0x14) << 8) + ((0x32 - (strc10C->unk26 * 4)) << 0xA);
+        if (attack->facingRight != 0) {
+            attack->qX = ((gCameraState.maxX + 0x14) << 8) + ((0x32 - (attack->slotIndex * 4)) << 0xA);
         } else {
-            strc10C->unk4 = ((gCamera.minX - 0x14) << 8) - ((0x32 - (strc10C->unk26 * 4)) << 0xA);
+            attack->qX = ((gCameraState.limitLeft - 0x14) << 8) - ((0x32 - (attack->slotIndex * 4)) << 0xA);
         }
     }
-    SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)((I(strc10C->unk10 - strc10C->unk8)), (I(strc10C->unkC - strc10C->unk4))));
+    GemerlAttack_SetRotation(&attack->tfBody, Sprite_CalcVectorAngle((I(attack->qPrevY - attack->qY)), (I(attack->qPrevX - attack->qX))));
     return 0U;
 }
 
-bool32 sub_807AD88(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveSweepAcross(GemerlAttackUnit *attack)
 {
-    s16 sp0[10];
-    u32 var_r5;
+    s16 sweepSpeeds[10];
+    u32 reachedEdge;
 
-    memcpy(sp0, gUnknown_080D5BD8, sizeof(sp0));
-    var_r5 = 0;
-    if (strc10C->unk27 != 0) {
-        if (strc10C->unk4 >= (s32)((gCamera.minX + 0x28) << 8)) {
-            strc10C->unk16 = -sp0[strc10C->unk26];
+    memcpy(sweepSpeeds, kGemerlSweepSpeeds, sizeof(sweepSpeeds));
+    reachedEdge = 0;
+    if (attack->facingRight != 0) {
+        if (attack->qX >= (s32)((gCameraState.limitLeft + 0x28) << 8)) {
+            attack->qVelX = -sweepSpeeds[attack->slotIndex];
         } else {
-            var_r5 = 1;
+            reachedEdge = 1;
         }
     } else {
-        if (strc10C->unk4 > (s32)((gCamera.maxX - 0x28) << 8)) {
-            var_r5 = 1;
+        if (attack->qX > (s32)((gCameraState.maxX - 0x28) << 8)) {
+            reachedEdge = 1;
         } else {
-            strc10C->unk16 = +sp0[strc10C->unk26];
+            attack->qVelX = +sweepSpeeds[attack->slotIndex];
         }
     }
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
-    SetRot_gatk(&strc10C->tf60, SA2_LABEL(sub_8004418)(I(strc10C->unk10 - strc10C->unk8), I(strc10C->unkC - strc10C->unk4)));
-    return var_r5;
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
+    GemerlAttack_SetRotation(&attack->tfBody, Sprite_CalcVectorAngle(I(attack->qPrevY - attack->qY), I(attack->qPrevX - attack->qX)));
+    return reachedEdge;
 }
 
-static inline s32 sub_807AE3C_CalcMinY(GemerlAttacks *strc10C)
+static inline s32 GemerlAttack_CalcHoverLineY(GemerlAttackUnit *attack)
 {
-    s32 y = gCamera.maxY - DISPLAY_HEIGHT;
-    return Q(y + strc10C->unk26 * 20);
+    s32 y = gCameraState.limitBottom - DISPLAY_HEIGHT;
+    return Q(y + attack->slotIndex * 20);
 }
 
-bool32 sub_807AE3C(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveBounceAndAim(GemerlAttackUnit *attack)
 {
-    const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
+    const GemerlAttackSpec *entry = &kGemerlAttackBehaviors[attack->behaviorIndex];
     bool32 flag = 0;
     bool32 flag2 = 0;
 
-    if (strc10C->unk8 <= sub_807AE3C_CalcMinY(strc10C)) {
-        if (++strc10C->unk1A < 16) {
+    if (attack->qY <= GemerlAttack_CalcHoverLineY(attack)) {
+        if (++attack->timer < 16) {
             flag2 = 1;
         }
         flag = 1;
     } else {
-        if (strc10C->unk1A == 0) {
-            if (strc10C->unk27 != 0) {
-                strc10C->unk16 = +0xD0;
+        if (attack->timer == 0) {
+            if (attack->facingRight != 0) {
+                attack->qVelX = +0xD0;
             } else {
-                strc10C->unk16 = -0xD0;
+                attack->qVelX = -0xD0;
             }
-            strc10C->unk18 = -Q(3) - ((6 - strc10C->unk26) * 0x6C);
+            attack->qVelY = -Q(3) - ((6 - attack->slotIndex) * 0x6C);
         }
-        strc10C->unk1A += 1;
-        strc10C->unk18 += 0x20;
-        strc10C->unk4 += strc10C->unk16;
-        strc10C->unk8 += strc10C->unk18;
-        if (strc10C->unk8 < sub_807AE3C_CalcMinY(strc10C)) {
-            strc10C->unk1A = 0;
+        attack->timer += 1;
+        attack->qVelY += 0x20;
+        attack->qX += attack->qVelX;
+        attack->qY += attack->qVelY;
+        if (attack->qY < GemerlAttack_CalcHoverLineY(attack)) {
+            attack->timer = 0;
         }
     }
 
     if (flag != 0) {
         if (flag2 == 0) {
-            Player *p;
-            strc10C->callback = entry->callbackB;
-            strc10C->unk1A = 0;
-            p = strc10C->players[0];
-            strc10C->tf60.rotation = (u16)SA2_LABEL(sub_8004418)(I(strc10C->unk8 - p->qWorldY), I(strc10C->unk4 - p->qWorldX));
+            PlayerActor *p;
+            attack->stepFn = entry->secondaryStepFn;
+            attack->timer = 0;
+            p = attack->playerPair[0];
+            attack->tfBody.rotation = (u16)Sprite_CalcVectorAngle(I(attack->qY - p->qWorldY), I(attack->qX - p->qWorldX));
         } else {
-            if (strc10C->unk27 != 0) {
-                strc10C->tf60.rotation = (strc10C->tf60.rotation + 0x40) & 0x3FF;
+            if (attack->facingRight != 0) {
+                attack->tfBody.rotation = (attack->tfBody.rotation + 0x40) & 0x3FF;
             } else {
-                strc10C->tf60.rotation = (strc10C->tf60.rotation - 0x40) & 0x3FF;
+                attack->tfBody.rotation = (attack->tfBody.rotation - 0x40) & 0x3FF;
             }
         }
 
-        strc10C->unk16 = 0;
-        strc10C->unk18 = 0;
-        strc10C->unk8 = sub_807AE3C_CalcMinY(strc10C);
+        attack->qVelX = 0;
+        attack->qVelY = 0;
+        attack->qY = GemerlAttack_CalcHoverLineY(attack);
     } else {
-        strc10C->tf60.rotation = SA2_LABEL(sub_8004418)(I(strc10C->unk10 - strc10C->unk8), I(strc10C->unkC - strc10C->unk4));
+        attack->tfBody.rotation = Sprite_CalcVectorAngle(I(attack->qPrevY - attack->qY), I(attack->qPrevX - attack->qX));
     }
 
-    strc10C->tf60.rotation = (strc10C->tf60.rotation - Q(1)) & 0x3FF;
+    attack->tfBody.rotation = (attack->tfBody.rotation - Q(1)) & 0x3FF;
 
     return 0;
 }
 
-bool32 sub_807AFBC(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveAccelerateForward(GemerlAttackUnit *attack)
 {
-    u16 temp_r1;
+    u16 heading;
     u32 result = 0;
-    if (++strc10C->unk1A == 0x78) {
+    if (++attack->timer == 0x78) {
         result = 1;
-    } else if ((s32)strc10C->unk1A >= (s32)(strc10C->unk28 * 0x14)) {
-        temp_r1 = (strc10C->tf60.rotation - Q(1)) & 0x3FF;
-        strc10C->unk16 = ((s32)(gSineTable[temp_r1 + 0x100] * (strc10C->unk14 + 0x40)) >> 0x10) + (u16)strc10C->unk16;
-        strc10C->unk18 = ((s32)(gSineTable[temp_r1] * (strc10C->unk14 + 0x40)) >> 0x10) + (u16)strc10C->unk18;
+    } else if ((s32)attack->timer >= (s32)(attack->launcherHitPoints * 0x14)) {
+        heading = (attack->tfBody.rotation - Q(1)) & 0x3FF;
+        attack->qVelX = ((s32)(kTrigSineSamples[heading + 0x100] * (attack->accel + 0x40)) >> 0x10) + (u16)attack->qVelX;
+        attack->qVelY = ((s32)(kTrigSineSamples[heading] * (attack->accel + 0x40)) >> 0x10) + (u16)attack->qVelY;
     }
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
     return result;
 }
 
-bool32 sub_807B064(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveRiseToLine(GemerlAttackUnit *attack)
 {
-    SpriteTransform *var_r1;
-    s32 var_r0;
-    s32 temp_r1;
-    s32 temp_r1_2;
-    const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
+    SpriteAffineParams *unusedTf;
+    s32 unusedValue;
+    s32 lineY;
+    s32 unusedY;
+    const GemerlAttackSpec *entry = &kGemerlAttackBehaviors[attack->behaviorIndex];
 
-    temp_r1 = (gCamera.maxY - 0x96) << 8;
-    if (strc10C->unk8 > temp_r1) {
-        s32 unk4;
-        strc10C->unk16 = 0;
-        strc10C->unk18 = -0x3E0;
-        unk4 = strc10C->unk4;
-        strc10C->unk8 += strc10C->unk18;
-        strc10C->tf60.rotation = SA2_LABEL(sub_8004418)((s16)((s32)((strc10C->unk10 - strc10C->unk8) << 8) >> 0x10),
-                                                        (s16)((s32)((strc10C->unkC - unk4) << 8) >> 0x10));
+    lineY = (gCameraState.limitBottom - 0x96) << 8;
+    if (attack->qY > lineY) {
+        s32 currentX;
+        attack->qVelX = 0;
+        attack->qVelY = -0x3E0;
+        currentX = attack->qX;
+        attack->qY += attack->qVelY;
+        attack->tfBody.rotation = Sprite_CalcVectorAngle((s16)((s32)((attack->qPrevY - attack->qY) << 8) >> 0x10),
+                                                        (s16)((s32)((attack->qPrevX - currentX) << 8) >> 0x10));
 
     } else {
-        strc10C->callback = entry->callbackB;
-        strc10C->unk1A = 0;
-        strc10C->unk16 = 0;
-        strc10C->unk18 = 0;
-        strc10C->unk8 = temp_r1;
-        if (strc10C->unk27 != 0) {
-            strc10C->tf60.rotation = 0x220;
+        attack->stepFn = entry->secondaryStepFn;
+        attack->timer = 0;
+        attack->qVelX = 0;
+        attack->qVelY = 0;
+        attack->qY = lineY;
+        if (attack->facingRight != 0) {
+            attack->tfBody.rotation = 0x220;
         } else {
-            strc10C->tf60.rotation = 0x3E0;
+            attack->tfBody.rotation = 0x3E0;
         }
     }
-    strc10C->tf60.rotation = (strc10C->tf60.rotation - 0x100) & 0x3FF;
+    attack->tfBody.rotation = (attack->tfBody.rotation - 0x100) & 0x3FF;
     return 0U;
 }
 
-bool32 sub_807B10C(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveBounceOffEdges(GemerlAttackUnit *attack)
 {
-    SpriteTransform *var_r2;
+    SpriteAffineParams *rotTarget;
     u16 angle;
-    s16 unk16;
-    SpriteTransform *tf = &strc10C->tf60;
+    s16 velX;
+    SpriteAffineParams *tf = &attack->tfBody;
 
     angle = (tf->rotation - Q(1)) & 0x3FF;
-    unk16 = (u32)((COS(angle) * ((strc10C->unk14 >> 1) + 0x40)) << 6) >> 16;
-    strc10C->unk16 = unk16;
-    strc10C->unk18 = (s16)((SIN(angle) * ((strc10C->unk14 >> 1) + 0x40)) >> 10);
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
-    if ((unk16 < 0) && (strc10C->unk4 < Q(gCamera.minX))) {
-        strc10C->unk4 = Q(gCamera.minX);
+    velX = (u32)((COS(angle) * ((attack->accel >> 1) + 0x40)) << 6) >> 16;
+    attack->qVelX = velX;
+    attack->qVelY = (s16)((SIN(angle) * ((attack->accel >> 1) + 0x40)) >> 10);
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
+    if ((velX < 0) && (attack->qX < Q(gCameraState.limitLeft))) {
+        attack->qX = Q(gCameraState.limitLeft);
         angle = 0x220;
-        var_r2 = tf;
-    } else if (unk16 > 0) {
+        rotTarget = tf;
+    } else if (velX > 0) {
 #ifndef NON_MATCHING
         // TODO: Fake-match
-        register s32 maxX asm("r0") = Q(gCamera.maxX);
-        register s32 x asm("r1") = strc10C->unk4;
+        register s32 maxX asm("r0") = Q(gCameraState.maxX);
+        register s32 x asm("r1") = attack->qX;
 #else
-        s32 maxX = Q(gCamera.maxX);
-        s32 x = strc10C->unk4;
+        s32 maxX = Q(gCameraState.maxX);
+        s32 x = attack->qX;
 #endif
         if (x > maxX) {
-            strc10C->unk4 = maxX;
+            attack->qX = maxX;
             angle = 0x3E0;
-            var_r2 = &strc10C->tf60;
+            rotTarget = &attack->tfBody;
         } else {
-            angle = strc10C->tf60.rotation + 0x100;
-            var_r2 = &strc10C->tf60;
+            angle = attack->tfBody.rotation + 0x100;
+            rotTarget = &attack->tfBody;
         }
     } else {
-        angle = strc10C->tf60.rotation + 0x100;
-        var_r2 = &strc10C->tf60;
+        angle = attack->tfBody.rotation + 0x100;
+        rotTarget = &attack->tfBody;
     }
-    var_r2->rotation = (angle - Q(1)) & 0x3FF;
+    rotTarget->rotation = (angle - Q(1)) & 0x3FF;
     return 0U;
 }
 
-bool32 sub_807B1E4(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveSpinInPlace(GemerlAttackUnit *attack)
 {
-    const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
-    Player *p;
+    const GemerlAttackSpec *entry = &kGemerlAttackBehaviors[attack->behaviorIndex];
+    PlayerActor *p;
 
-    if (strc10C->unk27 != 0) {
-        strc10C->tf60.rotation = (strc10C->tf60.rotation + 0xC0) & 0x3FF;
+    if (attack->facingRight != 0) {
+        attack->tfBody.rotation = (attack->tfBody.rotation + 0xC0) & 0x3FF;
     } else {
-        strc10C->tf60.rotation = (strc10C->tf60.rotation - 0xC0) & 0x3FF;
+        attack->tfBody.rotation = (attack->tfBody.rotation - 0xC0) & 0x3FF;
     }
-    if (strc10C->unk1A == 0) {
-        strc10C->unk8 += 0x800;
-        strc10C->unk1A = 1;
+    if (attack->timer == 0) {
+        attack->qY += 0x800;
+        attack->timer = 1;
     }
-    if (*strc10C->unk20 != 0) {
-        strc10C->callback = entry->callbackB;
-        strc10C->unk1A = 0x5A;
-        p = strc10C->players[0];
-        strc10C->tf60.rotation = (SA2_LABEL(sub_8004418)(I(strc10C->unk8 - p->qWorldY), I(strc10C->unk4 - p->qWorldX)) - Q(1)) & 0x3FF;
+    if (*attack->releaseFlag != 0) {
+        attack->stepFn = entry->secondaryStepFn;
+        attack->timer = 0x5A;
+        p = attack->playerPair[0];
+        attack->tfBody.rotation = (Sprite_CalcVectorAngle(I(attack->qY - p->qWorldY), I(attack->qX - p->qWorldX)) - Q(1)) & 0x3FF;
     }
     return 0U;
 }
 
-bool32 sub_807B280(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveHomeTimed(GemerlAttackUnit *attack)
 {
-    s32 temp_r2;
-    u32 var_r8;
-    s16 sp0[2][7];
-    SpriteTransform *tf = &strc10C->tf60;
+    s32 tableRow;
+    u32 finished;
+    s16 accelTable[2][7];
+    SpriteAffineParams *tf = &attack->tfBody;
     u16 angle = (tf->rotation - Q(1)) & 0x3FF;
 
-    memcpy(sp0, &gUnknown_080D5BEC, sizeof(sp0));
-    var_r8 = 0;
-    temp_r2 = ((strc10C->stateIndex ^ 6) ? 1 : 0);
-    if (--strc10C->unk1A == 0) {
-        var_r8 = 1;
+    memcpy(accelTable, &kGemerlAccelTable, sizeof(accelTable));
+    finished = 0;
+    tableRow = ((attack->behaviorIndex ^ 6) ? 1 : 0);
+    if (--attack->timer == 0) {
+        finished = 1;
     }
-    strc10C->unk16 += ((s32)(COS(angle) * (sp0[temp_r2][strc10C->unk26] - ({
-                                               s32 v = ((strc10C->unk28 * 4) - 0x10);
+    attack->qVelX += ((s32)(COS(angle) * (accelTable[tableRow][attack->slotIndex] - ({
+                                               s32 v = ((attack->launcherHitPoints * 4) - 0x10);
                                                v;
                                            })))
                        >> 0xE);
-    strc10C->unk18 += ((s32)(SIN(angle) * (sp0[temp_r2][strc10C->unk26] - ({
-                                               s32 v = ((strc10C->unk28 * 4) - 0x10);
+    attack->qVelY += ((s32)(SIN(angle) * (accelTable[tableRow][attack->slotIndex] - ({
+                                               s32 v = ((attack->launcherHitPoints * 4) - 0x10);
                                                v;
                                            })))
                        >> 0xE);
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
-    return var_r8;
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
+    return finished;
 }
 
-bool32 sub_807B368(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveSpiralOut(GemerlAttackUnit *attack)
 {
-    SpriteTransform *var_r0;
+    SpriteAffineParams *unusedTf;
     u16 angle;
-    s32 var_r1;
-    const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
+    s32 unusedValue;
+    const GemerlAttackSpec *entry = &kGemerlAttackBehaviors[attack->behaviorIndex];
 
-    if (strc10C->unk1A < 16) {
-        if (strc10C->unk1A == 0) {
-            strc10C->unk14 = ((4 - strc10C->unk28) * 4) + 0x20;
-            if (strc10C->unk27 != 0) {
-                strc10C->unk4 += 0x400;
+    if (attack->timer < 16) {
+        if (attack->timer == 0) {
+            attack->accel = ((4 - attack->launcherHitPoints) * 4) + 0x20;
+            if (attack->facingRight != 0) {
+                attack->qX += 0x400;
             } else {
-                strc10C->unk4 -= 0x400;
+                attack->qX -= 0x400;
             }
-            strc10C->unk8 += 0x800;
-            strc10C->tf60.rotation = 170 * strc10C->unk26;
-            strc10C->unk1A = 1;
+            attack->qY += 0x800;
+            attack->tfBody.rotation = 170 * attack->slotIndex;
+            attack->timer = 1;
         }
-        strc10C->unk4 += strc10C->unk16;
-        strc10C->unk8 += strc10C->unk18;
+        attack->qX += attack->qVelX;
+        attack->qY += attack->qVelY;
     }
-    if (strc10C->unk27 != 0) {
-        strc10C->tf60.rotation = (strc10C->tf60.rotation + 0x10) & 0x3FF;
+    if (attack->facingRight != 0) {
+        attack->tfBody.rotation = (attack->tfBody.rotation + 0x10) & 0x3FF;
     } else {
-        strc10C->tf60.rotation = (strc10C->tf60.rotation - 0x10) & 0x3FF;
+        attack->tfBody.rotation = (attack->tfBody.rotation - 0x10) & 0x3FF;
     }
-    angle = (strc10C->tf60.rotation - Q(1)) & 0x3FF;
-    strc10C->unk16 = (s16)((s32)(COS(angle) * strc10C->unk14) >> 0xB);
-    strc10C->unk18 = (s16)((s32)(SIN(angle) * strc10C->unk14) >> 0xB);
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
+    angle = (attack->tfBody.rotation - Q(1)) & 0x3FF;
+    attack->qVelX = (s16)((s32)(COS(angle) * attack->accel) >> 0xB);
+    attack->qVelY = (s16)((s32)(SIN(angle) * attack->accel) >> 0xB);
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
 
-    if (*strc10C->unk20 != 0) {
-        strc10C->callback = entry->callbackB;
-        strc10C->unk1A = 0x2D;
+    if (*attack->releaseFlag != 0) {
+        attack->stepFn = entry->secondaryStepFn;
+        attack->timer = 0x2D;
     }
 
     return 0U;
 }
 
-bool32 sub_807B498(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveCurveTimed(GemerlAttackUnit *attack)
 {
-    s16 temp_r0;
-    s32 var_r0;
+    s16 unusedVel;
+    s32 unusedValue;
     u32 result;
-    u16 angle = (strc10C->tf60.rotation - Q(1)) & 0x3FF;
+    u16 angle = (attack->tfBody.rotation - Q(1)) & 0x3FF;
     result = 0;
-    if (--strc10C->unk1A == 0) {
+    if (--attack->timer == 0) {
         result = 1;
     }
-    if (strc10C->unk27 != 0) {
-        strc10C->tf60.rotation = (strc10C->tf60.rotation + 8) & 0x3FF;
+    if (attack->facingRight != 0) {
+        attack->tfBody.rotation = (attack->tfBody.rotation + 8) & 0x3FF;
     } else {
-        strc10C->tf60.rotation = (strc10C->tf60.rotation - 8) & 0x3FF;
+        attack->tfBody.rotation = (attack->tfBody.rotation - 8) & 0x3FF;
     }
-    strc10C->unk16 = ((COS(angle) * strc10C->unk14) >> 9);
-    strc10C->unk18 = ((SIN(angle) * strc10C->unk14) >> 9);
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
+    attack->qVelX = ((COS(angle) * attack->accel) >> 9);
+    attack->qVelY = ((SIN(angle) * attack->accel) >> 9);
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
 
     return result;
 }
 
-bool32 sub_807B52C(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveAccelerateHeading(GemerlAttackUnit *attack)
 {
-    u16 angle = (strc10C->tf60.rotation - Q(1)) & 0x3FF;
-    strc10C->unk16 = ((s32)(COS(angle) * strc10C->unk14) >> 0xE) + (u16)strc10C->unk16;
-    strc10C->unk18 = ((s32)(SIN(angle) * strc10C->unk14) >> 0xE) + (u16)strc10C->unk18;
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
+    u16 angle = (attack->tfBody.rotation - Q(1)) & 0x3FF;
+    attack->qVelX = ((s32)(COS(angle) * attack->accel) >> 0xE) + (u16)attack->qVelX;
+    attack->qVelY = ((s32)(SIN(angle) * attack->accel) >> 0xE) + (u16)attack->qVelY;
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
     return 0U;
 }
 
-bool32 sub_807B59C(GemerlAttacks *strc10C)
+bool32 GemerlAttack_MoveRiseFast(GemerlAttackUnit *attack)
 {
-    const GemerlFuncs *entry = &gUnknown_080D5B00[strc10C->stateIndex];
-    s32 temp_r1;
+    const GemerlAttackSpec *entry = &kGemerlAttackBehaviors[attack->behaviorIndex];
+    s32 unusedValue;
 
-    strc10C->tf60.rotation = 0;
-    strc10C->unk18 -= 0x20;
-    strc10C->unk8 += strc10C->unk18;
-    if (strc10C->unk18 < -Q(4)) {
-        strc10C->callback = entry->callbackB;
+    attack->tfBody.rotation = 0;
+    attack->qVelY -= 0x20;
+    attack->qY += attack->qVelY;
+    if (attack->qVelY < -Q(4)) {
+        attack->stepFn = entry->secondaryStepFn;
     }
     return 0U;
 }
 
-void sub_807B5E4(void)
+void GemerlAttack_TaskExplode(void)
 {
-    GemerlAttacks *strc10C = TASK_DATA(gCurTask);
-    s16 temp_r0_2;
+    GemerlAttackUnit *attack = TASK_PAYLOAD(gRunningTask);
+    s16 unusedValue;
 
-    if ((strc10C->gemerl != NULL) && (strc10C->gemerl->unk20 <= 0)) {
-        *strc10C->unk1C = 0;
-        TaskDestroy(gCurTask);
+    if ((attack->gemerl != NULL) && (attack->gemerl->hitPoints <= 0)) {
+        *attack->activeFlag = 0;
+        Tasks_Kill(gRunningTask);
         return;
     }
-    strc10C->unk4 += strc10C->unk16;
-    strc10C->unk8 += strc10C->unk18;
-    sub_807B664(strc10C, 0);
-    if (++strc10C->unk1A == 0x20) {
-        *strc10C->unk1C = 0;
-        TaskDestroy(gCurTask);
+    attack->qX += attack->qVelX;
+    attack->qY += attack->qVelY;
+    GemerlAttack_CheckGroundHit(attack, 0);
+    if (++attack->timer == 0x20) {
+        *attack->activeFlag = 0;
+        Tasks_Kill(gRunningTask);
         return;
     }
-    sub_807A8B4(strc10C);
+    GemerlAttack_DisplayExplosion(attack);
 }
 
-bool32 sub_807B664(GemerlAttacks *strc10C, u32 param1)
+bool32 GemerlAttack_CheckGroundHit(GemerlAttackUnit *attack, u32 shakeOnImpact)
 {
-    s32 temp_r0;
-    u32 var_r5;
+    s32 surfaceDist;
+    u32 hitGround;
 
-    var_r5 = 0;
-    temp_r0 = sa2__sub_801E4E4((s32)(strc10C->unk8 + 0xA) >> 8, (s32)strc10C->unk4 >> 8, 1, 8, NULL, sa2__sub_801EE64);
-    if (temp_r0 <= 0) {
-        strc10C->unk8 = ((strc10C->unk8 + ((temp_r0 + 1) << 8)) & 0xFFFFFF00) - 1;
-        if (param1 != 0) {
-            CreateScreenShake(0x200U, 0x40U, 0U, -1U, 0x91);
+    hitGround = 0;
+    surfaceDist = Terrain_ScanSurfaceDistance((s32)(attack->qY + 0xA) >> 8, (s32)attack->qX >> 8, 1, 8, NULL, Terrain_ProbeTileAngleAlongY);
+    if (surfaceDist <= 0) {
+        attack->qY = ((attack->qY + ((surfaceDist + 1) << 8)) & 0xFFFFFF00) - 1;
+        if (shakeOnImpact != 0) {
+            ScreenShake_Start(0x200U, 0x40U, 0U, -1U, 0x91);
         }
-        var_r5 = 1;
+        hitGround = 1;
     }
-    return var_r5;
+    return hitGround;
 }
 #if 0
 #endif

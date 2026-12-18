@@ -5,7 +5,7 @@
 #include "malloc_vram.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
-#include "game/enemy_unknown.h"
+#include "game/badnik_common.h"
 #include "game/shared/stage/player.h"
 #include "game/sa3/stage/stage.h"
 
@@ -13,53 +13,53 @@
 #include "constants/anim_sizes.h"
 
 typedef struct {
-    /* 0x00 */ MapEntity *me;
+    /* 0x00 */ EntityPlacement *mapEntry;
     /* 0x04 */ u8 id;
-    /* 0x05 */ u8 meX;
-    /* 0x06 */ u8 unk6;
-    /* 0x07 */ s8 unk7;
-    /* 0x08 */ u8 unk8;
-    /* 0x09 */ s8 unk9;
-    /* 0x0A */ u8 unkA;
+    /* 0x05 */ u8 savedEntryX;
+    /* 0x06 */ u8 hasAttacked;
+    /* 0x07 */ s8 restTimer;
+    /* 0x08 */ u8 lastFloorDist;
+    /* 0x09 */ s8 direction;
+    /* 0x0A */ u8 reserved0A;
     /* 0x0C */ u16 region[2];
-    /* 0x10 */ u8 unk10;
-    /* 0x12 */ s16 unk12;
-    /* 0x14 */ Vec2_32 qUnk14;
-    /* 0x1C */ Vec2_32 qPos;
+    /* 0x10 */ u8 reserved10;
+    /* 0x12 */ s16 reserved12;
+    /* 0x14 */ PointS32 qSpawnPos;
+    /* 0x1C */ PointS32 qPos;
     /* 0x24 */ s32 qLeft;
     /* 0x28 */ s32 qRight;
-    /* 0x2C */ Sprite s;
-    /* 0x54 */ u8 filler54[4];
-    /* 0x58 */ u16 unk58[2]; // TODO: type
-} GekoGeko; /* size: 0x5C */
+    /* 0x2C */ SpriteInstance s;
+    /* 0x54 */ u8 reserved54[4];
+    /* 0x58 */ u16 reserved58[2]; // TODO: type
+} GekoGekoBadnik; /* size: 0x5C */
 
-static void Task_GekoGeko0(void);
-static void Task_GekoGeko2(void);
-static bool32 sub_8059AE8(GekoGeko *enemy);
-static void Task_GekoGeko1(void);
-static void UpdatePosition(GekoGeko *enemy);
-static AnimCmdResult sub_8059C3C(GekoGeko *enemy);
-static bool32 sub_8059CB0(GekoGeko *enemy);
-static void InitSprite(GekoGeko *enemy);
-static void TaskDestructor_GekoGeko(struct Task *);
+static void GekoGeko_TaskRestAndHop(void);
+static void GekoGeko_TaskAttackAnim(void);
+static bool32 GekoGeko_IsPlayerInFront(GekoGekoBadnik *enemy);
+static void GekoGeko_TaskTurnAround(void);
+static void GekoGeko_UpdatePosition(GekoGekoBadnik *enemy);
+static AnimStepResult GekoGeko_UpdateSprite(GekoGekoBadnik *enemy);
+static bool32 GekoGeko_CheckDefeatOrOffscreen(GekoGekoBadnik *enemy);
+static void GekoGeko_InitSprite(GekoGekoBadnik *enemy);
+static void GekoGeko_OnDestroy(struct TaskNode *);
 
-// const TileInfo2 sTileInfoGekoGeko[3] = {
-// {ANIM_FROG, 0, MAX_TILES_VARIANT(ANIM_FROG, 0)},
-// {ANIM_FROG, 2, MAX_TILES_VARIANT(ANIM_FROG, 2)},
-// {ANIM_FROG, 1, MAX_TILES_VARIANT(ANIM_FROG, 1)},
+// const TileLoadEntryAnimFirst kGekoGekoTileLoads[3] = {
+// {ANIMATION_FROG, 0, ANIM_TILE_BUDGET_VARIANT(ANIMATION_FROG, 0)},
+// {ANIMATION_FROG, 2, ANIM_TILE_BUDGET_VARIANT(ANIMATION_FROG, 2)},
+// {ANIMATION_FROG, 1, ANIM_TILE_BUDGET_VARIANT(ANIMATION_FROG, 1)},
 // };
-extern const TileInfo2 sTileInfoGekoGeko[3];
+extern const TileLoadEntryAnimFirst kGekoGekoTileLoads[3];
 
-void CreateEntity_GekoGeko(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void GekoGeko_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_GekoGeko0, sizeof(GekoGeko), 0x2100, 0, TaskDestructor_GekoGeko);
-    GekoGeko *enemy = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(GekoGeko_TaskRestAndHop, sizeof(GekoGekoBadnik), 0x2100, 0, GekoGeko_OnDestroy);
+    GekoGekoBadnik *enemy = TASK_PAYLOAD(t);
     s32 qX, qY;
 
-    enemy->me = me;
-    enemy->unk6 = 0;
+    enemy->mapEntry = me;
+    enemy->hasAttacked = 0;
     enemy->id = id;
-    enemy->meX = me->x;
+    enemy->savedEntryX = me->x;
     enemy->region[0] = regionX;
     enemy->region[1] = regionY;
 
@@ -68,152 +68,152 @@ void CreateEntity_GekoGeko(MapEntity *me, u16 regionX, u16 regionY, u8 id)
     qY = Q(me->y * TILE_WIDTH);
     enemy->qPos.y = qY;
 
-    enemy->qUnk14.x = qX;
-    enemy->qUnk14.y = qY;
+    enemy->qSpawnPos.x = qX;
+    enemy->qSpawnPos.y = qY;
 
-    enemy->unkA = 1;
-    enemy->unk10 = 0xFF;
-    enemy->unk12 = 0;
-    enemy->unk7 = 0;
+    enemy->reserved0A = 1;
+    enemy->reserved10 = 0xFF;
+    enemy->reserved12 = 0;
+    enemy->restTimer = 0;
 
-    enemy->qLeft = qX + Q(me->d.sData[0] * TILE_WIDTH);
-    enemy->qRight = enemy->qLeft + Q(me->d.uData[2] * TILE_WIDTH);
+    enemy->qLeft = qX + Q(me->params.signedParams[0] * TILE_WIDTH);
+    enemy->qRight = enemy->qLeft + Q(me->params.rawParams[2] * TILE_WIDTH);
 
-    enemy->unk8 = 0;
+    enemy->lastFloorDist = 0;
 
-    if (me->d.uData[4] & 0x8) {
-        enemy->unk9 = -1;
+    if (me->params.rawParams[4] & 0x8) {
+        enemy->direction = -1;
     } else {
-        enemy->unk9 = +1;
+        enemy->direction = +1;
     }
 
-    CpuFill16(0, &enemy->unk58, sizeof(enemy->unk58));
+    CpuFill16(0, &enemy->reserved58, sizeof(enemy->reserved58));
 
-    InitSprite(enemy);
+    GekoGeko_InitSprite(enemy);
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-static void InitSprite(GekoGeko *enemy)
+static void GekoGeko_InitSprite(GekoGekoBadnik *enemy)
 {
-    void *tiles = ALLOC_TILES(ANIM_FROG);
-    Sprite *s = &enemy->s;
+    void *tiles = ANIM_VRAM_RESERVE(ANIMATION_FROG);
+    SpriteInstance *s = &enemy->s;
     s->tiles = tiles;
 
-    s->anim = sTileInfoGekoGeko[0].anim;
-    s->variant = sTileInfoGekoGeko[0].variant;
-    s->prevVariant = -1;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
-    s->oamFlags = SPRITE_OAM_ORDER(18);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->animId = kGekoGekoTileLoads[0].animId;
+    s->variant = kGekoGekoTileLoads[0].variant;
+    s->lastVariantId = -1;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(18);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    if (enemy->unk9 < 0) {
-        s->frameFlags |= SPRITE_FLAG_MASK_X_FLIP;
+    if (enemy->direction < 0) {
+        s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
     }
 
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-static void Task_GekoGeko0(void)
+static void GekoGeko_TaskRestAndHop(void)
 {
-    GekoGeko *enemy = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes;
+    GekoGekoBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes;
 
-    sub_805CD70(&enemy->qPos, 0, enemy->region, (s8 *)&enemy->unk8);
+    Badnik_SnapToFloor(&enemy->qPos, 0, enemy->region, (s8 *)&enemy->lastFloorDist);
 
-    if (sub_8059CB0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (GekoGeko_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    acmdRes = sub_8059C3C(enemy);
+    acmdRes = GekoGeko_UpdateSprite(enemy);
 
-    if (gStageData.unk4 != 1 && gStageData.unk4 != 2 && gStageData.unk4 != 4) {
-        if (acmdRes == ACMD_RESULT__ENDED) {
-            if ((unsigned)++enemy->unk7 > 60) {
-                enemy->unk12 = 0;
-                enemy->unk6 = 0;
-                enemy->unk7 = 0;
-                enemy->s.prevVariant = -1;
+    if (gStageData.stageState != STAGE_STATE_INTRO && gStageData.stageState != STAGE_STATE_WAIT_START && gStageData.stageState != STAGE_STATE_FROZEN) {
+        if (acmdRes == ANIM_STEP_FINISHED) {
+            if ((unsigned)++enemy->restTimer > 60) {
+                enemy->reserved12 = 0;
+                enemy->hasAttacked = 0;
+                enemy->restTimer = 0;
+                enemy->s.lastVariantId = -1;
             }
         } else {
-            UpdatePosition(enemy);
+            GekoGeko_UpdatePosition(enemy);
         }
 
-        if (acmdRes == ACMD_RESULT__ENDED) {
-            Sprite *s = &enemy->s;
+        if (acmdRes == ANIM_STEP_FINISHED) {
+            SpriteInstance *s = &enemy->s;
 
-            if (((enemy->qLeft >= enemy->qPos.x) && !(s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))
-                || ((enemy->qRight <= enemy->qPos.x) && (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP))) {
-                s->anim = sTileInfoGekoGeko[1].anim;
-                s->variant = sTileInfoGekoGeko[1].variant;
-                gCurTask->main = Task_GekoGeko1;
-            } else if ((sub_8059AE8(enemy) == TRUE) && (enemy->unk6 == 0)) {
-                s->anim = sTileInfoGekoGeko[2].anim;
-                s->variant = sTileInfoGekoGeko[2].variant;
-                gCurTask->main = Task_GekoGeko2;
+            if (((enemy->qLeft >= enemy->qPos.x) && !(s->frameFlags & FRAME_BIT_MASK_X_FLIP))
+                || ((enemy->qRight <= enemy->qPos.x) && (s->frameFlags & FRAME_BIT_MASK_X_FLIP))) {
+                s->animId = kGekoGekoTileLoads[1].animId;
+                s->variant = kGekoGekoTileLoads[1].variant;
+                gRunningTask->entryFn = GekoGeko_TaskTurnAround;
+            } else if ((GekoGeko_IsPlayerInFront(enemy) == TRUE) && (enemy->hasAttacked == 0)) {
+                s->animId = kGekoGekoTileLoads[2].animId;
+                s->variant = kGekoGekoTileLoads[2].variant;
+                gRunningTask->entryFn = GekoGeko_TaskAttackAnim;
             }
         }
     }
 }
 
-static void Task_GekoGeko2(void)
+static void GekoGeko_TaskAttackAnim(void)
 {
-    GekoGeko *enemy = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes;
+    GekoGekoBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes;
 
-    if (sub_8059CB0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (GekoGeko_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    acmdRes = sub_8059C3C(enemy);
+    acmdRes = GekoGeko_UpdateSprite(enemy);
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        Sprite *s = &enemy->s;
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        SpriteInstance *s = &enemy->s;
 
-        s->anim = sTileInfoGekoGeko[0].anim;
-        s->variant = sTileInfoGekoGeko[0].variant;
+        s->animId = kGekoGekoTileLoads[0].animId;
+        s->variant = kGekoGekoTileLoads[0].variant;
 
-        enemy->unk6 = 1;
-        CpuFill16(0, &enemy->unk58, sizeof(enemy->unk58));
+        enemy->hasAttacked = 1;
+        CpuFill16(0, &enemy->reserved58, sizeof(enemy->reserved58));
 
-        gCurTask->main = Task_GekoGeko0;
+        gRunningTask->entryFn = GekoGeko_TaskRestAndHop;
     }
 }
 
-bool32 sub_8059AE8(GekoGeko *enemy)
+bool32 GekoGeko_IsPlayerInFront(GekoGekoBadnik *enemy)
 {
-    Sprite *s = &enemy->s;
-    Player *p;
+    SpriteInstance *s = &enemy->s;
+    PlayerActor *p;
     s32 worldX, worldY;
-    s32 dir;
+    s32 angle;
     u8 i;
 
     worldX = I(enemy->qPos.x);
     worldY = I(enemy->qPos.y);
-    worldX = TO_WORLD_POS_RAW(worldX, enemy->region[0]);
-    worldY = TO_WORLD_POS_RAW(worldY, enemy->region[1]);
+    worldX = WORLD_FROM_REGION_PX(worldX, enemy->region[0]);
+    worldY = WORLD_FROM_REGION_PX(worldY, enemy->region[1]);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = EUC_GetPlayer(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = Badnik_GetPlayer(i);
         if (p == NULL)
             break;
 
-        dir = (u16)sa2__sub_8004418(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
+        angle = (u16)Sprite_CalcVectorAngle(I(p->qWorldY) - worldY, I(p->qWorldX) - worldX);
 
-        if ((((u16)(dir - 1) <= 254) || ((u16)(dir + (-Q(3) - 1)) <= 254)) && (s->frameFlags & SPRITE_FLAG_MASK_X_FLIP)) {
+        if ((((u16)(angle - 1) <= 254) || ((u16)(angle + (-Q(3) - 1)) <= 254)) && (s->frameFlags & FRAME_BIT_MASK_X_FLIP)) {
             return TRUE;
         }
 
-        if (((u16)(dir + (-Q(1) - 1)) <= 510) && !(s->frameFlags & SPRITE_FLAG_MASK_X_FLIP)) {
+        if (((u16)(angle + (-Q(1) - 1)) <= 510) && !(s->frameFlags & FRAME_BIT_MASK_X_FLIP)) {
             return TRUE;
         }
     }
@@ -221,91 +221,91 @@ bool32 sub_8059AE8(GekoGeko *enemy)
     return FALSE;
 }
 
-static void Task_GekoGeko1(void)
+static void GekoGeko_TaskTurnAround(void)
 {
-    GekoGeko *enemy = TASK_DATA(gCurTask);
-    AnimCmdResult acmdRes;
+    GekoGekoBadnik *enemy = TASK_PAYLOAD(gRunningTask);
+    AnimStepResult acmdRes;
 
-    if (sub_8059CB0(enemy) == TRUE) {
-        TaskDestroy(gCurTask);
+    if (GekoGeko_CheckDefeatOrOffscreen(enemy) == TRUE) {
+        Tasks_Kill(gRunningTask);
         return;
     }
 
-    acmdRes = sub_8059C3C(enemy);
+    acmdRes = GekoGeko_UpdateSprite(enemy);
 
-    if (acmdRes == ACMD_RESULT__ENDED) {
-        Sprite *s = &enemy->s;
+    if (acmdRes == ANIM_STEP_FINISHED) {
+        SpriteInstance *s = &enemy->s;
 
-        SPRITE_FLIP_X_DIR(s);
+        SPRITE_TOGGLE_FLIP_X(s);
 
-        s->anim = sTileInfoGekoGeko[0].anim;
-        s->variant = sTileInfoGekoGeko[0].variant;
+        s->animId = kGekoGekoTileLoads[0].animId;
+        s->variant = kGekoGekoTileLoads[0].variant;
 
-        gCurTask->main = Task_GekoGeko0;
+        gRunningTask->entryFn = GekoGeko_TaskRestAndHop;
     }
 }
 
-static void UpdatePosition(GekoGeko *enemy)
+static void GekoGeko_UpdatePosition(GekoGekoBadnik *enemy)
 {
-    if (enemy->s.frameFlags & SPRITE_FLAG_MASK_X_FLIP) {
+    if (enemy->s.frameFlags & FRAME_BIT_MASK_X_FLIP) {
         enemy->qPos.x += Q(1);
     } else {
         enemy->qPos.x -= Q(1);
     }
 }
 
-static AnimCmdResult sub_8059C3C(GekoGeko *enemy)
+static AnimStepResult GekoGeko_UpdateSprite(GekoGekoBadnik *enemy)
 {
-    AnimCmdResult acmdRes;
+    AnimStepResult acmdRes;
 
-    Sprite *s = &enemy->s;
-    s->x = TO_WORLD_POS_RAW(I(enemy->qPos.x), enemy->region[0]) - gCamera.x;
-    s->y = TO_WORLD_POS_RAW(I(enemy->qPos.y), enemy->region[1]) - gCamera.y;
+    SpriteInstance *s = &enemy->s;
+    s->x = WORLD_FROM_REGION_PX(I(enemy->qPos.x), enemy->region[0]) - gCameraState.x;
+    s->y = WORLD_FROM_REGION_PX(I(enemy->qPos.y), enemy->region[1]) - gCameraState.y;
 
-    acmdRes = UpdateSpriteAnimation(s);
-    DisplaySprite(s);
+    acmdRes = SpriteAnim_Step(s);
+    SpriteDraw_Emit(s);
 
     return acmdRes;
 }
 
-static bool32 sub_8059C80(GekoGeko *enemy, EnemyUnknownStruc0 *param1)
+static bool32 GekoGeko_CheckPlayerHit(GekoGekoBadnik *enemy, BadnikHitContext *ctx)
 {
-    Sprite *s;
+    SpriteInstance *s;
 
-    param1->me = NULL;
-    param1->meX = 0;
-    param1->unk4 = 0;
+    ctx->mapEntity = NULL;
+    ctx->mapEntityX = 0;
+    ctx->defeated = 0;
 
     s = &enemy->s;
-    param1->spr = s;
-    param1->posX = enemy->qPos.x;
-    param1->posY = enemy->qPos.y;
-    param1->regionX = enemy->region[0];
-    param1->regionY = enemy->region[1];
+    ctx->spr = s;
+    ctx->posX = enemy->qPos.x;
+    ctx->posY = enemy->qPos.y;
+    ctx->regionX = enemy->region[0];
+    ctx->regionY = enemy->region[1];
 
-    return sub_805C63C(param1);
+    return Badnik_HandlePlayerContact(ctx);
 }
 
-bool32 sub_8059CAC() { return FALSE; }
+bool32 GekoGeko_ReturnFalse() { return FALSE; }
 
-static bool32 sub_8059CB0(GekoGeko *enemy)
+static bool32 GekoGeko_CheckDefeatOrOffscreen(GekoGekoBadnik *enemy)
 {
-    EnemyUnknownStruc0 unk;
+    BadnikHitContext ctx;
 
-    unk.unk4 = sub_8059C80(enemy, &unk);
-    unk.spr = &enemy->s;
-    unk.posX = enemy->qUnk14.x;
-    unk.posY = enemy->qUnk14.y;
-    unk.regionX = enemy->region[0];
-    unk.regionY = enemy->region[1];
-    unk.me = enemy->me;
-    unk.meX = enemy->meX;
+    ctx.defeated = GekoGeko_CheckPlayerHit(enemy, &ctx);
+    ctx.spr = &enemy->s;
+    ctx.posX = enemy->qSpawnPos.x;
+    ctx.posY = enemy->qSpawnPos.y;
+    ctx.regionX = enemy->region[0];
+    ctx.regionY = enemy->region[1];
+    ctx.mapEntity = enemy->mapEntry;
+    ctx.mapEntityX = enemy->savedEntryX;
 
-    return sub_805C280(&unk);
+    return Badnik_CheckDefeatOrDespawn(&ctx);
 }
 
-static void TaskDestructor_GekoGeko(struct Task *t)
+static void GekoGeko_OnDestroy(struct TaskNode *t)
 {
-    GekoGeko *enemy = TASK_DATA(t);
-    VramFree(enemy->s.tiles);
+    GekoGekoBadnik *enemy = TASK_PAYLOAD(t);
+    VramHeap_Release(enemy->s.tiles);
 }

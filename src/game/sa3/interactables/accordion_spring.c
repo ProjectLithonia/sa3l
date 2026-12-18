@@ -15,192 +15,192 @@
 #include "constants/zones.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Player *players[NUM_SINGLE_PLAYER_CHARS];
-    /* 0x14 */ Sprite s;
-    /* 0x3C */ u8 unk3C;
-    /* 0x3D */ u8 unk3D;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ PlayerActor *playerRefs[SOLO_TEAM_SIZE];
+    /* 0x14 */ SpriteInstance s;
+    /* 0x3C */ u8 phaseTimer;
+    /* 0x3D */ u8 ridingPlayersMask;
     /* 0x3E */ s16 worldX;
     /* 0x40 */ s16 worldY;
-} AccordionSpring; /* 0x44 */
+} AccordionSpringState; /* 0x44 */
 
-void Task_AccordionSpringMain(void);
-void Task_803F6D8(void);
-void Task_803F8A0(void);
-bool32 sub_803F938(Player *);
-void sub_803F9F0(Sprite *);
-bool32 sub_803FA5C(void);
-void TaskDestructor_AccordionSpring(struct Task *);
+void AccordionSpring_TaskIdle(void);
+void AccordionSpring_TaskCompress(void);
+void AccordionSpring_TaskRelease(void);
+bool32 AccordionSpring_CollidePlayer(PlayerActor *);
+void AccordionSpring_InitSprite(SpriteInstance *);
+bool32 AccordionSpring_UpdateSprite(void);
+void AccordionSpring_OnDestroy(struct TaskNode *);
 
-void CreateEntity_AccordionSpring(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void AccordionSpring_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_AccordionSpringMain, sizeof(AccordionSpring), 0x2100, 0, TaskDestructor_AccordionSpring);
-    AccordionSpring *spring = TASK_DATA(t);
-    Sprite *s = &spring->s;
+    struct TaskNode *t = Tasks_Spawn(AccordionSpring_TaskIdle, sizeof(AccordionSpringState), 0x2100, 0, AccordionSpring_OnDestroy);
+    AccordionSpringState *spring = TASK_PAYLOAD(t);
+    SpriteInstance *s = &spring->s;
     s16 i;
 
     spring->base.regionX = regionX;
     spring->base.regionY = regionY;
-    spring->base.me = me;
-    spring->base.meX = me->x;
+    spring->base.placement = me;
+    spring->base.savedPlacementX = me->x;
     spring->base.id = id;
-    spring->unk3C = 0;
-    spring->unk3D = 0;
+    spring->phaseTimer = 0;
+    spring->ridingPlayersMask = 0;
 
-    spring->players[0] = &gPlayers[gStageData.playerIndex];
-    spring->players[1] = &gPlayers[spring->players[0]->charFlags.partnerIndex];
+    spring->playerRefs[0] = &gPlayers[gStageData.playerIndex];
+    spring->playerRefs[1] = &gPlayers[spring->playerRefs[0]->identityBits.partnerIndex];
 
-    spring->worldX = TO_WORLD_POS(me->x, regionX);
-    spring->worldY = TO_WORLD_POS(me->y, regionY);
+    spring->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    spring->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     s->x = spring->worldX;
     s->y = spring->worldY;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    sub_803F9F0(s);
+    AccordionSpring_InitSprite(s);
 }
 
-void Task_AccordionSpringMain(void)
+void AccordionSpring_TaskIdle(void)
 {
-    AccordionSpring *spring = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s;
-    Player *p;
+    AccordionSpringState *spring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->s;
+    PlayerActor *p;
     u8 i;
-    u8 r6 = 0;
+    u8 landedPlayersMask = 0;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = spring->players[i];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = spring->playerRefs[i];
 
-        if (sub_802C0D4(p)) {
-            ClearBit(r6, i);
-        } else if (sub_803F938(p)) {
-            SetBit(r6, i);
+        if (EntitiesManager_IsPlayerIntangible(p)) {
+            BIT_LOWER(landedPlayersMask, i);
+        } else if (AccordionSpring_CollidePlayer(p)) {
+            BIT_RAISE(landedPlayersMask, i);
         }
     }
 
-    if (r6) {
-        spring->unk3C = 0;
-        spring->unk3D = r6;
+    if (landedPlayersMask) {
+        spring->phaseTimer = 0;
+        spring->ridingPlayersMask = landedPlayersMask;
 #ifndef NON_MATCHING
-        spring->unk3C = 0;
+        spring->phaseTimer = 0;
 #endif
         s->variant = 1;
-        s->prevVariant = -1;
+        s->lastVariantId = -1;
 
-        gCurTask->main = Task_803F6D8;
+        gRunningTask->entryFn = AccordionSpring_TaskCompress;
     }
 
-    sub_803FA5C();
+    AccordionSpring_UpdateSprite();
 }
 
-void Task_803F6D8(void)
+void AccordionSpring_TaskCompress(void)
 {
-    AccordionSpring *spring = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s;
-    Player *p;
+    AccordionSpringState *spring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->s;
+    PlayerActor *p;
     u8 i;
-    u8 sl = 0;
+    u8 jumpPressedMask = 0;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = spring->players[i];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = spring->playerRefs[i];
 
-        if (sub_802C0D4(p)) {
-            ClearBit(spring->unk3D, i);
-        } else if (GetBit(spring->unk3D, i)) {
-            if (p->keyInput2 & gStageData.buttonConfig.jump) {
-                SetBit(sl, i);
+        if (EntitiesManager_IsPlayerIntangible(p)) {
+            BIT_LOWER(spring->ridingPlayersMask, i);
+        } else if (BIT_EXTRACT(spring->ridingPlayersMask, i)) {
+            if (p->newKeys & gStageData.padLayout.keyJump) {
+                BIT_RAISE(jumpPressedMask, i);
             } else {
                 p->qWorldY += Q(8);
 
-                if (!sub_803F938(p)) {
+                if (!AccordionSpring_CollidePlayer(p)) {
                     p->qWorldY -= Q(8);
-                    ResolvePlayerSpriteCollision(s, p);
+                    PlayerCollision_DetachFromSprite(s, p);
                 }
             }
-        } else if (sub_803F938(p)) {
-            SetBit(spring->unk3D, i);
+        } else if (AccordionSpring_CollidePlayer(p)) {
+            BIT_RAISE(spring->ridingPlayersMask, i);
         }
     }
 
-    if ((++spring->unk3C == 24) || sl) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            p = spring->players[i];
+    if ((++spring->phaseTimer == 24) || jumpPressedMask) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            p = spring->playerRefs[i];
 
-            if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-                if (!sub_802C0D4(p)) {
-                    if (sub_803F938(p)) {
-                        if (GetBit(spring->unk3D, i)) {
-                            if (sl) {
-                                p->qSpeedAirY = -Q(4) - spring->unk3C * 112;
-                                Player_8009E8C(p);
+            if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+                if (!EntitiesManager_IsPlayerIntangible(p)) {
+                    if (AccordionSpring_CollidePlayer(p)) {
+                        if (BIT_EXTRACT(spring->ridingPlayersMask, i)) {
+                            if (jumpPressedMask) {
+                                p->qSpeedAirY = -Q(4) - spring->phaseTimer * 112;
+                                PlayerGimmick_StartSpringRise(p);
                             } else {
                                 p->qSpeedAirY = -Q(4);
-                                Player_8009E8C(p);
+                                PlayerGimmick_StartSpringRise(p);
                             }
                         } else {
                             p->qSpeedAirY = 0;
                         }
                     } else {
                         if (i != 0) {
-                            spring->unk3D &= 0x2;
+                            spring->ridingPlayersMask &= 0x2;
                         } else {
-                            spring->unk3D &= 0x1;
+                            spring->ridingPlayersMask &= 0x1;
                         }
                     }
 
-                    Player_PlaySong(p, SE_ACCORDION_SPRING);
+                    PlayerSfx_Start(p, SFX_ACCORDION_SPRING);
                 }
             }
         }
 
-        spring->unk3C = 0;
+        spring->phaseTimer = 0;
         s->variant = 2;
-        s->prevVariant = -1;
-        gCurTask->main = Task_803F8A0;
+        s->lastVariantId = -1;
+        gRunningTask->entryFn = AccordionSpring_TaskRelease;
     }
 
-    sub_803FA5C();
+    AccordionSpring_UpdateSprite();
 }
 
-void Task_803F8A0(void)
+void AccordionSpring_TaskRelease(void)
 {
-    AccordionSpring *spring = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s;
-    Player *p;
+    AccordionSpringState *spring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->s;
+    PlayerActor *p;
     u8 i;
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = spring->players[i];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = spring->playerRefs[i];
 
-        if ((p->charFlags.someIndex == 1) || (p->charFlags.someIndex == 2) || (p->charFlags.someIndex == 4)) {
-            if (!sub_802C0D4(p) && sub_803F938(p)) {
+        if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
+            if (!EntitiesManager_IsPlayerIntangible(p) && AccordionSpring_CollidePlayer(p)) {
                 p->qSpeedAirY = -Q(4);
-                Player_8009E8C(p);
+                PlayerGimmick_StartSpringRise(p);
             }
         }
     }
 
-    if (++spring->unk3C == 20) {
+    if (++spring->phaseTimer == 20) {
         s->variant = 0;
-        s->prevVariant = -1;
-        gCurTask->main = Task_AccordionSpringMain;
+        s->lastVariantId = -1;
+        gRunningTask->entryFn = AccordionSpring_TaskIdle;
     }
 
-    sub_803FA5C();
+    AccordionSpring_UpdateSprite();
 }
 
-bool32 sub_803F938(Player *p)
+bool32 AccordionSpring_CollidePlayer(PlayerActor *p)
 {
-    AccordionSpring *spring = TASK_DATA(gCurTask);
-    Sprite *s = &spring->s;
+    AccordionSpringState *spring = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &spring->s;
     s16 worldX, worldY;
     u32 res;
 
     worldY = spring->worldY;
     worldX = spring->worldX;
 
-    res = sub_8020950(s, worldX, worldY, p, 0);
+    res = Player_CollideSolidSprite(s, worldX, worldY, p, 0);
 
     if (res & 0x10000) {
         p->qWorldY += Q_8_8(res);
@@ -212,73 +212,73 @@ bool32 sub_803F938(Player *p)
         p->qSpeedAirX = 0;
         p->qSpeedGround = 0;
 
-        if ((res & 0x40000) && (p->keyInput & DPAD_LEFT)) {
+        if ((res & 0x40000) && (p->heldKeys & DPAD_LEFT)) {
             p->qWorldX -= Q(1);
-            p->moveState |= MOVESTATE_40;
-        } else if ((res & 0x80000) && (p->keyInput & DPAD_RIGHT)) {
+            p->moveState |= MOVE_FLAG_PUSHING;
+        } else if ((res & 0x80000) && (p->heldKeys & DPAD_RIGHT)) {
             p->qWorldX += Q(1);
-            p->moveState |= MOVESTATE_40;
+            p->moveState |= MOVE_FLAG_PUSHING;
         }
     }
 
     return FALSE;
 }
 
-void sub_803F9F0(Sprite *s)
+void AccordionSpring_InitSprite(SpriteInstance *s)
 {
-    if ((gStageData.zone == ZONE_6) && (gStageData.act != ACT_BONUS_ENEMIES)) {
-        // s->tiles = ALLOC_TILES(ANIM_ACCORDION_SPRING_6);
-        s->tiles = VramMalloc(0x16);
-        s->anim = ANIM_ACCORDION_SPRING_6;
+    if ((gStageData.zone == ZONE_INDEX_5) && (gStageData.act != ACT_SLOT_BONUS_ENEMIES)) {
+        // s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ACCORDION_SPRING_6);
+        s->tiles = VramHeap_Acquire(0x16);
+        s->animId = ANIMATION_ACCORDION_SPRING_6;
         s->variant = 0;
     } else {
-        // s->tiles = ALLOC_TILES(ANIM_ACCORDION_SPRING_2);
-        s->tiles = VramMalloc(0x2A);
-        s->anim = ANIM_ACCORDION_SPRING_2;
+        // s->tiles = ANIM_VRAM_RESERVE(ANIMATION_ACCORDION_SPRING_2);
+        s->tiles = VramHeap_Acquire(0x2A);
+        s->animId = ANIMATION_ACCORDION_SPRING_2;
         s->variant = 0;
     }
 
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = Q(0);
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = Q(0);
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    UpdateSpriteAnimation(s);
+    SpriteAnim_Step(s);
 }
 
-bool32 sub_803FA5C(void)
+bool32 AccordionSpring_UpdateSprite(void)
 {
-    AccordionSpring *spring = TASK_DATA(gCurTask);
-    MapEntity *me = spring->base.me;
-    Sprite *s = &spring->s;
+    AccordionSpringState *spring = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = spring->base.placement;
+    SpriteInstance *s = &spring->s;
     s16 worldX, worldY;
 
     worldX = spring->worldX;
     worldY = spring->worldY;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, spring->base.meX);
-        TaskDestroy(gCurTask);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        MARK_PLACEMENT_PENDING(me, spring->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return FALSE;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
-        UpdateSpriteAnimation(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
+        SpriteAnim_Step(s);
 
         if ((s->x >= -16) && (s->x < DISPLAY_WIDTH + 16) && (s->y >= 0) && (s->y < DISPLAY_HEIGHT + 20)) {
-            DisplaySprite(s);
+            SpriteDraw_Emit(s);
         }
 
         return TRUE;
     }
 }
 
-void TaskDestructor_AccordionSpring(struct Task *t)
+void AccordionSpring_OnDestroy(struct TaskNode *t)
 {
-    AccordionSpring *spring = TASK_DATA(t);
-    VramFree(spring->s.tiles);
+    AccordionSpringState *spring = TASK_PAYLOAD(t);
+    VramHeap_Release(spring->s.tiles);
 }

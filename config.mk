@@ -53,7 +53,7 @@ endif
 # Default game variables
 GAME_REVISION ?= 0
 GAME_REGION   ?= EUROPE
-GAME_VARIANT  ?= DEFAULT
+GAME_VARIANT  ?= BOOSTER_KIND_STANDARD
 DEBUG         ?= 0
 
 # For gbafix

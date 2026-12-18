@@ -14,146 +14,146 @@
 #include "constants/move_states.h"
 #include "constants/songs.h"
 
-#define LIFT_SPRITE_PLATFORM   0
-#define LIFT_SPRITE_CHAIN_LINK 1
-#define LIFT_SPRITE_HANDLE     2
+#define LIFT_SLOT_PLATFORM   0
+#define LIFT_SLOT_CHAIN 1
+#define LIFT_SLOT_HANDLE     2
 
-#define LIFT_VERTICAL_SPEED       Q(2)
-#define LIFT_MINIMUM_CHAIN_LENGTH Q(8)
-#define LIFT_MAXIMUM_CHAIN_LENGTH Q(120) // Also the resting length when idle
+#define LIFT_CABLE_RATE       Q(2)
+#define LIFT_CABLE_MIN Q(8)
+#define LIFT_CABLE_MAX Q(120) // Also the resting length when idle
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s[3];
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s[3];
     /* 0x84 */ s32 worldX;
     /* 0x88 */ s32 worldY;
-    /* 0x8C */ s16 qChainLength;
-    /* 0x8E */ bool8 playerHoldsHandle[NUM_SINGLE_PLAYER_CHARS];
-} Lift; /* 0x90 */
+    /* 0x8C */ s16 qCableLength;
+    /* 0x8E */ bool8 handleGripped[SOLO_TEAM_SIZE];
+} LiftEntity; /* 0x90 */
 
-void Task_LiftIdle(void);
-void TaskDestructor_Lift(struct Task *t);
-void Task_LiftLiftPlayerUp(void);
-void Task_LiftBringHandleBackDown(void);
-void Task_LiftDrawSpritesOrDestroy(void);
-void Lift_InitSprites(Sprite *spritePlatform, Sprite *spriteChainLink, Sprite *spriteHandle);
+void Lift_TaskAwaitGrab(void);
+void Lift_OnDestroy(struct TaskNode *t);
+void Lift_TaskRaiseHandle(void);
+void Lift_TaskLowerHandle(void);
+void Lift_DrawOrCull(void);
+void Lift_LoadSprites(SpriteInstance *spritePlatform, SpriteInstance *spriteChainLink, SpriteInstance *spriteHandle);
 
-void CreateEntity_Lift(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Lift_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_LiftIdle, sizeof(Lift), 0x2100, 0, TaskDestructor_Lift);
-    Lift *lift = TASK_DATA(t);
+    struct TaskNode *t = Tasks_Spawn(Lift_TaskAwaitGrab, sizeof(LiftEntity), 0x2100, 0, Lift_OnDestroy);
+    LiftEntity *lift = TASK_PAYLOAD(t);
 
     lift->base.regionX = regionX;
     lift->base.regionY = regionY;
-    lift->base.me = me;
-    lift->base.meX = me->x;
+    lift->base.placement = me;
+    lift->base.savedPlacementX = me->x;
     lift->base.id = id;
 
-    lift->qChainLength = LIFT_MAXIMUM_CHAIN_LENGTH;
-    lift->playerHoldsHandle[PLAYER_1] = FALSE;
-    lift->playerHoldsHandle[PLAYER_2] = FALSE;
+    lift->qCableLength = LIFT_CABLE_MAX;
+    lift->handleGripped[PLAYER_SLOT_A] = FALSE;
+    lift->handleGripped[PLAYER_SLOT_B] = FALSE;
 
-    lift->worldX = TO_WORLD_POS(lift->base.meX, lift->base.regionX);
-    lift->worldY = TO_WORLD_POS(me->y, lift->base.regionY) - 32;
+    lift->worldX = WORLD_FROM_REGION_TILE(lift->base.savedPlacementX, lift->base.regionX);
+    lift->worldY = WORLD_FROM_REGION_TILE(me->y, lift->base.regionY) - 32;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    Lift_InitSprites(&lift->s[LIFT_SPRITE_PLATFORM], &lift->s[LIFT_SPRITE_CHAIN_LINK], &lift->s[LIFT_SPRITE_HANDLE]);
+    Lift_LoadSprites(&lift->s[LIFT_SLOT_PLATFORM], &lift->s[LIFT_SLOT_CHAIN], &lift->s[LIFT_SLOT_HANDLE]);
 }
 
-void Task_LiftIdle(void)
+void Lift_TaskAwaitGrab(void)
 {
-    Sprite *spritePlatform;
-    Sprite *spriteHandle;
-    Player *p;
+    SpriteInstance *spritePlatform;
+    SpriteInstance *spriteHandle;
+    PlayerActor *p;
     u8 i;
 
     bool32 handleHeld = 0;
-    Lift *lift = TASK_DATA(gCurTask);
-    spritePlatform = &lift->s[LIFT_SPRITE_PLATFORM];
-    spriteHandle = &lift->s[LIFT_SPRITE_HANDLE];
+    LiftEntity *lift = TASK_PAYLOAD(gRunningTask);
+    spritePlatform = &lift->s[LIFT_SLOT_PLATFORM];
+    spriteHandle = &lift->s[LIFT_SLOT_HANDLE];
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        lift->playerHoldsHandle[i] = FALSE;
-        p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        lift->handleGripped[i] = FALSE;
+        p = PLAYER_FROM_SLOT_B(i);
 
-        if (!sub_802C0D4(p)) {
-            u32 res = sub_8020950(spritePlatform, lift->worldX, lift->worldY, p, 0);
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            u32 res = Player_CollideSolidSprite(spritePlatform, lift->worldX, lift->worldY, p, 0);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
             }
 
-            if (sub_8020700(spriteHandle, lift->worldX, lift->worldY + I(LIFT_MAXIMUM_CHAIN_LENGTH), 0, p, 0) == TRUE) {
-                sub_8016F28(p);
+            if (Player_HitboxOverlapsSprite(spriteHandle, lift->worldX, lift->worldY + I(LIFT_CABLE_MAX), 0, p, 0) == TRUE) {
+                PlayerTag_AbortCharge(p);
 
-                p->charFlags.unk2C_04 = 0;
+                p->identityBits.launchedIntoAir = 0;
 
-                SetPlayerCallback(p, Player_800A168);
+                PlayerState_AssignHandler(p, PlayerGimmick_GrabLiftHandle);
 
-                lift->playerHoldsHandle[i] = TRUE;
+                lift->handleGripped[i] = TRUE;
                 handleHeld = TRUE;
             }
         }
     }
 
     if (handleHeld) {
-        sub_8003DF0(SE_LIFT);
-        gCurTask->main = Task_LiftLiftPlayerUp;
+        StageAudio_PlaySong(SFX_LIFT);
+        gRunningTask->entryFn = Lift_TaskRaiseHandle;
     }
 
-    Task_LiftDrawSpritesOrDestroy();
+    Lift_DrawOrCull();
 }
 
-void Task_LiftLiftPlayerUp(void)
+void Lift_TaskRaiseHandle(void)
 {
-    Lift *lift = TASK_DATA(gCurTask);
-    Sprite *spritePlatform = &lift->s[LIFT_SPRITE_PLATFORM];
-    Sprite *spriteHandle = &lift->s[LIFT_SPRITE_HANDLE];
+    LiftEntity *lift = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *spritePlatform = &lift->s[LIFT_SLOT_PLATFORM];
+    SpriteInstance *spriteHandle = &lift->s[LIFT_SLOT_HANDLE];
     s32 worldX, worldY;
     u8 i;
 
-    lift->qChainLength -= LIFT_VERTICAL_SPEED;
+    lift->qCableLength -= LIFT_CABLE_RATE;
 
-    if (lift->qChainLength < LIFT_MINIMUM_CHAIN_LENGTH) {
-        lift->qChainLength = LIFT_MINIMUM_CHAIN_LENGTH;
-        sub_8003E28(SE_LIFT);
+    if (lift->qCableLength < LIFT_CABLE_MIN) {
+        lift->qCableLength = LIFT_CABLE_MIN;
+        StageAudio_StopSong(SFX_LIFT);
     }
 
     worldX = lift->worldX;
-    worldY = lift->worldY + I(lift->qChainLength);
+    worldY = lift->worldY + I(lift->qCableLength);
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-        if ((p->charFlags.someIndex != 1) && (p->charFlags.someIndex != 2) && (p->charFlags.someIndex != 4)) {
-            lift->playerHoldsHandle[i] = FALSE;
+        if ((p->identityBits.inputSource != 1) && (p->identityBits.inputSource != 2) && (p->identityBits.inputSource != 4)) {
+            lift->handleGripped[i] = FALSE;
         } else {
-            if (!sub_802C0D4(p)) {
-                u32 res = sub_8020950(spritePlatform, lift->worldX, lift->worldY, p, 0);
+            if (!EntitiesManager_IsPlayerIntangible(p)) {
+                u32 res = Player_CollideSolidSprite(spritePlatform, lift->worldX, lift->worldY, p, 0);
 
                 if (res & 0x10000) {
                     p->qWorldY += Q_8_8(res);
                 }
             }
 
-            if (p->moveState & (MOVESTATE_1000000 | MOVESTATE_DEAD)) {
-                p->moveState &= ~MOVESTATE_10000000;
-                lift->playerHoldsHandle[i] = FALSE;
+            if (p->moveState & (MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_DEAD)) {
+                p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
+                lift->handleGripped[i] = FALSE;
             }
 
-            if (p->callback == Player_800D944) {
-                p->moveState &= ~MOVESTATE_10000000;
-                lift->playerHoldsHandle[i] = FALSE;
+            if (p->stateFn == PlayerState_GoalVictoryPose) {
+                p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
+                lift->handleGripped[i] = FALSE;
             }
 
-            if (lift->playerHoldsHandle[i] != FALSE) {
-                p->charFlags.anim0 = 122;
+            if (lift->handleGripped[i] != FALSE) {
+                p->identityBits.animState = PAS_HANG_HANDLE;
 
                 p->qSpeedAirX = Q(0);
                 p->qSpeedAirY = Q(0);
 
-                if (p->moveState & MOVESTATE_FACING_LEFT) {
+                if (p->moveState & MOVE_FLAG_FACING_LEFT) {
                     p->qWorldX = Q(worldX) + Q(4);
                 } else {
                     p->qWorldX = Q(worldX) - Q(4);
@@ -161,56 +161,56 @@ void Task_LiftLiftPlayerUp(void)
 
                 p->qWorldY = Q(worldY) + Q(40);
 
-                if (p->keyInput2 & gStageData.buttonConfig.jump) {
-                    p->moveState &= ~MOVESTATE_10000000;
+                if (p->newKeys & gStageData.padLayout.keyJump) {
+                    p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
 
-                    SetPlayerCallback(p, Player_800A094);
+                    PlayerState_AssignHandler(p, PlayerGimmick_JumpOffLiftHandle);
 
                     p->qSpeedAirY = -Q(5);
                     p->qSpeedAirX = +Q(0);
-                    lift->playerHoldsHandle[i] = FALSE;
+                    lift->handleGripped[i] = FALSE;
                 }
-            } else if ((!sub_802C0D4(p)) && (p->qSpeedAirY > 0)) {
-                if (sub_8020700(spriteHandle, lift->worldX, lift->worldY + I(lift->qChainLength), 0, p, 0) == TRUE) {
-                    sub_8016F28(p);
+            } else if ((!EntitiesManager_IsPlayerIntangible(p)) && (p->qSpeedAirY > 0)) {
+                if (Player_HitboxOverlapsSprite(spriteHandle, lift->worldX, lift->worldY + I(lift->qCableLength), 0, p, 0) == TRUE) {
+                    PlayerTag_AbortCharge(p);
 
-                    p->charFlags.unk2C_04 = 0;
+                    p->identityBits.launchedIntoAir = 0;
 
-                    SetPlayerCallback(p, Player_800A168);
+                    PlayerState_AssignHandler(p, PlayerGimmick_GrabLiftHandle);
 
-                    lift->playerHoldsHandle[i] = TRUE;
+                    lift->handleGripped[i] = TRUE;
                 }
             }
         }
     }
 
-    if ((lift->playerHoldsHandle[PLAYER_1] == FALSE) && (lift->playerHoldsHandle[PLAYER_2] == FALSE)) {
-        sub_8003E28(SE_LIFT);
-        gCurTask->main = Task_LiftBringHandleBackDown;
+    if ((lift->handleGripped[PLAYER_SLOT_A] == FALSE) && (lift->handleGripped[PLAYER_SLOT_B] == FALSE)) {
+        StageAudio_StopSong(SFX_LIFT);
+        gRunningTask->entryFn = Lift_TaskLowerHandle;
     }
 
-    Task_LiftDrawSpritesOrDestroy();
+    Lift_DrawOrCull();
 }
 
-void Task_LiftBringHandleBackDown(void)
+void Lift_TaskLowerHandle(void)
 {
-    Lift *lift = TASK_DATA(gCurTask);
-    Sprite *spritePlatform = &lift->s[LIFT_SPRITE_PLATFORM];
-    Player *p;
+    LiftEntity *lift = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *spritePlatform = &lift->s[LIFT_SLOT_PLATFORM];
+    PlayerActor *p;
     u8 i;
 
-    lift->qChainLength += LIFT_VERTICAL_SPEED;
+    lift->qCableLength += LIFT_CABLE_RATE;
 
-    if (lift->qChainLength >= LIFT_MAXIMUM_CHAIN_LENGTH) {
-        lift->qChainLength = LIFT_MAXIMUM_CHAIN_LENGTH;
-        gCurTask->main = Task_LiftIdle;
+    if (lift->qCableLength >= LIFT_CABLE_MAX) {
+        lift->qCableLength = LIFT_CABLE_MAX;
+        gRunningTask->entryFn = Lift_TaskAwaitGrab;
     }
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        p = GET_SP_PLAYER_V1(i);
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        p = PLAYER_FROM_SLOT_B(i);
 
-        if (!sub_802C0D4(p)) {
-            u32 res = sub_8020950(spritePlatform, lift->worldX, lift->worldY, p, 0);
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            u32 res = Player_CollideSolidSprite(spritePlatform, lift->worldX, lift->worldY, p, 0);
 
             if (res & 0x10000) {
                 p->qWorldY += Q_8_8(res);
@@ -218,61 +218,61 @@ void Task_LiftBringHandleBackDown(void)
         }
     }
 
-    Task_LiftDrawSpritesOrDestroy();
+    Lift_DrawOrCull();
 }
 
-void Lift_InitSprites(Sprite *spritePlatform, Sprite *spriteChainLink, Sprite *spriteHandle)
+void Lift_LoadSprites(SpriteInstance *spritePlatform, SpriteInstance *spriteChainLink, SpriteInstance *spriteHandle)
 {
-    void *tiles = VramMalloc(MAX_TILES_VARIANT(ANIM_LIFT, 0) + MAX_TILES_VARIANT(ANIM_LIFT, 1) + MAX_TILES_VARIANT(ANIM_LIFT, 2));
+    void *tiles = VramHeap_Acquire(ANIM_TILE_BUDGET_VARIANT(ANIMATION_LIFT, 0) + ANIM_TILE_BUDGET_VARIANT(ANIMATION_LIFT, 1) + ANIM_TILE_BUDGET_VARIANT(ANIMATION_LIFT, 2));
 
     spritePlatform->tiles = tiles;
-    spritePlatform->oamFlags = SPRITE_OAM_ORDER(24);
-    spritePlatform->anim = ANIM_LIFT;
+    spritePlatform->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    spritePlatform->animId = ANIMATION_LIFT;
     spritePlatform->variant = 2;
-    spritePlatform->qAnimDelay = Q(0);
-    spritePlatform->prevVariant = -1;
-    spritePlatform->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    spritePlatform->palId = 0;
+    spritePlatform->qFrameTimer = Q(0);
+    spritePlatform->lastVariantId = -1;
+    spritePlatform->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    spritePlatform->paletteSlot = 0;
     spritePlatform->x = 0;
     spritePlatform->y = 0;
-    spritePlatform->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    spritePlatform->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    tiles += MAX_TILES_VARIANT(ANIM_LIFT, 2) * TILE_SIZE_4BPP;
+    tiles += ANIM_TILE_BUDGET_VARIANT(ANIMATION_LIFT, 2) * TILE_SIZE_4BPP;
     spriteChainLink->tiles = tiles;
-    spriteChainLink->oamFlags = SPRITE_OAM_ORDER(25);
-    spriteChainLink->anim = ANIM_LIFT;
+    spriteChainLink->oamOrderBits = SPRITE_OAM_ORDER_BITS(25);
+    spriteChainLink->animId = ANIMATION_LIFT;
     spriteChainLink->variant = 1;
-    spriteChainLink->qAnimDelay = Q(0);
-    spriteChainLink->prevVariant = -1;
-    spriteChainLink->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    spriteChainLink->palId = 0;
+    spriteChainLink->qFrameTimer = Q(0);
+    spriteChainLink->lastVariantId = -1;
+    spriteChainLink->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    spriteChainLink->paletteSlot = 0;
     spriteChainLink->x = 0;
     spriteChainLink->y = 0;
-    spriteChainLink->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    spriteChainLink->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    tiles += MAX_TILES_VARIANT(ANIM_LIFT, 1) * TILE_SIZE_4BPP;
+    tiles += ANIM_TILE_BUDGET_VARIANT(ANIMATION_LIFT, 1) * TILE_SIZE_4BPP;
     spriteHandle->tiles = tiles;
-    spriteHandle->oamFlags = SPRITE_OAM_ORDER(24);
-    spriteHandle->anim = ANIM_LIFT;
+    spriteHandle->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    spriteHandle->animId = ANIMATION_LIFT;
     spriteHandle->variant = 0;
-    spriteHandle->qAnimDelay = Q(0);
-    spriteHandle->prevVariant = -1;
-    spriteHandle->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    spriteHandle->palId = 0;
+    spriteHandle->qFrameTimer = Q(0);
+    spriteHandle->lastVariantId = -1;
+    spriteHandle->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    spriteHandle->paletteSlot = 0;
     spriteHandle->x = 0;
     spriteHandle->y = 0;
-    spriteHandle->frameFlags = SPRITE_FLAG(PRIORITY, 1);
+    spriteHandle->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
 
-    UpdateSpriteAnimation(spritePlatform);
-    UpdateSpriteAnimation(spriteChainLink);
-    UpdateSpriteAnimation(spriteHandle);
+    SpriteAnim_Step(spritePlatform);
+    SpriteAnim_Step(spriteChainLink);
+    SpriteAnim_Step(spriteHandle);
 }
 
-void Task_LiftDrawSpritesOrDestroy(void)
+void Lift_DrawOrCull(void)
 {
-    Lift *lift = TASK_DATA(gCurTask);
-    Sprite *s = &lift->s[LIFT_SPRITE_PLATFORM];
-    MapEntity *me = lift->base.me;
+    LiftEntity *lift = TASK_PAYLOAD(gRunningTask);
+    SpriteInstance *s = &lift->s[LIFT_SLOT_PLATFORM];
+    EntityPlacement *me = lift->base.placement;
 
     s16 screenX, screenY;
     s16 worldX, worldY;
@@ -280,45 +280,45 @@ void Task_LiftDrawSpritesOrDestroy(void)
 
     worldX = screenX = lift->worldX;
     worldY = screenY = lift->worldY;
-    handleY = (worldY - gCamera.y) + I(lift->qChainLength);
+    handleY = (worldY - gCameraState.y) + I(lift->qCableLength);
 
-    s->x = worldX - gCamera.x;
-    s->y = worldY - gCamera.y;
+    s->x = worldX - gCameraState.x;
+    s->y = worldY - gCameraState.y;
 
-    if (((lift->playerHoldsHandle[PLAYER_1] == FALSE) && (lift->playerHoldsHandle[PLAYER_2] == FALSE))
-        && !sub_802C140(worldX, worldY + 0x20, s->x, s->y)) {
-        SET_MAP_ENTITY_NOT_INITIALIZED(me, lift->base.meX);
-        TaskDestroy(gCurTask);
+    if (((lift->handleGripped[PLAYER_SLOT_A] == FALSE) && (lift->handleGripped[PLAYER_SLOT_B] == FALSE))
+        && !EntitiesManager_IsWorldOrScreenPtActive(worldX, worldY + 0x20, s->x, s->y)) {
+        MARK_PLACEMENT_PENDING(me, lift->base.savedPlacementX);
+        Tasks_Kill(gRunningTask);
         return;
     }
 
     screenX = s->x;
     screenY = s->y;
-    SPRITE_FLAG_SET(s, X_FLIP);
-    DisplaySprite(s);
-    SPRITE_FLAG_CLEAR(s, X_FLIP);
-    DisplaySprite(s);
+    FRAME_BIT_RAISE(s, X_FLIP);
+    SpriteDraw_Emit(s);
+    FRAME_BIT_LOWER(s, X_FLIP);
+    SpriteDraw_Emit(s);
 
-    s = &lift->s[LIFT_SPRITE_HANDLE];
+    s = &lift->s[LIFT_SLOT_HANDLE];
     s->x = screenX;
     s->y = handleY;
     linkY = handleY;
-    SPRITE_FLAG_SET(s, X_FLIP);
-    DisplaySprite(s);
-    SPRITE_FLAG_CLEAR(s, X_FLIP);
-    DisplaySprite(s);
+    FRAME_BIT_RAISE(s, X_FLIP);
+    SpriteDraw_Emit(s);
+    FRAME_BIT_LOWER(s, X_FLIP);
+    SpriteDraw_Emit(s);
 
-    s = &lift->s[LIFT_SPRITE_CHAIN_LINK];
+    s = &lift->s[LIFT_SLOT_CHAIN];
 
     for (; linkY > screenY; linkY -= 16) {
         s->x = screenX;
         s->y = linkY;
-        DisplaySprite(s);
+        SpriteDraw_Emit(s);
     }
 }
 
-void TaskDestructor_Lift(struct Task *t)
+void Lift_OnDestroy(struct TaskNode *t)
 {
-    Lift *lift = TASK_DATA(t);
-    VramFree(lift->s->tiles);
+    LiftEntity *lift = TASK_PAYLOAD(t);
+    VramHeap_Release(lift->s->tiles);
 }

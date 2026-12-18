@@ -1,8 +1,8 @@
 #include "global.h"
 #include "core.h"
 #include "task.h"
-#include "code_0_1.h"
-#include "multi_sio_stuff.h" // sub_80275B8
+#include "stage_entry.h"
+#include "mp_link_sync.h" // MpSync_QueueWarpRingEvent
 #include "game/game_over.h"
 #include "game/shared/entities_manager.h"
 #include "game/sa3/character_select.h"
@@ -17,74 +17,74 @@
 #include "constants/songs.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase2 base;
-} Warp; /* size: 0x0C */
+    /* 0x00 */ EntitySpawnRefCounter base;
+} WarpPad; /* size: 0x0C */
 
-void Task_WarpMain(void);
-void Task_802E634(void);
-void Task_802E6F8(void);
-void sub_802E87C(void);
-void sub_802E8A8(void);
-void Task_802E8D8(void);
+void Warp_TaskDetectPlayer(void);
+void Warp_TaskCenterPlayer(void);
+void Warp_TaskPerformWarp(void);
+void Warp_GoToChaoPlayground(void);
+void Warp_OpenCharacterSelect(void);
+void Warp_TaskHoldPlayer(void);
 
-void Task_WarpMain(void)
+void Warp_TaskDetectPlayer(void)
 {
     if (gStageData.playerIndex == 0) {
-        Warp *warp = TASK_DATA(gCurTask);
-        MapEntity *me = warp->base.me;
-        u8 meX = warp->base.meX;
+        WarpPad *warp = TASK_PAYLOAD(gRunningTask);
+        EntityPlacement *me = warp->base.placement;
+        u8 meX = warp->base.savedPlacementX;
         u16 regionX = warp->base.regionX;
         u16 regionY = warp->base.regionY;
-        Player *p = &gPlayers[gStageData.playerIndex];
+        PlayerActor *p = &gPlayers[gStageData.playerIndex];
         s16 worldX, worldY;
         s32 qNewWorldY;
 
-        worldX = TO_WORLD_POS(meX, regionX);
-        worldY = TO_WORLD_POS(me->y, regionY);
+        worldX = WORLD_FROM_REGION_TILE(meX, regionX);
+        worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
-        if (!IsWorldPtActive(worldX, worldY)) {
-            SET_MAP_ENTITY_NOT_INITIALIZED(me, meX);
-            TaskDestroy(gCurTask);
+        if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+            MARK_PLACEMENT_PENDING(me, meX);
+            Tasks_Kill(gRunningTask);
             return;
-        } else if (!(p->moveState & (MOVESTATE_IGNORE_INPUT | MOVESTATE_1000000)) && (worldX <= I(p->qWorldX))
-                   && ((worldX + (me->d.uData[2] * TILE_WIDTH)) >= I(p->qWorldX)) && (worldY <= I(p->qWorldY))
-                   && ((worldY + (me->d.uData[3] * TILE_WIDTH)) >= I(p->qWorldY))) {
+        } else if (!(p->moveState & (MOVE_FLAG_IGNORE_INPUT | MOVE_FLAG_TAG_SUMMONED)) && (worldX <= I(p->qWorldX))
+                   && ((worldX + (me->params.rawParams[2] * TILE_WIDTH)) >= I(p->qWorldX)) && (worldY <= I(p->qWorldY))
+                   && ((worldY + (me->params.rawParams[3] * TILE_WIDTH)) >= I(p->qWorldY))) {
             // TODO: The end of this if block
             //       is a little "unclean", but this matches for now.
             if (warp->base.id == 2) {
-                if (warp->base.unk8 == 0) {
-                    sub_8016F28(p);
+                if (warp->base.counter == 0) {
+                    PlayerTag_AbortCharge(p);
 
-                    p->moveState |= (MOVESTATE_10000000 | MOVESTATE_2);
-                    p->charFlags.anim0 = 11;
+                    p->moveState |= (MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_SPINNING);
+                    p->identityBits.animState = PAS_ROLL;
 
                     p->qSpeedGround = Q(0);
                     p->qSpeedAirX = Q(0);
                     p->qSpeedAirY = Q(0);
-                    sub_8003DF0(SE_SPIN_ATTACK);
-                    gCurTask->main = Task_802E634;
+                    StageAudio_PlaySong(SFX_SPIN_ATTACK);
+                    gRunningTask->entryFn = Warp_TaskCenterPlayer;
                     return;
                 }
             }
-            gCurTask->main = Task_802E6F8;
+            gRunningTask->entryFn = Warp_TaskPerformWarp;
         }
     }
 }
 
-void Task_802E634(void)
+void Warp_TaskCenterPlayer(void)
 {
-    Warp *warp = TASK_DATA(gCurTask);
-    MapEntity *me = warp->base.me;
-    u8 meX = warp->base.meX;
+    WarpPad *warp = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = warp->base.placement;
+    u8 meX = warp->base.savedPlacementX;
     u16 regionX = warp->base.regionX;
     u16 regionY = warp->base.regionY;
-    Player *p = &gPlayers[gStageData.playerIndex];
+    PlayerActor *p = &gPlayers[gStageData.playerIndex];
     s16 worldX, worldY;
     s32 qWorldX, qWorldY;
     s32 qNewWorldY;
 
-    worldX = TO_WORLD_POS(meX, regionX);
-    worldY = TO_WORLD_POS(me->y, regionY);
+    worldX = WORLD_FROM_REGION_TILE(meX, regionX);
+    worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     qWorldX = Q(worldX);
     qWorldY = Q(worldY);
@@ -124,117 +124,117 @@ void Task_802E634(void)
     }
 
     if ((qWorldX == p->qWorldX) && (qWorldY + Q(5) == p->qWorldY)) {
-        gCurTask->main = Task_802E8D8;
+        gRunningTask->entryFn = Warp_TaskHoldPlayer;
     }
 }
 
-void Task_802E6F8(void)
+void Warp_TaskPerformWarp(void)
 {
-    Warp *warp = TASK_DATA(gCurTask);
+    WarpPad *warp = TASK_PAYLOAD(gRunningTask);
 
     u8 id = warp->base.id;
 
-    if ((id != 2) || (CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER)) {
-        sub_8003D2C();
-        TasksDestroyAll();
-        PAUSE_BACKGROUNDS_QUEUE();
-        gBgSpritesCount = 0;
-        PAUSE_GRAPHICS_QUEUE();
+    if ((id != 2) || (ACTIVE_PLAY_MODE == PLAY_MODE_SOLO)) {
+        StageController_DestroyPlayersAndCamera();
+        TASKS_DESTROY_EVERY();
+        BG_UPDATE_QUEUE_STALL();
+        gBgSpriteListCount = 0;
+        VRAM_COPY_QUEUE_STALL();
     }
 
     switch (id) {
         case 0: {
-            if (!GAME_MODE_IS_SINGLE_PLAYER(CURRENT_GAME_MODE)) {
-                sub_80275B8(gStageData.zone * 10 + 2, 0, 0);
+            if (!PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) {
+                MpSync_QueueWarpRingEvent(gStageData.zone * 10 + 2, 0, 0);
             }
 
-            WarpToMap(gStageData.zone * 10 + 2, 0);
+            StageEntry_WarpToLevel(gStageData.zone * 10 + 2, 0);
         } break;
 
         case 1: {
-            sub_802E87C();
+            Warp_GoToChaoPlayground();
         } break;
 
         case 2: {
-            sub_802E8A8();
+            Warp_OpenCharacterSelect();
         } break;
 
         case 3: {
-            gDispCnt |= DISPCNT_WIN1_ON;
-            gWinRegs[WINREG_WIN1H] = WIN_RANGE(0, DISPLAY_WIDTH);
-            gWinRegs[WINREG_WIN1V] = WIN_RANGE(0, DISPLAY_HEIGHT);
-            gWinRegs[WINREG_WININ] = WININ_WIN1_ALL;
-            gWinRegs[WINREG_WINOUT] = 0;
+            gDisplayControl |= DISPCNT_WIN1_ON;
+            gWindowRegs[WINREG_WIN1H] = WIN_RANGE(0, DISPLAY_WIDTH);
+            gWindowRegs[WINREG_WIN1V] = WIN_RANGE(0, DISPLAY_HEIGHT);
+            gWindowRegs[WINREG_WININ] = WININ_WIN1_ALL;
+            gWindowRegs[WINREG_WINOUT] = 0;
 
-            gBldRegs.bldCnt = (BLDCNT_TGT1_ALL | BLDCNT_EFFECT_LIGHTEN);
-            gBldRegs.bldAlpha = 0;
-            gBldRegs.bldY = 16;
+            gBlendRegs.ctrlBits = (BLDCNT_TGT1_ALL | BLDCNT_EFFECT_LIGHTEN);
+            gBlendRegs.alphaWeights = 0;
+            gBlendRegs.fadeAmount = 16;
 
-            WarpToMap(1, 2);
+            StageEntry_WarpToLevel(1, 2);
         } break;
     }
 }
 
-void CreateEntity_Warp(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void Warp_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
     u8 i;
 
-    GetFirstSetBitIndexExt(me->d.uData[4], 4, i);
+    FIRST_SET_BIT_WITH_ITER(me->params.rawParams[4], 4, i);
 
-    if ((i != 1) || (CURRENT_GAME_MODE == GAME_MODE_SINGLE_PLAYER)) {
-        struct Task *t = TaskCreate(Task_WarpMain, sizeof(Warp), 0x2000, 0, NULL);
-        Warp *warp = TASK_DATA(t);
+    if ((i != 1) || (ACTIVE_PLAY_MODE == PLAY_MODE_SOLO)) {
+        struct TaskNode *t = Tasks_Spawn(Warp_TaskDetectPlayer, sizeof(WarpPad), 0x2000, 0, NULL);
+        WarpPad *warp = TASK_PAYLOAD(t);
 
         warp->base.regionX = regionX;
         warp->base.regionY = regionY;
-        warp->base.me = me;
-        warp->base.meX = me->x;
+        warp->base.placement = me;
+        warp->base.savedPlacementX = me->x;
         warp->base.id = i;
-        warp->base.unk8 = 0;
+        warp->base.counter = 0;
     }
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 }
 
-void sub_802E87C(void)
+void Warp_GoToChaoPlayground(void)
 {
-    switch (CURRENT_GAME_MODE) {
-        case GAME_MODE_SINGLE_PLAYER: {
-            WarpToMap(11, 0);
+    switch (ACTIVE_PLAY_MODE) {
+        case PLAY_MODE_SOLO: {
+            StageEntry_WarpToLevel(11, 0);
         } break;
 
         case GAME_MODE_MP_STORY_COOP: {
-            WarpToMap(11, 0);
+            StageEntry_WarpToLevel(11, 0);
         } break;
     }
 }
 
-void sub_802E8A8(void)
+void Warp_OpenCharacterSelect(void)
 {
-    switch (CURRENT_GAME_MODE) {
-        case GAME_MODE_SINGLE_PLAYER: {
-            CreateCharacterSelect(CSCI_SONIC_FACTORY);
+    switch (ACTIVE_PLAY_MODE) {
+        case PLAY_MODE_SOLO: {
+            CharSelect_Create(CHARSEL_ENTRY_FACTORY);
         } break;
 
         case GAME_MODE_MP_STORY_COOP: {
-            sub_8004D30();
-            TaskDestroy(gCurTask);
+            PlayerMp_RequestCharacterSelect();
+            Tasks_Kill(gRunningTask);
             return;
         } break;
     }
 }
 
-void Task_802E8D8(void)
+void Warp_TaskHoldPlayer(void)
 {
-    Warp *warp = TASK_DATA(gCurTask);
-    Player *p;
+    WarpPad *warp = TASK_PAYLOAD(gRunningTask);
+    PlayerActor *p;
 
     p = &gPlayers[gStageData.playerIndex];
-    p->charFlags.unk2C_40 = 1;
+    p->identityBits.hideLimbsOnce = 1;
 
-    warp->base.unk8++;
+    warp->base.counter++;
 
-    if (warp->base.unk8 >= 120) {
-        gCurTask->main = Task_802E6F8;
+    if (warp->base.counter >= 120) {
+        gRunningTask->entryFn = Warp_TaskPerformWarp;
     }
 }

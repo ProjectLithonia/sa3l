@@ -13,132 +13,132 @@
 #include "constants/move_states.h"
 
 typedef struct {
-    /* 0x00 */ SpriteBase base;
-    /* 0x0C */ Sprite s;
+    /* 0x00 */ EntitySpawnRef base;
+    /* 0x0C */ SpriteInstance s;
     /* 0x34 */ s16 worldX;
     /* 0x36 */ s16 worldY;
     /* 0x38 */ s32 qWorldX;
     /* 0x3C */ s32 qWorldY;
-    /* 0x40 */ s16 unk40;
-    /* 0x42 */ u8 unk42;
-    /* 0x43 */ u8 unk43;
-} PlatformCA; /* size: 0x44 */
+    /* 0x40 */ s16 qFallSpeed;
+    /* 0x42 */ u8 shakeStep;
+    /* 0x43 */ u8 shakeAmplitude;
+} PlatformChaosAngelEntity; /* size: 0x44 */
 
-void Task_PlatformChaosAngel(void);
-void sub_804DB08(void);
-void TaskDestructor_PlatformChaosAngel(struct Task *);
-static void InitSprite(Sprite *s);
+void PlatformChaosAngel_TaskShakeFall(void);
+void PlatformChaosAngel_DisplayOrDestroy(void);
+void PlatformChaosAngel_OnDestroy(struct TaskNode *);
+static void PlatformChaosAngel_InitSprite(SpriteInstance *s);
 
 // TODO: Is this s8[] ?
-const s8 gUnknown_080D03E8[8][2] = {
+const s8 kPlatformChaosAngelShakeOffsets[8][2] = {
     { 0, 0 }, { 2, 1 }, { -1, 2 }, { -3, -2 }, { 1, 1 }, { 3, 0 }, { 2, -3 }, { -1, -1 },
 };
 
-void CreateEntity_PlatformChaosAngel(MapEntity *me, u16 regionX, u16 regionY, u8 id)
+void PlatformChaosAngel_Create(EntityPlacement *me, u16 regionX, u16 regionY, u8 id)
 {
-    struct Task *t = TaskCreate(Task_PlatformChaosAngel, sizeof(PlatformCA), 0x2100, 0, TaskDestructor_PlatformChaosAngel);
-    PlatformCA *platform = TASK_DATA(t);
-    Sprite *s;
+    struct TaskNode *t = Tasks_Spawn(PlatformChaosAngel_TaskShakeFall, sizeof(PlatformChaosAngelEntity), 0x2100, 0, PlatformChaosAngel_OnDestroy);
+    PlatformChaosAngelEntity *platform = TASK_PAYLOAD(t);
+    SpriteInstance *s;
 
     platform->base.regionX = regionX;
     platform->base.regionY = regionY;
-    platform->base.me = me;
-    platform->base.meX = me->x;
+    platform->base.placement = me;
+    platform->base.savedPlacementX = me->x;
     platform->base.id = id;
 
-    platform->worldX = TO_WORLD_POS(me->x, regionX);
-    platform->worldY = TO_WORLD_POS(me->y, regionY);
+    platform->worldX = WORLD_FROM_REGION_TILE(me->x, regionX);
+    platform->worldY = WORLD_FROM_REGION_TILE(me->y, regionY);
 
     platform->qWorldX = Q(platform->worldX);
     platform->qWorldY = Q(platform->worldY);
 
-    platform->unk40 = 0;
-    platform->unk42 = 0;
-    platform->unk43 = 1;
+    platform->qFallSpeed = 0;
+    platform->shakeStep = 0;
+    platform->shakeAmplitude = 1;
 
     s = &platform->s;
-    s->x = platform->worldX - gCamera.x;
-    s->y = platform->worldY - gCamera.y;
+    s->x = platform->worldX - gCameraState.x;
+    s->y = platform->worldY - gCameraState.y;
 
-    SET_MAP_ENTITY_INITIALIZED(me);
+    MARK_PLACEMENT_SPAWNED(me);
 
-    InitSprite(s);
+    PlatformChaosAngel_InitSprite(s);
 }
 
-void Task_PlatformChaosAngel(void)
+void PlatformChaosAngel_TaskShakeFall(void)
 {
-    PlatformCA *platform;
-    Sprite *s;
-    s16 r9;
+    PlatformChaosAngelEntity *platform;
+    SpriteInstance *s;
+    s16 qDeltaY;
     s16 i;
 
-    platform = TASK_DATA(gCurTask);
+    platform = TASK_PAYLOAD(gRunningTask);
     s = &platform->s;
-    r9 = 0;
+    qDeltaY = 0;
 
-    if ((gStageData.unk4 != 4) && (platform->unk42 & 0x10)) {
+    if ((gStageData.stageState != STAGE_STATE_FROZEN) && (platform->shakeStep & 0x10)) {
         s32 u4316;
-        s32 unk_42_first;
-        s16 temp1;
-        s16 temp2;
-        MapEntity *me = platform->base.me;
-        u8 unk42 = (platform->unk42 & 0x7);
+        s32 shakeDirX;
+        s16 qShakeX;
+        s16 qShakeY;
+        EntityPlacement *me = platform->base.placement;
+        u8 shakeIndex = (platform->shakeStep & 0x7);
 
-        platform->unk42 = ((platform->unk42 + 1) & 0xF) | 0x10;
+        platform->shakeStep = ((platform->shakeStep + 1) & 0xF) | 0x10;
 
-        if ((platform->unk42 & 0xF) == 0) {
-            platform->unk43 += 6;
+        if ((platform->shakeStep & 0xF) == 0) {
+            platform->shakeAmplitude += 6;
         }
 
-        if (platform->unk43 > 32) {
-            platform->unk43 = 32;
+        if (platform->shakeAmplitude > 32) {
+            platform->shakeAmplitude = 32;
         }
 
-        platform->unk40 += platform->unk43 / 4;
+        platform->qFallSpeed += platform->shakeAmplitude / 4;
 
-        unk_42_first = gUnknown_080D03E8[unk42][0];
-        u4316 = (platform->unk43 * 16);
-        temp1 = (unk_42_first * u4316);
-        temp2 = (gUnknown_080D03E8[unk42][1] * u4316);
+        shakeDirX = kPlatformChaosAngelShakeOffsets[shakeIndex][0];
+        u4316 = (platform->shakeAmplitude * 16);
+        qShakeX = (shakeDirX * u4316);
+        qShakeY = (kPlatformChaosAngelShakeOffsets[shakeIndex][1] * u4316);
 
-        r9 += (temp2 + platform->unk40);
+        qDeltaY += (qShakeY + platform->qFallSpeed);
 
-        platform->qWorldX = (Q(platform->worldX) + temp1);
-        platform->qWorldY += r9;
+        platform->qWorldX = (Q(platform->worldX) + qShakeX);
+        platform->qWorldY += qDeltaY;
     }
 
-    for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-        Player *p = (i == 0) ? &gPlayers[gStageData.playerIndex] : &gPlayers[p->charFlags.partnerIndex];
+    for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+        PlayerActor *p = (i == 0) ? &gPlayers[gStageData.playerIndex] : &gPlayers[p->identityBits.partnerIndex];
         s32 res;
 
-        if (!sub_802C0D4(p)) {
-            if ((p->moveState & MOVESTATE_COLLIDING_ENT) && (p->sprColliding == s)) {
-                s32 res = sub_80110E8(3, p, NULL, NULL);
+        if (!EntitiesManager_IsPlayerIntangible(p)) {
+            if ((p->moveState & MOVE_FLAG_ON_ENTITY) && (p->touchedSprite == s)) {
+                s32 res = Player_ProbeTerrainRaw(3, p, NULL, NULL);
                 if (res > 0) {
                     s32 q4 = Q(4);
-                    p->qWorldY = p->qWorldY + q4 + r9;
+                    p->qWorldY = p->qWorldY + q4 + qDeltaY;
                 } else {
                     p->qWorldY += Q(res);
                 }
             }
 
-            res = sub_8020950(s, I(platform->qWorldX), I(platform->qWorldY), p, 0);
+            res = Player_CollideSolidSprite(s, I(platform->qWorldX), I(platform->qWorldY), p, 0);
             if (res & 0x10000) {
                 p->qWorldY += (s16)Q(res);
                 p->qSpeedAirY = 0;
-                platform->unk42 |= 0x10;
+                platform->shakeStep |= 0x10;
             }
         }
     }
 
-    sub_804DB08();
+    PlatformChaosAngel_DisplayOrDestroy();
 }
 
-void sub_804DB08(void)
+void PlatformChaosAngel_DisplayOrDestroy(void)
 {
-    PlatformCA *platform = TASK_DATA(gCurTask);
-    MapEntity *me = platform->base.me;
-    Sprite *s;
+    PlatformChaosAngelEntity *platform = TASK_PAYLOAD(gRunningTask);
+    EntityPlacement *me = platform->base.placement;
+    SpriteInstance *s;
     s16 worldX, worldY;
     s16 i;
 
@@ -147,45 +147,45 @@ void sub_804DB08(void)
 
     s = &platform->s;
 
-    if (!IsWorldPtActive(worldX, worldY)) {
-        for (i = 0; i < NUM_SINGLE_PLAYER_CHARS; i++) {
-            Player *p = GET_SP_PLAYER_V1(i);
+    if (!EntitiesManager_IsWorldPosInRange(worldX, worldY)) {
+        for (i = 0; i < SOLO_TEAM_SIZE; i++) {
+            PlayerActor *p = PLAYER_FROM_SLOT_B(i);
 
-            ResolvePlayerSpriteCollision(s, p);
+            PlayerCollision_DetachFromSprite(s, p);
         }
 
-        me->x = platform->base.meX;
-        TaskDestroy(gCurTask);
+        me->x = platform->base.savedPlacementX;
+        Tasks_Kill(gRunningTask);
         return;
     } else {
-        s->x = worldX - gCamera.x;
-        s->y = worldY - gCamera.y;
-        UpdateSpriteAnimation(s);
+        s->x = worldX - gCameraState.x;
+        s->y = worldY - gCameraState.y;
+        SpriteAnim_Step(s);
 
-        if (IsScreenPtActive32px(s->x, s->y) == TRUE) {
-            DisplaySprite(s);
+        if (EntitiesManager_IsScreenPosInNarrowMargin(s->x, s->y) == TRUE) {
+            SpriteDraw_Emit(s);
         }
     }
 }
 
-void TaskDestructor_PlatformChaosAngel(struct Task *t)
+void PlatformChaosAngel_OnDestroy(struct TaskNode *t)
 {
-    PlatformCA *platform = TASK_DATA(t);
-    VramFree(platform->s.tiles);
+    PlatformChaosAngelEntity *platform = TASK_PAYLOAD(t);
+    VramHeap_Release(platform->s.tiles);
 }
 
-static void InitSprite(Sprite *s)
+static void PlatformChaosAngel_InitSprite(SpriteInstance *s)
 {
-    s->tiles = ALLOC_TILES(ANIM_FALL_PLATFORM_CA);
-    s->anim = ANIM_FALL_PLATFORM_CA;
+    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_FALL_PLATFORM_CA);
+    s->animId = ANIMATION_FALL_PLATFORM_CA;
     s->variant = 0;
-    s->oamFlags = SPRITE_OAM_ORDER(24);
-    s->animCursor = 0;
-    s->qAnimDelay = 0;
-    s->prevVariant = -1;
-    s->animSpeed = SPRITE_ANIM_SPEED(1.0);
-    s->palId = 0;
-    s->hitboxes[0].index = HITBOX_STATE_INACTIVE;
-    s->frameFlags = SPRITE_FLAG(PRIORITY, 1);
-    UpdateSpriteAnimation(s);
+    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(24);
+    s->scriptPos = 0;
+    s->qFrameTimer = 0;
+    s->lastVariantId = -1;
+    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+    s->paletteSlot = 0;
+    s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
+    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    SpriteAnim_Step(s);
 }
