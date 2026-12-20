@@ -264,6 +264,36 @@ local function sweep_left_limit_into_arena(self, cam, arena_min_x, arena_max_x, 
     return q_limit >= q_arena_min_x
 end
 
+-- While the trigger pans, the camera's right limit is the panning view's right edge whenever that is past the
+-- arena's (on the GBA the view is no wider than an arena, so there it is a wall at the screen edge). On a wider view
+-- that left the ground right of the arena open until the pan finished, long enough to run on past a mini-boss to
+-- the goal ring. So the players alone are held at the arena's right edge from the first frame of the pan. A player
+-- already past that edge is not teleported: the bound starts just beyond them and closes in at the pan speed.
+local function hold_players_at_arena_right(self, cam, arena_max_x)
+    local q_arena_max_x = I.shl(arena_max_x, 8)
+    local q_limit = self.q_right_limit_x
+    if not q_limit then
+        q_limit = q_arena_max_x
+        for pi = 0, 3 do
+            local p = sa3.player(pi)
+            if p and p.role ~= 0 and p.x_q + 0xC00 > q_limit then
+                q_limit = p.x_q + 0xC00
+            end
+        end
+    elseif q_limit > q_arena_max_x then
+        q_limit = math.max(q_limit - self.q_cam_pan_speed, q_arena_max_x)
+    end
+    self.q_right_limit_x = q_limit
+    cam.player_max_x = I.asr(q_limit + 0xFF, 8)
+end
+
+local function release_players_at_arena_right(self)
+    if self.q_right_limit_x then
+        self.q_right_limit_x = nil
+        sa3.camera.player_max_x = nil
+    end
+end
+
 -- A boss reports its fight over by setting its trigger phase to 0 (GBA: *bossPhase = 0), which is what the GBA
 -- trigger waits for before opening the stage (TriggerBossOrGoal_TaskArenaLocked). It may stay alive after that,
 -- e.g. to keep parts of its arena on screen, without holding up the stage.
@@ -464,6 +494,7 @@ local function check_trigger_abort_bd(self)
     cam.min_y = self.orig_min_y
     cam.max_x = self.orig_max_x
     cam.max_y = self.orig_max_y
+    release_players_at_arena_right(self)
 
     if self.boss_num >= 3 and self.boss_num < 13 then
         self.phase = "trig_reenter_wait"
@@ -684,6 +715,8 @@ local function update_trigger_087(self)
         cam.max_y = (self.q_max_y <= self.q_view_y + q_vh) and (I.asr(self.q_view_y, 8) + vh) or max_y_i
     end
 
+    hold_players_at_arena_right(self, cam, max_x_i)
+
     local x_pan_done = (not narrow_x) or (self.q_cam_x == I.shl(cam_lo_x, 8))
     if narrow_x and x_pan_done then
         x_pan_done = sweep_left_limit_into_arena(self, cam, min_x_i, max_x_i, cam_lo_x, vw)
@@ -699,6 +732,7 @@ local function update_trigger_087(self)
         cam.max_x = max_x_i
         cam.min_y = min_y_i
         cam.max_y = max_y_i
+        release_players_at_arena_right(self)
         -- Exact GBA trigger_boss_and_goal_ring.c:333: trig->arenaState = 2 on pan completion.
         if self.boss_handle and sa3.bosses and sa3.bosses.set_trigger_phase then
             sa3.bosses.set_trigger_phase(self.boss_handle, 2)

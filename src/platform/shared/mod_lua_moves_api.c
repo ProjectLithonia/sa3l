@@ -524,16 +524,20 @@ static int Camera_Bounds(lua_State *L)
 }
 
 /* The bounds the players are held in: the scroll bounds, with the left edge at player_min_x when that is set and
- * further right (Player_EnforceStageBounds). */
+ * further right, and the right edge at player_max_x when that is set and further left (Player_EnforceStageBounds). */
 static int Camera_PlayerBounds(lua_State *L)
 {
     s32 left = gCameraState.limitLeft;
+    s32 right = gCameraState.maxX;
     if (gCameraPlayerMinX > left) {
         left = gCameraPlayerMinX;
     }
+    if (gCameraPlayerMaxX < right) {
+        right = gCameraPlayerMaxX;
+    }
     lua_pushinteger(L, (lua_Integer)left);
     lua_pushinteger(L, (lua_Integer)gCameraState.limitTop);
-    lua_pushinteger(L, (lua_Integer)gCameraState.maxX);
+    lua_pushinteger(L, (lua_Integer)right);
     lua_pushinteger(L, (lua_Integer)gCameraState.limitBottom);
     return 4;
 }

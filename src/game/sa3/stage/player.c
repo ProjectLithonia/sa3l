@@ -11210,6 +11210,7 @@ s16 Player_EnforceStageBounds(PlayerActor *p)
     s32 camUnk10, camUnk14;
     s32 prevX, prevY;
     s32 leftBound;
+    s32 rightBound;
     struct CameraState *cam = &gCameraState;
 
     qWorldX = p->qWorldX;
@@ -11243,7 +11244,8 @@ s16 Player_EnforceStageBounds(PlayerActor *p)
     prevY = qWorldY;
 
     leftBound = (gCameraPlayerMinX > cam->limitLeft) ? gCameraPlayerMinX : cam->limitLeft;
-    qWorldX = CLAMP_TO_S32(qWorldX, Q(leftBound + 12), Q(cam->maxX) - Q(11) - 1);
+    rightBound = (gCameraPlayerMaxX < cam->maxX) ? gCameraPlayerMaxX : cam->maxX;
+    qWorldX = CLAMP_TO_S32(qWorldX, Q(leftBound + 12), Q(rightBound) - Q(11) - 1);
     qWorldY = CLAMP_TO_S32(qWorldY, Q(camUnk10), Q(camUnk14) - 1);
 
     if (qWorldX != prevX) {

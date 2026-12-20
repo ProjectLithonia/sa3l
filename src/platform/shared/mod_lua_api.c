@@ -728,6 +728,12 @@ static int Camera_Index(lua_State *L)
         } else {
             lua_pushinteger(L, gCameraPlayerMinX);
         }
+    } else if (strcmp(k, "player_max_x") == 0) {
+        if (gCameraPlayerMaxX == CAMERA_PLAYER_MAX_X_NONE) {
+            lua_pushnil(L);
+        } else {
+            lua_pushinteger(L, gCameraPlayerMaxX);
+        }
     } else if (!ModLuaApiExt_CameraGet(L, k)) {
         lua_pushnil(L);
     }
@@ -754,6 +760,8 @@ static int Camera_NewIndex(lua_State *L)
         gCameraState.limitBottom = ClampInt(L, 3, -0x8000, 0xFFFFF);
     } else if (strcmp(k, "player_min_x") == 0) {
         gCameraPlayerMinX = lua_isnil(L, 3) ? CAMERA_PLAYER_MIN_X_NONE : ClampInt(L, 3, -0x7FFF, 0xFFFFF);
+    } else if (strcmp(k, "player_max_x") == 0) {
+        gCameraPlayerMaxX = lua_isnil(L, 3) ? CAMERA_PLAYER_MAX_X_NONE : ClampInt(L, 3, -0x8000, 0xFFFFF);
     } else if (strcmp(k, "zoom") == 0) {
         return luaL_error(L, "camera field 'zoom' is read-only (zoom is the player's setting)");
     } else {

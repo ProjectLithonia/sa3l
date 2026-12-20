@@ -170,8 +170,15 @@ local function update_wheel_visuals(self)
 end
 
 -- Exact Boss2Entrance_Create / Boss2Exit_Create Y = gCameraState.maxY - 80 + I(qOffsetY) (boss_2.c:500, 622)
+-- Boss2Entrance_Create / Boss2Exit_Create: the walls hang from the vertical middle of the arena's camera limits
+-- (limitTop + ((limitBottom - limitTop) >> 1)), not from a point half a GBA screen above the floor. The arena is 272
+-- tall, so that is floor - 136; closed (offset -25) they fill the side openings above the grass ledges.
+local function wall_base_y(self)
+    return self.arena_ceil_y + ((self.arena_floor_y - self.arena_ceil_y) // 2)
+end
+
 local function update_walls(self)
-    local base_y = self.arena_floor_y - 80
+    local base_y = wall_base_y(self)
     local ent = self:get_part("entrance_wall")
     local ext = self:get_part("exit_wall")
     if ent then
@@ -1060,7 +1067,7 @@ local def = {
                 end
                 if all_in then
                     self:set_music("mus.vs.boss")
-                    local base_y = self.arena_floor_y - 80
+                    local base_y = wall_base_y(self)
                     self.walls_spawned = true
                     self.wall_state = 1
                     self.wall_ent_oy = -50

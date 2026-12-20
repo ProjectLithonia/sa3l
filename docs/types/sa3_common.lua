@@ -350,6 +350,7 @@ function Sa3Stage.get_bg_layer_opts(bg_id) end
 ---@field min_x number Left camera bound in pixels.
 ---@field player_min_x integer|nil Left bound for the players only (they stop 12 px right of it), used when further right than `min_x`; nil when unset, reset on stage load.
 ---@field max_x number Right camera bound in pixels.
+---@field player_max_x integer|nil Right bound for the players only (they stop 11 px left of it), used when further left than `max_x`; nil when unset, reset on stage load.
 ---@field min_y number Top camera bound in pixels.
 ---@field max_y number Bottom camera bound in pixels.
 ---@field zoom number Camera zoom factor.
@@ -450,7 +451,8 @@ function Sa3Camera:snap() end
 ---@return integer min_x, integer min_y, integer max_x, integer max_y
 function Sa3Camera.bounds() end
 
---- The bounds the players are held in: `bounds()` with `player_min_x` as the left edge when set and further right.
+--- The bounds the players are held in: `bounds()` with `player_min_x` as the left edge when set and further right,
+--- and `player_max_x` as the right edge when set and further left.
 ---@return integer min_x, integer min_y, integer max_x, integer max_y
 function Sa3Camera.player_bounds() end
 

@@ -17582,10 +17582,11 @@ static void RunHeadlessBossesStep(int frame, u16 *outKeys)
                     if (I(gPlayers[1].qWorldX) < 1180) {
                         gPlayers[1].qWorldX = Q(1190);
                     }
-                    /* Count breakable_wall_2 (24x48) world OAM entries at left & right tunnel heights */
+                    /* Count breakable_wall_2 (24x48) world OAM entries in the left & right openings above the ledges */
                     int leftWall = 0, rightWall = 0;
                     s32 leftScreenX = -9999, rightScreenX = -9999, wallScreenY = -9999;
-                    s32 expectedWallScreenY = (400 - 80 - 25) - gCameraState.y; /* arena_floor_y(400) - 80 - 25 = 295 */
+                    /* GBA Boss2Entrance_Create: limitTop + ((limitBottom - limitTop) >> 1) - 25, arena limits 128..400 */
+                    s32 expectedWallScreenY = (128 + ((400 - 128) >> 1) - 25) - gCameraState.y; /* 239 */
                     s32 expectedLeftX = (1144 + 7 - 24) - gCameraState.x;       /* 1127 - cam.x (seals [1127..1151]) */
                     s32 expectedRightX = (1544 - 8) - gCameraState.x;           /* 1536 - cam.x (seals [1536..1560]) */
                     for (int i = 0; i < OAM_ENTRY_COUNT; i++) {
@@ -17608,7 +17609,7 @@ static void RunHeadlessBossesStep(int frame, u16 *outKeys)
                         }
                     }
                     if (leftWall >= 1 && rightWall >= 1 && gCameraState.limitLeft == 1144 && gCameraState.maxX == 1544) {
-                        printf("[BOSS_TEST] Boss2 16:9 1.00x (426x240) tunnel blocks verified: leftX=%d rightX=%d y=%d (worldY=295..343)\n",
+                        printf("[BOSS_TEST] Boss2 16:9 1.00x (426x240) tunnel blocks verified: leftX=%d rightX=%d y=%d (worldY=239..287)\n",
                                (int)leftScreenX, (int)rightScreenX, (int)wallScreenY);
                         sBoss2CheckedWalls = true;
                         VideoConfig_SetCameraZoom(0.50f);

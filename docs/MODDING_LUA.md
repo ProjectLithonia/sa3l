@@ -632,6 +632,7 @@ How a Lua move runs:
 | `center_x`, `center_y` | | |
 | `min_x`, `max_x`, `min_y`, `max_y` | rw | Scroll bounds. The players are also held inside them (`min_x + 12` on the left). |
 | `player_min_x` | rw | A left bound for the players only, used when it is further right than `min_x`; `nil` when unset, and reset on every stage load. Lets the camera show ground the players cannot walk to (the vanilla boss triggers use it on views wider than an arena). |
+| `player_max_x` | rw | A right bound for the players only, used when it is further left than `max_x`; `nil` when unset, and reset on every stage load. The vanilla boss triggers use it to hold the players inside an arena while the camera is still panning to it. |
 | `shift_x`, `shift_y` | rw | Look-ahead offset. |
 | `dx`, `dy` | | Movement this frame. |
 | `shake_x`, `shake_y` | | Current shake offset. |
@@ -640,7 +641,8 @@ How a Lua move runs:
 | `look_x_q` | rw | Q24.8 horizontal camera look-ahead (used by gliding). |
 
 `sa3.camera.bounds()` returns `min_x, min_y, max_x, max_y` in world pixels.
-`sa3.camera.player_bounds()` returns the same with `player_min_x` as the left edge when it is set and further right:
+`sa3.camera.player_bounds()` returns the same with `player_min_x` as the left edge when it is set and further right,
+and `player_max_x` as the right edge when it is set and further left:
 the bounds a move should hold the player in.
 
 `sa3.camera.shake(pixels, frames, axis = "both")` shakes the screen, fading out over `frames`.
