@@ -105,7 +105,7 @@ return {
         self.destroy = function(btn)
             local p0 = sa3.players.get(sa3.stage.player_index)
             local p1 = p0 and p0.partner or nil
-            if btn.spr then
+            if btn.spr and btn.spr.valid then
                 if p0 ~= nil then btn.spr:detach_player(p0) end
                 if p1 ~= nil then btn.spr:detach_player(p1) end
             end

@@ -70,6 +70,68 @@ void aaudio_errorCallback(AAudioStream *stream, void *userData, aaudio_result_t 
 
 #define LIB_AAUDIO_SO "libaaudio.so"
 
+/* sa3: low-latency output.
+ *
+ * Stock SDL 2.30 opens the stream in AAudio's default performance mode and never sets a buffer size, so the
+ * stream's buffer is as large as the system made it and the blocking writes below keep it full: everything the
+ * game plays is heard a whole buffer late (hundreds of ms on the normal mixer path, more over Bluetooth).
+ *
+ * Ask for the low-latency path, and keep only a couple of bursts queued. The size starts at two bursts (and at
+ * least two of our own writes) and grows by one burst whenever the stream reports an underrun, which is how
+ * Oboe's latency tuner settles on the smallest buffer a device can keep fed. */
+static void aaudio_ConfigureBuilderLatency(SDL_bool iscapture)
+{
+    /* the builder is shared by every open, so set the mode both ways */
+    ctx.AAudioStreamBuilder_setPerformanceMode(ctx.builder,
+                                               iscapture ? AAUDIO_PERFORMANCE_MODE_NONE : AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+}
+
+static void aaudio_TuneOutputBuffer(struct SDL_PrivateAudioData *hidden, int write_frames)
+{
+    int burst = ctx.AAudioStream_getFramesPerBurst(hidden->stream);
+    int capacity = ctx.AAudioStream_getBufferCapacityInFrames(hidden->stream);
+    int want;
+    aaudio_result_t got;
+
+    if (burst <= 0) {
+        burst = (write_frames > 0) ? write_frames : 192;
+    }
+    want = burst * 2;
+    if (want < write_frames * 2) {
+        want = write_frames * 2;
+    }
+    if (capacity > 0 && want > capacity) {
+        want = capacity;
+    }
+    got = ctx.AAudioStream_setBufferSizeInFrames(hidden->stream, want);
+    hidden->burst_frames = burst;
+    hidden->capacity_frames = capacity;
+    hidden->buffer_frames = (got > 0) ? (int)got : want;
+    hidden->xruns_seen = ctx.AAudioStream_getXRunCount(hidden->stream);
+    SDL_Log("AAudio low-latency output: burst=%d buffer=%d capacity=%d write=%d frames", burst, hidden->buffer_frames,
+            capacity, write_frames);
+}
+
+/* One more burst of buffer each time the stream ran dry. */
+static void aaudio_GrowOutputBufferOnUnderrun(struct SDL_PrivateAudioData *hidden)
+{
+    int xruns = ctx.AAudioStream_getXRunCount(hidden->stream);
+    if (xruns > hidden->xruns_seen) {
+        hidden->xruns_seen = xruns;
+        if (hidden->burst_frames > 0 && (hidden->capacity_frames <= 0 || hidden->buffer_frames < hidden->capacity_frames)) {
+            int want = hidden->buffer_frames + hidden->burst_frames;
+            aaudio_result_t got;
+            if (hidden->capacity_frames > 0 && want > hidden->capacity_frames) {
+                want = hidden->capacity_frames;
+            }
+            got = ctx.AAudioStream_setBufferSizeInFrames(hidden->stream, want);
+            if (got > 0) {
+                hidden->buffer_frames = (int)got;
+            }
+        }
+    }
+}
+
 static int aaudio_OpenDevice(_THIS, const char *devname)
 {
     struct SDL_PrivateAudioData *private;
@@ -116,6 +178,7 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
     }
 
     ctx.AAudioStreamBuilder_setErrorCallback(ctx.builder, aaudio_errorCallback, private);
+    aaudio_ConfigureBuilderLatency(iscapture);
 
     LOGI("AAudio Try to open %u hz %u bit chan %u %s samples %u",
          this->spec.freq, SDL_AUDIO_BITSIZE(this->spec.format),
@@ -155,6 +218,9 @@ static int aaudio_OpenDevice(_THIS, const char *devname)
     }
 
     private->frame_size = this->spec.channels * (SDL_AUDIO_BITSIZE(this->spec.format) / 8);
+    if (!iscapture) {
+        aaudio_TuneOutputBuffer(private, this->spec.samples);
+    }
 
     res = ctx.AAudioStream_requestStart(private->stream);
     if (res != AAUDIO_OK) {
@@ -238,6 +304,7 @@ static int RebuildAAudioStream(SDL_AudioDevice *device)
     }
 
     ctx.AAudioStreamBuilder_setErrorCallback(ctx.builder, aaudio_errorCallback, hidden);
+    aaudio_ConfigureBuilderLatency(iscapture);
 
     LOGI("AAudio Try to reopen %u hz %u bit chan %u %s samples %u",
          device->spec.freq, SDL_AUDIO_BITSIZE(device->spec.format),
@@ -267,6 +334,10 @@ static int RebuildAAudioStream(SDL_AudioDevice *device)
             hidden->stream = NULL;
             return SDL_SetError("Didn't get an identical spec from AAudioStream during reopen!");
         }
+    }
+
+    if (!iscapture) {
+        aaudio_TuneOutputBuffer(hidden, device->spec.samples);
     }
 
     res = ctx.AAudioStream_requestStart(hidden->stream);
@@ -299,16 +370,39 @@ static int RecoverAAudioDevice(SDL_AudioDevice *device)
 static void aaudio_PlayDevice(_THIS)
 {
     struct SDL_PrivateAudioData *private = this->hidden;
-    aaudio_result_t res;
-    int64_t timeoutNanoseconds = 1 * 1000 * 1000; /* 8 ms */
-    res = ctx.AAudioStream_write(private->stream, private->mixbuf, private->mixlen / private->frame_size, timeoutNanoseconds);
+    aaudio_result_t res = 0;
+    /* sa3: the buffer is now only a couple of bursts, so a write often has to wait for room. Stock SDL waited
+     * 1 ms and threw away whatever had not fit; write all of it instead, so this thread is paced by the device.
+     * A stream that takes nothing for a while (paused in the background, or a dead route) is left alone: the
+     * rest of this buffer is dropped and the next pass tries again. */
+    const int64_t timeoutNanoseconds = 20 * 1000 * 1000; /* 20 ms a try */
+    const Uint8 *src = private->mixbuf;
+    int frames_left = private->mixlen / private->frame_size;
+    int stalled = 0;
+
+    while (frames_left > 0) {
+        res = ctx.AAudioStream_write(private->stream, src, frames_left, timeoutNanoseconds);
+        if (res < 0) {
+            break;
+        }
+        if (res == 0) {
+            if (++stalled >= 5) { /* ~100 ms without room */
+                break;
+            }
+            continue;
+        }
+        stalled = 0;
+        src += (size_t)res * private->frame_size;
+        frames_left -= (int)res;
+    }
+
     if (res < 0) {
         LOGI("%s : %s", __func__, ctx.AAudio_convertResultToText(res));
         if (RecoverAAudioDevice(this) < 0) {
             return;  /* oh well, we went down hard. */
         }
     } else {
-        LOGI("SDL AAudio play: %d frames, wanted:%d frames", (int)res, private->mixlen / private->frame_size);
+        aaudio_GrowOutputBufferOnUnderrun(private);
     }
 
 #if 0

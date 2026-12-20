@@ -266,6 +266,15 @@ void ModLuaContent_ApplyCharColors(lua_State *L, int defIdx, ModCharDef *c, cons
         c->colors.mpBg = COLORS_NONE;
     }
     lua_pop(L, 1);
+    /* optional colors.afterimage: the game's characters name their GBA afterimage palettes */
+    lua_getfield(L, cIdx, "afterimage");
+    if (lua_isnil(L, -1) || (lua_isboolean(L, -1) && !lua_toboolean(L, -1))) {
+        c->colors.afterimage = COLORS_NONE;
+    } else {
+        snprintf(name, sizeof(name), "%s.afterimage", c->id);
+        c->colors.afterimage = ModLuaContent_ToColors(L, lua_gettop(L), "colors.afterimage", name);
+    }
+    lua_pop(L, 1);
     lua_pop(L, 2); /* underwater, colors */
 
     lIdx = ModLuaContent_SubTable(L, defIdx, "looks");
@@ -820,8 +829,9 @@ static bool32 CharsApply(lua_State *L, const char *id, int defIdx, ContentMode m
         }
     }
     {
-        static const char *const kColorNames[] = { "normal", "underwater", "mp_bg" };
-        ModLuaContent_CheckKeys(L, colIdx, "colors", kColorNames, (int)ARRAY_COUNT(kColorNames), "normal, underwater, mp_bg");
+        static const char *const kColorNames[] = { "normal", "underwater", "mp_bg", "afterimage" };
+        ModLuaContent_CheckKeys(L, colIdx, "colors", kColorNames, (int)ARRAY_COUNT(kColorNames),
+                                "normal, underwater, mp_bg, afterimage");
         ModLuaContent_CheckKeys(L, lookIdx, "looks", lookNames, (int)lookCount,
                                 "normal, underwater, tag_flash, afterimage, super, hit_flash");
         lua_getfield(L, colIdx, "normal");

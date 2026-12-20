@@ -779,6 +779,10 @@ int main(int argc, char **argv)
         SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
         SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+        /* SDL tries OpenSL ES first, which keeps a full system-sized buffer queued (sound heard hundreds of ms
+         * late). AAudio (Android 8+) is opened low-latency with a small buffer (SDL_aaudio.c); the older
+         * backends remain as fallbacks for Android 7. */
+        SDL_SetHint(SDL_HINT_AUDIODRIVER, "aaudio,openslES,android");
     }
 #endif /* __ANDROID__ */
     const char *headlessEnv = getenv("HEADLESS");

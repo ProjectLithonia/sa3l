@@ -13784,19 +13784,26 @@ void PlayerFxAfterImages_SpawnTrail(PlayerActor *p)
                 tf->y = 0;
                 strc->historyLag = 2;
 
-                if (gStageData.zone != ZONE_INDEX_EXTRA) {
-                    /* the character's own palette (its idle slot's); the afterimage look is set below */
-                    s16 paletteAnim = 0;
-                    ModChar_PlayerSlot(p, MOD_SLOT_IDLE, &paletteAnim, NULL);
-                    s->colors = SpriteAnim_UploadFirstPalette((u16)paletteAnim);
-                } else {
-                    s->colors = SpriteAnim_UploadFirstPalette(ANIMATION_PALETTE_SUPER_SONIC_AFTER_IMAGE);
-                }
                 {
-                    /* a mod's poses of the character are not in this list: they take its afterimage look */
                     const ModCharDef *c = ModChar_Get(p->identityBits.character);
-                    if (c != NULL) {
-                        Colors_SetState(s->colors, c->colors.gameNormal, c->colors.looks[MOD_CHAR_LOOK_AFTERIMAGE]);
+                    u16 look = (c != NULL) ? c->colors.looks[MOD_CHAR_LOOK_AFTERIMAGE] : LOOK_NONE;
+                    s->look = LOOK_NONE;
+                    if (gStageData.zone == ZONE_INDEX_EXTRA) {
+                        s->colors = SpriteAnim_UploadFirstPalette(ANIMATION_PALETTE_SUPER_SONIC_AFTER_IMAGE);
+                    } else if (c != NULL && c->colors.afterimage != COLORS_NONE) {
+                        /* GBA: the character's afterimage palette (PAS_AFTER_IMAGE_PALETTE, its animation 135) */
+                        s->colors = c->colors.afterimage;
+                    } else {
+                        /* no afterimage colours of its own: its normal ones (its idle slot's), all under its
+                         * afterimage look */
+                        s16 paletteAnim = 0;
+                        ModChar_PlayerSlot(p, MOD_SLOT_IDLE, &paletteAnim, NULL);
+                        s->colors = SpriteAnim_UploadFirstPalette((u16)paletteAnim);
+                        s->look = look;
+                    }
+                    /* a mod's poses of the character are not in the afterimage list: they take its afterimage look */
+                    if (c != NULL && s->look == LOOK_NONE) {
+                        Colors_SetState(s->colors, c->colors.gameNormal, look);
                     }
                 }
 

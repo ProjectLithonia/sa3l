@@ -1,10 +1,17 @@
-# sa3mac Lua modding reference
+# Project Lithonia Lua modding reference
 
-This is the reference for the Lua mod API (`api_version` 2). It is kept in step with the code:
-every function listed here exists and is exercised by `scripts/run_checks.sh` (checks `LUA`,
-`VERBS`, `API`, `SPRITES`, `PICTURES`, `CHARS`, `CHARS3C`, `CHARLOOKS`, `CHARBOXES`, `LIMITS`; the game's files: `PALFILES`,
-`SPRITEFILES`; sound: `AUDIOAPI`, `AUDIOSFX`, `SOUNDFILES`, `AUDIOSTREAM`, `AUDIOSEQ`, `R8`; the
-engine itself: `AUDIO`, `AUDIOOUT`).
+This is the reference for the Lua mod API (`api_version` 2) of **Project Lithonia**, the Sonic
+Advance 3 port. The API is the same on every platform the port builds for (macOS, Android, and
+any other SDL target): the game's own scripts and every mod run on the same Lua 5.4 runtime, read
+the same folder layout and see the same functions. A mod written on one platform runs unchanged on
+the others; only where the game keeps its data folder differs ([section 1](#1-content-folders-and-the-verbs)).
+
+The document is kept in step with the code: every function listed here exists and is exercised by
+`scripts/run_checks.sh` (checks `LUA`, `VERBS`, `API`, `SPRITES`, `PICTURES`, `CHARS`, `CHARS3C`,
+`CHARLOOKS`, `CHARBOXES`, `CHARMOVES`, `CHAR3G`, `CHAR3H`, `TEAMUPS`, `LIMITS`, `BOSSES`; the game's
+files: `PALFILES`, `SPRITEFILES`, `TILEMAPFILES`, `STAGEFILES`, `MISCFILES`, `TABLEFILES`; sound:
+`AUDIOAPI`, `AUDIOSFX`, `SOUNDFILES`, `AUDIOSTREAM`, `R8`; the engine itself: `AUDIO`, `AUDIOOUT`).
+The editor types in `docs/types/` are checked against it by `scripts/check_luals_types.py`.
 
 - [1. Content folders and the verbs](#1-content-folders-and-the-verbs)
 - [2. The sandbox](#2-the-sandbox)
@@ -32,12 +39,26 @@ multiplayer modes, worlds, hubs, cutscenes, endings, credits, campaigns, and lan
 (the program: drawing, the mixer and sequencer, core physics/collision primitives, input, reading
 files, Lua, the save bridge) only runs it. All content lives in **content folders**:
 
-- **`vanilla`**, the game's own: a studiable folder on disk (`./vanilla/` in `--portable-save` / dev
-  mode, `~/Library/Application Support/sa3mac/SonicAdvance3/vanilla/` in user installs) combining the
-  game's Lua scripts (`data/lua/`) and all portable assets extracted from your ROM (including
-  palettes and sprites). It loads first and is always on.
-- **every enabled mod**, a folder or a `.zip` in the mods folder (F1 menu > Mods > Open Mods
-  Folder), in the order the Mods menu shows.
+- **`vanilla`**, the game's own: a studiable folder on disk (`vanilla/` in the game's data folder,
+  below) combining the game's Lua scripts (`data/lua/`) and all portable assets extracted from your
+  ROM (including palettes and sprites). It loads first and is always on.
+- **every enabled mod**, a folder or a `.zip` in the `mods/` folder beside it (the overlay menu,
+  F1 on a keyboard: Mods > Open Mods Folder, where the platform can open folders), in the order
+  the Mods menu shows.
+
+**The game's data folder** holds `vanilla/`, `mods/`, saves and settings. Where it is depends only
+on the platform; nothing inside it does:
+
+| Platform | Data folder |
+| --- | --- |
+| Any, with `--portable-save` (dev mode) | The folder the game runs in (`./vanilla/`, `./mods/`). |
+| macOS | `~/Library/Application Support/sa3mac/SonicAdvance3/` |
+| Android | The app's internal storage (`files/` of `com.sa3android.app`). |
+| Other SDL platforms | SDL's per-user data folder for `sa3mac/SonicAdvance3` (for example `%APPDATA%\sa3mac\SonicAdvance3\` on Windows, `~/.local/share/sa3mac/SonicAdvance3/` on Linux). |
+
+The `sa3mac` in these paths is a folder name kept from the port's first build, not a sign that a
+mod is for macOS. Paths in this document (`vanilla/objects/`, `<prefDir>/saves/`) are relative to
+the data folder.
 
 Every folder is read the same way and changes content with the same seven **verbs**. There is
 nothing the game's folder can do that a mod cannot, and the game's files are the examples: copy one
@@ -154,7 +175,7 @@ A mod's `mod.json` says who the mod is; what it changes is in its files.
 | Key | Meaning |
 | --- | --- |
 | `id` | Unique id: the folder name in `info`, storage, `sa3.import`, dependencies. |
-| `api_version` | Must be `2`. Version 1 (native `.dylib`) mods are listed but not run. |
+| `api_version` | Must be `2`. Version 1 mods (native code libraries from the first macOS build) are listed but not run on any platform. |
 | `dependencies` | Mod ids that must be installed, enabled and load without error first. Otherwise this mod is skipped ("Missing dep"). |
 | `optional_dependencies` | Mod ids that are loaded before this mod when they are installed and enabled. This mod runs either way; check with `sa3.import` / `sa3.mods.is_loaded`. |
 
@@ -364,14 +385,14 @@ exact width (`s8`, `u8`, `s16`, `u16`, `s32`, `u32`).
 | `player:set_animation(id [, variant = 0 [, frames]])` | Show this animation (its id: `"sonic.look_up"`, or one a folder added) instead of the one the player's state asks for, for `frames` frames or until cleared. Only what is drawn changes; the player's state and physics do not. Ends when the player dies. |
 | `player:clear_animation()` | |
 | `player:play(slot [, { variant, speed, restart }])` | Show the character's animation for `slot` (its file names it). `speed` 1 is normal; `restart = true` starts it again when it is showing. The state does not change. See [Slots](#slots). |
-| `player:effect(effect [, dx, dy])` | Start the character's effect for that effect slot at the player. Returns `false` when its file gives none. |
+| `player:effect(effect [, dx, dy])` | Start the character's effect for that effect slot at the player, moved `dx`, `dy` pixels (`dx` toward where it faces), or one of the engine's built-in effects (listed under [Physics kernel](#physics-kernel-and-move-primitives)). Returns `false` when the character's file gives none. |
 | `player:box(which)` | `left, top, right, bottom` of a box of the body sprite, in world pixels, or `nil` when that box is off. `which` is `"hurtbox"` (box 0), `"attack"` (box 1) or a box number `0..15`. |
 | `player:set_collision(shape_or_size [, { anchor = "feet" \| "centre" }])` | Ask for a collision box: a shape name of the player's character (`"curled"`, `"crawl"`), or `{ width, height }`. It is what the move asks for; a pose that gives its own box is in force over it while it shows. Without `anchor`, the feet stay where they are on the ground and the centre in the air. Returns `true` when the box is in force now, `false` when terrain is in the way and it waits (`player.collision.waiting`). An unknown shape name or a size past 2..1024 is an error. |
 | `player:has_state(mask)`, `player:set_flag(mask, on)` | Raw `MOVESTATE_*` flags. |
 | `player:set_state(name)` | Put the player into an engine state or a move (see below). Error for an unknown name or a disabled move. |
 | `player:move_and_collide()` | Move the player by its current speed for one frame and resolve terrain collision (ground speed along the floor when on the ground, `speed_x` / `speed_y` in the air). For custom states. |
 | `player:floor_dist()` | Distance in pixels to the floor under the player (negative when inside it). |
-| `player:air_control()`, `player:apply_gravity()` | The engine's left/right air steering and gravity step for one frame, using the character's `physics`. |
+| `player:air_control()` | The engine's left/right air steering for one frame, using the character's `physics` (gravity is `player:apply_gravity()`, below). |
 | `player:sound(event [, cue])`, `player:stop_sound(event [, cue])` | Start / stop the player's sound for `event`: a player sound event (`"jump"`, `"voice.trick"`, a move's own `sound_events`) or one of the active move's own sound names. Any other name needs `cue`, the cue to use when no one answers it. See [Player sounds](#player-sounds) in section 13. Returns whether a cue was started / stopped. |
 
 #### Physics kernel and move primitives
@@ -417,7 +438,7 @@ deterministic C physics kernel primitives below:
 | `player:show_slot(slot)` / `player:anim_index_is(slot)` | Set / test `anim_index` directly by slot name without resetting `anim_state`. |
 | `player:sound_continue(event [, cue])` | Start the sound event only if not already playing. |
 | `player:land_event()` | Trigger the once-per-frame landing sound event. |
-| `player:effect(name [, dx, dy])` | Spawn a character effect slot or one of the 14 built-in C effect spawners (`"spindash_dust"`, `"skid_dust"`, `"water_run"`, `"run_dust"`, `"air_attack"`, `"bound_attack"`, `"water_splash"`, `"warp_sparkle"`, `"hearts_tag"`, `"hearts_tag_air"`, `"hearts_hammer_ground"`, `"hearts_hammer_air"`, `"hearts_hammer_spin"`, `"hearts_hammer_swirl"`). |
+| `player:effect(name [, dx, dy])` | (The same function as above.) Built-in effect names: the 14 engine effect spawners (`"spindash_dust"`, `"skid_dust"`, `"water_run"`, `"run_dust"`, `"air_attack"`, `"bound_attack"`, `"water_splash"`, `"warp_sparkle"`, `"hearts_tag"`, `"hearts_tag_air"`, `"hearts_hammer_ground"`, `"hearts_hammer_air"`, `"hearts_hammer_spin"`, `"hearts_hammer_swirl"`). |
 | `player:command_companion(cmd)` | Command an attack companion (Cheese): `"follow"` (0), `"return"` (1), `"hurt"` (4), `"fly_exhausted"` / `"attack_return"` (5), `"act_clear"` / `"lend"` (6), `"act_clear_gold"` / `"lend_air"` (7), `"attack"` (9), `"attack_air"` (10), `"tag_hold"` (12), `"trick_attack"` (13), or integer `0..15`. |
 | `player:death_event()` → `bool` | Fire `player_death`; returns `false` if a mod cancelled it. |
 | `player:tag_action([in_air])`, `player:invoke_tag_action([in_air])` | Query or run the resolved partner tag action (`moves/tag.lua` or Lua function). |
@@ -938,8 +959,8 @@ end)
 
 All game data lives in portable, studiable files on disk — **zero** ROM data is compiled into the
 engine binary, and the ROM is never held in RAM during play. On first launch (or `--reextract`), the
-built-in C extractor populates `vanilla/` (`./vanilla/` in `--portable-save` / dev mode;
-`~/Library/Application Support/sa3mac/SonicAdvance3/vanilla/` in user installs) and merges the
+built-in C extractor populates `vanilla/` in the game's data folder
+([section 1](#1-content-folders-and-the-verbs)) and merges the
 vanilla Lua scripts alongside it. A mod replaces any of these files **by path**: a file at the same
 path in the mod's folder ([section 1](#what-a-folder-holds)) or via `sa3.assets.replace(path, file)`.
 When several mods replace the same file, the last in load order wins. A mod's file is validated with
@@ -1003,7 +1024,9 @@ colours as `r / 8`, `g / 8`, `b / 8`. The port's own menus take a few colours fr
 
 Press **F3** in the game for the mod console: the last 64 log lines of all mods, errors in
 red. While it is closed, a badge in the top-right corner shows unread errors. While it is open,
-type a command and press Return (the game gets no keys then; Esc or F3 closes it):
+type a command and press Return (the game gets no keys then; Esc or F3 closes it). Typing commands
+needs a keyboard; on a phone or tablet, attach one, or read the same log lines with the platform's
+own log viewer (`adb logcat` on Android):
 
 | Command | |
 | --- | --- |
@@ -1233,7 +1256,6 @@ Besides the verbs:
 | `name_by_lang` | Optional per-language display name map `{ [lang] = string }` (when `name` is kept as a fallback string). | none |
 | `unlocked` | `true`: playable from the start. `false`: once `sa3.characters.unlock(id)` runs. | `true` |
 | `select_order` | Its place on the character select. Lower comes first; characters with the same number keep their load order. Two content folders may use the same number. A new game starts with the first two unlocked, playable characters in this order. | `0` (Tails 1, Knuckles 2, Cream 3, Amy 4) |
-| `hide_limbs` | `true`: no limb sprite beside the body. The game's limb sprites are Tails' tails and Cream's ears. | `true` (Cream and Tails `false`) |
 | `physics` | How it moves (below). | |
 | `collision` | Its collision boxes by shape name: `{ standing = { 12, 28 }, curled = { 12, 18 }, ... }` (below). Every shape its moves ask for is required. | `standing = { 12, 28 }, curled = { 12, 18 }` (Knuckles also `glide = { 12, 12 }`, `climb = { 12, 20 }`) |
 | `boxes_follow_collision` | `true`: the hurtboxes and attack boxes of another character's animations are scaled to its collision box (below). | `true` |
@@ -1244,7 +1266,7 @@ Besides the verbs:
 | `ui` | Its pictures outside its own sprite (below). | |
 | `colors` | Its colour lists (below). | |
 | `looks` | Its look in each state (below). | |
-| `limbs` | Optional list of character limb/attachment definitions `{ slot, follow = "velocity"\|"ground_angle"\|"fixed", offset_x, offset_y, oam_order_offset, show_always, show_on }` (Step 3G; replaces `hide_limbs`). | `{}` |
+| `limbs` | Its limb sprites drawn beside the body (the game's are Tails' tails and Cream's ears): a list, may be empty. Each entry is `{ anim = <animation reference>, follow = "fixed" \| "velocity" \| "ground_angle", offset_x, offset_y, oam_order_offset, show_on = "always" \| { { slot = "...", state = n }, ... } }`; `follow` defaults to `"fixed"`. | `{}` (Tails and Cream: one entry each) |
 | `companion` | Optional. Companion id in `sa3.companions` (e.g. `"cheese"`), or `false` for none. | `false` |
 | `interactions` | What it does with other characters (below). `anyone` is required. | `{ anyone = {} }` |
 | `tuning` | Optional. Per-character overrides for move `tunables` (nested `tuning = { knuckles = { glide = { speed = 4.5 } } }` or dotted `tuning["knuckles.glide"].speed`). Read by moves via `player:tunable(path)`. | none |
@@ -1443,8 +1465,8 @@ fill more slots than it needs; the extra ones are kept (a later move may use the
 
 `idle`, `look_up`, `look_down`, `tag_action_hold`, `tag_action_hold_look_up`, `tag_action_hold_look_down`, `await_input_a`, `await_input_b`, `run`, `tag_action_run`, `spin_dash`, `spin_neutral`, `turn`, `ply_013`, `ply_014`, `brake`, `brake_sliding`, `brake_tag_action`, `spin_jump_a`, `spin_jump_b`, `jump_tag_action`, `fall`, `push`, `edge_forward`, `edge_backward`, `breathe`, `hit`, `died`, `jump`, `corkscrew_run`, `dash_ring`, `grinding_neutral`, `rotating_handle_a`, `rotating_handle_b`, `handle_hanging`, `bounce_capsule_top`, `corkscrew_run_2`, `pole_dance`, `ice_slide`, `unknown_137`, `fall_grip`, `hit_2`, `hanging_2`, `idle_3`, `barrel_hang`, `frozen`, `sp_stage_pilot`, `sp_stage_tripping_2`, `stage_clear_neutral`, `stage_clear_gold`, `snap`, `omochao_pick_up`, `omochao_pick_sit_down`, `landing_tag_action`, `boss_clear`
 
-**Slots only one of the game's five needs** (by its engine slot, `number`; a new character does
-not need them, until Steps 3C4 and 3D move the code that shows them):
+**Slots only one of the game's five needs** (by its engine slot, `number`; a new character has no
+`number` and does not need them unless it binds a move that shows them):
 
 | Character | Slots |
 | --- | --- |
@@ -1616,16 +1638,27 @@ A slot a slot field names must be filled in `animations`.
 
 #### UI pictures
 
-`ui` holds its pictures outside its own sprite. Each is an animation reference, or `false`.
+`ui` holds its pictures outside its own sprite. Each is an animation reference, or `false`. The
+first four are required; the rest are optional (left out, the screen shows nothing for it or its
+own default). Any other field is refused, and the message lists these.
 
 | Field | What it is | Sonic |
 | --- | --- | --- |
-| `life_icon` | The stage HUD's life icon. | `{ "life_counter", 0 }` |
-| `intro_name` | Its name on the stage intro. | its variant of the intro's name animation |
+| `life_icon` | The stage HUD's life icon. | `{ "life_icons", 0 }` |
+| `intro_name` | Its name on the stage intro. | `{ "character_names", 0, width_left = 18, width_right = 18 }` |
 | `itembox_icon` | Its 1-UP item box icon. | `{ "item_box_type", 0 }` |
 | `omochao` | Omochao's look when it picks him up. | `"omochao1"` |
-| `select_name_tag` | Optional character select name tag (`"anim"` / `{ "anim", var }`, or a locale-keyed map). | none |
-| `select_name_tag_by_lang` | Optional per-language character select name tags `{ jp = ..., en = ..., pt_br = ... }`. | none |
+| `select_portrait` | Optional. Its showcase art on character select. | `{ "unnamed.1380", 0 }` |
+| `select_name_tag` | Optional. Its name tag on character select (`"anim"` / `{ "anim", var }`, or a locale-keyed map). | `{ "charselect_nametag_names", 0 }` |
+| `select_name_tag_by_lang` | Optional. Per-language character select name tags `{ jp = ..., en = ..., pt_br = ... }`. | none |
+| `select_wheel_icon` | Optional. Its icon on the character select wheel. | `{ "life_icons", 0 }` |
+| `select_locked`, `select_colors` | Optional. Its locked look and colours on character select. | none |
+| `results_name` | Optional. Its name on the results banner. | `{ "mp_txt_chars_and_acts", 0 }` |
+| `opening_name` | Optional. Its name tag in the opening showcase. | `{ "unnamed.1465", 0 }` |
+| `time_record_icon` | Optional. Its name on the time record screen (`width_jp`, `width_en`, ... per language). | `{ "unnamed.1105", 3, width_jp = 40, width_en = 40 }` |
+| `bonus_icon` | Optional. Its icon in bonus games. | `{ "life_icons", 0 }` |
+| `mp_indicator` | Optional. Its off-screen multiplayer arrow. | `{ "indicator_sonic", 0 }` |
+| `credits` | Optional. Its picture in the credits. | none |
 
 #### Colours and looks
 
@@ -1633,6 +1666,8 @@ A slot a slot field names must be filled in `animations`.
 | --- | --- | --- |
 | `colors.normal` | The colour list its indexed poses are drawn in. | `"sonic.normal"` |
 | `colors.underwater` | Its colours under water: one colour list, or `{ ocean_base =, toy_kingdom =, twinkle_snow =, cyber_track =, cyber_track_act9 = }`, or `false` (the zone's water look). | one list per zone, `"sonic.underwater.ocean_base"`, ... |
+| `colors.mp_bg` | Optional. The colour list of its multiplayer background, or absent. | none |
+| `colors.afterimage` | The colour list its boost afterimages are drawn in, or `false` / absent (its normal colours under `looks.afterimage`). | `"sonic.unused_135"` |
 | `looks.normal`, `looks.underwater`, `looks.tag_flash`, `looks.afterimage`, `looks.super`, `looks.hit_flash` | Its look in each state where the game changes its colours: a look's id, a table of effects, or `false` (none; for `tag_flash` and `super`, the game's derived look; `hit_flash` is the look while it flashes after a hit, which the game's characters leave at `false`). Full-colour poses take these where the game would change the colour list. | `false` |
 
 #### Interactions
@@ -1699,8 +1734,8 @@ To change one pair in another folder, overwrite that field:
 #### Partner AI (`sa3.partner_ai` & `partner_ai/*.lua`)
 
 Partner AI scripts live in `partner_ai/<id>.lua` (vanilla ships `data/lua/partner_ai/vanilla.lua`
-and `vanilla_close.lua`) and register under `sa3.partner_ai` (`add`, `replace`, `disable`, `get`,
-`list`, `info`). A definition returns `{ init = fn(ai, partner, leader), update = fn(ai, partner, leader) -> keys_u16, teardown = fn(ai), enemy_cue = fn(ai) -> bool, target_cue = fn(ai, partner, x_q, y_q), tunables = { ... } }`.
+and `vanilla_close.lua`) and register under `sa3.partner_ai`, which has the seven verbs of
+[section 1](#the-verbs). A definition returns `{ init = fn(ai, partner, leader), update = fn(ai, partner, leader) -> keys_u16, teardown = fn(ai), enemy_cue = fn(ai) -> bool, target_cue = fn(ai, partner, x_q, y_q), tunables = { ... } }`.
 
 The `sa3.PartnerAi` userdata (`ai`) exposes `ai.state` (per-stage table), `ai.tunables`, struct
 fields (`mode`, `offset_x_q`, `offset_y_q`, `frame_count`, `stuck_frames`, `enemy_cue_flag`,
@@ -1712,7 +1747,7 @@ fields (`mode`, `offset_x_q`, `offset_y_q`, `frame_count`, `stuck_frames`, `enem
 #### Companions (`sa3.companions` & `companions/*.lua`)
 
 Companions live in `companions/<id>.lua` (vanilla ships `data/lua/companions/cheese.lua`, id
-`"cheese"`) and register under `sa3.companions` (`add`, `replace`, `disable`, `get`, `list`, `info`).
+`"cheese"`) and register under `sa3.companions`, which has the seven verbs of [section 1](#the-verbs).
 Any character with `companion = "cheese"` (and `abilities.has_attack_companion = true` to hit
 enemies and bosses) spawns and commands it. A definition returns `{ init = fn(comp, owner), update = fn(comp), command = fn(comp, cmd, player, cmd_name), tunables = { ... } }`.
 
@@ -1761,8 +1796,8 @@ end
 #### Custom movement via Lua moves
 
 The old C-intercepting hooks (`on_jump_action`, `on_attack`, `on_trick`, and `movement` =
-`{ on_ground, on_air, on_slope, on_physics }`) were removed in Step 3C4 now that all vanilla moves
-are Lua. To give a character completely custom ground, slope, or air movement, write Lua moves on
+`{ on_ground, on_air, on_slope, on_physics }`) were removed once all vanilla moves
+became Lua. To give a character completely custom ground, slope, or air movement, write Lua moves on
 top of the physics kernel primitives (`player:ground_to_air_speed()`, `player:move()`,
 `player:collide_ground()`, `player:collide_walls()`, `player:collide_air()`, `player:apply_slope()`):
 
@@ -2041,7 +2076,6 @@ A handle:
 | `h.time` | Seconds it has sounded; `0` once it is over. |
 | `h.cue` | Name of the cue that was asked for; `nil` if that cue no longer exists. |
 | `h.volume`, `h.pan`, `h.pitch` | Read and write (clamped to the ranges above). A handle that is over reads `0`, `0`, `1` and ignores writes. |
-
 | `h.positional` | Whether the sound has a world position. |
 | `h.x`, `h.y`, `h:get_position()` → `x, y` | That position in world pixels. |
 | `h:set_position(x, y)` | Move it (a sound without a position gets one). Call it every frame to follow something. |
@@ -2084,7 +2118,7 @@ range.
 
 Every cue is on one of four buses: `music`, `sfx`, `voice`, `jingle`; `master` is all of them.
 `vanilla`'s cues are on a bus by their role (`music`, `sfx`, `voice`, `jingle`); a mod's cue on
-the one its definition gives. The player sets the same volumes in the options (F1 menu > Display:
+the one its definition gives. The player sets the same volumes in the options (overlay menu > Display:
 MASTER / MUSIC / SFX / VOICE / JINGLE VOLUME, each also MUTED), saved in `settings.json` under
 `audio_buses`.
 
@@ -2318,7 +2352,7 @@ interactions = {
 | Limit | Value | What happens |
 | --- | --- | --- |
 | Sound memory per mod | 64 MiB (67,108,864 bytes) | Decoded sample cues are stored compactly in RAM as signed 16-bit PCM (`s16`, with identical-channel stereo folded to mono; non-stream looping `.ogg` SFX stay compressed in RAM), while the 64 MiB budget still accounts logically at 4 bytes per sample per channel (~2.8 min stereo / ~5.6 min mono at 48 kHz) plus stream/compressed file sizes. Longer tracks should use `stream = true`, which lazy-loads and decodes in blocks while playing. Protects against out-of-memory mods; a cue that would go over is added silent with `"too large: … bytes, … of the mod's 67108864 are left"`. Freed by Reset Game. `sa3.audio.memory()` reads it. |
-| Free sounds at once | 65,535 (all mods) | As many as are started play, each costing a little mixing time (measured: about 2.2 µs a frame per sound on an M4). Only at 65,535 does a new sound take the place of the playing one with the lowest priority (the oldest of those) unless that one's priority is higher than its own; then the new sound does not play. |
+| Free sounds at once | 65,535 (all mods) | As many as are started play, each costing a little mixing time (measured: about 2.2 µs a frame per sound on an Apple M4; slower phones take more). Only at 65,535 does a new sound take the place of the playing one with the lowest priority (the oldest of those) unless that one's priority is higher than its own; then the new sound does not play. |
 | Instances per cue | `max_instances`, 1 .. 65,535 | One more ends the oldest (5 ms fade). |
 | Music stack | 8 | `music.push` returns `false`. |
 | Song seek | 3600 s | `music.position` raises above it. |
@@ -2395,7 +2429,6 @@ limit content.
 | Reading a data file | 50,000,000 Lua instructions, tables 64 levels deep |
 | Content definitions and `overwrite` tables | 32 levels deep |
 | Storage tables | 16 levels deep |
-| A song given as a Lua table | 8 levels deep ([sequence cues](#adding-sounds)) |
 | Event names (`sa3.on`) | 47 characters |
 | Timer and `wait` frames (`sa3.after`, `sa3.every`, `sa3.wait`) | 1 .. 216,000 frames (1 hour at 60 fps) |
 | A picture for `sa3.ui.load_image` / `load_font` | 2048 x 2048 |
@@ -2411,7 +2444,7 @@ limit content.
   (`0..15`), editable via `spr:set_hitbox(slot, l, t, r, b)` / `spr:clear_hitbox([slot])` and
   readable via `spr:box(slot)`.
 - **The game's sound driver: 4 sequencer players and 12 sample channels.** The game's own songs and
-  effects, and sequence cues, play on it; when more notes want to sound than that, the driver cuts
+  effects play on it; when more notes want to sound than that, the driver cuts
   some, as the original does. Mod sounds from files (sample and stream cues) do not go through it.
 
 ## 16. Game Content Registries, Objects, Bosses, Screens, Cutscenes, Localization & SDK
@@ -2419,7 +2452,7 @@ limit content.
 Under **"Vanilla Is The First Mod"**, 100% of vanilla screens, stage interactables (145 SP + 25 MP +
 `itembox`), enemies (34), bosses (Bosses 1–7, Final, Extra, Gemerl, Eggman Escape), cutscenes,
 endings, credits, special stages, bonus games, worlds, hubs, campaigns, and saves run directly on
-the Lua 5.4 runtime with **zero C gameplay fallbacks**. Every registry below supports all 7 Rule 13
+the Lua 5.4 runtime with **zero C gameplay fallbacks**. Every registry below supports the seven
 content verbs (`add`, `overwrite`, `replace`, `disable`, `get`, `list`, `info`) while content loads,
 and auto-loads definition files from its corresponding folder under `vanilla/` (`data/lua/`) and
 each enabled mod.
@@ -2542,7 +2575,7 @@ lifecycle hooks `on_spawn(self, props)`, `on_update(self)`, `on_late_update(self
 
 | Group | Functions |
 | --- | --- |
-| Registry & queries | Rule 13 verbs (`add`, `overwrite`, `replace`, `disable`, `get`, `list`, `info`), `spawn(id, x, y [, props])`, `find(id_or_predicate)`, `query_rect(x, y, w, h [, filter_id])`, `count([id])`, `all([id])` |
+| Registry & queries | The seven verbs (`add`, `overwrite`, `replace`, `disable`, `get`, `list`, `info`), `spawn(id, x, y [, props])`, `find(id_or_predicate)`, `query_rect(x, y, w, h [, filter_id])`, `count([id])`, `all([id])` |
 | Math & bits | `cos(angle10)` (`COS_AS_Q8`), `sin(angle10)` (`SIN_AS_Q8`), `first_set_bit(val [, max_bits=8])` |
 | Audio | `player_play_song(p, song_or_cue) -> bool`, `player_stop_song(p, song_or_cue)`, `play_se(song_or_cue)`, `stop_se(song_or_cue)`, `play_se_loop(song_or_cue)`, `stop_all_se()`, `pause_drowning_bgm()`, `resume_drowning_bgm()` |
 | Player actions & state | `player_reset_move_fx(p)`, `player_is_state(p, state_name) -> bool`, `itembox_icon(char_id) -> anim, variant`, `player_enter_action(p, action [, arg1, arg2])` (`"ramp_launch"`, `"spring_box_launch"`, `"curved_dip_enter"`, `"barrel_spin_enter"`, `"ice_slide_exit"`, `"waterfall_jump"`, `"ferris_grab"`, `"breakable_wall_bounce"`, `"rocket_grab"`, `"reset_anim_state"`, `"grind_rail_launch"`, `"restore_air_bubble"`), `teardown_stage_for_warp()`, `show_zone_name(zone, act [, unk, set_hub])`, `save_if_dirty() -> bool`, `notif_new(prompt_spr, text_id)`, `bonus_capsule_halves_new()`, `ui_overlay_offset() -> ox, oy` |
@@ -2570,7 +2603,7 @@ A boss definition table supports `hp` (`nil` for custom win conditions or intege
 `on_hit(self, player, part_name)`, `on_phase_change(self, phase)`, `on_defeat(self)`,
 `on_fall_behind(self, player)`, `on_despawn(self)`, and `on_mp_sync(self, event, data)`.
 
-- **Registry & global helpers (`sa3.bosses`):** Rule 13 verbs (`add`, `overwrite`, `replace`,
+- **Registry & global helpers (`sa3.bosses`):** The seven verbs (`add`, `overwrite`, `replace`,
   `disable`, `get`, `list`, `info`), `spawn(id, x_or_opts [, y, trigger_phase])`, `set_trigger_phase(boss, phase)` (also `boss:set_trigger_phase(phase)`: `1` the camera is panning to the arena, `2` the arena is ready, `3` abort and remove the boss; `false` when the boss is gone), `active()`, `count()`,
   `set_loop_region(loop_x0, loop_x1)`, `clear_loop_region()`, `get_loop_region()`, and
   `get_autorun_state()`.
@@ -2610,7 +2643,7 @@ A boss definition table supports `hp` (`nil` for custom win conditions or intege
 
 Special stages (`special_stages/*.lua`), bonus games (`bonus_games/*.lua`), and multiplayer modes
 (`mp_modes/*.lua`) auto-load as definition files and run directly on the Lua runtime — no C special-stage
-game logic is baked into the engine. Every registry supports the 7 Rule 13 verbs (`add`, `overwrite`,
+game logic is baked into the engine. Every registry supports the seven verbs of section 1 (`add`, `overwrite`,
 `replace`, `disable`, `get`, `list`, `info`) plus runtime controls `start(id [, params])` / `launch(...)`,
 `stop()`, `is_active()`, and `active_id()`.
 
@@ -2735,7 +2768,7 @@ Mods can add new languages alongside the 6 vanilla languages (`jp`, `en`, `de`, 
 translate UI/story strings, and supply per-language names, name-tag sprites, and team descriptions
 for custom or vanilla characters:
 
-- **`sa3.languages`:** Pre-seeded with `jp`..`it`. Supports all 7 Rule 13 verbs plus `current()`,
+- **`sa3.languages`:** Pre-seeded with `jp`..`it`. Supports the seven verbs of section 1 plus `current()`,
   `set_current(code) -> bool`, `index_of(code)`, `code_for_index(idx)`, `fallback_slot(code) -> 0..5`,
   and `fallback_code(code)`. When any custom language is registered, `screens/language_select.lua`
   and Options > Language automatically display a scrollable multi-language list.
@@ -2815,7 +2848,7 @@ sa3.characters.overwrite("sonic", {
 ### SDK, Validation & Editor Types
 
 - **Deterministic mod hash:** `sa3.mods.get(id).hash` (and `sa3.mods.list()`) lazily computes and caches the canonical SHA-256 content hash of the loaded mod folder or `.zip` archive.
-- **CLI validation:** run `./sa3.sdl --validate-mod <path>` to validate a mod's `mod.json`, Lua syntax, content definitions, and cross-references without launching a window.
+- **CLI validation:** run `./sa3 --validate-mod <path>` (the desktop build) to validate a mod's `mod.json`, Lua syntax, content definitions, and cross-references without launching a window.
 - **LuaLS editor completions:** `.luarc.json` and `docs/types/*.lua` (`sa3_common.lua`, `sa3_save.lua`, `sa3_assets.lua`, `sa3_characters.lua`, `sa3_moves.lua`, `sa3_game.lua`) provide full hover docs and autocompletion in VS Code / Neovim / lua-language-server.
 
 ## 17. Known platform limits

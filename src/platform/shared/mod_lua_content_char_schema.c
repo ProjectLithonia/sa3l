@@ -43,7 +43,7 @@ static const ModLuaCharField kCharFields[] = {
     { "sounds", "the cue of every player sound event (or false for silence)" },
     { "abilities", "its moves and abilities" },
     { "ui", "its pictures outside its own sprite" },
-    { "colors", "its colour lists, { normal =, underwater = }" },
+    { "colors", "its colour lists, { normal =, underwater =, afterimage = }" },
     { "looks", "its look in each state, { normal, underwater, tag_flash, afterimage, super }" },
     { "interactions", "how it works with other characters, { anyone = {}, [id] = { as_leader =, as_partner = } }" },
     { "collision", "its collision boxes by shape, { standing = { width, height }, curled = { width, height }, ... } in pixels" },
@@ -135,6 +135,7 @@ static const ModLuaCharField kUiFields[] = {
 static const ModLuaCharField kColorFields[] = {
     { "normal", "the colour list its poses are drawn in (an id)" },
     { "underwater", "its colours under water: a colour list, { [zone] = list } for the zones with water, or false (the zone's water look)" },
+    { "afterimage", "the colour list its boost afterimages are drawn in (an id), or false (its normal colours with looks.afterimage)" },
 };
 
 static const char *const kLookNames[MOD_CHAR_LOOK_COUNT] = { "normal", "underwater", "tag_flash", "afterimage", "super", "hit_flash" };

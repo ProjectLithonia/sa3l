@@ -254,6 +254,7 @@ return {
     -- (colors/amy/...pal).
     colors = {
         normal = "amy.normal",
+        afterimage = "amy.unused_135", -- its boost afterimages (the GBA afterimage palette)
         underwater = {
             ocean_base = "amy.underwater.ocean_base",
             toy_kingdom = "amy.underwater.toy_kingdom",
@@ -268,7 +269,7 @@ return {
         normal = false, -- its own colours as drawn
         underwater = false, -- the underwater colour lists above
         tag_flash = false, -- the tag action's flash: the look derived from its state colour list
-        afterimage = { tint = { "#50a0ff", 96 }, alpha = 128 }, -- its afterimages: a blue tint, half see-through
+        afterimage = { tint = { "#50a0ff", 96 }, alpha = 128 }, -- afterimages of poses not in its colours: a blue tint, half see-through
         super = false, -- super form: the look derived from its state colour list
         hit_flash = false, -- hit flash look (false: none)
     },

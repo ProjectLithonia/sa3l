@@ -39,6 +39,12 @@ struct SDL_PrivateAudioData
     int mixlen;
     int frame_size;
     int devid;
+
+    /* sa3: low-latency output (see aaudio_TuneOutputBuffer) */
+    int burst_frames;
+    int buffer_frames;
+    int capacity_frames;
+    int xruns_seen;
 };
 
 void aaudio_ResumeDevices(void);

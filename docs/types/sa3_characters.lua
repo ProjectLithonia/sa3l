@@ -133,6 +133,7 @@
 ---@class Sa3CharacterColors
 ---@field normal string Colour list ID for normal rendering.
 ---@field underwater string|table<string|integer, string>|false Underwater colour list ID, per-zone map, or `false`.
+---@field afterimage? string|false Colour list ID its boost afterimages are drawn in, or `false` (its normal colours under `looks.afterimage`).
 
 --- Character looks (`character.looks`).
 ---@class Sa3CharacterLooks

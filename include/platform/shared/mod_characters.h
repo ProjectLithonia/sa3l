@@ -418,6 +418,8 @@ typedef struct {
     u16 gameNormal;                        /* the list of the game's poses it shows (its template's) */
     u16 underwater[MOD_CHAR_WATER_ZONES];  /* per zone with water (COLORS_NONE: the zone's water look) */
     u16 mpBg;                              /* Step 3F: multiplayer VS background colour list (COLORS_NONE: none) */
+    u16 afterimage;                        /* the list its boost afterimages are drawn in (COLORS_NONE: its normal
+                                            * colours with looks.afterimage) */
     u16 looks[MOD_CHAR_LOOK_COUNT];        /* LOOK_NONE: none / the default */
 } ModCharColors;
 

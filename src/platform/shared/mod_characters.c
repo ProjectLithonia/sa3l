@@ -319,6 +319,7 @@ static void ClearAnimationFields(ModCharDef *def)
     }
     def->ui.credits.set = FALSE;
     def->colors.mpBg = COLORS_NONE;
+    def->colors.afterimage = COLORS_NONE;
     for (int i = 0; i < MOD_CHAR_SP_TORNADO_ANIMS; i++) {
         def->specialStage.tornadoAnims[i].anim = -1;
     }
