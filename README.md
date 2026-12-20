@@ -1,4 +1,4 @@
-# Sonic Advance 3 (BYOR)
+# Sonic Advance 3: Project Lithonia (BYOR)
 
 This is a fork of [sonicfanred/sa3](https://github.com/sonicfanred/sa3), a matching decompilation of **Sonic Advance 3** (Europe) (`En,Ja,Fr,De,Es,It`). That repository is our immediate upstream. This fork takes that decompilation and builds it as a native game for macOS and Android, with Lua modding support.
 
