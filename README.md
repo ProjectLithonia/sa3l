@@ -6,15 +6,7 @@ In regards to copyright and repo layout, this repository follows BYOR (Bring You
 
 ## Credits
 
-This project is built on top of [sonicfanred/sa3](https://github.com/sonicfanred/sa3), which is itself a fork of [SAT-R/sa3](https://github.com/SAT-R/sa3). Thank you to all the contributors of SAT-R/sa3 for the decompilation work, tooling, and documentation that sonicfanred/sa3 started from. SAT-R is not our upstream, it is where our upstream came from.
-
-The remainder of the matching decompilation work, as well as the BYOR and editable asset extraction pipeline, was finished with the help of Gemini Swarm agents.
-
-## RE: Modding Policy Update in SAT-R's sa3.
-
-At approximately 1:00 PM UTC, Thursday, December 17, 2026. SAT-R added a policy against forks using AI-assistance. Well after this fork was created and established. It does not formally bar forks from using AI assistance, however, it states that it is explicitly disrespectful to use it in forks and/or modifications. For important context, I want to make this clear. This policy **did not exist at time of fork**. That said, however, **because of these changes**, we will **not be including further contributions from SAT-R** and **constant names have all been made distinct from SAT-R's. Now all constants are named with a distinct naming convention which does not follow SAT-R's.**
-
-This policy does not apply to forks of this fork or mods made of this fork as this fork was made at a time before SAT-R's policy change. You are free to ignore this policy when working with this fork.
+This project is built on top of [sonicfanred/sa3](https://github.com/sonicfanred/sa3), which is itself a fork of [SAT-R/sa3](https://github.com/SAT-R/sa3). Thank you to all the contributors of SAT-R/sa3 for the decompilation work, tooling, and documentation that sonicfanred/sa3 started from.
 
 ## What You Need
 
