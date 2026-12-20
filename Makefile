@@ -1,7 +1,9 @@
 #
 # Sonic Advance 3, native builds. One source tree, two platforms:
-#   make mac            ./sa3 (arm64, macOS 13+, Metal). Plain `make` is the same.
-#   make mac DEBUG=1    unoptimised build with debug info (./sa3_debug)
+#   make mac            "dist/Sonic Advance 3.app" (arm64, macOS 13+, Metal). Plain `make` is the same.
+#   make rom            only the bare executable ./sa3, which the checks run
+#   make rom DEBUG=1    unoptimised build with debug info (./sa3_debug)
+#   make dmg            the app in a disk image; make install copies it to /Applications
 #   make android        ./sa3.apk (arm64-v8a, OpenGL ES 2), built by Gradle in android/
 #   make android ANDROID_VARIANT=Release
 #   make PLATFORM=android   same as `make android`
@@ -158,7 +160,7 @@ endif
 
 ### SETUP ###
 
-.PHONY: all rom mac android sdl asan ubsan tsan check check-asan check-ubsan check-tsan extract default_mods tools tool_libs clean clean-tools tidy format check_format $(TOOLDIRS)
+.PHONY: all rom mac dmg install android sdl asan ubsan tsan check check-asan check-ubsan check-tsan extract default_mods tools tool_libs clean clean-tools tidy format check_format $(TOOLDIRS)
 
 # Ensure required directories exist
 $(shell mkdir -p $(C_BUILDDIR))
@@ -182,12 +184,22 @@ endif
 ifeq ($(PLATFORM),android)
 all: android
 else
-all: rom
+all: mac
 endif
 
 rom: $(ROM)
 
+# The app bundle: the executable, its libraries, the Lua data, the sample mods and the icon
+MAC_APP := dist/Sonic Advance 3.app
 mac: rom
+	@SA3_BINARY="$(CURDIR)/$(ROM)" scripts/package_macos_app.sh
+
+dmg: rom
+	@SA3_BINARY="$(CURDIR)/$(ROM)" scripts/package_macos_app.sh --dmg
+
+install: mac
+	@ditto "$(MAC_APP)" "/Applications/Sonic Advance 3.app"
+	@echo "/Applications/Sonic Advance 3.app"
 
 # Kept so `make sdl` and `make PLATFORM=sdl` from older instructions still work
 sdl: rom
