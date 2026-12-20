@@ -1,3 +1,4 @@
+#include <string.h>
 #include "global.h"
 #include "core.h"
 #include "flags.h"
@@ -7,9 +8,50 @@
 #include "lib/m4a/m4a.h"
 
 #include "animation_commands.h"
+#include "platform/shared/mod_loader.h"
+#include "platform/shared/video_config.h"
+#include "platform/shared/mod_sprites.h"
+#include "platform/shared/color_store.h"
+#include "platform/shared/picture_store.h"
+#include "platform/shared/tilemap_store.h"
+#include "platform/shared/mod_levels.h"
 
-static AnimStepResult BgAnimCmd_UploadTiles(void *, SpriteInstance *);
-static AnimStepResult BgAnimCmd_UploadPalette(void *, SpriteInstance *);
+BgPictureBinding gBgPictureLayers[4];
+
+typedef struct {
+    const void *pic;
+    u8 frameIdx;
+    u8 pending;
+} PendingBgPicFrame;
+
+static PendingBgPicFrame sPendingBgPicFrame[4];
+static s16 sSubZeroScrollOffset[4][2];
+
+void Background_SetSubZeroScrollOffset(u32 bgId, s16 offX, s16 offY)
+{
+    if (bgId < 4) {
+        sSubZeroScrollOffset[bgId][0] = offX;
+        sSubZeroScrollOffset[bgId][1] = offY;
+    }
+}
+
+void Background_ResetSubZeroScrollOffsets(void)
+{
+    memset(sSubZeroScrollOffset, 0, sizeof(sSubZeroScrollOffset));
+}
+
+static void ClearPendingBgPicFrame(u32 bgId)
+{
+    if (bgId < 4) {
+        sPendingBgPicFrame[bgId].pic = NULL;
+        sPendingBgPicFrame[bgId].frameIdx = 0;
+        sPendingBgPicFrame[bgId].pending = 0;
+    }
+}
+
+static AnimStepResult animCmd_Unused_BG(void *, SpriteInstance *);
+static AnimStepResult animCmd_Colors_BG(void *, SpriteInstance *);
+static AnimStepResult animCmd_Look_BG(void *, SpriteInstance *);
 static AnimStepResult BgAnimCmd_LoopBack(void *, SpriteInstance *);
 static AnimStepResult BgAnimCmd_Finish(void *, SpriteInstance *);
 static AnimStepResult BgAnimCmd_TriggerSound(void *, SpriteInstance *);
@@ -23,19 +65,84 @@ static AnimStepResult BgAnimCmd_IgnoreOamOrder(void *, SpriteInstance *);
 
 extern void PaletteFilter_UploadBgThroughMap(const u16 *pal, u8 paletteOffset, u16 palSize);
 
-const AnimOpHandler kBgAnimCmdHandlers[12] = {
-    BgAnimCmd_UploadTiles,        BgAnimCmd_UploadPalette, BgAnimCmd_LoopBack,          BgAnimCmd_Finish,
+const AnimOpHandler kBgAnimCmdHandlers[13] = {
+    animCmd_Unused_BG,          animCmd_Colors_BG,     BgAnimCmd_LoopBack,          BgAnimCmd_Finish,
     BgAnimCmd_TriggerSound, BgAnimCmd_InstallHitbox,  BgAnimCmd_OffsetSprite,   BgAnimCmd_SkipOp8,
     BgAnimCmd_SwitchAnim, BgAnimCmd_SkipOp10,         BgAnimCmd_IgnorePriority, BgAnimCmd_IgnoreOamOrder,
+    animCmd_Look_BG,
 };
 
 #define ANIM_SCRIPT_AT(script, cursor) ((void *)(script) + (cursor * sizeof(s32)))
 
 #define PTR_BYTE_OFFSET(ptr, index) (void *)&(((u8 *)(ptr))[(index)])
 
+/* TRUE if column `col` of the requested target lies inside the source tilemap (see the copy loops below). */
+#define BG_SRC_COL_IN_MAP(bg, col) (((bg)->srcTileX + (col)) < (bg)->srcMapTilesX)
+
+/*
+ * Return TRUE if hardware BG layer `layer`'s screenbase in gBgControlRegs matches `layoutVram`.
+ */
+static bool32 BgLayerMatchesLayoutVram(u32 layer, const void *layoutVram)
+{
+    u16 bgCnt;
+    u32 screenBaseMask;
+    const u8 *layerBase;
+
+    if (layer >= 4 || layoutVram == NULL) {
+        return FALSE;
+    }
+    bgCnt = gBgControlRegs[layer];
+    screenBaseMask = (layer >= 2 && (gDisplayControl & (DISPCNT_MODE_1 | DISPCNT_MODE_2)) > DISPCNT_MODE_0)
+                         ? 0x1F00u
+                         : (u32)BGCNT_SCREENBASE_MASK;
+    layerBase = (const u8 *)VRAM + ((bgCnt & screenBaseMask) << 3);
+    return layoutVram == layerBase;
+}
+
+/*
+ * Resolve which hardware BG layer owns `layoutVram` so tilemap writers use the stride and mode of
+ * the layer that actually displays the map, not `bg->flags & BGLAYER_FLAGS_SLOT_MASK` (which
+ * callers like Time Record tag differently from the target screenbase).
+ */
+static u32 ResolveBgLayerForLayoutVram(const void *layoutVram, u32 flags)
+{
+    u32 fallbackBgId = flags & BGLAYER_FLAGS_SLOT_MASK;
+    u32 k;
+
+    if (layoutVram == NULL || Platform_IsExtendedStageMap(layoutVram)) {
+        return fallbackBgId;
+    }
+    if (BgLayerMatchesLayoutVram(fallbackBgId, layoutVram)) {
+        return fallbackBgId;
+    }
+    for (k = 0; k < 4; k++) {
+        if ((gDisplayControl & (DISPCNT_BG0_ON << k)) && BgLayerMatchesLayoutVram(k, layoutVram)) {
+            return k;
+        }
+    }
+    for (k = 0; k < 4; k++) {
+        if (BgLayerMatchesLayoutVram(k, layoutVram)) {
+            return k;
+        }
+    }
+    return fallbackBgId;
+}
+
 void BgLayer_RenderTilemap(BgLayerState *background)
 {
-    struct StageMapHeader *mapHeader = (struct StageMapHeader *)gTilemapTable[background->mapAssetId];
+    const struct StageMapHeader *customMap = NULL;
+    if (background->flags & BGLAYER_FLAG_STAGE_METATILES) {
+        int lvl = (int)(background->mapAssetId / 4);
+        u32 sub = background->mapAssetId & 3u;
+        if (sub == 0) {
+            customMap = ModLevel_ResolveFg0(lvl);
+        } else if (sub == 1) {
+            customMap = ModLevel_ResolveFg1(lvl);
+        }
+    }
+    struct StageMapHeader *mapHeader = (customMap != NULL) ? (struct StageMapHeader *)customMap : (struct StageMapHeader *)gTilemapTable[background->mapAssetId];
+    const BgPicture *pic = (customMap != NULL) ? NULL : TilemapStore_GetPicture(background->mapAssetId);
+    u32 bgId = ResolveBgLayerForLayoutVram(background->vramMap, background->flags);
     const u16 *pal;
     const u8 *tiles;
     u32 palSize;
@@ -44,15 +151,11 @@ void BgLayer_RenderTilemap(BgLayerState *background)
     // Set tilemap (or tileset, for map chunks) dimensions and graphics
     background->srcMapTilesX = mapHeader->baseTilemap.widthTiles;
     background->srcMapTilesY = mapHeader->baseTilemap.heightTiles;
-    tiles = mapHeader->baseTilemap.tiles;
-    gfxSize = mapHeader->baseTilemap.tileBytes;
-
-    if (!(background->flags & BGLAYER_SKIP_TILE_UPLOAD)) {
-        VRAM_COPY_ENQUEUE(tiles, background->tileGfx.dstAddr, gfxSize);
-        background->flags ^= BGLAYER_SKIP_TILE_UPLOAD;
-    }
 
     pal = mapHeader->baseTilemap.paletteSrc;
+    if (customMap == NULL) {
+        pal = ModAsset_ResolveBgPalette(background->mapAssetId, pal);
+    }
     palSize = mapHeader->baseTilemap.paletteCount;
     background->paletteOffset = mapHeader->baseTilemap.paletteStart;
 
@@ -63,11 +166,42 @@ void BgLayer_RenderTilemap(BgLayerState *background)
             DmaCopy16(3, pal, gBgPaletteShadow + background->paletteOffset, palSize * sizeof(*pal));
             gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
         }
+        if (!(gCoreFlags & 0x10000)) {
+            ModLoader_ApplyBgPaletteSwaps(background->paletteOffset, palSize);
+        }
 
         background->flags ^= BGLAYER_SKIP_PALETTE_UPLOAD;
     }
 
+    if (pic != NULL) {
+        if (!(background->flags & BGLAYER_SKIP_TILE_UPLOAD)) {
+            background->flags ^= BGLAYER_SKIP_TILE_UPLOAD;
+        }
+        gBgPictureLayers[bgId].pic = pic;
+        gBgPictureLayers[bgId].frameIdx = (background->animFrameIdx < pic->frameCount) ? background->animFrameIdx : 0;
+        ClearPendingBgPicFrame(bgId);
+        return;
+    }
+
+    gBgPictureLayers[bgId].pic = NULL;
+    gBgPictureLayers[bgId].frameIdx = 0;
+    ClearPendingBgPicFrame(bgId);
+
+    tiles = mapHeader->baseTilemap.tiles;
+    if (customMap == NULL) {
+        tiles = ModAsset_ResolveBgTiles(background->mapAssetId, tiles);
+    }
+    gfxSize = mapHeader->baseTilemap.tileBytes;
+
+    if (!(background->flags & BGLAYER_SKIP_TILE_UPLOAD)) {
+        VRAM_COPY_ENQUEUE(tiles, background->tileGfx.dstAddr, gfxSize);
+        background->flags ^= BGLAYER_SKIP_TILE_UPLOAD;
+    }
+
     background->mapSrc = mapHeader->baseTilemap.mapEntries;
+    if (customMap == NULL) {
+        background->mapSrc = ModAsset_ResolveBgMap(background->mapAssetId, background->mapSrc);
+    }
 
     if (background->flags & BGLAYER_FLAG_STAGE_METATILES) {
         background->metatileGrid = mapHeader->metatileGrid;
@@ -80,1536 +214,33 @@ void BgLayer_RenderTilemap(BgLayerState *background)
 
 // Code copy-pasted from SA2
 // 2026, July 6th
-#ifndef NON_MATCHING // TODO: Fake-match
 bool32 BgLayer_ProcessCopyQueue(void)
 {
-    volatile u32 slotSrcRowTiles, slotWrapScreenOffset, slotBytesPerTileIndex, slotVramRowBytes, slotSrcTileX, slotSrcTileY, slotMetatileX, slotTileXInMetatile, slotSpanBytes, slotScrollMetatileX, slotScrollTileXInMetatile, slotScrollSpanBytes, slotWrapTilesX, slotScrollNextTileX, slotNextTileX, slotDstEntry, slotDmaSrc;
-    u32 bgId;
-    u32 affine;
-
-    asm("" : "=m"(slotSrcRowTiles), "=m"(slotWrapScreenOffset), "=m"(slotBytesPerTileIndex), "=m"(slotVramRowBytes), "=m"(slotSrcTileX), "=m"(slotSrcTileY), "=m"(slotMetatileX), "=m"(slotTileXInMetatile));
-    asm("" : "=m"(slotSpanBytes), "=m"(slotScrollMetatileX), "=m"(slotScrollTileXInMetatile), "=m"(slotScrollSpanBytes), "=m"(slotWrapTilesX), "=m"(slotScrollNextTileX), "=m"(slotNextTileX), "=m"(slotDstEntry), "=m"(slotDmaSrc));
-    slotWrapScreenOffset = 0;
-
-    {
-        register vu8 *cursor_r3 asm("r3");
-        register vu8 *index_r4 asm("r4");
-        {
-            register vu8 *c0 asm("r0") = &gBgUploadQueueRead;
-            register vu8 *i1 asm("r1") = &gBgUploadQueueWrite;
-            register u32 cval asm("r2") = *c0;
-            asm("" : "+r"(c0), "+r"(i1), "+r"(cval));
-            cursor_r3 = c0;
-            index_r4 = i1;
-            {
-                register u32 ival asm("r1") = *index_r4;
-                asm("" : "+r"(ival));
-                if (cval == ival)
-                    goto ret_true;
-            }
-        }
-    loop_top:;
-        {
-            BgLayerState *bg;
-            register u32 b_r0 asm("r0");
-            register u32 flags asm("r2");
-            register u32 bgId_r4 asm("r4");
-
-#if !PORTABLE
-            if (!(REG_DISPSTAT & DISPSTAT_VBLANK))
-                return FALSE;
-#endif
-
-            REG_VCOUNT;
-            {
-                BgLayerState **backgrounds = &gBgUploadQueue[0];
-                s32 index = *cursor_r3;
-                bg = backgrounds[index];
-                *cursor_r3 = (index + 1) % ARRAY_COUNT(gBgUploadQueue);
-            }
-            flags = bg->flags;
-            if ((flags & BACKGROUND_FLAG_REDRAW_ON_SCROLL) && (bg->scrollX == bg->lastScrollX) && (bg->scrollY == bg->lastScrollY))
-                goto loop_check;
-
-            {
-                register u32 xt asm("r3") = bg->srcMapTilesX;
-                slotSrcRowTiles = xt;
-            }
-            {
-                u32 keptSrcRowTiles;
-                {
-                    register u32 mask3 asm("r3") = BGLAYER_FLAGS_SLOT_MASK;
-                    asm("" : "+r"(mask3));
-                    bgId_r4 = mask3 & flags;
-                    keptSrcRowTiles = slotSrcRowTiles;
-                    if (bgId_r4 >= 2) {
-                        register u32 disp_r1 asm("r1") = gDisplayControl;
-                        register u32 tmp_r0 asm("r0") = mask3;
-                        asm("" : "+r"(tmp_r0) : "r"(mask3));
-                        if ((tmp_r0 & disp_r1) > DISPCNT_MODE_0) {
-                            register const u16 *regs_r1 asm("r1") = gBgControlRegs;
-                            register u32 off_r0 asm("r0") = bgId_r4 << 1;
-                            register u32 val_r0 asm("r0") = *(u16 *)(off_r0 + (u32)regs_r1);
-                            register u32 aff_r3 asm("r3") = val_r0 >> 14;
-                            slotVramRowBytes = (u16)(0x10 << aff_r3);
-                            b_r0 = 1;
-                            asm("" : "+r"(b_r0));
-                            goto L_d2;
-                        }
-                    }
-                }
-        asm volatile(
-            ".syntax unified\n\t"
-                ".LcopyQueue_01:\n\t"
-                "movs r1, #0x20\n\t"
-                "str r1, [sp, #0xc]\n\t"
-                "ldr r0, .LcopyQueuePool_01\n\t"
-                "lsls r1, r4, #1\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r0, [r1]\n\t"
-                "lsrs r3, r0, #0xe\n\t"
-                "cmp r3, #1\n\t"
-                "beq .LcopyQueue_02\n\t"
-                "cmp r3, #3\n\t"
-                "bne .LcopyQueue_03\n\t"
-                ".LcopyQueue_02:\n\t"
-                "movs r2, #0x80\n\t"
-                "lsls r2, r2, #4\n\t"
-                "str r2, [sp, #4]\n\t"
-                ".LcopyQueue_03:\n\t"
-            "movs %0, #2\n\t"
-            ".syntax divided"
-            : "=r"(b_r0) : "r"(bg) : "r1", "r2", "r3", "r4", "r5", "r7", "memory"
-        );
-    L_d2:
-        asm volatile(
-            ".syntax unified\n\t"
-            "str %0, [sp, #8]\n\t"
-                "ldr r1, [sp, #0xc]\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "adds r0, r1, #0\n\t"
-                "muls r0, r2, r0\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r0, r0, #0x10\n\t"
-                "str r0, [sp, #0xc]\n\t"
-                "ldrh r2, [r6, #0x2e]\n\t"
-                "movs r0, #0x20\n\t"
-                "mov r9, r0\n\t"
-                "ands r0, r2\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_04\n\t"
-                "b .LcopyQueue_35\n\t"
-                ".LcopyQueue_04:\n\t"
-                "movs r0, #0x40\n\t"
-                "ands r0, r2\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_05\n\t"
-                "b .LcopyQueue_27\n\t"
-                ".LcopyQueue_05:\n\t"
-                "ldrh r0, [r6, #0x24]\n\t"
-                "ldr r1, [sp, #0xc]\n\t"
-                "muls r0, r1, r0\n\t"
-                "ldr r1, [r6, #0xc]\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r4, [r6, #0x22]\n\t"
-                "mov r8, r4\n\t"
-                "ldr r4, [sp, #8]\n\t"
-                "mov r0, r8\n\t"
-                "muls r0, r4, r0\n\t"
-                "adds r4, r1, r0\n\t"
-                "ldrh r5, [r6, #0x28]\n\t"
-                "movs r1, #0x80\n\t"
-                "lsls r1, r1, #1\n\t"
-                "adds r0, r1, #0\n\t"
-                "ands r0, r2\n\t"
-                "cmp r0, #0\n\t"
-                "bne .LcopyQueue_06\n\t"
-                "b .LcopyQueue_16\n\t"
-                ".LcopyQueue_06:\n\t"
-                "movs r0, #0x80\n\t"
-                "ands r0, r2\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_11\n\t"
-                "ldrh r0, [r6, #0x20]\n\t"
-                "adds r0, r0, r5\n\t"
-                "subs r0, #1\n\t"
-                "muls r0, r7, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r2, [r6, #0x10]\n\t"
-                "adds r2, r2, r0\n\t"
-                "ldrh r0, [r6, #0x1e]\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "adds r0, r0, r1\n\t"
-                "subs r0, #1\n\t"
-                "ldr r3, [sp, #8]\n\t"
-                "muls r0, r3, r0\n\t"
-                "adds r2, r2, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r7, .LcopyQueuePool_02\n\t"
-                "cmp r5, r7\n\t"
-                "bne .LcopyQueue_07\n\t"
-                "bl .LcopyQueue_87\n\t"
-                ".LcopyQueue_07:\n\t"
-                "ldr r1, [sp]\n\t"
-                "adds r0, r1, #0\n\t"
-                "muls r0, r3, r0\n\t"
-                "mov r8, r0\n\t"
-                "adds r3, r7, #0\n\t"
-                "mov sl, r3\n\t"
-                ".LcopyQueue_08:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "cmp r3, r1\n\t"
-                "bhs .LcopyQueue_10\n\t"
-                "movs r0, #0xc0\n\t"
-                "lsls r0, r0, #4\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_09:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "mov ip, r1\n\t"
-                "subs r0, r2, r0\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "mov r1, ip\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "cmp r3, r0\n\t"
-                "blo .LcopyQueue_09\n\t"
-                ".LcopyQueue_10:\n\t"
-                "adds r4, r5, #0\n\t"
-                "mov r1, r8\n\t"
-                "subs r2, r2, r1\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, sl\n\t"
-                "bne .LcopyQueue_08\n\t"
-                "bl .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_01: .4byte gBgControlRegs\n\t"
-                ".LcopyQueuePool_02: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueue_11:\n\t"
-                "ldrh r0, [r6, #0x20]\n\t"
-                "muls r0, r7, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r2, [r6, #0x10]\n\t"
-                "adds r2, r2, r0\n\t"
-                "ldrh r0, [r6, #0x1e]\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "adds r0, r0, r1\n\t"
-                "subs r0, #1\n\t"
-                "ldr r3, [sp, #8]\n\t"
-                "muls r0, r3, r0\n\t"
-                "adds r2, r2, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r7, .LcopyQueuePool_03\n\t"
-                "cmp r5, r7\n\t"
-                "bne .LcopyQueue_12\n\t"
-                "bl .LcopyQueue_87\n\t"
-                ".LcopyQueue_12:\n\t"
-                "ldr r1, [sp]\n\t"
-                "adds r0, r1, #0\n\t"
-                "muls r0, r3, r0\n\t"
-                "mov r8, r0\n\t"
-                "adds r3, r7, #0\n\t"
-                "mov sl, r3\n\t"
-                ".LcopyQueue_13:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "cmp r3, r1\n\t"
-                "bhs .LcopyQueue_15\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #3\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_14:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "mov ip, r1\n\t"
-                "subs r0, r2, r0\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "mov r1, ip\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "cmp r3, r0\n\t"
-                "blo .LcopyQueue_14\n\t"
-                ".LcopyQueue_15:\n\t"
-                "adds r4, r5, #0\n\t"
-                "add r2, r8\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, sl\n\t"
-                "bne .LcopyQueue_13\n\t"
-                "bl .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_03: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueue_16:\n\t"
-                "movs r0, #0x80\n\t"
-                "ands r0, r2\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_21\n\t"
-                "ldrh r0, [r6, #0x20]\n\t"
-                "adds r0, r0, r5\n\t"
-                "subs r0, #1\n\t"
-                "muls r0, r7, r0\n\t"
-                "ldr r1, [sp, #8]\n\t"
-                "muls r0, r1, r0\n\t"
-                "ldr r1, [r6, #0x10]\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r0, [r6, #0x1e]\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "muls r0, r2, r0\n\t"
-                "adds r2, r1, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r3, .LcopyQueuePool_04\n\t"
-                "cmp r5, r3\n\t"
-                "bne .LcopyQueue_17\n\t"
-                "bl .LcopyQueue_87\n\t"
-                ".LcopyQueue_17:\n\t"
-                "ldr r0, [sp]\n\t"
-                "ldr r1, [sp, #8]\n\t"
-                "adds r7, r0, #0\n\t"
-                "muls r7, r1, r7\n\t"
-                "mov r8, r7\n\t"
-                "mov sl, r3\n\t"
-                ".LcopyQueue_18:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "cmp r3, r1\n\t"
-                "bhs .LcopyQueue_20\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #4\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_19:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "mov ip, r1\n\t"
-                "adds r0, r0, r2\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "mov r1, ip\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "cmp r3, r0\n\t"
-                "blo .LcopyQueue_19\n\t"
-                ".LcopyQueue_20:\n\t"
-                "adds r4, r5, #0\n\t"
-                "mov r1, r8\n\t"
-                "subs r2, r2, r1\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, sl\n\t"
-                "bne .LcopyQueue_18\n\t"
-                "bl .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_04: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueue_21:\n\t"
-                "movs r0, #1\n\t"
-                "ands r3, r0\n\t"
-                "cmp r3, #0\n\t"
-                "beq .LcopyQueue_24\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "cmp r2, #2\n\t"
-                "bne .LcopyQueue_24\n\t"
-                "mov r3, r9\n\t"
-                "mov r0, r8\n\t"
-                "subs r3, r3, r0\n\t"
-                "mov r9, r3\n\t"
-                "cmp r3, #0\n\t"
-                "ble .LcopyQueue_24\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "add r0, r8\n\t"
-                "adds r3, r0, #0\n\t"
-                "subs r3, #0x20\n\t"
-                "cmp r3, #0\n\t"
-                "ble .LcopyQueue_24\n\t"
-                "ldrh r0, [r6, #0x20]\n\t"
-                "muls r0, r7, r0\n\t"
-                "lsls r0, r0, #1\n\t"
-                "ldr r1, [r6, #0x10]\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r0, [r6, #0x1e]\n\t"
-                "lsls r0, r0, #1\n\t"
-                "adds r2, r1, r0\n\t"
-                "mov r1, r9\n\t"
-                "lsls r1, r1, #1\n\t"
-                "mov r9, r1\n\t"
-                "lsls r3, r3, #1\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r7, .LcopyQueuePool_05\n\t"
-                "cmp r5, r7\n\t"
-                "bne .LcopyQueue_22\n\t"
-                "bl .LcopyQueue_87\n\t"
-                ".LcopyQueue_22:\n\t"
-                "ldr r1, .LcopyQueuePool_06\n\t"
-                "mov r0, r9\n\t"
-                "asrs r0, r0, #1\n\t"
-                "mov r8, r0\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #0x18\n\t"
-                "mov r7, r8\n\t"
-                "orrs r7, r0\n\t"
-                "mov r8, r7\n\t"
-                "asrs r3, r3, #1\n\t"
-                "mov ip, r3\n\t"
-                "orrs r3, r0\n\t"
-                "mov ip, r3\n\t"
-                ".LcopyQueue_23:\n\t"
-                "str r2, [r1]\n\t"
-                "str r4, [r1, #4]\n\t"
-                "mov r7, r8\n\t"
-                "str r7, [r1, #8]\n\t"
-                "ldr r0, [r1, #8]\n\t"
-                "mov r3, r9\n\t"
-                "adds r0, r2, r3\n\t"
-                "str r0, [r1]\n\t"
-                "ldr r7, [sp, #4]\n\t"
-                "adds r0, r4, r7\n\t"
-                "str r0, [r1, #4]\n\t"
-                "mov r0, ip\n\t"
-                "str r0, [r1, #8]\n\t"
-                "ldr r0, [r1, #8]\n\t"
-                "ldr r3, [sp, #0xc]\n\t"
-                "adds r4, r4, r3\n\t"
-                "ldr r0, [sp]\n\t"
-                "ldr r3, [sp, #8]\n\t"
-                "adds r7, r0, #0\n\t"
-                "muls r7, r3, r7\n\t"
-                "mov sl, r7\n\t"
-                "add r2, sl\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r7, .LcopyQueuePool_05\n\t"
-                "cmp r5, r7\n\t"
-                "bne .LcopyQueue_23\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_05: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueuePool_06: .4byte 0x040000D4\n\t"
-                ".LcopyQueue_24:\n\t"
-                "ldrh r0, [r6, #0x20]\n\t"
-                "muls r0, r7, r0\n\t"
-                "ldr r1, [sp, #8]\n\t"
-                "muls r0, r1, r0\n\t"
-                "ldr r1, [r6, #0x10]\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r0, [r6, #0x1e]\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "muls r0, r2, r0\n\t"
-                "adds r2, r1, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r3, .LcopyQueuePool_07\n\t"
-                "cmp r5, r3\n\t"
-                "bne .LcopyQueue_25\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".LcopyQueue_25:\n\t"
-                "ldr r1, .LcopyQueuePool_08\n\t"
-                "movs r7, #0x80\n\t"
-                "lsls r7, r7, #0x18\n\t"
-                "mov r8, r7\n\t"
-                "mov r9, r3\n\t"
-                "ldr r0, [sp]\n\t"
-                "ldr r7, [sp, #8]\n\t"
-                "adds r3, r0, #0\n\t"
-                "muls r3, r7, r3\n\t"
-                ".LcopyQueue_26:\n\t"
-                "str r2, [r1]\n\t"
-                "str r4, [r1, #4]\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "ldr r7, [sp, #8]\n\t"
-                "muls r0, r7, r0\n\t"
-                "asrs r0, r0, #1\n\t"
-                "mov r7, r8\n\t"
-                "orrs r0, r7\n\t"
-                "str r0, [r1, #8]\n\t"
-                "ldr r0, [r1, #8]\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r4, r4, r0\n\t"
-                "adds r2, r2, r3\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, r9\n\t"
-                "bne .LcopyQueue_26\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_07: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueuePool_08: .4byte 0x040000D4\n\t"
-                ".LcopyQueue_27:\n\t"
-                "ldrh r1, [r6, #0x1e]\n\t"
-                "str r1, [sp, #0x10]\n\t"
-                "ldrh r2, [r6, #0x20]\n\t"
-                "str r2, [sp, #0x14]\n\t"
-                "movs r3, #0\n\t"
-                "mov sl, r3\n\t"
-                "ldrh r4, [r6, #0x26]\n\t"
-                "cmp sl, r4\n\t"
-                "blt .LcopyQueue_28\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".LcopyQueue_28:\n\t"
-                "ldr r4, [sp, #0x10]\n\t"
-                "add r4, sl\n\t"
-                "ldrh r1, [r6, #0x14]\n\t"
-                "adds r0, r4, #0\n\t"
-                "bl Div\n\t"
-                "str r0, [sp, #0x18]\n\t"
-                "ldrh r1, [r6, #0x14]\n\t"
-                "adds r7, r0, #0\n\t"
-                "adds r0, r7, #0\n\t"
-                "muls r0, r1, r0\n\t"
-                "subs r4, r4, r0\n\t"
-                "str r4, [sp, #0x1c]\n\t"
-                "ldrh r0, [r6, #0x28]\n\t"
-                "mov r8, r0\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "mov r2, sl\n\t"
-                "subs r0, r0, r2\n\t"
-                "subs r1, r1, r4\n\t"
-                "cmp r1, r0\n\t"
-                "ble .LcopyQueue_29\n\t"
-                "adds r1, r0, #0\n\t"
-                ".LcopyQueue_29:\n\t"
-                "ldr r4, [sp, #8]\n\t"
-                "adds r3, r1, #0\n\t"
-                "muls r3, r4, r3\n\t"
-                "str r3, [sp, #0x20]\n\t"
-                "movs r7, #0\n\t"
-                "mov r9, r7\n\t"
-                "add r1, sl\n\t"
-                "str r1, [sp, #0x38]\n\t"
-                "cmp r9, r8\n\t"
-                "bge .LcopyQueue_34\n\t"
-                ".LcopyQueue_30:\n\t"
-                "ldr r4, [sp, #0x14]\n\t"
-                "add r4, r9\n\t"
-                "ldrh r1, [r6, #0x16]\n\t"
-                "adds r0, r4, #0\n\t"
-                "bl Div\n\t"
-                "ldrh r3, [r6, #0x16]\n\t"
-                "adds r1, r0, #0\n\t"
-                "muls r1, r3, r1\n\t"
-                "subs r4, r4, r1\n\t"
-                "subs r5, r3, r4\n\t"
-                "ldrh r1, [r6, #0x3c]\n\t"
-                "lsls r1, r1, #1\n\t"
-                "muls r1, r0, r1\n\t"
-                "ldr r0, [sp, #0x18]\n\t"
-                "lsls r2, r0, #1\n\t"
-                "ldr r0, [r6, #0x38]\n\t"
-                "adds r0, r0, r1\n\t"
-                "adds r0, r0, r2\n\t"
-                "ldrh r0, [r0]\n\t"
-                "ldrh r2, [r6, #0x14]\n\t"
-                "muls r0, r2, r0\n\t"
-                "adds r1, r0, #0\n\t"
-                "muls r1, r3, r1\n\t"
-                "adds r0, r4, #0\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r2, [sp, #0x1c]\n\t"
-                "adds r0, r0, r2\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldr r3, [sp, #8]\n\t"
-                "muls r1, r3, r1\n\t"
-                "ldr r0, [r6, #0x10]\n\t"
-                "adds r0, r0, r1\n\t"
-                "str r0, [sp, #0x40]\n\t"
-                "ldrh r1, [r6, #0x24]\n\t"
-                "ldr r0, [r6, #0xc]\n\t"
-                "adds r0, r0, r1\n\t"
-                "ldr r4, [sp, #0xc]\n\t"
-                "mov r1, r9\n\t"
-                "muls r1, r4, r1\n\t"
-                "adds r0, r0, r1\n\t"
-                "ldrh r7, [r6, #0x22]\n\t"
-                "adds r0, r0, r7\n\t"
-                "mov r1, sl\n\t"
-                "muls r1, r3, r1\n\t"
-                "adds r3, r0, r1\n\t"
-                "add r9, r5\n\t"
-                "cmp r5, r8\n\t"
-                "ble .LcopyQueue_31\n\t"
-                "mov r5, r8\n\t"
-                ".LcopyQueue_31:\n\t"
-                "mov r0, r8\n\t"
-                "subs r0, r0, r5\n\t"
-                "mov r8, r0\n\t"
-                "adds r0, r5, #0\n\t"
-                "subs r5, #1\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_33\n\t"
-                "ldr r2, .LcopyQueuePool_09\n\t"
-                "ldr r1, [sp, #0x20]\n\t"
-                "lsrs r0, r1, #0x1f\n\t"
-                "adds r0, r1, r0\n\t"
-                "asrs r1, r0, #1\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #0x18\n\t"
-                "orrs r1, r0\n\t"
-                "ldr r7, [sp]\n\t"
-                "ldr r0, [sp, #8]\n\t"
-                "adds r4, r7, #0\n\t"
-                "muls r4, r0, r4\n\t"
-                "mov ip, r4\n\t"
-                ".LcopyQueue_32:\n\t"
-                "ldr r4, [sp, #0x40]\n\t"
-                "str r4, [r2]\n\t"
-                "str r3, [r2, #4]\n\t"
-                "str r1, [r2, #8]\n\t"
-                "ldr r0, [r2, #8]\n\t"
-                "ldr r7, [sp, #0xc]\n\t"
-                "adds r3, r3, r7\n\t"
-                "add r4, ip\n\t"
-                "str r4, [sp, #0x40]\n\t"
-                "adds r0, r5, #0\n\t"
-                "subs r5, #1\n\t"
-                "cmp r0, #0\n\t"
-                "bne .LcopyQueue_32\n\t"
-                ".LcopyQueue_33:\n\t"
-                "ldrh r0, [r6, #0x28]\n\t"
-                "cmp r9, r0\n\t"
-                "blt .LcopyQueue_30\n\t"
-                ".LcopyQueue_34:\n\t"
-                "ldr r1, [sp, #0x38]\n\t"
-                "mov sl, r1\n\t"
-                "ldrh r2, [r6, #0x26]\n\t"
-                "cmp sl, r2\n\t"
-                "blt .LcopyQueue_28\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_09: .4byte 0x040000D4\n\t"
-                ".LcopyQueue_35:\n\t"
-                "movs r0, #0x40\n\t"
-                "ands r0, r2\n\t"
-                "ldrh r3, [r6, #0x30]\n\t"
-                "ldr r1, .LcopyQueuePool_10\n\t"
-                "mov r9, r1\n\t"
-                "lsls r4, r4, #2\n\t"
-                "mov r8, r4\n\t"
-                "cmp r0, #0\n\t"
-                "bne .LcopyQueue_39\n\t"
-                "adds r2, r7, #0\n\t"
-                "lsls r0, r7, #3\n\t"
-                "ldrh r4, [r6, #0x16]\n\t"
-                "ldrh r5, [r6, #0x32]\n\t"
-                "cmp r3, r0\n\t"
-                "blt .LcopyQueue_37\n\t"
-                ".LcopyQueue_36:\n\t"
-                "lsls r1, r2, #3\n\t"
-                "ldrh r0, [r6, #0x30]\n\t"
-                "subs r0, r0, r1\n\t"
-                "strh r0, [r6, #0x30]\n\t"
-                "ldrh r1, [r6, #0x30]\n\t"
-                "adds r2, r7, #0\n\t"
-                "lsls r0, r7, #3\n\t"
-                "cmp r1, r0\n\t"
-                "bge .LcopyQueue_36\n\t"
-                ".LcopyQueue_37:\n\t"
-                "adds r2, r4, #0\n\t"
-                "lsls r0, r2, #3\n\t"
-                "ldrh r3, [r6, #0x30]\n\t"
-                "cmp r5, r0\n\t"
-                "blt .LcopyQueue_39\n\t"
-                ".LcopyQueue_38:\n\t"
-                "lsls r1, r2, #3\n\t"
-                "ldrh r0, [r6, #0x32]\n\t"
-                "subs r0, r0, r1\n\t"
-                "strh r0, [r6, #0x32]\n\t"
-                "ldrh r1, [r6, #0x32]\n\t"
-                "adds r2, r4, #0\n\t"
-                "lsls r0, r2, #3\n\t"
-                "cmp r1, r0\n\t"
-                "bge .LcopyQueue_38\n\t"
-                ".LcopyQueue_39:\n\t"
-                "mov r0, r8\n\t"
-                "add r0, r9\n\t"
-                "movs r2, #7\n\t"
-                "ands r3, r2\n\t"
-                "strh r3, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "adds r1, #2\n\t"
-                "add r1, r8\n\t"
-                "ldrh r0, [r6, #0x32]\n\t"
-                "ands r0, r2\n\t"
-                "strh r0, [r1]\n\t"
-                "ldrh r0, [r6, #0x34]\n\t"
-                "ldrh r4, [r6, #0x30]\n\t"
-                "lsrs r2, r4, #3\n\t"
-                "lsrs r0, r0, #3\n\t"
-                "cmp r0, r2\n\t"
-                "bne .LcopyQueue_40\n\t"
-                "ldrh r1, [r6, #0x36]\n\t"
-                "ldrh r0, [r6, #0x32]\n\t"
-                "lsrs r1, r1, #3\n\t"
-                "lsrs r0, r0, #3\n\t"
-                "cmp r1, r0\n\t"
-                "bne .LcopyQueue_40\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".LcopyQueue_40:\n\t"
-                "ldrh r1, [r6, #0x2e]\n\t"
-                "movs r0, #0x40\n\t"
-                "ands r0, r1\n\t"
-                "adds r3, r1, #0\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_41\n\t"
-                "b .LcopyQueue_79\n\t"
-                ".LcopyQueue_41:\n\t"
-                "ldrh r0, [r6, #0x1e]\n\t"
-                "adds r0, r0, r2\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r0, r0, #0x10\n\t"
-                "str r0, [sp, #0x10]\n\t"
-                "ldrh r0, [r6, #0x32]\n\t"
-                "lsrs r0, r0, #3\n\t"
-                "ldrh r2, [r6, #0x20]\n\t"
-                "adds r0, r0, r2\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r0, r0, #0x10\n\t"
-                "str r0, [sp, #0x14]\n\t"
-                "ldrh r0, [r6, #0x24]\n\t"
-                "ldr r4, [sp, #0xc]\n\t"
-                "muls r0, r4, r0\n\t"
-                "ldr r1, [r6, #0xc]\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r0, [r6, #0x22]\n\t"
-                "ldr r7, [sp, #8]\n\t"
-                "muls r0, r7, r0\n\t"
-                "adds r4, r1, r0\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "ldr r1, [sp, #0x10]\n\t"
-                "adds r2, r1, r0\n\t"
-                "adds r1, r2, #1\n\t"
-                "ldrh r7, [r6, #0x14]\n\t"
-                "mov r9, r0\n\t"
-                "cmp r1, r7\n\t"
-                "ble .LcopyQueue_42\n\t"
-                "subs r0, r7, #1\n\t"
-                "subs r0, r2, r0\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r0, r0, #0x10\n\t"
-                "mov r8, r0\n\t"
-                "b .LcopyQueue_43\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_10: .4byte gBgScrollShadow\n\t"
-                ".LcopyQueue_42:\n\t"
-                "movs r2, #0\n\t"
-                "mov r8, r2\n\t"
-                ".LcopyQueue_43:\n\t"
-                "ldrh r0, [r6, #0x28]\n\t"
-                "adds r0, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "movs r1, #0x80\n\t"
-                "lsls r1, r1, #1\n\t"
-                "adds r0, r1, #0\n\t"
-                "ands r0, r3\n\t"
-                "cmp r0, #0\n\t"
-                "bne .LcopyQueue_44\n\t"
-                "b .LcopyQueue_54\n\t"
-                ".LcopyQueue_44:\n\t"
-                "movs r0, #0x80\n\t"
-                "ands r0, r3\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_49\n\t"
-                "ldrh r0, [r6, #0x20]\n\t"
-                "adds r0, r0, r5\n\t"
-                "subs r0, #1\n\t"
-                "muls r0, r7, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r1, [r6, #0x10]\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r0, [r6, #0x1e]\n\t"
-                "add r0, r9\n\t"
-                "subs r0, #1\n\t"
-                "muls r0, r2, r0\n\t"
-                "adds r2, r1, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "mov r3, r8\n\t"
-                "lsls r3, r3, #0x10\n\t"
-                "mov sl, r3\n\t"
-                "ldr r7, .LcopyQueuePool_11\n\t"
-                "cmp r5, r7\n\t"
-                "bne .LcopyQueue_45\n\t"
-                "b .LcopyQueue_60\n\t"
-                ".LcopyQueue_45:\n\t"
-                "ldr r1, [sp]\n\t"
-                "ldr r3, [sp, #8]\n\t"
-                "adds r0, r1, #0\n\t"
-                "muls r0, r3, r0\n\t"
-                "mov r8, r0\n\t"
-                "mov ip, r7\n\t"
-                ".LcopyQueue_46:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "cmp r3, r1\n\t"
-                "bhs .LcopyQueue_48\n\t"
-                "movs r0, #0xc0\n\t"
-                "lsls r0, r0, #4\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_47:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "str r1, [sp, #0x3c]\n\t"
-                "subs r0, r2, r0\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "ldr r1, [sp, #0x3c]\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "cmp r3, r0\n\t"
-                "blo .LcopyQueue_47\n\t"
-                ".LcopyQueue_48:\n\t"
-                "adds r4, r5, #0\n\t"
-                "mov r1, r8\n\t"
-                "subs r2, r2, r1\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, ip\n\t"
-                "bne .LcopyQueue_46\n\t"
-                "b .LcopyQueue_60\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_11: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueue_49:\n\t"
-                "ldrh r0, [r6, #0x20]\n\t"
-                "muls r0, r7, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r1, [r6, #0x10]\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r0, [r6, #0x1e]\n\t"
-                "add r0, r9\n\t"
-                "subs r0, #1\n\t"
-                "muls r0, r2, r0\n\t"
-                "adds r2, r1, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "mov r3, r8\n\t"
-                "lsls r3, r3, #0x10\n\t"
-                "mov sl, r3\n\t"
-                "ldr r7, .LcopyQueuePool_12\n\t"
-                "cmp r5, r7\n\t"
-                "bne .LcopyQueue_50\n\t"
-                "b .LcopyQueue_60\n\t"
-                ".LcopyQueue_50:\n\t"
-                "ldr r1, [sp]\n\t"
-                "ldr r3, [sp, #8]\n\t"
-                "adds r0, r1, #0\n\t"
-                "muls r0, r3, r0\n\t"
-                "mov r8, r0\n\t"
-                "mov ip, r7\n\t"
-                ".LcopyQueue_51:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "cmp r3, r1\n\t"
-                "bhs .LcopyQueue_53\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #3\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_52:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "str r1, [sp, #0x3c]\n\t"
-                "subs r0, r2, r0\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "ldr r1, [sp, #0x3c]\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "cmp r3, r0\n\t"
-                "blo .LcopyQueue_52\n\t"
-                ".LcopyQueue_53:\n\t"
-                "adds r4, r5, #0\n\t"
-                "add r2, r8\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, ip\n\t"
-                "bne .LcopyQueue_51\n\t"
-                "b .LcopyQueue_60\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_12: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueue_54:\n\t"
-                "movs r0, #0x80\n\t"
-                "ands r0, r3\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_58\n\t"
-                "ldr r1, [sp, #0x14]\n\t"
-                "adds r0, r1, r5\n\t"
-                "subs r0, #1\n\t"
-                "muls r0, r7, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "adds r1, r0, #0\n\t"
-                "muls r1, r2, r1\n\t"
-                "ldr r0, [r6, #0x10]\n\t"
-                "adds r0, r0, r1\n\t"
-                "ldr r3, [sp, #0x10]\n\t"
-                "adds r1, r3, #0\n\t"
-                "muls r1, r2, r1\n\t"
-                "adds r2, r0, r1\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "mov r7, r8\n\t"
-                "lsls r7, r7, #0x10\n\t"
-                "mov sl, r7\n\t"
-                "ldr r0, .LcopyQueuePool_13\n\t"
-                "cmp r5, r0\n\t"
-                "beq .LcopyQueue_60\n\t"
-                "ldr r3, [sp]\n\t"
-                "ldr r7, [sp, #8]\n\t"
-                "adds r1, r3, #0\n\t"
-                "muls r1, r7, r1\n\t"
-                "mov r8, r1\n\t"
-                "mov ip, r0\n\t"
-                ".LcopyQueue_55:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "cmp r3, r1\n\t"
-                "bhs .LcopyQueue_57\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #4\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_56:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "str r1, [sp, #0x3c]\n\t"
-                "adds r0, r0, r2\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "ldr r1, [sp, #0x3c]\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "cmp r3, r0\n\t"
-                "blo .LcopyQueue_56\n\t"
-                ".LcopyQueue_57:\n\t"
-                "adds r4, r5, #0\n\t"
-                "mov r1, r8\n\t"
-                "subs r2, r2, r1\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, ip\n\t"
-                "bne .LcopyQueue_55\n\t"
-                "b .LcopyQueue_60\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_13: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueue_58:\n\t"
-                "ldr r2, [sp, #0x14]\n\t"
-                "adds r0, r2, #0\n\t"
-                "muls r0, r7, r0\n\t"
-                "ldr r3, [sp, #8]\n\t"
-                "adds r1, r0, #0\n\t"
-                "muls r1, r3, r1\n\t"
-                "ldr r0, [r6, #0x10]\n\t"
-                "adds r0, r0, r1\n\t"
-                "ldr r7, [sp, #0x10]\n\t"
-                "adds r1, r7, #0\n\t"
-                "muls r1, r3, r1\n\t"
-                "adds r2, r0, r1\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "mov r0, r8\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "mov sl, r0\n\t"
-                "ldr r1, .LcopyQueuePool_14\n\t"
-                "cmp r5, r1\n\t"
-                "beq .LcopyQueue_60\n\t"
-                "ldr r3, .LcopyQueuePool_15\n\t"
-                "asrs r0, r0, #0x10\n\t"
-                "subs r0, #1\n\t"
-                "mov r8, r0\n\t"
-                "mov ip, r1\n\t"
-                "movs r7, #0x80\n\t"
-                "lsls r7, r7, #0x18\n\t"
-                "mov r9, r7\n\t"
-                "ldr r1, [sp]\n\t"
-                "ldr r7, [sp, #8]\n\t"
-                "adds r0, r1, #0\n\t"
-                "muls r0, r7, r0\n\t"
-                "str r0, [sp, #0x40]\n\t"
-                ".LcopyQueue_59:\n\t"
-                "str r2, [r3]\n\t"
-                "str r4, [r3, #4]\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "mov r1, r8\n\t"
-                "subs r0, r0, r1\n\t"
-                "ldr r7, [sp, #8]\n\t"
-                "muls r0, r7, r0\n\t"
-                "lsrs r1, r0, #0x1f\n\t"
-                "adds r0, r0, r1\n\t"
-                "asrs r0, r0, #1\n\t"
-                "mov r1, r9\n\t"
-                "orrs r0, r1\n\t"
-                "str r0, [r3, #8]\n\t"
-                "ldr r0, [r3, #8]\n\t"
-                "ldr r7, [sp, #0xc]\n\t"
-                "adds r4, r4, r7\n\t"
-                "ldr r0, [sp, #0x40]\n\t"
-                "adds r2, r2, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, ip\n\t"
-                "bne .LcopyQueue_59\n\t"
-                ".LcopyQueue_60:\n\t"
-                "mov r1, sl\n\t"
-                "asrs r7, r1, #0x10\n\t"
-                "cmp r7, #0\n\t"
-                "bne .LcopyQueue_61\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".LcopyQueue_61:\n\t"
-                "ldrh r0, [r6, #0x24]\n\t"
-                "ldr r2, [sp, #0xc]\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r1, [r6, #0xc]\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldrh r0, [r6, #0x22]\n\t"
-                "ldrh r2, [r6, #0x14]\n\t"
-                "adds r0, r0, r2\n\t"
-                "ldr r3, [sp, #0x10]\n\t"
-                "subs r0, r0, r3\n\t"
-                "ldr r4, [sp, #8]\n\t"
-                "muls r0, r4, r0\n\t"
-                "adds r4, r1, r0\n\t"
-                "ldrh r0, [r6, #0x28]\n\t"
-                "adds r0, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldrh r1, [r6, #0x2e]\n\t"
-                "movs r3, #0x80\n\t"
-                "lsls r3, r3, #1\n\t"
-                "adds r0, r3, #0\n\t"
-                "ands r0, r1\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_71\n\t"
-                "movs r0, #0x80\n\t"
-                "ands r0, r1\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_66\n\t"
-                "ldr r1, [sp, #0x14]\n\t"
-                "adds r0, r1, r5\n\t"
-                "subs r0, #1\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r1, [r6, #0x10]\n\t"
-                "adds r1, r1, r0\n\t"
-                "subs r0, r7, #1\n\t"
-                "muls r0, r2, r0\n\t"
-                "adds r2, r1, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r3, .LcopyQueuePool_14\n\t"
-                "cmp r5, r3\n\t"
-                "bne .LcopyQueue_62\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".LcopyQueue_62:\n\t"
-                "ldr r0, [sp]\n\t"
-                "ldr r1, [sp, #8]\n\t"
-                "adds r7, r0, #0\n\t"
-                "muls r7, r1, r7\n\t"
-                "mov r8, r7\n\t"
-                "mov sl, r3\n\t"
-                ".LcopyQueue_63:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "cmp r3, r1\n\t"
-                "bhs .LcopyQueue_65\n\t"
-                "movs r0, #0xc0\n\t"
-                "lsls r0, r0, #4\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_64:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "mov ip, r1\n\t"
-                "subs r0, r2, r0\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "mov r1, ip\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "cmp r3, r0\n\t"
-                "blo .LcopyQueue_64\n\t"
-                ".LcopyQueue_65:\n\t"
-                "adds r4, r5, #0\n\t"
-                "mov r1, r8\n\t"
-                "subs r2, r2, r1\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, sl\n\t"
-                "bne .LcopyQueue_63\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_14: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueuePool_15: .4byte 0x040000D4\n\t"
-                ".LcopyQueue_66:\n\t"
-                "ldr r3, [sp, #0x14]\n\t"
-                "adds r0, r3, #0\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r1, [sp, #8]\n\t"
-                "muls r0, r1, r0\n\t"
-                "ldr r1, [r6, #0x10]\n\t"
-                "adds r1, r1, r0\n\t"
-                "subs r0, r7, #1\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "muls r0, r2, r0\n\t"
-                "adds r2, r1, r0\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r3, .LcopyQueuePool_16\n\t"
-                "cmp r5, r3\n\t"
-                "bne .LcopyQueue_67\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".LcopyQueue_67:\n\t"
-                "ldr r0, [sp]\n\t"
-                "ldr r1, [sp, #8]\n\t"
-                "adds r7, r0, #0\n\t"
-                "muls r7, r1, r7\n\t"
-                "mov r8, r7\n\t"
-                "mov sl, r3\n\t"
-                ".LcopyQueue_68:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "ldrh r1, [r6, #0x26]\n\t"
-                "cmp r3, r1\n\t"
-                "bhs .LcopyQueue_70\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #3\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_69:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "mov ip, r1\n\t"
-                "subs r0, r2, r0\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "mov r1, ip\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "cmp r3, r0\n\t"
-                "blo .LcopyQueue_69\n\t"
-                ".LcopyQueue_70:\n\t"
-                "adds r4, r5, #0\n\t"
-                "add r2, r8\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "cmp r5, sl\n\t"
-                "bne .LcopyQueue_68\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_16: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueue_71:\n\t"
-                "movs r0, #0x80\n\t"
-                "ands r0, r1\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_76\n\t"
-                "ldr r1, [sp, #0x14]\n\t"
-                "adds r0, r1, r5\n\t"
-                "subs r0, #1\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "adds r1, r0, #0\n\t"
-                "muls r1, r2, r1\n\t"
-                "ldr r0, [r6, #0x10]\n\t"
-                "adds r2, r0, r1\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r3, .LcopyQueuePool_17\n\t"
-                "cmp r5, r3\n\t"
-                "bne .LcopyQueue_72\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".LcopyQueue_72:\n\t"
-                "mov r0, sl\n\t"
-                "str r0, [sp, #0x30]\n\t"
-                "mov sl, r7\n\t"
-                "ldr r3, [sp]\n\t"
-                "ldr r7, [sp, #8]\n\t"
-                "adds r1, r3, #0\n\t"
-                "muls r1, r7, r1\n\t"
-                "mov r8, r1\n\t"
-                ".LcopyQueue_73:\n\t"
-                "movs r3, #0\n\t"
-                "subs r7, r5, #1\n\t"
-                "ldr r0, [sp, #0xc]\n\t"
-                "adds r5, r4, r0\n\t"
-                "cmp r3, sl\n\t"
-                "bge .LcopyQueue_75\n\t"
-                "movs r1, #0x80\n\t"
-                "lsls r1, r1, #4\n\t"
-                "mov r9, r1\n\t"
-                "ldr r0, [sp, #0x30]\n\t"
-                "asrs r0, r0, #0x10\n\t"
-                "mov ip, r0\n\t"
-                ".LcopyQueue_74:\n\t"
-                "lsls r0, r3, #1\n\t"
-                "adds r1, r0, r4\n\t"
-                "str r1, [sp, #0x3c]\n\t"
-                "adds r0, r0, r2\n\t"
-                "ldrh r0, [r0]\n\t"
-                "mov r1, r9\n\t"
-                "eors r0, r1\n\t"
-                "ldr r1, [sp, #0x3c]\n\t"
-                "strh r0, [r1]\n\t"
-                "adds r0, r3, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r3, r0, #0x10\n\t"
-                "cmp r3, ip\n\t"
-                "blt .LcopyQueue_74\n\t"
-                ".LcopyQueue_75:\n\t"
-                "adds r4, r5, #0\n\t"
-                "mov r3, r8\n\t"
-                "subs r2, r2, r3\n\t"
-                "lsls r0, r7, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r7, .LcopyQueuePool_17\n\t"
-                "cmp r5, r7\n\t"
-                "bne .LcopyQueue_73\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_17: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueue_76:\n\t"
-                "ldr r1, [sp, #0x14]\n\t"
-                "adds r0, r1, #0\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "adds r1, r0, #0\n\t"
-                "muls r1, r2, r1\n\t"
-                "ldr r0, [r6, #0x10]\n\t"
-                "adds r2, r0, r1\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r3, .LcopyQueuePool_18\n\t"
-                "cmp r5, r3\n\t"
-                "bne .LcopyQueue_77\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".LcopyQueue_77:\n\t"
-                "ldr r3, .LcopyQueuePool_19\n\t"
-                "ldr r1, [sp, #8]\n\t"
-                "adds r0, r7, #0\n\t"
-                "muls r0, r1, r0\n\t"
-                "lsrs r1, r0, #0x1f\n\t"
-                "adds r0, r0, r1\n\t"
-                "asrs r0, r0, #1\n\t"
-                "mov r8, r0\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #0x18\n\t"
-                "mov r7, r8\n\t"
-                "orrs r7, r0\n\t"
-                "mov r8, r7\n\t"
-                "ldr r1, [sp]\n\t"
-                "ldr r7, [sp, #8]\n\t"
-                "adds r0, r1, #0\n\t"
-                "muls r0, r7, r0\n\t"
-                "mov r9, r0\n\t"
-                ".LcopyQueue_78:\n\t"
-                "str r2, [r3]\n\t"
-                "str r4, [r3, #4]\n\t"
-                "mov r0, r8\n\t"
-                "str r0, [r3, #8]\n\t"
-                "ldr r0, [r3, #8]\n\t"
-                "ldr r1, [sp, #0xc]\n\t"
-                "adds r4, r4, r1\n\t"
-                "add r2, r9\n\t"
-                "subs r0, r5, #1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r5, r0, #0x10\n\t"
-                "ldr r7, .LcopyQueuePool_18\n\t"
-                "cmp r5, r7\n\t"
-                "bne .LcopyQueue_78\n\t"
-                "b .LcopyQueue_87\n\t"
-                ".align 2, 0\n\t"
-                ".LcopyQueuePool_18: .4byte 0x0000FFFF\n\t"
-                ".LcopyQueuePool_19: .4byte 0x040000D4\n\t"
-                ".LcopyQueue_79:\n\t"
-                "lsrs r0, r4, #3\n\t"
-                "ldrh r1, [r6, #0x1e]\n\t"
-                "adds r0, r0, r1\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r0, r0, #0x10\n\t"
-                "str r0, [sp, #0x10]\n\t"
-                "ldrh r0, [r6, #0x32]\n\t"
-                "lsrs r0, r0, #3\n\t"
-                "ldrh r2, [r6, #0x20]\n\t"
-                "adds r0, r0, r2\n\t"
-                "lsls r0, r0, #0x10\n\t"
-                "lsrs r0, r0, #0x10\n\t"
-                "str r0, [sp, #0x14]\n\t"
-                "movs r3, #0\n\t"
-                "mov sl, r3\n\t"
-                "ldrh r4, [r6, #0x26]\n\t"
-                "cmp sl, r4\n\t"
-                "bge .LcopyQueue_87\n\t"
-                ".LcopyQueue_80:\n\t"
-                "ldr r4, [sp, #0x10]\n\t"
-                "add r4, sl\n\t"
-                "ldrh r1, [r6, #0x14]\n\t"
-                "adds r0, r4, #0\n\t"
-                "bl Div\n\t"
-                "str r0, [sp, #0x24]\n\t"
-                "ldrh r1, [r6, #0x14]\n\t"
-                "adds r7, r0, #0\n\t"
-                "adds r0, r7, #0\n\t"
-                "muls r0, r1, r0\n\t"
-                "subs r4, r4, r0\n\t"
-                "str r4, [sp, #0x28]\n\t"
-                "ldrh r0, [r6, #0x28]\n\t"
-                "mov r8, r0\n\t"
-                "ldrh r0, [r6, #0x26]\n\t"
-                "mov r2, sl\n\t"
-                "subs r0, r0, r2\n\t"
-                "subs r1, r1, r4\n\t"
-                "cmp r1, r0\n\t"
-                "ble .LcopyQueue_81\n\t"
-                "adds r1, r0, #0\n\t"
-                ".LcopyQueue_81:\n\t"
-                "ldr r4, [sp, #8]\n\t"
-                "adds r3, r1, #0\n\t"
-                "muls r3, r4, r3\n\t"
-                "str r3, [sp, #0x2c]\n\t"
-                "movs r7, #0\n\t"
-                "mov r9, r7\n\t"
-                "add r1, sl\n\t"
-                "str r1, [sp, #0x34]\n\t"
-                "cmp r9, r8\n\t"
-                "bge .LcopyQueue_86\n\t"
-                ".LcopyQueue_82:\n\t"
-                "ldr r4, [sp, #0x14]\n\t"
-                "add r4, r9\n\t"
-                "ldrh r1, [r6, #0x16]\n\t"
-                "adds r0, r4, #0\n\t"
-                "bl Div\n\t"
-                "ldrh r3, [r6, #0x16]\n\t"
-                "adds r1, r0, #0\n\t"
-                "muls r1, r3, r1\n\t"
-                "subs r4, r4, r1\n\t"
-                "subs r5, r3, r4\n\t"
-                "ldrh r1, [r6, #0x3c]\n\t"
-                "lsls r1, r1, #1\n\t"
-                "muls r1, r0, r1\n\t"
-                "ldr r0, [sp, #0x24]\n\t"
-                "lsls r2, r0, #1\n\t"
-                "ldr r0, [r6, #0x38]\n\t"
-                "adds r0, r0, r1\n\t"
-                "adds r0, r0, r2\n\t"
-                "ldrh r0, [r0]\n\t"
-                "ldrh r2, [r6, #0x14]\n\t"
-                "muls r0, r2, r0\n\t"
-                "adds r1, r0, #0\n\t"
-                "muls r1, r3, r1\n\t"
-                "adds r0, r4, #0\n\t"
-                "muls r0, r2, r0\n\t"
-                "ldr r2, [sp, #0x28]\n\t"
-                "adds r0, r0, r2\n\t"
-                "adds r1, r1, r0\n\t"
-                "ldr r3, [sp, #8]\n\t"
-                "muls r1, r3, r1\n\t"
-                "ldr r0, [r6, #0x10]\n\t"
-                "adds r0, r0, r1\n\t"
-                "str r0, [sp, #0x40]\n\t"
-                "ldrh r1, [r6, #0x24]\n\t"
-                "ldr r0, [r6, #0xc]\n\t"
-                "adds r0, r0, r1\n\t"
-                "ldr r4, [sp, #0xc]\n\t"
-                "mov r1, r9\n\t"
-                "muls r1, r4, r1\n\t"
-                "adds r0, r0, r1\n\t"
-                "ldrh r7, [r6, #0x22]\n\t"
-                "adds r0, r0, r7\n\t"
-                "mov r1, sl\n\t"
-                "muls r1, r3, r1\n\t"
-                "adds r3, r0, r1\n\t"
-                "add r9, r5\n\t"
-                "cmp r5, r8\n\t"
-                "ble .LcopyQueue_83\n\t"
-                "mov r5, r8\n\t"
-                ".LcopyQueue_83:\n\t"
-                "mov r0, r8\n\t"
-                "subs r0, r0, r5\n\t"
-                "mov r8, r0\n\t"
-                "adds r0, r5, #0\n\t"
-                "subs r5, #1\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LcopyQueue_85\n\t"
-            "\n\t.syntax divided"
-            : : "r"(b_r0), "r"(bg), "l"(keptSrcRowTiles) : "r1", "r2", "r3", "r4", "r5", "r7", "r8", "r9", "r10", "r12", "lr", "memory"
-        );
-            }
-        {
-            register u32 dma_r2 asm("r2") = (u32)&REG_DMA3SAD;
-            asm volatile(
-                ".syntax unified\n\t"
-                "ldr r1, [sp, #0x2c]\n\t"
-                "lsrs r0, r1, #0x1f\n\t"
-                "adds r0, r1, r0\n\t"
-                "asrs r1, r0, #1\n\t"
-                "movs r0, #0x80\n\t"
-                "lsls r0, r0, #0x18\n\t"
-                "orrs r1, r0\n\t"
-                "ldr r7, [sp]\n\t"
-                "ldr r0, [sp, #8]\n\t"
-                "adds r4, r7, #0\n\t"
-                "muls r4, r0, r4\n\t"
-                "mov ip, r4\n\t"
-                ".LcopyQueue_84:\n\t"
-                "ldr r4, [sp, #0x40]\n\t"
-                "str r4, [r2]\n\t"
-                "str r3, [r2, #4]\n\t"
-                "str r1, [r2, #8]\n\t"
-                "ldr r0, [r2, #8]\n\t"
-                "ldr r7, [sp, #0xc]\n\t"
-                "adds r3, r3, r7\n\t"
-                "add r4, ip\n\t"
-                "str r4, [sp, #0x40]\n\t"
-                "adds r0, r5, #0\n\t"
-                "subs r5, #1\n\t"
-                "cmp r0, #0\n\t"
-                "bne .LcopyQueue_84\n\t"
-                ".LcopyQueue_85:\n\t"
-                "ldrh r0, [r6, #0x28]\n\t"
-                "cmp r9, r0\n\t"
-                "blt .LcopyQueue_82\n\t"
-                ".LcopyQueue_86:\n\t"
-                "ldr r1, [sp, #0x34]\n\t"
-                "mov sl, r1\n\t"
-                "ldrh r2, [r6, #0x26]\n\t"
-                "cmp sl, r2\n\t"
-                "blt .LcopyQueue_80\n\t"
-                ".LcopyQueue_87:\n\t"
-                "\n\t.syntax divided"
-                : : "r"(dma_r2), "r"(bg) : "r0", "r1", "r3", "r4", "r5", "r7", "r8", "r9", "r10", "r12", "lr", "memory"
-            );
-        }
-        {
-            register u32 vc asm("r0") = (u32)&REG_VCOUNT;
-            asm("" : "+r"(vc));
-            (void)*(vu16 *)vc;
-        }
-        bg->lastScrollX = bg->scrollX;
-        bg->lastScrollY = bg->scrollY;
-        cursor_r3 = &gBgUploadQueueRead;
-        index_r4 = &gBgUploadQueueWrite;
-    loop_check:
-        {
-            register u32 c0 asm("r0") = *cursor_r3;
-            register u32 iv asm("r7");
-            asm("ldrb %0, [%1]" : "=l"(iv) : "l"(index_r4));
-            asm("" : "+r"(c0));
-            if (c0 != iv)
-                goto loop_top;
-        }
-        }
-    }
-ret_true:
-    return TRUE;
-}
-#else
-bool32 BgLayer_ProcessCopyQueue(void)
-{
-    u16 srcRowTiles;
-    s32 wrapScreenOffset = 0;
+    u16 sp00;
     s32 bytesPerTileIndex;
-    u16 vramRowBytes; // line-size ?
-    u16 srcTileX;
-    u16 srcTileY;
+    u16 sp0C; // line-size ?
+    u16 sp10;
+    u16 sp14;
     u32 affine; // -> r3
     u32 bgId; // -> r5 = (bg->flags & BGLAYER_FLAGS_SLOT_MASK)
-    s32 rowSpanBytes;
+    u32 layoutBgId;
+    s32 sb;
     u32 dmaSize;
     s32 i;
     s32 j;
     u16 k;
 
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2)
-    // TODO: RENDERER #defines in SA3
-#if (RENDERER == RENDERER_OPENGL)
-    // TEMP
-    Platform_ProcessBackgroundsCopyQueue();
-    return TRUE;
-#endif
-#endif
+    for (i = 0; i < 4; i++) {
+        if (sPendingBgPicFrame[i].pending) {
+            if (gBgPictureLayers[i].pic == sPendingBgPicFrame[i].pic) {
+                gBgPictureLayers[i].frameIdx = sPendingBgPicFrame[i].frameIdx;
+            }
+            ClearPendingBgPicFrame((u32)i);
+        }
+    }
 
     while (gBgUploadQueueRead != gBgUploadQueueWrite) {
         BgLayerState *bg;
-
-#if !PORTABLE
-        // TODO: This #if should not be required.
-        if (!(REG_DISPSTAT & DISPSTAT_VBLANK))
-            return FALSE;
-#endif
 
         // _08002B64
         REG_VCOUNT;
@@ -1623,157 +254,109 @@ bool32 BgLayer_ProcessCopyQueue(void)
                 continue;
         }
         // NOTE: register r4 = sp00
-        srcRowTiles = bg->srcMapTilesX;
+        sp00 = bg->srcMapTilesX;
 
         bgId = (bg->flags & BGLAYER_FLAGS_SLOT_MASK);
-        if (bgId >= 2 && (gDisplayControl & (DISPCNT_MODE_1 | DISPCNT_MODE_2)) > DISPCNT_MODE_0) {
-            affine = (gBgControlRegs[bgId] >> 14);
-            vramRowBytes = (0x10 << affine);
+        layoutBgId = ResolveBgLayerForLayoutVram(bg->vramMap, bgId);
+        if (Platform_IsExtendedStageMap(bg->vramMap)) {
+            sp0C = EXTENDED_BG_MAP_TILES_W;
+            bytesPerTileIndex = 2;
+        } else if (layoutBgId >= 2 && (gDisplayControl & (DISPCNT_MODE_1 | DISPCNT_MODE_2)) > DISPCNT_MODE_0) {
+            affine = (gBgControlRegs[layoutBgId] >> 14);
+            sp0C = (0x10 << affine);
             bytesPerTileIndex = 1;
         } else {
             // _08002BD8
-#if WIDESCREEN_HACK
-            if (bg->flags & BGLAYER_FLAG_STAGE_METATILES) {
-                if (gBgControlRegs[bgId] & BGCNT_TXT512x256) {
-                    vramRowBytes = 64;
-                } else {
-                    vramRowBytes = 32;
-                }
-            } else {
-                vramRowBytes = 32;
-            }
-#else
-            vramRowBytes = 32;
-#endif
-            affine = (gBgControlRegs[bgId] >> 14);
-            if ((affine == 1) || (affine == 3)) {
-                // HACK: fixes the course select map
-#if NON_MATCHING
-                vramRowBytes = 64;
-#endif
-                wrapScreenOffset = 0x800;
-            }
+            affine = (gBgControlRegs[layoutBgId] >> 14);
+            sp0C = ((affine == 1) || (affine == 3)) ? 64 : 32;
             bytesPerTileIndex = 2;
         }
 
         // _08002BF8
-        vramRowBytes = (u16)(vramRowBytes * bytesPerTileIndex);
+        sp0C = (u16)(sp0C * bytesPerTileIndex);
 
         if (!(bg->flags & BACKGROUND_FLAG_REDRAW_ON_SCROLL)) {
             if (!(bg->flags & BGLAYER_FLAG_STAGE_METATILES)) {
                 // _08002C20
-                u8 *vramRowBase = PTR_BYTE_OFFSET(bg->vramMap, bg->destTileY * vramRowBytes);
-                u16 *vramRow = PTR_BYTE_OFFSET(vramRowBase, bg->destTileX * bytesPerTileIndex);
-                u16 rowsLeft = bg->viewTilesY;
+                u8 *r1 = PTR_BYTE_OFFSET(bg->vramMap, bg->destTileY * sp0C);
+                u16 *r7 = PTR_BYTE_OFFSET(r1, bg->destTileX * bytesPerTileIndex);
+                u16 r5 = bg->viewTilesY;
                 u16 k;
 
-                // r2 <- bg->flags
-                // r3 <- affine
-                // r4 <- sp00
-                // r5 <- bg->targetTilesY
-                // sb = 0x20
                 if (bg->flags & BACKGROUND_FLAG_FLIP_X) {
                     // _08002C46
                     if (bg->flags & BACKGROUND_FLAG_FLIP_Y) {
-                        u32 srcRowOffset = (((bg->srcTileY + rowsLeft) - 1) * srcRowTiles) * bytesPerTileIndex;
-                        void *r2Ptr = PTR_BYTE_OFFSET(bg->mapSrc, srcRowOffset);
-                        u16 *srcRow = PTR_BYTE_OFFSET(r2Ptr, ((bg->srcTileX + bg->viewTilesX) - 1) * bytesPerTileIndex);
+                        u32 r0Index = (((bg->srcTileY + r5) - 1) * sp00) * bytesPerTileIndex;
+                        void *r2Ptr = PTR_BYTE_OFFSET(bg->mapSrc, r0Index);
+                        u16 *r4Ptr = PTR_BYTE_OFFSET(r2Ptr, ((bg->srcTileX + bg->viewTilesX) - 1) * bytesPerTileIndex);
 
                         // _08002C7C
-                        while (rowsLeft-- != 0) {
-
-                            // _08002C9A
+                        while (r5-- != 0) {
+                            bool32 rowInMap = (bg->srcTileY + r5) < bg->srcMapTilesY;
                             for (k = 0; k < bg->viewTilesX; k++) {
-                                vramRow[k] = (*(srcRow - k) ^ TILEREF_HVFLIP_BITS);
+                                if (rowInMap && BG_SRC_COL_IN_MAP(bg, bg->viewTilesX - 1 - k)) {
+                                    r7[k] = (*(r4Ptr - k) ^ TILEREF_HVFLIP_BITS);
+                                }
                             }
-
-                            vramRow = PTR_BYTE_OFFSET(vramRow, vramRowBytes);
-                            srcRow = (void *)(((u8 *)srcRow) - (srcRowTiles * bytesPerTileIndex));
+                            r7 = PTR_BYTE_OFFSET(r7, sp0C);
+                            r4Ptr = (void *)(((u8 *)r4Ptr) - (sp00 * bytesPerTileIndex));
                         }
                     } else {
                         // _08002CD4
-                        u32 srcRowTileIndex = (bg->srcTileY * srcRowTiles);
-                        void *r2Ptr = PTR_BYTE_OFFSET(bg->mapSrc, srcRowTileIndex * bytesPerTileIndex);
+                        u32 someIndex = (bg->srcTileY * sp00);
+                        void *r2Ptr = PTR_BYTE_OFFSET(bg->mapSrc, someIndex * bytesPerTileIndex);
                         u32 index2 = ((bg->srcTileX + bg->viewTilesX) - 1);
-                        u16 *srcRow = PTR_BYTE_OFFSET(r2Ptr, index2 * bytesPerTileIndex);
+                        u16 *r4Ptr = PTR_BYTE_OFFSET(r2Ptr, index2 * bytesPerTileIndex);
 
                         // _08002D08
-                        while (rowsLeft-- != 0) {
+                        while (r5-- != 0) {
+                            bool32 rowInMap = (bg->srcTileY + (bg->viewTilesY - 1 - r5)) < bg->srcMapTilesY;
                             for (k = 0; k < bg->viewTilesX; k++) {
-                                vramRow[k] = (*(srcRow - k) ^ TILEREF_HFLIP_BIT);
+                                if (rowInMap && BG_SRC_COL_IN_MAP(bg, bg->viewTilesX - 1 - k)) {
+                                    r7[k] = (*(r4Ptr - k) ^ TILEREF_HFLIP_BIT);
+                                }
                             }
-
-                            vramRow = PTR_BYTE_OFFSET(vramRow, vramRowBytes);
-                            srcRow = PTR_BYTE_OFFSET(srcRow, (srcRowTiles * bytesPerTileIndex));
+                            r7 = PTR_BYTE_OFFSET(r7, sp0C);
+                            r4Ptr = PTR_BYTE_OFFSET(r4Ptr, (sp00 * bytesPerTileIndex));
                         }
                     }
                 } else {
-                    u16 *srcRow;
-                    // r2 <- bg->flags
-                    // r3 <- affine
-                    // r4 <- sp00
-                    // r5 <- r5 = bg->targetTilesY
-                    // sb = 0x20
+                    u16 *r4Ptr;
                     // _08002D50
                     if (bg->flags & BACKGROUND_FLAG_FLIP_Y) {
-                        u32 srcRowOffset = (((bg->srcTileY + rowsLeft) - 1) * srcRowTiles);
-                        void *r1Ptr = PTR_BYTE_OFFSET(bg->mapSrc, srcRowOffset * bytesPerTileIndex);
-                        srcRow = PTR_BYTE_OFFSET(r1Ptr, bg->srcTileX * bytesPerTileIndex);
+                        u32 r0Index = (((bg->srcTileY + r5) - 1) * sp00);
+                        void *r1Ptr = PTR_BYTE_OFFSET(bg->mapSrc, r0Index * bytesPerTileIndex);
+                        r4Ptr = PTR_BYTE_OFFSET(r1Ptr, bg->srcTileX * bytesPerTileIndex);
 
-                        while (rowsLeft-- != 0) {
+                        while (r5-- != 0) {
                             u16 i;
-                            rowSpanBytes = srcRowTiles * bytesPerTileIndex;
-
+                            bool32 rowInMap = (bg->srcTileY + r5) < bg->srcMapTilesY;
+                            sb = sp00 * bytesPerTileIndex;
                             for (i = 0; i < bg->viewTilesX; i++) {
-                                vramRow[i] = srcRow[i] ^ 0x800;
+                                if (rowInMap && BG_SRC_COL_IN_MAP(bg, i)) {
+                                    r7[i] = r4Ptr[i] ^ 0x800;
+                                }
                             }
-
-                            vramRow = PTR_BYTE_OFFSET(vramRow, vramRowBytes);
-
-                            srcRow = (u16 *)(((u8 *)srcRow) - rowSpanBytes);
+                            r7 = PTR_BYTE_OFFSET(r7, sp0C);
+                            r4Ptr = (u16 *)(((u8 *)r4Ptr) - sb);
                         }
                     } else {
-// _08002DD4
-// HACK: with this block enabled, the map is unreadable off the screen
-#ifndef NON_MATCHING
-                        if ((affine & 1) && (bytesPerTileIndex == 2) && ((32 - bg->unk22) > 0)
-                            && ((bg->targetTilesX + bg->unk22 - 32) > 0)) {
-                            s32 vR2;
-                            // __08002DF8
-                            srcRow = (u16 *)(&bg->layout[bg->unk20 * srcRowTiles] + bg->unk1E);
-                            rowSpanBytes = (32 - bg->unk22) * 2;
-                            vR2 = (bg->targetTilesX + bg->unk22 - 32) * 2;
-
-                            while (rowsLeft-- != 0) {
-                                // _08002E1C
-                                // r7 <- bytesPerTileIndex
-                                DmaCopy16(3, srcRow, vramRow, rowSpanBytes);
-                                DmaCopy16(3, PTR_BYTE_OFFSET(srcRow, rowSpanBytes), PTR_BYTE_OFFSET(vramRow, wrapScreenOffset), vR2);
-
-                                vramRow = PTR_BYTE_OFFSET(vramRow, vramRowBytes);
-                                srcRow = PTR_BYTE_OFFSET(srcRow, (srcRowTiles * bytesPerTileIndex));
-                            }
-
-                        } else
-#endif
-                        {
-                            // __08002E74
-                            u32 srcRowOffset = bg->srcTileY * srcRowTiles * bytesPerTileIndex;
-                            void *r1Ptr = PTR_BYTE_OFFSET(bg->mapSrc, srcRowOffset);
-                            void *srcRow = PTR_BYTE_OFFSET(r1Ptr, bg->srcTileX * bytesPerTileIndex);
-
-                            // r0 = r0Index
-                            // r1 = r1Ptr
-                            // r2 = sp00
-                            // r4 = r4Ptr
-                            // r6 = bg
-                            // r7 =
-                            while (rowsLeft-- != 0) {
-                                // _08002EA4
-                                DmaCopy16(3, srcRow, vramRow, (s32)(bg->viewTilesX * bytesPerTileIndex));
-                                vramRow = PTR_BYTE_OFFSET(vramRow, vramRowBytes);
-                                srcRow = PTR_BYTE_OFFSET(srcRow, srcRowTiles * bytesPerTileIndex);
-                            }
+                        u32 r0Index = bg->srcTileY * sp00 * bytesPerTileIndex;
+                        void *r1Ptr = PTR_BYTE_OFFSET(bg->mapSrc, r0Index);
+                        void *r4Ptr = PTR_BYTE_OFFSET(r1Ptr, bg->srcTileX * bytesPerTileIndex);
+                        s32 copyTilesX = bg->viewTilesX;
+                        s32 copyTilesY = r5;
+                        if (bg->srcTileX + copyTilesX > bg->srcMapTilesX) {
+                            copyTilesX = bg->srcMapTilesX - bg->srcTileX;
+                        }
+                        if (bg->srcTileY + copyTilesY > bg->srcMapTilesY) {
+                            copyTilesY = bg->srcMapTilesY - bg->srcTileY;
+                        }
+                        r5 = (copyTilesX > 0 && copyTilesY > 0) ? (u16)copyTilesY : 0;
+                        while (r5-- != 0) {
+                            DmaCopy16(3, r4Ptr, r7, (s32)(copyTilesX * bytesPerTileIndex));
+                            r7 = PTR_BYTE_OFFSET(r7, sp0C);
+                            r4Ptr = PTR_BYTE_OFFSET(r4Ptr, sp00 * bytesPerTileIndex);
                         }
                     }
                 }
@@ -1783,87 +366,81 @@ bool32 BgLayer_ProcessCopyQueue(void)
                 // r3 = affine
                 // r6 = bg
                 // _08002ED4
-                s32 metatileX;
-                s32 tileXInMetatile;
-                u32 spanBytes;
-                s32 spanTilesX;
-                srcTileX = bg->srcTileX;
-                srcTileY = bg->srcTileY;
+                s32 sp18;
+                s32 sp1C;
+                u32 sp20;
+                s32 r1;
+                sp10 = bg->srcTileX;
+                sp14 = bg->srcTileY;
 
                 // _08002EE8
-                for (i = 0; i < bg->viewTilesX; i += spanTilesX) {
-                    s32 metatileXCopy;
-                    s32 stripRowsLeft;
-                    s32 absTileX = srcTileX + i;
-                    s32 colsLeft;
+                for (i = 0; i < bg->viewTilesX; i += r1) {
+                    s32 r5Res;
+                    s32 r8;
+                    s32 sp10_i = sp10 + i;
+                    s32 temp;
 
-                    metatileX = Div(absTileX, bg->srcMapTilesX);
-                    spanTilesX = bg->srcMapTilesX;
-                    metatileXCopy = metatileX;
+                    sp18 = Div(sp10_i, bg->srcMapTilesX);
+                    r1 = bg->srcMapTilesX;
+                    r5Res = sp18;
 
-                    tileXInMetatile = absTileX - metatileXCopy * bg->srcMapTilesX;
+                    sp1C = sp10_i - r5Res * bg->srcMapTilesX;
 
-                    stripRowsLeft = bg->viewTilesY;
-                    colsLeft = (bg->viewTilesX - i);
-                    spanTilesX -= tileXInMetatile;
-                    if (spanTilesX > colsLeft)
-                        spanTilesX = (bg->viewTilesX - i);
+                    r8 = bg->viewTilesY;
+                    temp = (bg->viewTilesX - i);
+                    r1 -= sp1C;
+                    if (r1 > temp)
+                        r1 = (bg->viewTilesX - i);
 
-                    spanBytes = spanTilesX * bytesPerTileIndex;
+                    sp20 = r1 * bytesPerTileIndex;
 
                     // _08002F28
                     // sb = j
                     for (j = 0; j < bg->viewTilesY;) {
                         void *dmaSrc, *dmaDest;
-                        s32 rowsLeft;
-#ifndef NON_MATCHING
-                        register const u16 *r1Ptr asm("r1");
-                        register void *r2Ptr asm("r2");
-                        register void *r0Ptr asm("r0");
-#else
+                        s32 r5;
                         const u16 *r1Ptr;
                         void *r2Ptr;
                         void *r0Ptr;
-#endif
-                        s32 metatileColOffset;
+                        s32 temp2;
                         u32 v;
-                        s32 tileYInMetatile = srcTileY + j;
-                        s32 result = Div(tileYInMetatile, bg->srcMapTilesY);
-                        tileYInMetatile -= result * bg->srcMapTilesY;
-                        rowsLeft = bg->srcMapTilesY - tileYInMetatile;
+                        s32 r4 = sp14 + j;
+                        s32 result = Div(r4, bg->srcMapTilesY);
+                        r4 -= result * bg->srcMapTilesY;
+                        r5 = bg->srcMapTilesY - r4;
 
                         result *= bg->gridWidth;
                         r2Ptr = (void *)bg->metatileGrid;
-                        metatileColOffset = metatileX << 1;
+                        temp2 = sp18 << 1;
                         r0Ptr = PTR_BYTE_OFFSET(r2Ptr, result * 2);
-                        r1Ptr = PTR_BYTE_OFFSET(r0Ptr, metatileColOffset);
+                        r1Ptr = PTR_BYTE_OFFSET(r0Ptr, temp2);
 
                         // r1 = v
                         v = *((u16 *)r1Ptr) * bg->srcMapTilesX * bg->srcMapTilesY;
-                        v += tileYInMetatile * bg->srcMapTilesX + tileXInMetatile;
+                        v += r4 * bg->srcMapTilesX + sp1C;
                         v *= bytesPerTileIndex;
 
                         dmaSrc = ((u8 *)bg->mapSrc) + v;
 
                         {
-                            void *vramCursor;
-                            vramCursor = PTR_BYTE_OFFSET(bg->vramMap, bg->destTileY);
-                            vramCursor = PTR_BYTE_OFFSET(vramCursor, vramRowBytes * j);
-                            vramCursor = PTR_BYTE_OFFSET(vramCursor, bg->destTileX);
-                            dmaDest = PTR_BYTE_OFFSET(vramCursor, i * bytesPerTileIndex);
+                            void *r0;
+                            r0 = PTR_BYTE_OFFSET(bg->vramMap, bg->destTileY);
+                            r0 = PTR_BYTE_OFFSET(r0, sp0C * j);
+                            r0 = PTR_BYTE_OFFSET(r0, bg->destTileX);
+                            dmaDest = PTR_BYTE_OFFSET(r0, i * bytesPerTileIndex);
                         }
 
-                        j += rowsLeft;
+                        j += r5;
 
-                        if (rowsLeft > stripRowsLeft)
-                            rowsLeft = stripRowsLeft;
+                        if (r5 > r8)
+                            r5 = r8;
 
-                        stripRowsLeft -= rowsLeft;
+                        r8 -= r5;
 
-                        while (rowsLeft-- != 0) {
-                            DmaCopy16(3, dmaSrc, dmaDest, (s32)spanBytes);
-                            dmaDest += vramRowBytes;
-                            dmaSrc += srcRowTiles * bytesPerTileIndex;
+                        while (r5-- != 0) {
+                            DmaCopy16(3, dmaSrc, dmaDest, (s32)sp20);
+                            dmaDest += sp0C;
+                            dmaSrc += sp00 * bytesPerTileIndex;
                         }
                     }
                 }
@@ -1871,197 +448,206 @@ bool32 BgLayer_ProcessCopyQueue(void)
             }
         } else {
             // r2 <- bg->flags
-            // r3 <- bg->unk30
+            // r3 <- bg->scrollX
             // r4 <- sp00 == bg->xTiles
             // r5 <- bgId
             // _08002FE8
             if (!(bg->flags & BGLAYER_FLAG_STAGE_METATILES)) {
                 // u32 vR2 = bg->xTiles;
-                while (bg->scrollX >= srcRowTiles * 8)
-                    bg->scrollX -= srcRowTiles * 8;
+                if (sp00 > 0) {
+                    while (bg->scrollX >= sp00 * 8)
+                        bg->scrollX -= sp00 * 8;
+                }
 
-                while (bg->scrollY >= bg->srcMapTilesY * 8) {
-                    bg->scrollY -= bg->srcMapTilesY * 8;
+                if (bg->srcMapTilesY > 0) {
+                    while (bg->scrollY >= bg->srcMapTilesY * 8) {
+                        bg->scrollY -= bg->srcMapTilesY * 8;
+                    }
                 }
             }
             //_08003034
-            gBgScrollShadow[bgId][0] = bg->scrollX & 0x7;
-            gBgScrollShadow[bgId][1] = bg->scrollY & 0x7;
+            if (bg->flags & BGLAYER_FLAG_STAGE_METATILES) {
+                gBgScrollShadow[bgId][0] = (s16)((bg->scrollX & 0x7) + sSubZeroScrollOffset[bgId][0]);
+                gBgScrollShadow[bgId][1] = (s16)((bg->scrollY & 0x7) + sSubZeroScrollOffset[bgId][1]);
+            } else {
+                gBgScrollShadow[bgId][0] = bg->scrollX & 0x7;
+                gBgScrollShadow[bgId][1] = bg->scrollY & 0x7;
+            }
 
             // If a new line of tiles has to be loaded on either axis...
             if ((bg->lastScrollX >> 3 != bg->scrollX >> 3) || (bg->lastScrollY >> 3 != bg->scrollY >> 3)) {
                 if (!(bg->flags & BGLAYER_FLAG_STAGE_METATILES)) {
                     // _08003072
                     // TODO: EggescRigHeader'S wrong with the types here (r2 should be s16?)
-                    u16 *dstRow;
-                    s16 wrapTilesX;
-                    u16 rowsLeft;
-                    u16 *dstEntry;
+                    u16 *r7Ptr;
+                    s16 r2;
+                    u16 r5;
+                    u16 *sp3C;
                     u32 dstRowOffset;
-                    srcTileX = (u16)((bg->scrollX >> 3) + bg->srcTileX);
-                    srcTileY = (u16)((bg->scrollY >> 3) + bg->srcTileY);
+                    sp10 = (u16)((bg->scrollX >> 3) + bg->srcTileX);
+                    sp14 = (u16)((bg->scrollY >> 3) + bg->srcTileY);
 
-                    dstRowOffset = (bg->destTileY * vramRowBytes);
-                    dstRow = PTR_BYTE_OFFSET(bg->vramMap, dstRowOffset);
-                    dstRow = PTR_BYTE_OFFSET(dstRow, bg->destTileX * bytesPerTileIndex);
+                    dstRowOffset = (bg->destTileY * sp0C);
+                    r7Ptr = PTR_BYTE_OFFSET(bg->vramMap, dstRowOffset);
+                    r7Ptr = PTR_BYTE_OFFSET(r7Ptr, bg->destTileX * bytesPerTileIndex);
 
-                    if (((bg->viewTilesX + srcTileX) + 1) > bg->srcMapTilesX) {
-                        wrapTilesX = (bg->viewTilesX + srcTileX) - (bg->srcMapTilesX - 1);
+                    if (((bg->viewTilesX + sp10) + 1) > bg->srcMapTilesX) {
+                        r2 = (bg->viewTilesX + sp10) - (bg->srcMapTilesX - 1);
                     } else {
-                        wrapTilesX = 0;
+                        r2 = 0;
                     }
 
-                    rowsLeft = bg->viewTilesY + 1;
+                    r5 = bg->viewTilesY + 1;
                     if (bg->flags & BACKGROUND_FLAG_FLIP_X) {
                         // _080030D4
                         if (bg->flags & BACKGROUND_FLAG_FLIP_Y) {
                             // _080030DC
-                            u32 index = ((bg->srcTileY + rowsLeft) - 1) * bg->srcMapTilesX;
+                            u32 index = ((bg->srcTileY + r5) - 1) * bg->srcMapTilesX;
                             u16 *r1Ptr = PTR_BYTE_OFFSET(bg->mapSrc, index * bytesPerTileIndex);
                             u32 index2 = ((bg->srcTileX + bg->viewTilesX) - 1);
-                            u16 *srcRow = PTR_BYTE_OFFSET(r1Ptr, index2 * bytesPerTileIndex);
+                            u16 *r4Ptr = PTR_BYTE_OFFSET(r1Ptr, index2 * bytesPerTileIndex);
 
-                            while (rowsLeft-- != 0) {
+                            while (r5-- != 0) {
                                 // _08003108
                                 for (k = 0; k < bg->viewTilesX; k++) {
                                     u32 mask = TILEREF_HVFLIP_BITS;
                                     // _08003126
-                                    dstEntry = &dstRow[k];
-                                    *dstEntry = (srcRow[0 - k] ^ mask);
+                                    sp3C = &r7Ptr[k];
+                                    *sp3C = (r4Ptr[0 - k] ^ mask);
                                 }
-                                dstRow = PTR_BYTE_OFFSET(dstRow, vramRowBytes);
-                                srcRow = (u16 *)(((u8 *)srcRow) - srcRowTiles * bytesPerTileIndex);
+                                r7Ptr = PTR_BYTE_OFFSET(r7Ptr, sp0C);
+                                r4Ptr = (u16 *)(((u8 *)r4Ptr) - sp00 * bytesPerTileIndex);
                             }
                         } else {
                             // _08003158
                             u32 index;
                             u16 *r1Ptr;
                             u32 index2;
-                            u16 *srcRow;
+                            u16 *r4Ptr;
                             index = bg->srcTileY * bg->srcMapTilesX;
                             index *= bytesPerTileIndex;
                             r1Ptr = (u16 *)&((u8 *)bg->mapSrc)[index];
                             index2 = bg->srcTileX + bg->viewTilesX - 1;
-                            srcRow = PTR_BYTE_OFFSET(r1Ptr, index2 * bytesPerTileIndex);
+                            r4Ptr = PTR_BYTE_OFFSET(r1Ptr, index2 * bytesPerTileIndex);
 
-                            while (rowsLeft-- != 0) {
+                            while (r5-- != 0) {
                                 // _08003180
                                 for (k = 0; k < bg->viewTilesX; k++) {
                                     // _0800319E
-                                    dstEntry = &dstRow[k];
-                                    *dstEntry = (srcRow[0 - k] ^ TILEREF_HFLIP_BIT);
+                                    sp3C = &r7Ptr[k];
+                                    *sp3C = (r4Ptr[0 - k] ^ TILEREF_HFLIP_BIT);
                                 }
-                                dstRow = PTR_BYTE_OFFSET(dstRow, vramRowBytes);
-                                srcRow = PTR_BYTE_OFFSET(srcRow, srcRowTiles * bytesPerTileIndex);
+                                r7Ptr = PTR_BYTE_OFFSET(r7Ptr, sp0C);
+                                r4Ptr = PTR_BYTE_OFFSET(r4Ptr, sp00 * bytesPerTileIndex);
                             }
                         }
                     } else {
                         // _080031D0
                         if (bg->flags & BACKGROUND_FLAG_FLIP_Y) {
                             // _080031D8
-                            u32 index = ((srcTileY + rowsLeft) - 1) * bg->srcMapTilesX;
+                            u32 index = ((sp14 + r5) - 1) * bg->srcMapTilesX;
                             u16 *r0Ptr = (u16 *)&((u8 *)bg->mapSrc)[index * bytesPerTileIndex];
-                            u32 index2 = srcTileX;
-                            u16 *srcRow = PTR_BYTE_OFFSET(r0Ptr, index2 * bytesPerTileIndex);
+                            u32 index2 = sp10;
+                            u16 *r4Ptr = PTR_BYTE_OFFSET(r0Ptr, index2 * bytesPerTileIndex);
 
-                            while (rowsLeft-- != 0) {
+                            while (r5-- != 0) {
                                 u16 k;
 
                                 for (k = 0; k < bg->viewTilesX; k++) {
-                                    dstEntry = &dstRow[k];
-                                    *dstEntry = srcRow[k] ^ TILEREF_VFLIP_BIT;
+                                    sp3C = &r7Ptr[k];
+                                    *sp3C = r4Ptr[k] ^ TILEREF_VFLIP_BIT;
                                 }
-                                dstRow = PTR_BYTE_OFFSET(dstRow, vramRowBytes);
-                                srcRow = (void *)(((u8 *)srcRow) - srcRowTiles * bytesPerTileIndex);
+                                r7Ptr = PTR_BYTE_OFFSET(r7Ptr, sp0C);
+                                r4Ptr = (void *)(((u8 *)r4Ptr) - sp00 * bytesPerTileIndex);
                             }
                         } else {
                             // _08003254
-                            u32 index = (srcTileY * bg->srcMapTilesX);
+                            u32 index = (sp14 * bg->srcMapTilesX);
                             u16 *r0Ptr = PTR_BYTE_OFFSET(bg->mapSrc, index * bytesPerTileIndex);
-                            u32 index2 = srcTileX;
-                            u16 *srcRow = PTR_BYTE_OFFSET(r0Ptr, index2 * bytesPerTileIndex);
+                            u32 index2 = sp10;
+                            u16 *r4Ptr = PTR_BYTE_OFFSET(r0Ptr, index2 * bytesPerTileIndex);
 
                             // _08003298
-                            while (rowsLeft-- != 0) {
-                                s32 wrapTilesXLessOne = wrapTilesX - 1;
-                                DmaCopy16(3, srcRow, dstRow, (s32)({
-                                              dmaSize = bg->viewTilesX - wrapTilesXLessOne;
+                            while (r5-- != 0) {
+                                s32 var = r2 - 1;
+                                DmaCopy16(3, r4Ptr, r7Ptr, (s32)({
+                                              dmaSize = bg->viewTilesX - var;
                                               dmaSize *= bytesPerTileIndex;
                                               dmaSize;
                                           }));
 
-                                dstRow = PTR_BYTE_OFFSET(dstRow, vramRowBytes);
-                                srcRow = PTR_BYTE_OFFSET(srcRow, srcRowTiles * bytesPerTileIndex);
+                                r7Ptr = PTR_BYTE_OFFSET(r7Ptr, sp0C);
+                                r4Ptr = PTR_BYTE_OFFSET(r4Ptr, sp00 * bytesPerTileIndex);
                             }
                         }
                     }
                     // _080032C4
-                    if (wrapTilesX != 0) {
+                    if (r2 != 0) {
                         // _080032CE
-                        u8 *wrapRowBase = PTR_BYTE_OFFSET(bg->vramMap, bg->destTileY * vramRowBytes); // <- r1
-                        u32 displayTile = bg->destTileX + bg->srcMapTilesX - srcTileX; // <- r0
-                        u16 *dstRow = PTR_BYTE_OFFSET(wrapRowBase, displayTile * bytesPerTileIndex);
-                        u16 rowsLeft = (bg->viewTilesY + 1);
+                        u8 *r1 = PTR_BYTE_OFFSET(bg->vramMap, bg->destTileY * sp0C); // <- r1
+                        u32 displayTile = bg->destTileX + bg->srcMapTilesX - sp10; // <- r0
+                        u16 *r7Ptr = PTR_BYTE_OFFSET(r1, displayTile * bytesPerTileIndex);
+                        u16 r5 = (bg->viewTilesY + 1);
 
                         if (bg->flags & BACKGROUND_FLAG_FLIP_X) {
                             if (bg->flags & BACKGROUND_FLAG_FLIP_Y) {
                                 // _08003306
-                                u32 index = ((srcTileY + rowsLeft) - 1) * bg->srcMapTilesX;
+                                u32 index = ((sp14 + r5) - 1) * bg->srcMapTilesX;
                                 u16 *r1Ptr = PTR_BYTE_OFFSET(bg->mapSrc, index * bytesPerTileIndex);
-                                u16 *srcRow = PTR_BYTE_OFFSET(r1Ptr, (wrapTilesX - 1) * bytesPerTileIndex);
+                                u16 *r4Ptr = PTR_BYTE_OFFSET(r1Ptr, (r2 - 1) * bytesPerTileIndex);
 
-                                while (--rowsLeft != (u16)-1) {
+                                while (--r5 != (u16)-1) {
                                     for (k = 0; k < bg->viewTilesX; k++) {
-                                        dstRow[k] = *(srcRow - k) ^ TILEREF_HVFLIP_BITS;
+                                        r7Ptr[k] = *(r4Ptr - k) ^ TILEREF_HVFLIP_BITS;
                                     }
-                                    dstRow = PTR_BYTE_OFFSET(dstRow, vramRowBytes);
-                                    srcRow = (u16 *)(((u8 *)srcRow) - srcRowTiles * bytesPerTileIndex);
+                                    r7Ptr = PTR_BYTE_OFFSET(r7Ptr, sp0C);
+                                    r4Ptr = (u16 *)(((u8 *)r4Ptr) - sp00 * bytesPerTileIndex);
                                 }
                             } else {
                                 // _08003380
                                 u32 index;
-                                u16 *srcRow;
-                                index = srcTileY * bg->srcMapTilesX;
+                                u16 *r4Ptr;
+                                index = sp14 * bg->srcMapTilesX;
                                 index *= bytesPerTileIndex;
-                                wrapRowBase = &((u8 *)bg->mapSrc)[index];
-                                srcRow = (u16 *)&wrapRowBase[(wrapTilesX - 1) * bytesPerTileIndex];
+                                r1 = &((u8 *)bg->mapSrc)[index];
+                                r4Ptr = (u16 *)&r1[(r2 - 1) * bytesPerTileIndex];
 
-                                while (--rowsLeft != (u16)-1) {
+                                while (--r5 != (u16)-1) {
                                     for (k = 0; k < bg->viewTilesX; k++) {
-                                        dstRow[k] = *(srcRow - k) ^ TILEREF_HFLIP_BIT;
+                                        r7Ptr[k] = *(r4Ptr - k) ^ TILEREF_HFLIP_BIT;
                                     }
-                                    dstRow = PTR_BYTE_OFFSET(dstRow, vramRowBytes);
-                                    srcRow = PTR_BYTE_OFFSET(srcRow, srcRowTiles * bytesPerTileIndex);
+                                    r7Ptr = PTR_BYTE_OFFSET(r7Ptr, sp0C);
+                                    r4Ptr = PTR_BYTE_OFFSET(r4Ptr, sp00 * bytesPerTileIndex);
                                 }
                             }
                         } else {
                             // _080033F4
                             if (bg->flags & BACKGROUND_FLAG_FLIP_Y) {
                                 // _080033FC
-                                u32 index = ((srcTileY + rowsLeft) - 1) * bg->srcMapTilesX;
-                                u16 *srcRow = (u16 *)&((u8 *)bg->mapSrc)[index * bytesPerTileIndex];
+                                u32 index = ((sp14 + r5) - 1) * bg->srcMapTilesX;
+                                u16 *r4Ptr = (u16 *)&((u8 *)bg->mapSrc)[index * bytesPerTileIndex];
 
                                 // u32 sp30 = r2;
-                                while (--rowsLeft != (u16)-1) {
-                                    for (k = 0; k < wrapTilesX; k++) {
-                                        u16 *dstEntry = &dstRow[k];
-                                        *dstEntry = srcRow[k] ^ TILEREF_VFLIP_BIT;
+                                while (--r5 != (u16)-1) {
+                                    for (k = 0; k < r2; k++) {
+                                        u16 *sp3C = &r7Ptr[k];
+                                        *sp3C = r4Ptr[k] ^ TILEREF_VFLIP_BIT;
                                     }
-                                    dstRow = PTR_BYTE_OFFSET(dstRow, vramRowBytes);
-                                    srcRow = (u16 *)(((u8 *)srcRow) - srcRowTiles * bytesPerTileIndex);
+                                    r7Ptr = PTR_BYTE_OFFSET(r7Ptr, sp0C);
+                                    r4Ptr = (u16 *)(((u8 *)r4Ptr) - sp00 * bytesPerTileIndex);
                                 }
                             } else {
                                 // _08003474
-                                u32 index = (srcTileY * bg->srcMapTilesX);
-                                u16 *srcRow = PTR_BYTE_OFFSET(bg->mapSrc, index * bytesPerTileIndex);
+                                u32 index = (sp14 * bg->srcMapTilesX);
+                                u16 *r4Ptr = PTR_BYTE_OFFSET(bg->mapSrc, index * bytesPerTileIndex);
 
-                                while (rowsLeft-- != 0) {
-                                    dmaSize = bytesPerTileIndex * wrapTilesX;
+                                while (r5-- != 0) {
+                                    dmaSize = bytesPerTileIndex * r2;
                                     // _08003492
-                                    DmaCopy16(3, srcRow, dstRow, (s32)dmaSize);
+                                    DmaCopy16(3, r4Ptr, r7Ptr, (s32)dmaSize);
 
-                                    dstRow = PTR_BYTE_OFFSET(dstRow, vramRowBytes);
-                                    srcRow = PTR_BYTE_OFFSET(srcRow, srcRowTiles * bytesPerTileIndex);
+                                    r7Ptr = PTR_BYTE_OFFSET(r7Ptr, sp0C);
+                                    r4Ptr = PTR_BYTE_OFFSET(r4Ptr, sp00 * bytesPerTileIndex);
                                 }
                             }
                         }
@@ -2070,82 +656,111 @@ bool32 BgLayer_ProcessCopyQueue(void)
                     // TilemapAsset is Level Map
 
                     // _080034DC
-                    srcTileX = (bg->scrollX / 8) + bg->srcTileX;
-                    srcTileY = (bg->scrollY / 8) + bg->srcTileY;
+                    sp10 = (bg->scrollX / 8) + bg->srcTileX;
+                    sp14 = (bg->scrollY / 8) + bg->srcTileY;
+                    {
+                        bool32 isExtMap = Platform_IsExtendedStageMap(bg->vramMap);
+                        s32 extIdx = (bg->vramMap == (void *)gExtendedStageMaps[0]) ? 0 : 1;
+                        s32 maxTilesX = (isExtMap && bg->viewTilesX > EXTENDED_BG_MAP_TILES_W) ? EXTENDED_BG_MAP_TILES_W : bg->viewTilesX;
+                        s32 maxTilesY = (isExtMap && bg->viewTilesY > EXTENDED_BG_MAP_TILES_H) ? EXTENDED_BG_MAP_TILES_H : bg->viewTilesY;
 
-                    for (i = 0; i < bg->viewTilesX;) {
+                    for (i = 0; i < maxTilesX;) {
                         // _08003500
-                        s32 scrollAbsTileX = srcTileX + i;
-                        s32 scrollMetatileX = Div(scrollAbsTileX, bg->srcMapTilesX);
-                        s32 spanTilesX = bg->srcMapTilesX;
-                        s32 scrollTileXInMetatile = scrollAbsTileX - (scrollMetatileX * spanTilesX);
-                        s32 scrollSpanBytes;
+                        s32 r4 = sp10 + i;
+                        s32 sp24 = Div(r4, bg->srcMapTilesX);
+                        s32 r1 = bg->srcMapTilesX;
+                        s32 sp28 = r4 - (sp24 * r1);
+                        s32 sp2C;
                         // s32 sp34;
-                        s32 stripRowsLeft = bg->viewTilesY;
-                        s32 remainingX = bg->viewTilesX - i;
-                        spanTilesX = spanTilesX - scrollTileXInMetatile;
+                        s32 r8 = maxTilesY;
+                        s32 remainingX = maxTilesX - i;
+                        r1 = r1 - sp28;
 
-                        if (spanTilesX > remainingX)
-                            spanTilesX = remainingX;
+                        if (r1 > remainingX)
+                            r1 = remainingX;
 
                         // _0800352E
-                        scrollSpanBytes = spanTilesX * bytesPerTileIndex;
+                        sp2C = r1 * bytesPerTileIndex;
 
-                        for (j = 0; j < bg->viewTilesY;) {
+                        for (j = 0; j < maxTilesY;) {
                             // _08003542
-                            s32 divident = srcTileY + j;
+                            s32 divident = sp14 + j;
                             s32 yPos = Div(divident, bg->srcMapTilesY);
-                            s32 scrollTileYInMetatile = divident - (yPos * bg->srcMapTilesY);
-                            s32 rowsLeft = bg->srcMapTilesY - scrollTileYInMetatile;
+                            s32 new_r4 = divident - (yPos * bg->srcMapTilesY);
+                            s32 r5 = bg->srcMapTilesY - new_r4;
                             { // _0800355C
+                                u8 *destPtr = PTR_BYTE_OFFSET(bg->vramMap, bg->destTileY);
+                                u8 *dmaDest;
+                                destPtr += sp0C * j;
+                                destPtr += +bg->destTileX;
+                                dmaDest = PTR_BYTE_OFFSET(destPtr, i * bytesPerTileIndex);
+
+                                if (sp24 < 0 || sp24 >= bg->gridWidth || yPos < 0 || yPos >= bg->gridHeight || bg->metatileGrid == NULL) {
+                                    j += r5;
+                                    if (r5 > r8)
+                                        r5 = r8;
+                                    r8 -= r5;
+                                    while (r5-- != 0) {
+                                        memset(dmaDest, 0, sp2C);
+                                        if (isExtMap) {
+                                            ptrdiff_t off = (u16 *)dmaDest - gExtendedStageMaps[extIdx];
+                                            if (off >= 0
+                                                && (size_t)off + (size_t)r1 <= (size_t)(EXTENDED_BG_MAP_TILES_W * EXTENDED_BG_MAP_TILES_H)) {
+                                                memset(&gExtendedStageMapValid[extIdx][off], 0, (size_t)r1);
+                                            }
+                                        }
+                                        dmaDest += sp0C;
+                                    }
+                                    continue;
+                                }
+                                {
                                 s32 metatileIndex;
-                                s32 layoutTileIndex;
-                                const u16 *r1Ptr = PTR_BYTE_OFFSET(PTR_BYTE_OFFSET((void *)bg->metatileGrid, (yPos * bg->gridWidth) * 2), scrollMetatileX << 1);
+                                s32 otherVal;
+                                const u16 *r1Ptr = PTR_BYTE_OFFSET(PTR_BYTE_OFFSET((void *)bg->metatileGrid, (yPos * bg->gridWidth) * 2), sp24 << 1);
                                 s32 mtIndex = *r1Ptr;
-#if NON_MATCHING
                                 // TEMP: Crash-Fix
                                 // 1024: 2^10, max. metatile num
                                 // the other 6 bits in a metatile index are used for tile flipping and the palette
                                 if (mtIndex >= 1024) {
                                     mtIndex = 0;
                                 }
-#endif
                                 metatileIndex = mtIndex * bg->srcMapTilesX * bg->srcMapTilesY;
 
-                                layoutTileIndex = scrollTileYInMetatile * bg->srcMapTilesX;
-                                layoutTileIndex += scrollTileXInMetatile;
-                                layoutTileIndex += metatileIndex;
+                                otherVal = new_r4 * bg->srcMapTilesX;
+                                otherVal += sp28;
+                                otherVal += metatileIndex;
 
                                 {
                                     // r4 <- dmaSrc
-                                    u8 *dmaSrc;
-                                    u8 *dmaDest;
-                                    u8 *destPtr;
-                                    // u32 destIndex;
-                                    dmaSrc = PTR_BYTE_OFFSET(bg->mapSrc, layoutTileIndex * bytesPerTileIndex);
-                                    destPtr = PTR_BYTE_OFFSET(bg->vramMap, bg->destTileY);
-                                    destPtr += vramRowBytes * j;
-                                    destPtr += +bg->destTileX;
-                                    dmaDest = PTR_BYTE_OFFSET(destPtr, i * bytesPerTileIndex);
+                                    u8 *dmaSrc = PTR_BYTE_OFFSET(bg->mapSrc, otherVal * bytesPerTileIndex);
 
-                                    j += rowsLeft;
+                                    j += r5;
 
-                                    if (rowsLeft > stripRowsLeft)
-                                        rowsLeft = stripRowsLeft;
-                                    stripRowsLeft -= rowsLeft;
+                                    if (r5 > r8)
+                                        r5 = r8;
+                                    r8 -= r5;
 
                                     // _080035A4
-                                    while (rowsLeft-- != 0) {
-                                        dmaSize = scrollSpanBytes;
+                                    while (r5-- != 0) {
+                                        dmaSize = sp2C;
                                         DmaCopy16(3, dmaSrc, dmaDest, (s32)dmaSize);
-                                        dmaDest += vramRowBytes;
-                                        dmaSrc += srcRowTiles * bytesPerTileIndex;
+                                        if (isExtMap) {
+                                            ptrdiff_t off = (u16 *)dmaDest - gExtendedStageMaps[extIdx];
+                                            if (off >= 0
+                                                && (size_t)off + (size_t)r1 <= (size_t)(EXTENDED_BG_MAP_TILES_W * EXTENDED_BG_MAP_TILES_H)) {
+                                                memset(&gExtendedStageMapValid[extIdx][off], 1, (size_t)r1);
+                                            }
+                                        }
+                                        dmaDest += sp0C;
+                                        dmaSrc += sp00 * bytesPerTileIndex;
                                     }
+                                }
                                 }
                             }
                         }
 
-                        i += spanTilesX;
+                        i += r1;
+                    }
                     }
                 }
             }
@@ -2158,14 +773,42 @@ bool32 BgLayer_ProcessCopyQueue(void)
 
     return 1;
 }
-#endif
 
 // Matches in SA2!
 // (99.89%) https://decomp.me/scratch/renVB
 void BgLayer_StreamAnimFrames(BgLayerState *bg)
 {
-    TilemapAsset *tilemap = (TilemapAsset *)gTilemapTable[bg->mapAssetId];
+    const struct StageMapHeader *customMap = NULL;
+    if (bg->flags & BGLAYER_FLAG_STAGE_METATILES) {
+        int lvl = (int)(bg->mapAssetId / 4);
+        u32 sub = bg->mapAssetId & 3u;
+        if (sub == 0) {
+            customMap = ModLevel_ResolveFg0(lvl);
+        } else if (sub == 1) {
+            customMap = ModLevel_ResolveFg1(lvl);
+        }
+    }
+    const BgPicture *pic = (customMap != NULL) ? NULL : TilemapStore_GetPicture(bg->mapAssetId);
+    TilemapAsset *tilemap = (customMap != NULL) ? (TilemapAsset *)&customMap->baseTilemap : (TilemapAsset *)gTilemapTable[bg->mapAssetId];
     const u8 *tiles;
+
+    if (pic != NULL) {
+        if (pic->frameCount > 1 && pic->animDelay > 0) {
+            if (pic->animDelay <= ++bg->animTicksLeft) {
+                u32 bgId = ResolveBgLayerForLayoutVram(bg->vramMap, bg->flags);
+                bg->animTicksLeft = 0;
+                if (pic->frameCount <= ++bg->animFrameIdx) {
+                    bg->animFrameIdx = 0;
+                }
+                if (bgId < 4 && gBgPictureLayers[bgId].pic == pic) {
+                    sPendingBgPicFrame[bgId].pic = pic;
+                    sPendingBgPicFrame[bgId].frameIdx = bg->animFrameIdx;
+                    sPendingBgPicFrame[bgId].pending = 1;
+                }
+            }
+        }
+        return;
+    }
 
     if (tilemap->animFrames > 0) {
         if (tilemap->animDelay <= ++bg->animTicksLeft) {
@@ -2191,15 +834,8 @@ void BgLayer_StreamAnimFrames(BgLayerState *bg)
 
                 VRAM_COPY_ENQUEUE(tiles, bg->tileGfx.dstAddr, animTileSize);
             } else {
-#ifndef NON_MATCHING
-                register BgLayerState *_bg asm("r4");
-                u8 *_tiles;
-                asm("" : "=r"(_bg) : "0"(bg));
-                _tiles = _bg->tileGfx.dstAddr;
-#else
                 // TODO: Fake-match
                 u8 *_tiles = bg->tileGfx.dstAddr;
-#endif
                 _tiles += tilemap->tileBytes;
                 tiles = _tiles + (bg->animFrameIdx * animTileSize);
                 VRAM_COPY_ENQUEUE(tiles, bg->tileGfx.dstAddr, animTileSize);
@@ -2213,18 +849,11 @@ void BgLayer_StreamAnimFrames(BgLayerState *bg)
 // - Uses kBgAnimCmdHandlers instead of kSpriteAnimCmdHandlers
 AnimStepResult BgAnim_StepSprite(SpriteInstance *s)
 {
-#if (ENGINE_REV_ACTIVE >= ENGINE_REV_1 && ENGINE_REV_ACTIVE <= ENGINE_REV_2)
-    if (s->frameFlags & FRAME_BIT_MASK_ANIM_OVER)
-        return ANIM_STEP_FINISHED;
-
-    SPRITE_RESTART_IF_ANIM_CHANGED(s);
-#elif (ENGINE_REV_ACTIVE == ENGINE_REV_3)
     SPRITE_RESTART_IF_ANIM_CHANGED(s);
 
     if (s->frameFlags & FRAME_BIT_MASK_ANIM_OVER) {
         return ANIM_STEP_FINISHED;
     }
-#endif
 
     if (s->qFrameTimer > 0)
         s->qFrameTimer -= s->playbackRate * 16;
@@ -2242,11 +871,7 @@ AnimStepResult BgAnim_StepSprite(SpriteInstance *s)
             // TODO: Fix types to make these const
             ret = kBgAnimCmdHandlers[~cmd->id]((void *)cmd, s);
             if (ret != 1) {
-#ifndef NON_MATCHING
-                register const AnimOpRecord *newScript asm("r1");
-#else
                 AnimOpRecord *newScript;
-#endif
                 if (ret != -1) {
                     return ret;
                 }
@@ -2266,24 +891,9 @@ AnimStepResult BgAnim_StepSprite(SpriteInstance *s)
         s->qFrameTimer += (((AnimOpHoldFrame *)cmd)->holdFrames << 8);
         s->qFrameTimer -= s->playbackRate * 16;
 
-#if (ENGINE_REV_ACTIVE <= ENGINE_REV_2)
-        {
-            s32 frame = ((AnimOpHoldFrame *)cmd)->index;
-            if (frame != -1) {
-                const SpriteAssetSet *sprTables = gSpriteTableBase;
-
-                s->dimensions = &sprTables->dimensions[s->anim][frame];
-            } else {
-                s->dimensions = (void *)-1;
-            }
-        }
-#endif
-
-#if (ENGINE_REV_ACTIVE == ENGINE_REV_3)
         // TODO: These are in SpriteAnim_Step() in SA1|SA2, but not in SA3!?
         s->frameIdx = ((AnimOpHoldFrame *)cmd)->index;
         s->frameFlags |= FRAME_BIT_MASK_FRAME_TILES_PENDING;
-#endif
         s->scriptPos += 2;
     }
     return ANIM_STEP_CONTINUE;
@@ -2368,60 +978,30 @@ s32 BgLayer_SeekSpriteAnimation(SpriteInstance *s, u16 seekFrames)
     return 1;
 }
 
-// (-1)
-// No differences to animCmd_GetTiles
-static AnimStepResult BgAnimCmd_UploadTiles(void *cursor, SpriteInstance *s)
+// (-1): animations no longer load tiles
+static AnimStepResult animCmd_Unused_BG(void *cursor, SpriteInstance *s)
 {
-    AnimOpLoadTiles *cmd = (AnimOpLoadTiles *)cursor;
-    s->scriptPos += ANIM_OP_WORD_COUNT(*cmd);
-
-    if ((s->frameFlags & FRAME_BIT_MASK_SKIP_TILE_LOAD) == 0) {
-        s32 tileIndex = cmd->tileIndex;
-        const void *tiles;
-        u16 size;
-
-        if (tileIndex < 0) {
-#ifdef APPLY_ORIGINAL_BUGFIXES
-            // Compilers *should* optimize the multiplication with a '<< 6', clearing the
-            // high-bit. But if they don't, it could underflow.
-            tileIndex &= ~0x80000000;
-#endif
-            tiles = &gSpriteTableBase->tileData8[tileIndex * TILE_SIZE_8BPP];
-            size = cmd->tileCount * TILE_SIZE_8BPP;
-        } else {
-            tiles = &gSpriteTableBase->tileData4[tileIndex * TILE_SIZE_4BPP];
-            size = cmd->tileCount * TILE_SIZE_4BPP;
-        }
-
-        VRAM_COPY_ENQUEUE(tiles, s->tiles, size);
-    }
-
+    (void)cursor;
+    s->scriptPos += 1;
     return 1;
 }
 
-// (-2)
-// This is different to animCmd_GetPalette in that:
-// - gBgPaletteShadow is used instead of gObjPaletteShadow
-// - gCoreFlags ->  SYS_FLAG_BG_PAL_DIRTY
-//   instead of SYS_FLAG_OBJ_PAL_DIRTY
-static AnimStepResult BgAnimCmd_UploadPalette(void *cursor, SpriteInstance *s)
+// (-2): the colour list of the following pictures; the background's colours follow it when the
+// picture is next put on the background (BgLayer_DrawQueuedSprites)
+static AnimStepResult animCmd_Colors_BG(void *cursor, SpriteInstance *s)
 {
-    AnimOpLoadPalette *cmd = (AnimOpLoadPalette *)cursor;
+    ACmd_Colors *cmd = (ACmd_Colors *)cursor;
     s->scriptPos += ANIM_OP_WORD_COUNT(*cmd);
+    s->animColors = (u16)cmd->list;
+    return 1;
+}
 
-    if (!(s->frameFlags & FRAME_BIT_MASK_SKIP_PALETTE_LOAD)) {
-        s32 paletteIndex = cmd->paletteIndex;
-
-        if (gCoreFlags & FLAGS_PALETTE_FILTER_BG) {
-            PaletteFilter_UploadBgThroughMap(&gSpriteTableBase->palettes[paletteIndex * 16], (u8)((s->paletteSlot * 16) + (cmd->destColorOffset & 0xFF)),
-                                cmd->numColors);
-        } else {
-            DmaCopy16(3, &gSpriteTableBase->palettes[paletteIndex * 16], &gBgPaletteShadow[s->paletteSlot * 16 + cmd->destColorOffset],
-                      cmd->numColors * 2);
-            gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
-        }
-    }
-
+// (-13)
+static AnimStepResult animCmd_Look_BG(void *cursor, SpriteInstance *s)
+{
+    ACmd_Look *cmd = (ACmd_Look *)cursor;
+    s->scriptPos += ANIM_OP_WORD_COUNT(*cmd);
+    s->look = (u16)cmd->look;
     return 1;
 }
 
@@ -2436,945 +1016,262 @@ static AnimStepResult BgAnimCmd_InstallHitbox(void *cursor, SpriteInstance *s)
     if ((cmd->hitbox.bounds.xMin == 0) && (cmd->hitbox.bounds.yMin == 0) && (cmd->hitbox.bounds.xMax == 0) && (cmd->hitbox.bounds.yMax == 0)) {
         s->hitboxSlots[index].index = -1;
     } else {
+        Rect16 *b = &s->hitboxSlots[index].bounds;
         if (s->frameFlags & FRAME_BIT_MASK_Y_FLIP) {
-            SWAP_BYTES_XOR(s->hitboxSlots[index].bounds.yMin, s->hitboxSlots[index].bounds.yMax);
+            s16 top = b->yMin;
+            b->yMin = b->yMax;
+            b->yMax = top;
         }
 
         if (s->frameFlags & FRAME_BIT_MASK_X_FLIP) {
-            SWAP_BYTES_XOR(s->hitboxSlots[index].bounds.xMin, s->hitboxSlots[index].bounds.xMax);
+            s16 left = b->xMin;
+            b->xMin = b->xMax;
+            b->xMax = left;
         }
     }
 
     return 1;
 }
 
+/*
+ * Sprites drawn on a background (the game's big bosses and a few screens): each one's current
+ * picture is cut into the background's 8x8 tiles at the place in background video memory the game
+ * gave it (Sprite_SetBgTarget), its colours go to its row of the background's colours, and its
+ * tiles are laid on the background's map where the sprite stands. Backgrounds stay tiles in this
+ * step (LUA_MOD_PLAN.md Phase 3T, Step T2R); only what used to come from sprite tiles changed.
+ */
+#define BG_TARGETS_MAX 16
+typedef struct {
+    const SpriteInstance *s;
+    u8 *vram;      /* where its tiles go */
+    u8 row;        /* its row of the background's colours (16-colour backgrounds) */
+    u32 picture;   /* what the tiles and colours hold now */
+    u16 colors;
+    u16 tileCount;
+    u16 tileOf[1024]; /* each 8x8 block of the picture: 0 empty, else 1 + its tile */
+} BgTarget;
+static BgTarget sBgTargets[BG_TARGETS_MAX];
+
+void Sprite_SetBgTarget(const SpriteInstance *s, void *bgVram, u8 paletteRow)
+{
+    int k, free = -1;
+    for (k = 0; k < BG_TARGETS_MAX; k++) {
+        if (sBgTargets[k].s == s) {
+            break;
+        }
+        if (free < 0 && sBgTargets[k].s == NULL) {
+            free = k;
+        }
+    }
+    if (k == BG_TARGETS_MAX) {
+        k = (free >= 0) ? free : 0;
+    }
+    memset(&sBgTargets[k], 0, sizeof(sBgTargets[k]));
+    sBgTargets[k].s = s;
+    sBgTargets[k].vram = (u8 *)bgVram;
+    sBgTargets[k].row = paletteRow;
+}
+
+void Sprite_BgTargetsChanged(void)
+{
+    for (int k = 0; k < BG_TARGETS_MAX; k++) {
+        sBgTargets[k].picture = PICTURE_NONE;
+    }
+}
+
+static BgTarget *BgTargetOf(const SpriteInstance *s)
+{
+    for (int k = 0; k < BG_TARGETS_MAX; k++) {
+        if (sBgTargets[k].s == s && sBgTargets[k].vram != NULL) {
+            return &sBgTargets[k];
+        }
+    }
+    return NULL;
+}
+
 void BgLayer_QueueSprite(SpriteInstance *s)
 {
-    const SpriteFrameInfo *dims;
+    const SpriteFrame *frame;
     u32 bgId;
 
     gBgSpriteList[gBgSpriteListCount] = s;
     gBgSpriteListCount++;
 
-    if (s->frameIdx != -1) {
-        if ((s->frameIdx >> 28) == 0) {
-            dims = &gSpriteTableBase->dimensions[s->animId][s->frameIdx];
-        } else {
-            dims = (const SpriteFrameInfo *)&((const SpriteFrameInfoRef *)gSpriteTableBase->dimensions[s->animId])[s->frameIdx];
-        }
-
+    frame = SpriteGetFrame(s);
+    if (frame != NULL) {
         bgId = FRAME_BIT_GET(s, BG_ID);
         if ((bgId <= 1) || ((gDisplayControl & 0x3) != DISPCNT_MODE_1)) {
-            gBgScrollShadow[bgId][0] = Mod(dims->offsetX - s->x, 16);
-            gBgScrollShadow[bgId][1] = Mod(dims->offsetY - s->y, 8);
+            gBgScrollShadow[bgId][0] = Mod(frame->originX - s->x, 16);
+            gBgScrollShadow[bgId][1] = Mod(frame->originY - s->y, 8);
         }
 
         gBgControlRegs[bgId] &= ~BGCNT_PRIORITY(3);
         gBgControlRegs[bgId] |= FRAME_BIT_GET(s, PRIORITY);
+    }
+}
 
-        if ((s->frameIdx >> 28) == 1) {
-            if (s->frameFlags & FRAME_BIT_MASK_FRAME_TILES_PENDING) {
-                u32 packedTileList;
-                u32 idx;
-                u32 count;
-                const s32 *tilePtr;
-                u16 tileSize;
-                const u8 *tilesBase;
-                u16 copySize;
-                const u8 *src;
-                u8 *dst;
-                u8 i;
+/* Cuts the picture into tiles at the target and writes its colours (when either changed). */
+static void UploadBgPicture(BgTarget *t, const Picture *p, u32 pictureId, u16 list, bool32 is8bpp, bool32 skipPalette)
+{
+    int bw = (p->width + 7) / 8, bh = (p->height + 7) / 8;
+    const ColorList *l = Colors_Get(list);
+    const u16 *colors = (l != NULL) ? l->c555 : p->palette555;
+    int colorCount = (l != NULL) ? l->count : p->colorCount;
+    u32 used[8] = { 0 };
+    int tileSize = is8bpp ? TILE_SIZE_8BPP : TILE_SIZE_4BPP;
+    u16 next = 0;
 
-                FRAME_BIT_LOWER(s, FRAME_TILES_PENDING);
-
-                packedTileList = ((const SpriteFrameInfoRef *)dims)->tileListRef;
-                idx = packedTileList & 0x00FFFFFF;
-                count = packedTileList >> 24;
-                tilePtr = (const s32 *)&gSpriteTableBase->frameTileIndices[idx];
-
-                if (*tilePtr >= 0) {
-                    tileSize = 32;
-                    tilesBase = gSpriteTableBase->tileData4;
-                } else {
-                    tileSize = 64;
-                    tilesBase = gSpriteTableBase->tileData8;
-                }
-
-                copySize = tileSize;
-                src = tilesBase + (*tilePtr++ * copySize);
-                dst = s->tiles;
-
-                for (i = 1; i < count; i++) {
-                    const u8 *nextSrc = tilesBase + (*tilePtr++ * tileSize);
-                    if (src + copySize == nextSrc) {
-                        copySize += tileSize;
-                    } else {
-                        VRAM_COPY_ENQUEUE(src, dst, copySize);
-                        dst += copySize;
-                        copySize = tileSize;
-                        src = nextSrc;
+    if (t->picture != pictureId) {
+        /* every 8x8 block of the picture in order, the clear ones too, as the game laid its tiles
+         * out there: other layers' maps may use a clear one */
+        for (int by = 0; by < bh; by++) {
+            for (int bx = 0; bx < bw; bx++) {
+                u8 tile[TILE_SIZE_8BPP];
+                bool32 any = FALSE;
+                int block = by * bw + bx;
+                memset(tile, 0, sizeof(tile));
+                for (int y = 0; y < 8; y++) {
+                    for (int x = 0; x < 8; x++) {
+                        int px = bx * 8 + x, py = by * 8 + y;
+                        u8 c = 0;
+                        if (px < p->width && py < p->height && p->pixels != NULL) {
+                            c = p->pixels[py * p->width + px];
+                        }
+                        if (c == 0) {
+                            continue;
+                        }
+                        any = TRUE;
+                        used[c >> 5] |= 1u << (c & 31);
+                        if (is8bpp) {
+                            tile[y * 8 + x] = c;
+                        } else {
+                            tile[y * 4 + x / 2] |= (u8)((c & 0xF) << ((x & 1) * 4));
+                        }
                     }
                 }
-
-                VRAM_COPY_ENQUEUE(src, dst, copySize);
+                if (block < (int)ARRAY_COUNT(t->tileOf)) {
+                    t->tileOf[block] = any ? (u16)(1 + next) : 0;
+                }
+                memcpy(t->vram + next * tileSize, tile, tileSize);
+                next++;
             }
         }
+        t->tileCount = next;
+    } else if (!skipPalette) {
+        for (int i = 0; p->pixels != NULL && i < p->width * p->height; i++) {
+            used[p->pixels[i] >> 5] |= 1u << (p->pixels[i] & 31);
+        }
     }
-}
-
-#ifndef NON_MATCHING // TODO: Fake-match
-bool32 BgLayer_DrawQueuedSprites(void)
-{
-    volatile OamData oam;
-    volatile u32 slotSubframe, slotSprite, slotBgStride, slotCharBase, slotScreenBase, slotOamSub, slotTilesX, slotHalfwordBuf, slotTileShift, slotStepX, slotRowStride, slotRowStrideSigned, slotColumnOffset, slotNextSpriteIndex, slotNextSubframe;
-    u8 i;
-    SpriteInstance *s;
-    register const SpriteFrameInfo *dims asm("sl");
-
-    asm("" : "=m"(oam));
-    asm("" : "=m"(slotSubframe), "=m"(slotSprite), "=m"(slotBgStride), "=m"(slotCharBase), "=m"(slotScreenBase), "=m"(slotOamSub), "=m"(slotTilesX), "=m"(slotHalfwordBuf));
-    slotTileShift = 5;
-    asm("" : "=m"(slotStepX), "=m"(slotRowStride), "=m"(slotRowStrideSigned), "=m"(slotColumnOffset), "=m"(slotNextSpriteIndex), "=m"(slotNextSubframe));
-
-#if !PORTABLE
-    if (!(REG_DISPSTAT & DISPSTAT_VBLANK)) {
-        return FALSE;
-    }
-#endif
-
-    if (gBgSpriteListCount != 0) {
-        const SpriteAssetSet * const *tables;
-        i = 0;
-        if (i < gBgSpriteListCount) {
-        { u32 frameNum;
-        loop_top:
-            {
-                register u32 off_r0 asm("r0") = (u32)i << 2;
-                register SpriteInstance * const *base_r1 asm("r1") = gBgSpriteList;
-                s = *(SpriteInstance **)(off_r0 + (u32)base_r1);
+    if (!skipPalette) {
+        /* its colours: a 256-colour background takes each colour the picture uses at its own index;
+         * a 16-colour one takes colours 1..15 at the sprite's row */
+        for (int i = 1; i < 256 && i < colorCount; i++) {
+            int at;
+            u16 c;
+            if (is8bpp ? !(used[i >> 5] & (1u << (i & 31))) : (i > 15)) {
+                continue;
             }
-            slotSprite = (u32)s;
-            frameNum = s->frameIdx;
-            {
-                register s32 neg1 asm("r0") = -1;
-                register u32 next_i asm("r2") = i + 1;
-                asm("" : "+r"(neg1));
-                slotNextSpriteIndex = next_i;
-                if ((s32)frameNum == neg1) {
-                    goto next_iter;
-                }
-            }
-            asm("" :: "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i));
-            asm("" :: "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i));
-            asm("" :: "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i));
-            asm("" :: "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i), "r"(i));
-            if ((frameNum >> 28) == 0) {
-                register const SpriteAssetSet * const *t4 asm("r4") = &gSpriteTableBase;
-                const SpriteAssetSet *td = *t4;
-                register SpriteInstance *s5 asm("r5") = (SpriteInstance *)slotSprite;
-                register u32 anim2 asm("r2") = s5->animId;
-                dims = &td->dimensions[anim2][frameNum];
-                tables = t4;
-                asm("" :: "r"(tables), "r"(anim2));
+            at = is8bpp ? i : t->row * 16 + i;
+            c = colors[i];
+            if (gCoreFlags & FLAGS_PALETTE_FILTER_BG) {
+                PaletteFilter_UploadBgThroughMap(&c, (u8)at, 1);
             } else {
-                asm volatile(
-                    "ldr r7, =gSpriteTableBase\n\t"
-                    "ldr r0, [r7, #0]\n\t"
-                    "ldr r1, [sp, #12]\n\t"
-                    "ldrh r2, [r1, #12]\n\t"
-                    "ldr r1, [r0, #4]\n\t"
-                    "lsl r0, r2, #2\n\t"
-                    "add r0, r0, r1\n\t"
-                    "lsl r1, %2, #4\n\t"
-                    "ldr r0, [r0, #0]\n\t"
-                    "add r0, r0, r1\n\t"
-                    "mov sl, r0"
-                    : "=r"(dims), "=r"(tables) : "r"(frameNum) : "r0", "r1", "r2"
-                );
-            }
-            asm volatile(
-                "ldr r3, [sp, #12]\n\t"
-                "ldr r0, [r3, #8]\n\t"
-                "mov r1, #192\n\t"
-                "lsl r1, r1, #9\n\t"
-                "and r0, r1\n\t"
-                "lsr r4, r0, #15\n\t"
-                "lsl r0, r4, #1\n\t"
-                "ldr r5, =gBgControlRegs\n\t"
-                "add r0, r0, r5\n\t"
-                "ldrh r3, [r0, #0]\n\t"
-                "mov r0, #12\n\t"
-                "and r0, r3\n\t"
-                "lsl r0, r0, #12\n\t"
-                "mov r1, #192\n\t"
-                "lsl r1, r1, #19\n\t"
-                "add r0, r0, r1\n\t"
-                "str r0, [sp, #20]\n\t"
-                "mov r0, #248\n\t"
-                "lsl r0, r0, #5\n\t"
-                "and r0, r3\n\t"
-                "lsl r0, r0, #3\n\t"
-                "add r0, r0, r1\n\t"
-                "str r0, [sp, #24]\n\t"
-                "mov r0, #128\n\t"
-                "and r0, r3\n\t"
-                "cmp r0, #0\n\t"
-                "beq 3f\n\t"
-                "mov r0, #6\n\t"
-                "str r0, [sp, #40]\n"
-                "3:\n\t"
-                "cmp r4, #1\n\t"
-                "bhi 4f\n\t"
-                "b 10f\n"
-                "4:\n\t"
-                "ldr r0, =gDisplayControl\n\t"
-                "ldrh r1, [r0, #0]\n\t"
-                "mov r0, #3\n\t"
-                "and r0, r1\n\t"
-                "cmp r0, #0\n\t"
-                "bne 5f\n\t"
-                "b 10f\n"
-                "5:\n\t"
-                "lsr r1, r3, #14\n\t"
-                "mov r0, #128\n\t"
-                "lsl r0, r0, #13\n\t"
-                "lsl r0, r1\n\t"
-                "lsr r0, r0, #16\n\t"
-                "str r0, [sp, #16]\n\t"
-                "ldr r0, [%1, #0]\n\t"
-                "ldr r1, [r0, #8]\n\t"
-                "lsl r0, r2, #2\n\t"
-                "add r0, r0, r1\n\t"
-                "ldr r0, [r0, #0]\n\t"
-                "str r0, [sp, #28]\n\t"
-                "mov r1, sl\n\t"
-                "ldrh r0, [r1, #0]\n\t"
-                "ldr r1, =0x00003FFF\n\t"
-                "and r1, r0\n\t"
-                "lsl r0, r1, #1\n\t"
-                "add r0, r0, r1\n\t"
-                "lsl r0, r0, #1\n\t"
-                "ldr r2, [sp, #28]\n\t"
-                "add r2, r2, r0\n\t"
-                "str r2, [sp, #28]\n\t"
-                "mov r3, #0\n\t"
-                "str r3, [sp, #8]\n\t"
-                "add %2, #1\n\t"
-                "str %2, [sp, #60]\n\t"
-                "mov r4, sl\n\t"
-                "ldrh r4, [r4, #2]\n\t"
-                "cmp r3, r4\n\t"
-                "bcc 1f\n\t"
-                "b 99f\n"
-                "1:\n\t"
-                : : "r"(dims), "r"(tables), "r"(i) : "r0", "r1", "r2", "r3", "r4", "r5", "memory"
-            );
-            asm volatile(
-                "mov r9, sp\n\t"
-                "ldr r5, [sp, #16]\n\t"
-                "lsl r0, r5, #24\n\t"
-                "lsr r0, r0, #24\n\t"
-                "str r0, [sp, #48]\n"
-                "6:\n\t"
-                "ldr r1, =0x040000D4\n\t"
-                "ldr r6, [sp, #28]\n\t"
-                "str r6, [r1, #0]\n\t"
-                "mov r7, sp\n\t"
-                "str r7, [r1, #4]\n\t"
-                "ldr r0, =0x80000003\n\t"
-                "str r0, [r1, #8]\n\t"
-                "ldr r0, [r1, #8]\n\t"
-                "add r6, #6\n\t"
-                "str r6, [sp, #28]\n\t"
-                "mov r0, r9\n\t"
-                "ldrh r3, [r0, #0]\n\t"
-                "mov r1, #192\n\t"
-                "lsl r1, r1, #8\n\t"
-                "and r1, r3\n\t"
-                "lsr r1, r1, #12\n\t"
-                "ldrh r2, [r0, #2]\n\t"
-                "mov r0, #192\n\t"
-                "lsl r0, r0, #8\n\t"
-                "and r0, r2\n\t"
-                "lsr r0, r0, #14\n\t"
-                "orr r1, r0\n\t"
-                "lsl r1, r1, #1\n\t"
-                "ldr r2, =kSpriteOamShapeDims\n\t"
-                "add r0, r1, r2\n\t"
-                "ldrb r0, [r0, #0]\n\t"
-                "lsr r0, r0, #3\n\t"
-                "str r0, [sp, #32]\n\t"
-                "ldr r4, =kSpriteOamShapeDims + 1\n\t"
-                "add r1, r1, r4\n\t"
-                "ldrb r0, [r1, #0]\n\t"
-                "lsr r0, r0, #3\n\t"
-                "mov ip, r0\n\t"
-                "mov r4, ip\n\t"
-                "ldr r5, [sp, #12]\n\t"
-                "mov r6, #18\n\t"
-                "ldrsh r1, [r5, r6]\n\t"
-                "mov r7, sl\n\t"
-                "mov r2, #10\n\t"
-                "ldrsh r0, [r7, r2]\n\t"
-                "sub r5, r1, r0\n\t"
-                "ldr r6, [sp, #12]\n\t"
-                "mov r7, #16\n\t"
-                "ldrsh r1, [r6, r7]\n\t"
-                "mov r2, sl\n\t"
-                "mov r6, #8\n\t"
-                "ldrsh r0, [r2, r6]\n\t"
-                "sub r1, r1, r0\n\t"
-                "mov r8, r1\n\t"
-                "mov r0, #16\n\t"
-                "neg r0, r0\n\t"
-                "mov r7, r8\n\t"
-                "and r7, r0\n\t"
-                "mov r8, r7\n\t"
-                "mov r0, #255\n\t"
-                "and r0, r3\n\t"
-                "add r0, r5, r0\n\t"
-                "asr r0, r0, #3\n\t"
-                "ldr r1, [sp, #16]\n\t"
-                "mul r0, r1\n\t"
-                "ldr r2, [sp, #24]\n\t"
-                "add r7, r2, r0\n\t"
-                "ldr r3, [sp, #12]\n\t"
-                "ldr r1, [r3, #0]\n\t"
-                "ldr r5, [sp, #20]\n\t"
-                "sub r1, r1, r5\n\t"
-                "ldr r6, [sp, #40]\n\t"
-                "lsr r1, r6\n\t"
-                "mov r0, r9\n\t"
-                "ldrh r2, [r0, #4]\n\t"
-                "ldr r0, =0x000003FF\n\t"
-                "and r0, r2\n\t"
-                "add r5, r1, r0\n\t"
-                "mov r1, #255\n\t"
-                "and r5, r1\n\t"
-                "sub r0, r4, #1\n\t"
-                "lsl r0, r0, #24\n\t"
-                "lsr r0, r0, #24\n\t"
-                "mov ip, r0\n\t"
-                "ldr r2, [sp, #8]\n\t"
-                "add r2, #1\n\t"
-                "str r2, [sp, #64]\n\t"
-                "cmp r4, #0\n\t"
-                "beq 9f\n"
-                "ldr r3, [sp, #48]\n\t"
-                "lsl r0, r3, #24\n\t"
-                "asr r0, r0, #24\n\t"
-                "str r0, [sp, #52]\n"
-                "7:\n\t"
-                "mov r4, r9\n\t"
-                "ldrh r0, [r4, #2]\n\t"
-                "ldr r1, =0x000001FF\n\t"
-                "and r1, r0\n\t"
-                "add r1, r8\n\t"
-                "asr r1, r1, #3\n\t"
-                "add r2, r7, r1\n\t"
-                "ldr r0, [sp, #32]\n\t"
-                "sub r0, #1\n\t"
-                "lsl r0, r0, #24\n\t"
-                "lsr r3, r0, #24\n\t"
-                "mov r6, ip\n\t"
-                "sub r6, #1\n\t"
-                "ldr r0, [sp, #32]\n\t"
-                "cmp r0, #0\n\t"
-                "beq 8f\n\t"
-                "mov r4, #1\n"
-                "20:\n\t"
-                "add r0, r2, #0\n\t"
-                "and r0, r4\n\t"
-                "cmp r0, #0\n\t"
-                "bne 21f\n\t"
-                "str r5, [sp, #36]\n\t"
-                "b 22f\n\t"
-                ".align 2, 0\n\t"
-                ".ltorg\n"
-                "21:\n\t"
-                "lsl r0, r5, #8\n\t"
-                "ldr r1, [sp, #36]\n\t"
-                "orr r1, r0\n\t"
-                "lsl r0, r1, #16\n\t"
-                "lsr r0, r0, #16\n\t"
-                "str r0, [sp, #36]\n\t"
-                "strh r0, [r2, #0]\n"
-                "22:\n\t"
-                "add r0, r5, #1\n\t"
-                "lsl r0, r0, #16\n\t"
-                "lsr r5, r0, #16\n\t"
-                "add r2, #1\n\t"
-                "add r1, r3, #0\n\t"
-                "sub r0, r1, #1\n\t"
-                "lsl r0, r0, #24\n\t"
-                "lsr r3, r0, #24\n\t"
-                "cmp r1, #0\n\t"
-                "bne 20b\n"
-                "8:\n\t"
-                "add r0, r2, #0\n\t"
-                "mov r1, #1\n\t"
-                "and r0, r1\n\t"
-                "cmp r0, #0\n\t"
-                "beq 23f\n\t"
-                "ldrh r1, [r2, #0]\n\t"
-                "mov r0, #255\n\t"
-                "lsl r0, r0, #8\n\t"
-                "and r0, r1\n\t"
-                "ldr r3, [sp, #36]\n\t"
-                "orr r0, r3\n\t"
-                "strh r0, [r2, #0]\n"
-                "23:\n\t"
-                "ldr r4, [sp, #52]\n\t"
-                "add r7, r7, r4\n\t"
-                "mov r1, ip\n\t"
-                "lsl r0, r6, #24\n\t"
-                "lsr r0, r0, #24\n\t"
-                "mov ip, r0\n\t"
-                "cmp r1, #0\n\t"
-                "bne 7b\n"
-                "9:\n\t"
-                "ldr r5, [sp, #64]\n\t"
-                "lsl r0, r5, #24\n\t"
-                "lsr r0, r0, #24\n\t"
-                "str r0, [sp, #8]\n\t"
-                "mov r6, sl\n\t"
-                "ldrh r6, [r6, #2]\n\t"
-                "cmp r0, r6\n\t"
-                "bcs 98f\n\t"
-                "b 6b\n"
-                "98:\n\t"
-                "b 99f\n"
-                "10:\n\t"
-                "mov r0, #0x20\n\t"
-                "str r0, [sp, #0x10]\n\t"
-                "lsl r0, r4, #1\n\t"
-                "add r0, r0, r5\n\t"
-                "ldrh r0, [r0]\n\t"
-                "lsr r1, r0, #0xe\n\t"
-                "sub r0, r1, #2\n\t"
-                "lsl r0, r0, #0x18\n\t"
-                "lsr r0, r0, #0x18\n\t"
-                "cmp r0, #1\n\t"
-                "bhi .LdrawQueued_01\n\t"
-                "mov r1, #0x40\n\t"
-                "str r1, [sp, #0x10]\n\t"
-                ".LdrawQueued_01:\n\t"
-                "ldr r0, [r7]\n\t"
-                "ldr r1, [r0, #8]\n\t"
-                "lsl r0, r2, #2\n\t"
-                "add r0, r0, r1\n\t"
-                "ldr r0, [r0]\n\t"
-                "str r0, [sp, #0x1c]\n\t"
-                "mov r2, sl\n\t"
-                "ldrh r0, [r2]\n\t"
-                "ldr r1, =0x00003FFF\n\t"
-                "and r1, r0\n\t"
-                "lsl r0, r1, #1\n\t"
-                "add r0, r0, r1\n\t"
-                "lsl r0, r0, #1\n\t"
-                "ldr r3, [sp, #0x1c]\n\t"
-                "add r3, r3, r0\n\t"
-                "str r3, [sp, #0x1c]\n\t"
-                "mov r4, #0\n\t"
-                "str r4, [sp, #8]\n\t"
-                "add r6, #1\n\t"
-                "str r6, [sp, #0x3c]\n\t"
-                "ldrh r5, [r2, #2]\n\t"
-                "cmp r4, r5\n\t"
-                "blo .LdrawQueued_02\n\t"
-                "b 99f\n\t"
-                ".LdrawQueued_02:\n\t"
-                "mov r9, sp\n\t"
-                ".LdrawQueued_03:\n\t"
-                "ldr r1, =0x040000D4\n\t"
-                "ldr r6, [sp, #0x1c]\n\t"
-                "str r6, [r1]\n\t"
-                "mov r7, sp\n\t"
-                "str r7, [r1, #4]\n\t"
-                "ldr r0, =0x80000003\n\t"
-                "str r0, [r1, #8]\n\t"
-                "ldr r0, [r1, #8]\n\t"
-                "add r6, #6\n\t"
-                "str r6, [sp, #0x1c]\n\t"
-                "mov r0, r9\n\t"
-                "ldrh r2, [r0]\n\t"
-                "mov r1, #0xc0\n\t"
-                "lsl r1, r1, #8\n\t"
-                "and r1, r2\n\t"
-                "lsr r1, r1, #0xc\n\t"
-                "ldrh r3, [r0, #2]\n\t"
-                "mov r0, #0xc0\n\t"
-                "lsl r0, r0, #8\n\t"
-                "and r0, r3\n\t"
-                "lsr r0, r0, #0xe\n\t"
-                "orr r1, r0\n\t"
-                "lsl r1, r1, #1\n\t"
-                "ldr r4, =kSpriteOamShapeDims\n\t"
-                "add r0, r1, r4\n\t"
-                "ldrb r0, [r0]\n\t"
-                "lsr r0, r0, #3\n\t"
-                "str r0, [sp, #0x20]\n\t"
-                "ldr r5, =kSpriteOamShapeDims+1\n\t"
-                "add r1, r1, r5\n\t"
-                "ldrb r0, [r1]\n\t"
-                "lsr r0, r0, #3\n\t"
-                "mov ip, r0\n\t"
-                "ldr r4, =0x000001FF\n\t"
-                "and r4, r3\n\t"
-                "mov r6, #0xff\n\t"
-                "and r6, r2\n\t"
-                "ldr r7, [sp, #0xc]\n\t"
-                "ldrb r0, [r7, #0x1f]\n\t"
-                "lsl r0, r0, #0xc\n\t"
-                "mov r1, r9\n\t"
-                "ldrh r1, [r1, #4]\n\t"
-                "add r0, r0, r1\n\t"
-                "mov r2, r9\n\t"
-                "strh r0, [r2, #4]\n\t"
-                "ldr r1, [r7, #8]\n\t"
-                "lsr r1, r1, #0xb\n\t"
-                "mov r5, #1\n\t"
-                "and r1, r5\n\t"
-                "mov r7, sl\n\t"
-                "ldrh r0, [r7]\n\t"
-                "lsr r0, r0, #0xf\n\t"
-                "cmp r1, r0\n\t"
-                "beq .LdrawQueued_06\n\t"
-                "mov r1, #0x80\n\t"
-                "lsl r1, r1, #6\n\t"
-                "add r0, r1, #0\n\t"
-                "eor r0, r3\n\t"
-                "strh r0, [r2, #2]\n\t"
-                "ldrh r1, [r7]\n\t"
-                "mov r0, #0x80\n\t"
-                "lsl r0, r0, #7\n\t"
-                "and r0, r1\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LdrawQueued_04\n\t"
-                "ldr r2, [sp, #0xc]\n\t"
-                "mov r3, #0x12\n\t"
-                "ldrsh r0, [r2, r3]\n\t"
-                "mov r5, #0xa\n\t"
-                "ldrsh r1, [r7, r5]\n\t"
-                "b .LdrawQueued_05\n\t"
-                ".align 2, 0\n\t"
-                ".ltorg\n\t"
-                ".LdrawQueued_04:\n\t"
-                "ldr r7, [sp, #0xc]\n\t"
-                "mov r1, #0x12\n\t"
-                "ldrsh r0, [r7, r1]\n\t"
-                "mov r2, sl\n\t"
-                "ldrh r1, [r2, #6]\n\t"
-                "mov r3, #0xa\n\t"
-                "ldrsh r2, [r2, r3]\n\t"
-                "sub r1, r1, r2\n\t"
-                ".LdrawQueued_05:\n\t"
-                "add r0, r0, r1\n\t"
-                "add r5, r0, #0\n\t"
-                "sub r5, #8\n\t"
-                "lsl r0, r6, #0x10\n\t"
-                "neg r0, r0\n\t"
-                "lsr r6, r0, #0x10\n\t"
-                "b .LdrawQueued_07\n\t"
-                ".LdrawQueued_06:\n\t"
-                "ldr r5, [sp, #0xc]\n\t"
-                "mov r7, #0x12\n\t"
-                "ldrsh r1, [r5, r7]\n\t"
-                "mov r2, sl\n\t"
-                "mov r3, #0xa\n\t"
-                "ldrsh r0, [r2, r3]\n\t"
-                "sub r5, r1, r0\n\t"
-                ".LdrawQueued_07:\n\t"
-                "ldr r7, [sp, #0xc]\n\t"
-                "ldr r1, [r7, #8]\n\t"
-                "lsr r1, r1, #0xa\n\t"
-                "mov r2, sl\n\t"
-                "ldrh r0, [r2]\n\t"
-                "lsr r0, r0, #0xe\n\t"
-                "eor r0, r1\n\t"
-                "mov r3, #1\n\t"
-                "and r0, r3\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LdrawQueued_10\n\t"
-                "mov r7, r9\n\t"
-                "ldrh r0, [r7, #2]\n\t"
-                "mov r2, #0x80\n\t"
-                "lsl r2, r2, #5\n\t"
-                "add r1, r2, #0\n\t"
-                "eor r0, r1\n\t"
-                "strh r0, [r7, #2]\n\t"
-                "mov r3, sl\n\t"
-                "ldrh r1, [r3]\n\t"
-                "mov r0, #0x80\n\t"
-                "lsl r0, r0, #7\n\t"
-                "and r0, r1\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LdrawQueued_08\n\t"
-                "ldr r7, [sp, #0xc]\n\t"
-                "mov r1, #0x10\n\t"
-                "ldrsh r0, [r7, r1]\n\t"
-                "mov r2, #8\n\t"
-                "ldrsh r1, [r3, r2]\n\t"
-                "b .LdrawQueued_09\n\t"
-                ".LdrawQueued_08:\n\t"
-                "ldr r3, [sp, #0xc]\n\t"
-                "mov r7, #0x10\n\t"
-                "ldrsh r0, [r3, r7]\n\t"
-                "mov r2, sl\n\t"
-                "ldrh r1, [r2, #4]\n\t"
-                "mov r3, #8\n\t"
-                "ldrsh r2, [r2, r3]\n\t"
-                "sub r1, r1, r2\n\t"
-                ".LdrawQueued_09:\n\t"
-                "add r0, r0, r1\n\t"
-                "sub r0, #8\n\t"
-                "mov r8, r0\n\t"
-                "lsl r0, r4, #0x10\n\t"
-                "neg r0, r0\n\t"
-                "lsr r4, r0, #0x10\n\t"
-                "b .LdrawQueued_11\n\t"
-                ".LdrawQueued_10:\n\t"
-                "ldr r7, [sp, #0xc]\n\t"
-                "mov r0, #0x10\n\t"
-                "ldrsh r1, [r7, r0]\n\t"
-                "mov r2, sl\n\t"
-                "mov r3, #8\n\t"
-                "ldrsh r0, [r2, r3]\n\t"
-                "sub r1, r1, r0\n\t"
-                "mov r8, r1\n\t"
-                ".LdrawQueued_11:\n\t"
-                "mov r0, #0x10\n\t"
-                "neg r0, r0\n\t"
-                "mov r7, r8\n\t"
-                "and r7, r0\n\t"
-                "mov r8, r7\n\t"
-                "add r0, #8\n\t"
-                "and r5, r0\n\t"
-                "mov r0, r9\n\t"
-                "ldrh r1, [r0, #2]\n\t"
-                "mov r0, #0x80\n\t"
-                "lsl r0, r0, #5\n\t"
-                "and r0, r1\n\t"
-                "mov r2, #2\n\t"
-                "str r2, [sp, #0x2c]\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LdrawQueued_12\n\t"
-                "mov r3, #0xfe\n\t"
-                "str r3, [sp, #0x2c]\n\t"
-                ".LdrawQueued_12:\n\t"
-                "mov r0, #0x80\n\t"
-                "lsl r0, r0, #6\n\t"
-                "and r0, r1\n\t"
-                "cmp r0, #0\n\t"
-                "beq .LdrawQueued_13\n\t"
-                "ldr r7, [sp, #0x10]\n\t"
-                "lsl r0, r7, #0x19\n\t"
-                "neg r0, r0\n\t"
-                "b .LdrawQueued_14\n\t"
-                ".LdrawQueued_13:\n\t"
-                "ldr r1, [sp, #0x10]\n\t"
-                "lsl r0, r1, #0x19\n\t"
-                ".LdrawQueued_14:\n\t"
-                "lsr r0, r0, #0x18\n\t"
-                "str r0, [sp, #0x30]\n\t"
-                "lsl r0, r6, #0x10\n\t"
-                "asr r0, r0, #0x10\n\t"
-                "add r0, r5, r0\n\t"
-                "asr r0, r0, #2\n\t"
-                "ldr r2, [sp, #0x10]\n\t"
-                "mul r0, r2, r0\n\t"
-                "ldr r3, [sp, #0x18]\n\t"
-                "add r7, r3, r0\n\t"
-                "ldr r5, [sp, #0xc]\n\t"
-                "ldr r1, [r5]\n\t"
-                "ldr r6, [sp, #0x14]\n\t"
-                "sub r1, r1, r6\n\t"
-                "ldr r0, [sp, #0x28]\n\t"
-                "lsr r1, r0\n\t"
-                "mov r3, r9\n\t"
-                "ldrh r2, [r3, #4]"
-                : : : "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r12", "memory"
-            );
-            {
-                register u32 f3ff asm("r0") = 0xF3FF;
-                asm volatile(
-                "and %0, r2\n\t"
-                "add r1, r1, r0\n\t"
-                "ldrh r2, [r3, #2]\n\t"
-                "mov r0, #0xc0\n\t"
-                "lsl r0, r0, #6\n\t"
-                "and r0, r2\n\t"
-                "lsr r0, r0, #2\n\t"
-                "add r1, r1, r0\n\t"
-                "lsl r1, r1, #0x10\n\t"
-                "lsr r5, r1, #0x10\n\t"
-                "mov r1, ip\n\t"
-                "sub r0, r1, #1\n\t"
-                "lsl r0, r0, #0x18\n\t"
-                "lsr r0, r0, #0x18\n\t"
-                "mov ip, r0\n\t"
-                "ldr r6, [sp, #8]\n\t"
-                "add r6, #1\n\t"
-                "str r6, [sp, #0x40]\n\t"
-                "cmp r1, #0\n\t"
-                "beq .LdrawQueued_18\n\t"
-                "lsl r0, r4, #0x10\n\t"
-                "asr r0, r0, #0x10\n\t"
-                "add r0, r8\n\t"
-                "asr r0, r0, #2\n\t"
-                "str r0, [sp, #0x38]\n\t"
-                "ldr r1, [sp, #0x30]\n\t"
-                "lsl r0, r1, #0x18\n\t"
-                "asr r0, r0, #0x18\n\t"
-                "mov r8, r0\n\t"
-                ".LdrawQueued_15:\n\t"
-                "ldr r3, [sp, #0x38]\n\t"
-                "add r2, r7, r3\n\t"
-                "ldr r0, [sp, #0x20]\n\t"
-                "sub r0, #1\n\t"
-                "lsl r0, r0, #0x18\n\t"
-                "lsr r3, r0, #0x18\n\t"
-                "mov r6, ip\n\t"
-                "sub r6, #1\n\t"
-                "ldr r4, [sp, #0x20]\n\t"
-                "cmp r4, #0\n\t"
-                "beq .LdrawQueued_17\n\t"
-                "ldr r1, [sp, #0x2c]\n\t"
-                "lsl r0, r1, #0x18\n\t"
-                "asr r4, r0, #0x18\n\t"
-                ".LdrawQueued_16:\n\t"
-                "add r1, r5, #0\n\t"
-                "add r0, r1, #1\n\t"
-                "lsl r0, r0, #0x10\n\t"
-                "lsr r5, r0, #0x10\n\t"
-                "strh r1, [r2]\n\t"
-                "add r2, r2, r4\n\t"
-                "add r1, r3, #0\n\t"
-                "sub r0, r1, #1\n\t"
-                "lsl r0, r0, #0x18\n\t"
-                "lsr r3, r0, #0x18\n\t"
-                "cmp r1, #0\n\t"
-                "bne .LdrawQueued_16\n\t"
-                ".LdrawQueued_17:\n\t"
-                "add r7, r8\n\t"
-                "mov r1, ip\n\t"
-                "lsl r0, r6, #0x18\n\t"
-                "lsr r0, r0, #0x18\n\t"
-                "mov ip, r0\n\t"
-                "cmp r1, #0\n\t"
-                "bne .LdrawQueued_15\n\t"
-                ".LdrawQueued_18:\n\t"
-                "ldr r2, [sp, #0x40]\n\t"
-                "lsl r0, r2, #0x18\n\t"
-                "lsr r0, r0, #0x18\n\t"
-                "str r0, [sp, #8]\n\t"
-                "mov r3, sl\n\t"
-                "ldrh r3, [r3, #2]\n\t"
-                "cmp r0, r3\n\t"
-                "bhs 99f\n\t"
-                "b .LdrawQueued_03\n\t"
-                "99:"
-                : : "r"(f3ff) : "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r12", "memory"
-            );
-            }
-        next_iter:
-            {
-                register u32 r4_i asm("r4") = slotNextSpriteIndex;
-                register u32 lim asm("r5");
-                i = r4_i;
-                asm("" :: "r"(r4_i));
-                asm("ldrb %0, [%0]" : "=l"(lim) : "0"(&gBgSpriteListCount));
-                if (i < lim) {
-                    goto loop_top;
-                }
+                gBgPaletteShadow[at] = c;
             }
         }
-        }
-        {
-            register u32 zero asm("r0") = 0;
-            register vu8 *cnt asm("r6");
-            asm("" : "+r"(zero));
-            cnt = &gBgSpriteListCount;
-            *cnt = zero;
-        }
+        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
+        t->colors = list;
+    } else {
+        t->colors = COLORS_NONE;
     }
-
-    return TRUE;
+    t->picture = pictureId;
 }
-#else
+
 bool32 BgLayer_DrawQueuedSprites(void)
 {
-    OamData oam;
     u8 i;
-    u8 subframe;
-    u16 shapeAndSize;
     SpriteInstance *s;
-    const SpriteFrameInfo *dims;
-    u32 bgStride;
-    void *bgVram;
-    u8 *bgBase;
-    const OamDataShort *oamSub;
-    u32 tilesX;
-    s32 xPos;
-    s32 yPos;
-    u16 oamX, oamY;
-    u16 halfwordBuf;
-    s32 tileShift = 5;
-    s8 xStep;
-    s8 yStep;
-
-#if !PORTABLE
-    if (!(REG_DISPSTAT & DISPSTAT_VBLANK)) {
-        return FALSE;
-    }
-#endif
 
     if (gBgSpriteListCount != 0) {
         for (i = 0; i < gBgSpriteListCount; i++) {
+            const SpriteFrame *frame;
+            const Picture *p;
+            BgTarget *t;
             u32 bgId;
-            u16 bgCnt;
+            u16 bgCnt, list;
+            u8 *bgBase;
+            bool32 is8bpp, affine, flipX, flipY;
+            s32 left, top, bw, bh;
+            u16 tileBase;
 
             s = gBgSpriteList[i];
-            if (s->frameIdx == -1) {
+            frame = SpriteGetFrame(s);
+            t = BgTargetOf(s);
+            p = (frame != NULL) ? Picture_Get(frame->picture) : NULL;
+            if (p == NULL || t == NULL) {
                 continue;
             }
 
-            if ((s->frameIdx >> 28) == 0) {
-                dims = &gSpriteTableBase->dimensions[s->animId][s->frameIdx];
-            } else {
-                dims = (const SpriteFrameInfo *)&((const SpriteFrameInfoRef *)gSpriteTableBase->dimensions[s->animId])[s->frameIdx];
-            }
-
             bgId = FRAME_BIT_GET(s, BG_ID);
+            gBgPictureLayers[bgId].pic = NULL;
+            gBgPictureLayers[bgId].frameIdx = 0;
+            ClearPendingBgPicFrame(bgId);
             bgCnt = gBgControlRegs[bgId];
-            bgVram = (void *)VRAM + ((bgCnt & BGCNT_CHARBASE(3)) << 12);
-            bgBase = (u8 *)VRAM + ((bgCnt & BGCNT_SCREENBASE_MASK) << 3);
-
-            if (bgCnt & BGCNT_256COLOR) {
-                tileShift = 6;
+            {
+                u32 screenBaseMask = ((bgId >= 2) && ((gDisplayControl & 3) != DISPCNT_MODE_0)) ? 0x1F00 : BGCNT_SCREENBASE_MASK;
+                bgBase = (u8 *)VRAM + ((bgCnt & screenBaseMask) << 3);
+            }
+            affine = (bgId >= 2) && ((gDisplayControl & 0x3) != DISPCNT_MODE_0);
+            is8bpp = affine || (bgCnt & BGCNT_256COLOR);
+            list = s->colors != COLORS_NONE ? s->colors : s->animColors;
+            list = Colors_Resolve(list != COLORS_NONE ? list : p->list);
+            {
+                bool32 skipPalette = (s->frameFlags & FRAME_BIT_MASK_SKIP_PALETTE_LOAD) != 0;
+                if (t->picture != frame->picture || (!skipPalette && t->colors != list)) {
+                    UploadBgPicture(t, p, frame->picture, list, is8bpp, skipPalette);
+                }
+            }
+            tileBase = (u16)(((uintptr_t)t->vram - ((uintptr_t)VRAM + ((bgCnt & BGCNT_CHARBASE(3)) << 12))) >> (is8bpp ? 6 : 5));
+            bw = (p->width + 7) / 8;
+            bh = (p->height + 7) / 8;
+            flipX = !affine && (s->frameFlags & FRAME_BIT_MASK_X_FLIP);
+            flipY = !affine && (s->frameFlags & FRAME_BIT_MASK_Y_FLIP);
+            left = s->x - (flipX ? p->width - frame->originX : frame->originX);
+            top = s->y - (flipY ? p->height - frame->originY : frame->originY);
+            left &= ~0xF;
+            if (!affine) {
+                top &= ~0x7;
             }
 
-            if ((bgId >= 2) && ((gDisplayControl & 0x3) != DISPCNT_MODE_0)) {
-                u16 affine = (bgCnt & BGCNT_AFF1024x1024) >> 14;
-                u8 rowStride;
-                bgStride = ((u32)((1024 * 1024) << affine)) >> 16;
-                oamSub = (const OamDataShort *)gSpriteTableBase->oamData[s->animId];
-                oamSub = &oamSub[dims->oamIndex & 0x3FFF];
-
-                for (subframe = 0; subframe < dims->numSubframes; subframe++) {
-                    u8 *rowPtr;
-                    u32 tileId;
-                    u16 shrunkTileId;
-                    u8 yt;
-
-                    DmaCopy16(3, oamSub, &oam, sizeof(OamDataShort));
-                    rowStride = bgStride;
-                    oamSub++;
-
-                    shapeAndSize = ((oam.all.attr0 & 0xC000) >> 12) | ((oam.all.attr1 & 0xC000) >> 14);
-                    tilesX = kSpriteOamShapeDims[shapeAndSize][0] >> 3;
-                    yt = kSpriteOamShapeDims[shapeAndSize][1] >> 3;
-
-                    yPos = s->y - dims->offsetY;
-                    xPos = (s->x - dims->offsetX) & ~0xF;
-                    rowPtr = bgBase + (((yPos + (oam.all.attr0 & 0xFF)) >> 3) * bgStride);
-                    tileId = ((uintptr_t)s->tiles - (uintptr_t)bgVram) >> tileShift;
-                    shrunkTileId = (tileId + (oam.all.attr2 & 0x3FF)) & 0xFF;
-
-                    while (yt-- > 0) {
-                        u8 *dst = rowPtr + ((xPos + (oam.all.attr1 & 0x1FF)) >> 3);
-                        u8 rowTiles = tilesX;
-
-                        while (rowTiles-- > 0) {
-                            if (!((uintptr_t)dst & 1)) {
-                                halfwordBuf = shrunkTileId;
-                            } else {
-                                halfwordBuf |= (shrunkTileId << 8);
-                                *(u16 *)dst = halfwordBuf;
-                            }
-                            shrunkTileId++;
-                            dst++;
+            if (affine) {
+                u16 affineSize = (bgCnt & BGCNT_AFF1024x1024) >> 14;
+                u32 stride = ((u32)((1024 * 1024) << affineSize)) >> 16;
+                for (s32 by = 0; by < bh; by++) {
+                    for (s32 bx = 0; bx < bw; bx++) {
+                        s32 block = by * bw + bx;
+                        u16 tile = (block < (s32)ARRAY_COUNT(t->tileOf)) ? t->tileOf[block] : 0;
+                        s32 col = (left >> 3) + bx, row = (top >> 3) + by;
+                        if (tile == 0 || col < 0 || row < 0 || (u32)col >= stride) {
+                            continue;
                         }
-
-                        if ((uintptr_t)dst & 1) {
-                            *(u16 *)dst = (*(u16 *)dst & 0xFF00) | halfwordBuf;
-                        }
-
-                        rowPtr += (s8)rowStride;
+                        bgBase[row * stride + col] = (u8)(tileBase + tile - 1);
                     }
                 }
             } else {
-                bgStride = 32;
-                if ((u8)((gBgControlRegs[bgId] >> 14) - 2) <= 1) {
-                    bgStride = 64;
-                }
-
-                oamSub = (const OamDataShort *)gSpriteTableBase->oamData[s->animId];
-                oamSub = &oamSub[dims->oamIndex & 0x3FFF];
-
-                for (subframe = 0; subframe < dims->numSubframes; subframe++) {
-                    u8 *rowPtr;
-                    u16 tileEntry;
-                    u8 yt;
-
-                    DmaCopy16(3, oamSub, &oam, sizeof(OamDataShort));
-                    oamSub++;
-
-                    shapeAndSize = ((oam.all.attr0 & 0xC000) >> 12) | ((oam.all.attr1 & 0xC000) >> 14);
-                    tilesX = kSpriteOamShapeDims[shapeAndSize][0] >> 3;
-                    yt = kSpriteOamShapeDims[shapeAndSize][1] >> 3;
-                    oamX = oam.all.attr1 & 0x1FF;
-                    oamY = oam.all.attr0 & 0xFF;
-                    oam.all.attr2 += s->paletteSlot << 12;
-
-                    if (((s->frameFlags >> FRAME_BIT_POS_Y_FLIP) & 1) != (dims->oamIndex >> 15)) {
-                        oam.all.attr1 ^= 0x2000;
-                        yPos = ((dims->oamIndex & 0x4000) ? (s->y + dims->offsetY) : (s->y + (dims->height - dims->offsetY)));
-                        yPos -= 8;
-                        oamY = (u16)(-((s32)oamY << 16) >> 16);
-                    } else {
-                        yPos = s->y - dims->offsetY;
-                    }
-
-                    if (((s->frameFlags >> FRAME_BIT_POS_X_FLIP) ^ (dims->oamIndex >> 14)) & 1) {
-                        oam.all.attr1 ^= 0x1000;
-                        xPos = ((dims->oamIndex & 0x4000) ? (s->x + dims->offsetX) : (s->x + (dims->width - dims->offsetX)));
-                        xPos -= 8;
-                        oamX = (u16)(-((s32)oamX << 16) >> 16);
-                    } else {
-                        xPos = s->x - dims->offsetX;
-                    }
-
-                    xPos &= ~0xF;
-                    yPos &= ~0x7;
-
-                    if (oam.all.attr1 & 0x1000) {
-                        xStep = -2;
-                    } else {
-                        xStep = 2;
-                    }
-
-                    if (oam.all.attr1 & 0x2000) {
-                        yStep = -(bgStride * 2);
-                    } else {
-                        yStep = bgStride * 2;
-                    }
-
-                    rowPtr = bgBase + (((yPos + (s16)oamY) >> 2) * bgStride);
-                    tileEntry = (((uintptr_t)s->tiles - (uintptr_t)bgVram) >> tileShift)
-                              + (oam.all.attr2 & 0xF3FF)
-                              + ((oam.all.attr1 & 0x3000) >> 2);
-
-                    while (yt-- > 0) {
-                        u8 *dst = rowPtr + ((xPos + (s16)oamX) >> 2);
-                        u8 rowTiles = tilesX;
-
-                        while (rowTiles-- > 0) {
-                            *(u16 *)dst = tileEntry++;
-                            dst += xStep;
+                u32 stride = ((gBgControlRegs[bgId] >> 14) & 1) ? 64 : 32;
+                for (s32 by = 0; by < bh; by++) {
+                    for (s32 bx = 0; bx < bw; bx++) {
+                        s32 block = by * bw + bx;
+                        u16 tile = (block < (s32)ARRAY_COUNT(t->tileOf)) ? t->tileOf[block] : 0;
+                        s32 col = (left >> 3) + (flipX ? bw - 1 - bx : bx);
+                        s32 row = (top >> 3) + (flipY ? bh - 1 - by : by);
+                        u16 entry;
+                        if (tile == 0 || col < 0 || row < 0 || (u32)col >= stride) {
+                            continue;
                         }
-
-                        rowPtr += yStep;
+                        entry = (u16)((tileBase + tile - 1) & 0x3FF) | (flipX ? 0x400 : 0) | (flipY ? 0x800 : 0)
+                              | (is8bpp ? 0 : ((u16)t->row << 12));
+                        ((u16 *)bgBase)[row * stride + col] = entry;
                     }
                 }
             }
@@ -3385,7 +1282,6 @@ bool32 BgLayer_DrawQueuedSprites(void)
 
     return TRUE;
 }
-#endif
 
 void BgLayer_ComputeAffineReg(u16 rotation, s16 qScaleX, s16 qScaleY, s16 pivotX, s16 pivotY, s16 screenX, s16 screenY, BgAffineParams *affine)
 {
@@ -3415,17 +1311,13 @@ void BgLayer_ComputeAffineReg(u16 rotation, s16 qScaleX, s16 qScaleY, s16 pivotX
 // Not in SA2
 void BgLayer_TransformSprite(SpriteInstance *s, SpriteAffineParams *transform, BgAffineParams *affine)
 {
-    const SpriteFrameInfo *dimensions;
-    u32 frameNum = s->frameIdx;
+    const SpriteFrame *dimensions = SpriteGetFrame(s);
 
-    if ((frameNum >> 28) == 0) {
-        dimensions = &gSpriteTableBase->dimensions[s->animId][frameNum];
-    } else {
-        dimensions = (const SpriteFrameInfo *)(((u8 *)gSpriteTableBase->dimensions[s->animId]) + frameNum * 16);
+    if (dimensions == NULL) {
+        return;
     }
-
-    s->x = dimensions->offsetX;
-    s->y = dimensions->offsetY;
+    s->x = dimensions->originX;
+    s->y = dimensions->originY;
 
     affine->dxPerCol = (COS_AS_Q8(transform->rotation) * (s16)Div(0x10000, transform->qScaleX)) >> 8;
     affine->dxPerRow = (SIN_AS_Q8(transform->rotation) * (s16)Div(0x10000, transform->qScaleX)) >> 8;
@@ -3453,21 +1345,17 @@ u32 BgLayer_FillQueuedRects(void)
 
         bgCnt = gBgControlRegs[bgIndex];
         vram = (u8 *)VRAM;
-        vramBase = vram + ((bgCnt & BGCNT_SCREENBASE_MASK) << 3);
+        {
+            u32 screenBaseMask = ((bgIndex > 1) && ((gDisplayControl & 3) != DISPCNT_MODE_0)) ? 0x1F00 : BGCNT_SCREENBASE_MASK;
+            vramBase = vram + ((bgCnt & screenBaseMask) << 3);
+        }
         tileY = gBgFillRects[bgIndex][1];
         leftTileX = gBgFillRects[bgIndex][0];
 
         if ((bgIndex > 1) && (gDisplayControl & (DISPCNT_MODE_2 | DISPCNT_MODE_1 | DISPCNT_MODE_0))) {
             u16 bgSize;
             vramBase += leftTileX;
-#ifndef NON_MATCHING // TODO: Fake-match
-            {
-                register u32 s asm("r2") = bgCnt >> 14;
-                bgSize = (0x10 << s);
-            }
-#else
             bgSize = (0x10 << (bgCnt >> 14));
-#endif
 
             if (gBgFillRects[bgIndex][3] == 0xFF) {
                 u16 v = gBgFillTiles[bgIndex];
@@ -3487,38 +1375,28 @@ u32 BgLayer_FillQueuedRects(void)
         } else {
             s32 tileSize;
             vramBase += leftTileX * 2;
-            tileSize = 32;
-
-#ifndef NON_MATCHING // TODO: Fake-match
-            {
-                register u32 r asm("r0") = gBgControlRegs[bgIndex];
-                register u32 s asm("r2") = r >> 14;
-                register u32 d asm("r0") = (u8)(s - 2);
-                if (d <= 1)
-                    tileSize = 64;
-            }
-
-            asm(""
-                ::"r"(tileSize),
-                "r"(tileSize), "r"(tileSize), "r"(tileSize), "r"(tileSize), "r"(tileSize), "r"(tileSize), "r"(tileSize));
-#else
-            if ((u8)((gBgControlRegs[bgIndex] >> 14) - 2) <= 1)
-                tileSize = 64;
-#endif
+            tileSize = ((bgCnt >> 14) & 1) ? 64 : 32;
 
             if (gBgFillRects[bgIndex][2] == 0xFF) {
                 u16 v = gBgFillTiles[bgIndex];
                 s32 stride = tileSize * 2;
-                u8 *dest = vramBase + stride * tileY;
-                DmaFill16(3, v, dest, ((gBgFillRects[bgIndex][3] - tileY) * tileSize) << 1);
+                u32 endRow = gBgFillRects[bgIndex][3];
+                /*
+                 * 512x256 layers are stored row-major as 64x32 in sdl2.c, whereas GBA callers
+                 * pass rows=0x40 (64 half-rows of 32 tiles = 4 KB). Clamp to 32 rows so full
+                 * clears stay 4 KB and never overwrite adjacent charblocks or OBJ VRAM.
+                 */
+                if ((bgCnt >> 14) == 1 && endRow > 32) {
+                    endRow = 32;
+                }
+                if (endRow > tileY) {
+                    u8 *dest = vramBase + stride * tileY;
+                    DmaFill16(3, v, dest, ((s32)(endRow - tileY) * tileSize) << 1);
+                }
             } else {
                 for (; tileY <= gBgFillRects[bgIndex][3]; tileY++) {
                     u16 v = gBgFillTiles[bgIndex];
-#ifndef NON_MATCHING // TODO: Fake-match
-                    u8 *dest = vramBase + tileY * (tileSize << 1);
-#else
                     u8 *dest = vramBase + tileY * (tileSize * 2);
-#endif
                     DmaFill16(3, v, dest, (gBgFillRects[bgIndex][2] - leftTileX + 1) * 2);
                 }
             }
@@ -3535,10 +1413,17 @@ s32 BgText_DrawString(void *dest, const void *font, u16 x, u16 y, u8 bg, const c
 {
     u8 i = 0;
 
+    if (bg < 4) {
+        gBgPictureLayers[bg].pic = NULL;
+        gBgPictureLayers[bg].frameIdx = 0;
+        ClearPendingBgPicFrame(bg);
+    }
+
     u16 *vramTiles = (void *)BG_CHAR_ADDR_FROM_BGCNT(bg);
 
-    u16 layoutBase = (gBgControlRegs[bg] & BGCNT_SCREENBASE_MASK) << 3;
-    u16 *vramLayout = ({ (u16 *)(VRAM + (layoutBase)); }) + y * 32 + x;
+    u32 layoutBase = (gBgControlRegs[bg] & BGCNT_SCREENBASE_MASK) << 3;
+    u32 rowTiles = ((gBgControlRegs[bg] >> 14) & 1) ? 64u : 32u;
+    u16 *vramLayout = ({ (u16 *)(VRAM + (layoutBase)); }) + y * rowTiles + x;
 
     for (; text[i] != 0; i++) {
         u16 *copyDest = dest + (i * TILE_SIZE_4BPP);
@@ -3547,10 +1432,6 @@ s32 BgText_DrawString(void *dest, const void *font, u16 x, u16 y, u8 bg, const c
         CpuFastCopy(font + (text[i] * TILE_SIZE_4BPP), copyDest, TILE_SIZE_4BPP);
 
         tile = (copyDest - vramTiles) / 16u;
-#ifndef NON_MATCHING
-        vramLayout++;
-        vramLayout--;
-#endif
 
         addr = &vramLayout[i];
 
@@ -3572,6 +1453,7 @@ AnimStepResult BgAnimCmd_LoopBack(void *cursor, SpriteInstance *s)
 // (-4)
 static AnimStepResult BgAnimCmd_Finish(void *cursor, SpriteInstance *s)
 {
+    (void)cursor;
     FRAME_BIT_RAISE(s, ANIM_OVER);
 
     return 0;
@@ -3626,11 +1508,7 @@ static AnimStepResult BgAnimCmd_SkipOp10(void *cursor, SpriteInstance *s)
     AnimOpNoopThreeOperands *cmd = cursor;
     s->scriptPos += ANIM_OP_WORD_COUNT(*cmd);
 
-#ifdef APPLY_ORIGINAL_BUGFIXES
     return 1; // I think this should be the correct behavior?
-#else
-    return (s32)cursor;
-#endif
 }
 
 // This is not a NOP-instruction in the regular version
@@ -3649,7 +1527,6 @@ static AnimStepResult BgAnimCmd_IgnoreOamOrder(void *cursor, SpriteInstance *s)
     return 1;
 }
 
-#if (GAME_TITLE_ACTIVE >= GAME_TITLE_SA3)
 void BgLayer_CopyMetatileRegion(BgLayerState *bg, u16 srcTileX, u16 srcTileY, u8 bytesPerTileIndex, u16 vramRowBytes, u16 srcRowTiles)
 {
     s32 colsDone = 0;
@@ -3690,31 +1567,15 @@ void BgLayer_CopyMetatileRegion(BgLayerState *bg, u16 srcTileX, u16 srcTileY, u8
                 remY -= spanY;
 
                 if (spanY-- != 0) {
-#ifndef NON_MATCHING
-                    vu32 *dmaRegs = (vu32 *)&REG_DMA3SAD;
-                    u32 cnt = (dmaBytes / 2) | 0x80000000;
-                    s32 srcStep = srcRowTiles * bytesPerTileIndex;
-
-                    do {
-                        dmaRegs[0] = (vu32)src;
-                        dmaRegs[1] = (vu32)dst;
-                        dmaRegs[2] = cnt;
-                        dmaRegs[2];
-                        dst += vramRowBytes;
-                        src += srcStep;
-                    } while (spanY-- != 0);
-#else
                     s32 srcStep = srcRowTiles * bytesPerTileIndex;
                     do {
                         DmaCopy16(3, src, dst, dmaBytes);
                         dst += vramRowBytes;
                         src += srcStep;
                     } while (spanY-- != 0);
-#endif
                 }
             } while (rowsDone < bg->viewTilesY);
         }
         colsDone = nextColsDone;
     }
 }
-#endif

@@ -1,6 +1,3 @@
-#define RING_BURST_MAX_PARTICLES   32
-#define RING_BURST_LIFETIME_FRAMES 0xB4 // 3 seconds
-
 
 typedef struct RingBurstParticle {
     /* 0x00 */ s32 qWorldX;
@@ -14,10 +11,13 @@ typedef struct RingBurstParticle {
 
 typedef struct RingBurstContext {
     /* 0x000 */ SpriteInstance s;
-    /* 0x028 */ RingBurstParticle particles[RING_BURST_MAX_PARTICLES];
+    /* 0x028 */ RingBurstParticle particles[32];
     /* 0x2A8 */ s32 qGravity;
     /* 0x2AC */ s16 pickupMaxFramesLeft;
     /* 0x2AE */ s16 checkCeiling;
     /* 0x2B0 */ u8 gravityFlipped;
 } RingBurstContext; /* 0x2B4 */
 extern struct TaskNode *gRingBurstTask; // -> RingBurstContext
+
+#define RING_BURST_MAX_PARTICLES   32
+#define RING_BURST_LIFETIME_FRAMES 0xB4

@@ -22,17 +22,13 @@
 #define EMERALD_FOUND_MASK_EMPTY     0
 #define EMERALD_FOUND_MASK_FULL      (EMERALD_FOUND_BIT(EMERALD_TOTAL) - 1)
 
-#define VS_RECORD_SLOTS 10
-#define VS_RECORD_COUNT_MAX  99
+#define VS_RECORD_SLOTS     10
+#define VS_RECORD_COUNT_MAX 99
 
-#if ((GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA2))
-#define TIME_RECORD_RANKS 3
-#else
 #define TIME_RECORD_RANKS 5
-#endif
 
 #define DIFFICULTY_LEVEL_STANDARD 0
-#define DIFFICULTY_LEVEL_RELAXED   1
+#define DIFFICULTY_LEVEL_RELAXED  1
 
 #define UNLOCK_BIT_BOSS_TIME_TRIAL (1 << 1)
 
@@ -87,12 +83,6 @@ typedef struct {
     /* 0x08 */ u16 opponentName[PLAYER_NAME_CAPACITY];
 } VsOpponentRecordPacked;
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-typedef struct CourseTimeTable {
-    u16 table[COURSE_ZONE_COUNT][ZONE_ACT_COUNT][TIME_RECORD_RANKS];
-} CourseTimeTable;
-#define TIME_RECORD_ENTRY_TOTAL (COURSE_ZONE_COUNT * ZONE_ACT_COUNT * PLAYABLE_COUNT * TIME_RECORD_RANKS)
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 typedef struct CourseTimeEntry {
     u8 mainCharacter; // 0x00 | Main Character
     u8 partnerCharacter; // 0x01 | Partner Character
@@ -101,7 +91,6 @@ typedef struct CourseTimeEntry {
 typedef struct CourseTimeTable {
     CourseTimeEntry entries[COURSE_ZONE_COUNT][4][5]; // [ZONE_LOOP_VAR][ACT_LOOP_VAR][RANK_LOOP_VAR]
 } CourseTimeTable;
-#endif
 
 // TODO: There are multiple kinds of SaveProfile structs, figure out their use cases
 //       Maybe struc_3000CF0 is the equivalent of struct SaveSectorImage ?
@@ -208,11 +197,7 @@ typedef struct {
 
 extern SaveSectorImage gSaveSectorData;
 
-#if ((GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA3))
 #define ACTIVE_SAVE_PTR (&gLoadedSaveGame)
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-#define ACTIVE_SAVE_PTR (gLoadedSaveGame)
-#endif
 
 #define VS_OUTCOME_WIN  0
 #define VS_OUTCOME_LOSS 1

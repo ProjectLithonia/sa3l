@@ -1,20 +1,9 @@
 #ifndef INC_GLOBAL_H
 #define INC_GLOBAL_H
 
-#ifdef M2C
-#include <stdint.h>
-#endif
-
 // TODO/BUG: genctx.py generates a cycle-error, when this is #included, but config.h doesn't include global.h?
 #include "config.h"
 #include "gba/gba.h"
-
-#if PLATFORM_GBA
-#define BUILD_WITH_AUDIO TRUE
-#else
-#define BUILD_WITH_AUDIO     TRUE
-#define BUILD_WITH_VRAM_VIEWER !TRUE
-#endif
 
 // TODO: Move this out of here, into a different file, for general config?
 #define PATCH_SUPER_SONIC_DASH_DIAGONAL !TRUE
@@ -22,79 +11,14 @@
 // NOTE: Highest bit set
 #define POINTER_HIGH_BIT_SENTINEL (void *)((uintptr_t)__INTPTR_MAX__ + 1)
 
-#define IN_DATA_SECTION __attribute__((section(".data")))
-
 // #include "types.h"
 // #include "variables.h"
-
-#if !PLATFORM_GBA
-#ifdef _WIN32
-void *Platform_malloc(size_t numBytes);
-void *Platform_realloc(void *ptr, size_t numBytes);
-void Platform_free(void *ptr);
-#define malloc(numBytes)    Platform_malloc(numBytes)
-#define calloc(count, size) Platform_malloc(count *size)
-#define HEAP_RESIZE_ALIAS(ptr, size)   Platform_realloc(ptr, size)
-#define free(numBytes)      Platform_free(numBytes)
-#endif
-#endif
 
 #define SIO_MULTI_CNT ((volatile struct SioMultiCnt *)REG_ADDR_SIOCNT)
 
 typedef void (*NoArgCallback)(void);
 
 // helper macros
-
-#if (PORTABLE || (defined NON_MATCHING))
-#define APPLY_ORIGINAL_BUGFIXES
-#endif
-
-#if (PORTABLE && !(defined NON_MATCHING))
-#define NON_MATCHING 1
-#endif
-
-#ifdef NON_MATCHING
-#define ASM_STUB_FUNC(path, decl)
-#else
-#define ASM_STUB_FUNC(path, decl)                                                                                                               \
-    NAKED decl { asm(".include " #path); }
-#endif
-
-#ifdef NON_MATCHING
-#define C_OR_ASM_FUNC(path, decl) decl
-#define C_OR_ASM_FUNC_END
-#else
-#define C_OR_ASM_FUNC(path, decl)                                                                                                               \
-    NAKED decl                                                                                                                             \
-    {                                                                                                                                      \
-        asm(".include " #path);                                                                                                            \
-        if (0)
-#define C_OR_ASM_FUNC_END }
-#endif
-
-/// IDE support
-#if defined(__APPLE__) || defined(__CYGWIN__) || defined(__INTELLISENSE__)
-// We define these when using certain IDEs to fool preproc
-#define _(x)      (x)
-#define __(x)     (x)
-#define INCPAL(x) (x)
-#define INCBIN(...)                                                                                                                        \
-    {                                                                                                                                      \
-        0                                                                                                                                  \
-    }
-#define INCBIN_U8  INCBIN
-#define INCBIN_U16 INCBIN
-#define INCBIN_U32 INCBIN
-#define INCBIN_S8  INCBIN
-#define INCBIN_S16 INCBIN
-#define INCBIN_S32 INCBIN
-#endif // IDE support
-
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-#define INCBIN_MAP INCBIN_U8
-#else
-#define INCBIN_MAP INCBIN_U16
-#endif
 
 // Use STRINGIFY(<macro>) to turn the macro's *content* into a string
 #define STRINGIFY_RAW(x) #x
@@ -341,7 +265,7 @@ typedef struct {
     u32 reserved : 4;
     u32 codec : 4;
     u32 byteCount : 24;
-    void *data;
+    /* the compressed bytes follow this 4-byte header */
 } RunLengthBlob;
 
 struct BlendRegMirror {
@@ -352,7 +276,7 @@ struct BlendRegMirror {
 
 // TODO: Should this be in a GBA-specific header file?
 #define AFFINE_BG_SLOTS 2
-#define BG_SLOT_COUNT        4
+#define BG_SLOT_COUNT   4
 
 // Values to be passed top the affine registers
 // (used by BG2/BG3 in affine screen modes)

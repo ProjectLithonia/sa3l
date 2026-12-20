@@ -1,0 +1,8 @@
+{
+  "id": "spritetest.main",
+  "name": "Sprite API test",
+  "version": "1.0.0",
+  "author": "sa3mac tests",
+  "description": "Runs the animation, colour list and look verbs and the sprite functions: poses, sheets, full colour, steps, recoloured copies, replacing the game's animations and poses, and sprites on the screen (check SPRITES).",
+  "api_version": 2
+}

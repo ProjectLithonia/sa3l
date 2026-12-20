@@ -7,8 +7,8 @@
 
 // CMS: "CheeseFollower Move State"
 #define CHEESE_MOVE_MIRRORED BIT_MASK_OF(0)
-#define CMS_ATTACKING           BIT_MASK_OF(1)
-#define CMS_FOLLOWING           BIT_MASK_OF(2)
+#define CMS_ATTACKING        BIT_MASK_OF(1)
+#define CMS_FOLLOWING        BIT_MASK_OF(2)
 #define CHEESE_MOVE_HIDDEN   BIT_MASK_OF(3)
 // Initialized in Cheese_SpawnForCream()
 typedef struct {
@@ -56,7 +56,7 @@ typedef enum {
 
 /*                0x030008A0                */
 typedef struct {
-    /* 0x00 */ u8 language; // @NOTE: unk0 and unk1 referenced as single u16 before; union?
+    /* 0x00 */ u8 language; // @NOTE: language and difficulty referenced as single u16 before; union?
     /* 0x01 */ u8 difficulty;
     /* 0x02 */ u8 disableTimeLimit;
     /* 0x03 */ u8 playMode; // (0x0: normal, 0x1: Demo, 0x2: ???, 0x3: Time Attack,
@@ -170,8 +170,8 @@ typedef enum {
 #define STAGE_STATE_GAME_OVER  7 // game over sequence
 #define STAGE_STATE_WARPING    8 // leaving the stage through a ring / UFO / warp
 #define STAGE_STATE_CUTSCENE   9 // scripted scene; joypad ignored
-#define INTRO_OBJ_TRANSLUCENT  0x1 // introObjFlags: draw players/CheeseFollower/checkpoints semi-transparent
-#define INTRO_OBJ_HIDDEN       0x2 // introObjFlags: do not draw players/CheeseFollower/checkpoints
+#define INTRO_OBJ_TRANSLUCENT  0x1 // introObjFlags: draw players/Cheese/checkpoints semi-transparent
+#define INTRO_OBJ_HIDDEN       0x2 // introObjFlags: do not draw players/Cheese/checkpoints
 #define BONUS_PLAYED_CAPSULE   0x1 // bonusGamesPlayed[zone]: capsule bonus game entered
 #define BONUS_PLAYED_ENEMIES   0x2 // bonusGamesPlayed[zone]: enemies bonus game entered
 #define VS_WINNER_TEAM_P1      0 // vsWinningTeam: players 1 and 3 won

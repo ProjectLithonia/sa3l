@@ -2,16 +2,7 @@
 #define INC_CONSTANTS_ANIM_SIZES_H
 
 // TODO: Auto-generate this file
-#define ANIM_TILE_BUDGET(_animName)                   ((_animName##_WIDTH / 8) * (_animName##_HEIGHT / 8))
-#define ANIM_TILE_BUDGET_VARIANT(_animName, _variant) ((_animName##_VAR##_variant##_WIDTH / 8) * (_animName##_VAR##_variant##_HEIGHT / 8))
-#define ANIM_VRAM_RESERVE(_animName)                 VramHeap_Acquire(((_animName##_WIDTH / 8) * (_animName##_HEIGHT / 8)))
-#define ANIM_VRAM_RESERVE_VARIANT(_animName, _variant)                                                                                           \
-    VramHeap_Acquire(((_animName##_VAR##_variant##_WIDTH / 8) * (_animName##_VAR##_variant##_HEIGHT / 8)))
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 // 858
 #define ANIMATION_CHAOMAP_EMERALD_WIDTH                   24
 #define ANIMATION_CHAOMAP_EMERALD_HEIGHT                  16
@@ -772,6 +763,5 @@
 // 1428
 #define ANIMATION_DEMO_PLAY_WIDTH                         96
 #define ANIMATION_DEMO_PLAY_HEIGHT                        16
-#endif
 
 #endif // INC_CONSTANTS_ANIM_SIZES_H

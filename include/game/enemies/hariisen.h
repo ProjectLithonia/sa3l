@@ -67,8 +67,9 @@ void HariisenNeedle_TaskFly(void);
 void HariisenNeedle_OnDestroy(struct TaskNode *t);
 
 extern const TileLoadEntryAnimFirst kHariisenSprites[5];
-extern const u16 kHariisenPalette[16];
-extern const u16 kHariisenFlashPalette[16];
+/* read from extracted/assets at start (palette_store.c) */
+extern u16 kHariisenPalette[16];
+extern u16 kHariisenFlashPalette[16];
 extern const u16 kHariisenVertNeedleAngles[2];
 extern const u16 kHariisenDiagNeedleAngles[4];
 extern const u8 kHariisenFlashIntervals[12];

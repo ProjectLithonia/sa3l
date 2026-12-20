@@ -16,27 +16,6 @@
 #include "animation_commands.h"
 #include "constants/zones.h" // COURSE_ZONE_COUNT
 
-#define TILE_HEAP_UNIT_BYTES         TILE_SIZE_4BPP
-#define TILE_HEAP_SEGMENT_BYTES      (4 * TILE_HEAP_UNIT_BYTES)
-#define TILE_HEAP_UNITS_PER_SEGMENT (TILE_HEAP_SEGMENT_BYTES / TILE_HEAP_UNIT_BYTES)
-
-// TODO: Find out where these numbers come from
-#if (ENGINE_REV_ACTIVE == ENGINE_REV_1)
-#define TILE_HEAP_SEGMENT_TOTAL   156
-#define TILE_HEAP_LEAD_TILES 112
-#elif (ENGINE_REV_ACTIVE == ENGINE_REV_2)
-#if COLLECT_RINGS_ROM
-#define TILE_HEAP_SEGMENT_TOTAL   128
-#define TILE_HEAP_LEAD_TILES 0
-#else // !COLLECT_RINGS_ROM
-#define TILE_HEAP_SEGMENT_TOTAL   140
-#define TILE_HEAP_LEAD_TILES 48
-#endif
-#elif (ENGINE_REV_ACTIVE == ENGINE_REV_3)
-#define TILE_HEAP_SEGMENT_TOTAL   188
-#define TILE_HEAP_LEAD_TILES 240
-#endif
-
 struct LinkPacketHandshake {
     // id
     u16 packetId;
@@ -116,7 +95,7 @@ struct LinkPacketPlayerState {
     u8 reserved0C;
     u8 reserved0D;
 
-    // TODO: all values from unkE onwards appear to be 'RoomEvent' types?
+    // TODO: all values from reserved0E onwards appear to be 'RoomEvent' types?
     // This seems to apply to all 'MultiSioData_X_X' types?
     u8 reserved0E;
     u8 ringCount;
@@ -208,11 +187,7 @@ union LinkPacketBlock {
 // TODO: Have we defined this somewhere else already?
 #define TERRAIN_MAP_LAYERS 2
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-typedef u16 TerrainDimension;
-#else
 typedef u32 TerrainDimension;
-#endif
 
 // Thanks @MainMemory_ for figuring out how collision is stored!
 typedef struct {
@@ -224,7 +199,6 @@ typedef struct {
     /* 0x18 */ u16 mapColumns, mapRows;
     /* 0x1C */ TerrainDimension widthPx, heightPx;
 
-    // unk20/unk22 are not in SA1
 } TerrainCollisionData;
 
 struct SpriteFrameDimsBase {
@@ -252,16 +226,13 @@ struct SpriteTablesUntyped {
     const s32 *frameTileIndices;
 }; /* size = 0x1C */
 
+/* The animations, the game's and the mods', by number (sprite_store.h). */
 typedef struct {
-    /* 0x00 */ const AnimOpRecord **const *animations;
-    /* 0x04 */ const SpriteFrameInfo *const *dimensions;
-    /* 0x08 */ const u16 **const oamData;
-    /* 0x0C */ const u16 *const palettes;
-    /* 0x10 */ const u8 *const tileData4;
-    /* 0x14 */ const u8 *const tileData8;
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
-    /* 0x18 */ const u32 *const frameTileIndices;
-#endif
+    const AnimOpRecord **const *animations;       /* the variants' commands */
+    const SpriteFrame *const *frames;     /* the frames a "show" names */
+    const u16 *frameCounts;
+    const u16 *variantCounts;
+    const u16 *colors;                    /* the colour list the animation's pictures are in */
 } SpriteAssetSet;
 
 // No idea why this exists when there is a
@@ -333,9 +304,6 @@ extern HBlankHandler gHBlankQueue[4];
 extern u8 gHBlankQueueCount;
 extern u8 gHBlankActiveCount;
 
-extern void *gVramHeapBase;
-extern u16 gVramHeapCapacityTiles;
-extern u16 gVramHeapSegments[256];
 
 extern bool8 gSoundTickPending;
 
@@ -351,15 +319,12 @@ extern u16 gDisplayControl;
 
 // TODO: Use these everywhere in SA3!
 #define PAL_BANK_COLORS                                    16u
-#define OBJ_PAL_ENTRY(_paletteId, _colorId)         gObjPaletteShadow[(_paletteId)*PAL_BANK_COLORS + (_colorId)]
 #define BG_PAL_ENTRY(_paletteId, _colorId)          gBgPaletteShadow[(_paletteId)*PAL_BANK_COLORS + (_colorId)]
-#define OBJ_PAL_STORE(_paletteId, _colorId, _color) OBJ_PAL_ENTRY(_paletteId, _colorId) = (_color);
 #define BG_PAL_STORE(_paletteId, _colorId, _color)  BG_PAL_ENTRY(_paletteId, _colorId) = (_color);
 
 extern winreg_t gWindowRegs[6];
 extern struct BlendRegMirror gBlendRegs;
 extern BgAffineParams gBgAffineParams[AFFINE_BG_SLOTS];
-extern u16 gObjPaletteShadow[OBJ_PLTT_SIZE / sizeof(u16)];
 extern u16 gBgPaletteShadow[BG_PLTT_SIZE / sizeof(u16)];
 extern u16 gBgControlRegs[4];
 
@@ -371,7 +336,7 @@ extern OamData gOamNodePool[OAM_ENTRY_COUNT];
 extern OamData gOamShadow[OAM_ENTRY_COUNT];
 
 // NOTE(Jace): This could be u16[2][DISPLAY_HEIGHT][2] (or unsigned PointS16?)
-extern int_vcount gHBlankScrollBuffers[2][DISPLAY_HEIGHT][4];
+extern int_vcount gHBlankScrollBuffers[2][MAX_DISPLAY_HEIGHT][4];
 extern BgLayerState *gBgUploadQueue[16];
 
 // This is used to buffer the xy-shift for each background scanline
@@ -379,10 +344,10 @@ extern void *gHBlankScrollFront;
 
 extern u16 gSpriteAffineScaleX;
 extern PointS16 gSpriteViewShift;
-extern u8 gOamOrderHeads[32];
+extern oam_index_t gOamOrderHeads[32];
 extern IrqHandler gVBlankQueue[4];
 
-extern u8 gOamNodeNext;
+extern oam_index_t gOamNodeNext;
 extern u16 gSpriteAffineRotation;
 extern u8 gVBlankActiveCount;
 extern s16 gSpriteAffineOriginX;
@@ -392,18 +357,14 @@ extern u8 gBgFillRects[4][4];
 extern u8 gBgFillTiles[16];
 
 #define TRACE_VRAM_COPY_QUEUE !TRUE
-#if (!PLATFORM_GBA && TRACE_VRAM_COPY_QUEUE)
+#if TRACE_VRAM_COPY_QUEUE
 #define VRAM_COPY_TRACE_PUSH(gfx)                                                                                                             \
     printf("GFX %d: src 0x%p, dst 0x%p, size 0x%04X\n", gGfxUploadQueueWrite, (gfx)->src,                                           \
            (void *)((intptr_t)(gfx)->dest - (intptr_t)VRAM), (gfx)->size);
 #else
 #define VRAM_COPY_TRACE_PUSH(gfx)
 #endif
-#if ((ENGINE_REV_ACTIVE == ENGINE_REV_1) || (ENGINE_REV_ACTIVE == ENGINE_REV_2))
-extern struct GfxCopyDesc *gGfxUploadQueue[32];
-#else
 extern struct GfxCopyDesc gGfxUploadQueue[32];
-#endif
 extern u8 gGfxUploadQueueWrite;
 // Because the graphics in the queue only get copied if
 // (gGfxUploadQueueRead != gGfxUploadQueueWrite),
@@ -412,37 +373,11 @@ extern u8 gGfxUploadQueueWrite;
 
 #define VRAM_COPY_CURSOR_ADVANCE(cursor) cursor = (cursor + 1) % ARRAY_COUNT(gGfxUploadQueue);
 
-#if (ENGINE_REV_ACTIVE <= ENGINE_REV_2)
-#if PORTABLE
-// On the GBA we use a fixed heap to allocate memory
-// but on other OS's we malloc and free memory which
-// the graphics queue may be referring to. Instead we
-// make a separate copy of the graphics queue with the
-// pointers we need to copy so that a race condition
-// happens where sprite has been freed but the copy
-// has not happened we don't get invalid memory access
-extern GfxCopyDesc gVramGraphicsCopyQueueBuffer[32];
-#define VRAM_COPY_ENQUEUE(gfx)                                                                                                         \
-    memcpy(&gVramGraphicsCopyQueueBuffer[gGfxUploadQueueWrite], gfx, sizeof(GfxCopyDesc));                                         \
-    gGfxUploadQueue[gGfxUploadQueueWrite] = &gVramGraphicsCopyQueueBuffer[gGfxUploadQueueWrite];                      \
-    /* Log has to happen before gGfxUploadQueueWrite increment */                                                                   \
-    VRAM_COPY_TRACE_PUSH(gfx)                                                                                                                 \
-    VRAM_COPY_CURSOR_ADVANCE(gGfxUploadQueueWrite);
-#else
-#define VRAM_COPY_ENQUEUE(gfx)                                                                                                         \
-    gGfxUploadQueue[gGfxUploadQueueWrite] = gfx;                                                                             \
-    /* Log has to happen before gGfxUploadQueueWrite increment */                                                                   \
-    VRAM_COPY_TRACE_PUSH(gfx)                                                                                                                 \
-    VRAM_COPY_CURSOR_ADVANCE(gGfxUploadQueueWrite);
-#endif
-#else // (ENGINE_REV_ACTIVE == ENGINE_REV_3)
 #define VRAM_COPY_ENQUEUE(_src, _dest, _size)                                                                                          \
     gGfxUploadQueue[gGfxUploadQueueWrite].src = _src;                                                                        \
     gGfxUploadQueue[gGfxUploadQueueWrite].dstAddr = _dest;                                                                      \
     gGfxUploadQueue[gGfxUploadQueueWrite].byteCount = _size;                                                                      \
     VRAM_COPY_CURSOR_ADVANCE(gGfxUploadQueueWrite);
-
-#endif
 
 #define BG_UPDATE_QUEUE_STALL() gBgUploadQueueRead = gBgUploadQueueWrite;
 
@@ -453,40 +388,75 @@ extern GfxCopyDesc gVramGraphicsCopyQueueBuffer[32];
     BG_UPDATE_CURSOR_ADVANCE(gBgUploadQueueWrite);
 
 extern void *gHBlankScrollBack;
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-extern s16 gMosaicReg;
-#endif
-#if (ENGINE_REV_ACTIVE == ENGINE_REV_3)
 typedef void (*PalettePostCopyFilterFn)(ColorBits *palette, u8 destObjPaletteOffset, u16 numColors);
 extern PalettePostCopyFilterFn gPalettePostCopyFilter;
-#endif
 extern s16 gSpriteAffineOriginY;
-extern u8 gVCountIntrLine; // gVCountSetting
+extern u16 gVCountIntrLine; // gVCountSetting
+extern u16 gVCountCompare;
 extern void *gHBlankDmaDest;
-#if (ENGINE_REV_ACTIVE == ENGINE_REV_3)
 // Name inferred from KATAM
 extern ColorBits gColorChannelMap[COLOR_CHANNELS_RGB][2 * PAL_BANK_COLORS];
-#endif
 extern u8 gBgUploadQueueWrite;
 extern u8 gHBlankDmaBytes;
 extern u16 gSpriteTransformReservedA;
 //// When paused, the previously-active OAM elements get moved to the end
 //// of the OAM. This is the index of the first currently-inactive element
-extern u8 gOamPausedCount;
+extern oam_index_t gOamPausedCount;
 extern u8 gBgUploadQueueRead;
 extern SpriteInstance *gBgSpriteList[16];
 extern u8 gVBlankQueueCount;
 extern void *gBgOffsetsPrimary;
 extern u16 gSpriteTransformReservedB;
 extern u8 gGfxUploadQueueRead;
-extern u8 gOamOrderTails[0x20];
+extern oam_index_t gOamOrderTails[0x20];
 extern u8 gBgSpriteListCount;
 extern u16 gSpriteAffineScaleY;
 extern s16 gSpriteTransformPositionScale;
 extern IrqHandler gVBlankActive[4];
 extern s32 gRngState;
-extern u8 gOamOrderScratch[128];
+extern oam_index_t gOamOrderScratch[OAM_ENTRY_COUNT];
 extern struct MultiBootParam gMbLoaderParams;
+
+#define OAM_EXT_FLAG_HAS_XY        (1 << 0)
+#define OAM_EXT_FLAG_IS_HUD        (1 << 1)
+#define OAM_EXT_FLAG_PICTURE       (1 << 2)
+#define OAM_EXT_FLAG_WATER_SURFACE (1 << 3)
+
+/* What an OAM entry draws: one whole picture (picture_store.h) with a colour list, a look and the
+ * sprite's underwater choice (sprite.h). The renderer reads nothing else from sprite memory. */
+typedef struct OamPicture {
+    u32 picture;
+    u16 colors;     /* COLORS_NONE: the picture's own (its list, if it is one of a list) */
+    u16 look;
+    u16 underwaterColors; /* SpriteInstance.underwaterColors */
+    u16 underwaterLook;   /* SpriteInstance.underwaterLook */
+    u16 flags;      /* OAM_PICTURE_* */
+    u16 pad;
+} OamPicture;
+/* `colors` is the sprite's own choice (SpriteInstance.colors), not its animation's: it applies to a mod's
+ * picture drawn in its own colours too (the renderer's rule, sdl2.c SpriteListFor). */
+#define OAM_PICTURE_CHOSEN_COLORS 1
+
+extern oam_index_t gOamMallocNext[OAM_ENTRY_COUNT];
+extern s16 gOamMallocExtX[OAM_ENTRY_COUNT];
+extern s16 gOamMallocExtY[OAM_ENTRY_COUNT];
+extern u8 gOamMallocExtFlags[OAM_ENTRY_COUNT];
+extern OamPicture gOamMallocExtPic[OAM_ENTRY_COUNT];
+
+extern s16 gOamBufferExtX[OAM_ENTRY_COUNT];
+extern s16 gOamBufferExtY[OAM_ENTRY_COUNT];
+extern u8 gOamBufferExtFlags[OAM_ENTRY_COUNT];
+extern OamPicture gOamBufferExtPic[OAM_ENTRY_COUNT];
+
+extern s16 gOamHwExtX[OAM_ENTRY_COUNT];
+extern s16 gOamHwExtY[OAM_ENTRY_COUNT];
+extern u8 gOamHwExtFlags[OAM_ENTRY_COUNT];
+extern OamPicture gOamHwExtPic[OAM_ENTRY_COUNT];
+
+extern bool8 gHudOamTaggingActive;
+void OamSetExtXY(OamData *oam, s32 x, s32 y);
+void OamSetPicture(OamData *oam, u32 picture, u16 colors, u16 look, u16 underwaterColors, u16 underwaterLook, u16 flags);
+void OamCopyExtPicture(OamData *dst, const OamData *src);
 
 extern const SpriteAssetSet *gSpriteTableBase;
 

@@ -1,0 +1,950 @@
+[
+  {
+    "symbol": "BossFinalPlayer_EnterTransformPose",
+    "name": "super_sonic_transform",
+    "confidence": "high",
+    "evidence": "Sets animState=0x125 (293 = PAS_SUPER_SONIC_TRANSFORMATION_0), zeroes air speed, installs empty BossFinalPlayer_CbTransformHold; installed on gPlayers by boss_final cutscene event 100 (sent by the chaos-emerald cutscene when the player reaches screen centre)."
+  },
+  {
+    "symbol": "BossFinalPlayer_CbTransformHold",
+    "name": "super_sonic_transform_hold",
+    "confidence": "medium",
+    "evidence": "Empty body. Follow-up of BossFinalPlayer_EnterTransformPose (player frozen while the transformation anim plays); also installed directly on the partner (speed zeroed) by boss_final cutscene event 200 to freeze them."
+  },
+  {
+    "symbol": "BossFinalPlayer_EnterCaughtPose",
+    "name": "final_boss_intro_stumble",
+    "confidence": "medium",
+    "evidence": "Zeroes all speeds, animState=0x96 (150, SONIC SP_STAGE_TRIPPING_2), installs empty BossFinalPlayer_CbPoseHold; set on both players by boss_final event 210, fired together with ScreenShake_Start + SFX_FINAL_BOSS_APPEAR when the boss rises."
+  },
+  {
+    "symbol": "BossFinalPlayer_EnterIdlePose",
+    "name": "final_boss_intro_stand",
+    "confidence": "medium",
+    "evidence": "Zeroes all speeds, animState=0 (PAS_IDLE), installs empty BossFinalPlayer_CbPoseHold; set on both players by boss_final event 220 (boss has risen), released to Player_EnterIdle by event 250."
+  },
+  {
+    "symbol": "BossFinalPlayer_CbPoseHold",
+    "name": "final_boss_intro_frozen",
+    "confidence": "medium",
+    "evidence": "Empty body. Shared follow-up of BossFinalPlayer_EnterCaughtPose / BossFinalPlayer_EnterIdlePose: players hold their pose with no physics during the Hyper Egg Robo intro until event 250 restores Player_EnterIdle."
+  },
+  {
+    "symbol": "BossFinalPlayer_CbCaughtHold",
+    "name": "final_boss_hand_grabbed",
+    "confidence": "high",
+    "evidence": "Empty body. Installed by BossFinalPlayer_EnterCaughtHold (animState=0x96, speeds zeroed) when the boss hand hitbox catches the player (boss_final.c:2162, player position then pinned to the hand); boss code tests stateFn==BossFinalPlayer_CbCaughtHold and releases with Player_EnterIdle on event 150."
+  },
+  {
+    "symbol": "Player_EnterSpawnWait",
+    "name": "stage_start_wait",
+    "confidence": "high",
+    "evidence": "Installed at spawn/respawn (player.c:13035, 4294, 4400); sets MOVE_FLAG_IGNORE_INPUT, idle anim 0 (or in-air spin anim 0x13 when act==2), then PlayerState_SpawnWait; act_ring/factory_ring check for it."
+  },
+  {
+    "symbol": "PlayerState_SpawnWait",
+    "name": "stage_start_wait_update",
+    "confidence": "high",
+    "evidence": "Runs ground/air physics with input ignored while gStageData.stageState is 1/8/2 (stage intro), then clears IGNORE_INPUT and goes to Player_EnterIdle (ground) or Player_EnterSpinFall (air)."
+  },
+  {
+    "symbol": "Player_EnterGoalReached",
+    "name": "goal_walk_to_center",
+    "confidence": "high",
+    "evidence": "Installed by goal_ring/goal_ring_impl; sets IGNORE_INPUT|MOVE_FLAG_EXITING_ACT, goalPoseDelay=120 timer, gStageData.stageState=5, disengages boost, then PlayerState_GoalAutoWalk."
+  },
+  {
+    "symbol": "PlayerState_GoalAutoWalk",
+    "name": "goal_walk_to_center_update",
+    "confidence": "high",
+    "evidence": "Synthesises DPAD_LEFT/RIGHT input to steer the player to a fixed screen X (130-150 leader, 90-110 partner), idle anim when there; runs ground or air physics with input overridden."
+  },
+  {
+    "symbol": "Player_EnterGoalVictoryPose",
+    "name": "goal_pose",
+    "confidence": "high",
+    "evidence": "Sets animState 0x9D/0x9E (STAGE_CLEAR_NEUTRAL / STAGE_CLEAR_GOLD by medal time), plays per-character clear voice and BGM_STAGE_CLEAR*/TIME_ATTACK_CLEAR/FINAL_CLEAR, then PlayerState_GoalVictoryPose; installed by goal_ring and boss_final after the goalPoseDelay timer."
+  },
+  {
+    "symbol": "Player_EnterGoalRunOffRight",
+    "name": "goal_run_off_right",
+    "confidence": "high",
+    "evidence": "Installed by goal_ring_impl and when the goal timer ends with act==7 (boss act); sets IGNORE_INPUT|MOVE_FLAG_EXITING_ACT, faces right, gStageData.stageState=5, then PlayerState_GoalRunOffRight."
+  },
+  {
+    "symbol": "PlayerState_GoalRunOffRight",
+    "name": "goal_run_off_right_update",
+    "confidence": "high",
+    "evidence": "Forces keyInput=DPAD_RIGHT every frame and runs ground physics (or air physics with FALL anim 0x18 until landing), never leaving the state: player runs off to the right after a boss act."
+  },
+  {
+    "symbol": "Player_EnterForcedSpinJump",
+    "name": "eject_spin_jump",
+    "confidence": "medium",
+    "evidence": "Spin jump (MOVE_FLAGS_JUMPING, anim 0x13/0x14, jump impulse along rotation, no jump sound) into PlayerState_Airborne; installed when the minecart / panda cart ride ends (PlayerGimmick_StateMinecart / PlayerGimmick_StatePandaCart) and by boss_7 with qSpeedAirY=-0x400."
+  },
+  {
+    "symbol": "Player_EnterItemBoxRebound",
+    "name": "itembox_bounce_spin_jump",
+    "confidence": "high",
+    "evidence": "Installed by itembox.c when an attacking player (anim 0xAA/0xBB/0x100) breaks a box; same spin-jump setup as Player_EnterForcedSpinJump but vertical speed scaled to ~5/16, then PlayerState_Airborne."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterBouncyBarLaunch",
+    "name": "bouncy_bar_launch",
+    "confidence": "high",
+    "evidence": "Installed by bouncy_bar.c:164; sets IN_AIR|MOVE_FLAG_NO_PLAYER_BUMP, keeps TAG_ACTION_CHARGED, 10-frame counter, anim 0x6C (JUMP) then PlayerGimmick_StateBouncyBarRise (or Player_EnterTagChargedAirborne tag-action jump if charged)."
+  },
+  {
+    "symbol": "PlayerGimmick_StateBouncyBarRise",
+    "name": "bouncy_bar_launch_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerGimmick_EnterBouncyBarLaunch: same air physics as PlayerState_LaunchUpAirborne but counts idleLookTimer down from 10 and then switches to Player_EnterLaunchUp (drops the 0x20000000 flag)."
+  },
+  {
+    "symbol": "Player_EnterLaunchUp",
+    "name": "launched_air",
+    "confidence": "high",
+    "evidence": "Generic 'thrown into the air' entry: clears IGNORE_INPUT, sets IN_AIR, anim 0x6C (JUMP) -> PlayerState_LaunchUpAirborne (or Player_EnterTagChargedAirborne if tag action charged); installed by button_spring.c, seesaw.c, PlayerGimmick_StateBouncyBarRise and PlayerGimmick_StateBungeeCord."
+  },
+  {
+    "symbol": "Player_EnterLaunchDiagonal",
+    "name": "button_spring_launch_fast",
+    "confidence": "medium",
+    "evidence": "Installed by button_spring.c:193 when qSpeedAirX > 640 (else Player_EnterLaunchUp); sets IN_AIR, flips Y speed under switched gravity, identityBits.launchedIntoAir=1, anim 109 (table entry named CORKSCREW_RUN) then PlayerState_AirborneLaunched."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterDashRingSideways",
+    "name": "dash_ring_launch_side",
+    "confidence": "high",
+    "evidence": "Installed by dash_ring.c for the horizontal and up-diagonal directions; sets IN_AIR|IGNORE_INPUT|MOVE_FLAG_SPECIAL_LOCOMOTION, animState=0x6E (110, AIR_DASH), then PlayerState_AirborneLaunched."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterDashRingUp",
+    "name": "dash_ring_launch_up",
+    "confidence": "high",
+    "evidence": "Installed by dash_ring.c case 0 (qSpeedAirY negative, X=0, rotation=0x40); sets IN_AIR|IGNORE_INPUT|MOVE_FLAG_SPECIAL_LOCOMOTION, anim 0x6C (JUMP), then PlayerState_LaunchUpAirborne."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterDashRingDown",
+    "name": "dash_ring_launch_down",
+    "confidence": "high",
+    "evidence": "Installed by dash_ring.c for the down and down-diagonal directions (positive qSpeedAirY); sets IN_AIR|IGNORE_INPUT|MOVE_FLAG_SPECIAL_LOCOMOTION, animState=0x18 (FALL), then PlayerState_AirborneLaunched."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterCapsuleSwitchBounce",
+    "name": "bonus_capsule_switch_bounce",
+    "confidence": "high",
+    "evidence": "Installed by bonus_game_capsule.c:1151 after pressing the capsule top switch (SFX_BONUS_CAPSULE_SWITCH, qSpeedAirY=-2.0); sets IN_AIR, animState=0x7F (127, BOUNCE_CAPSULE_TOP), then PlayerState_AirborneLaunched."
+  },
+  {
+    "symbol": "PlayerMp_StateTeleportAwaitSync",
+    "name": "mp_warp_item_wait",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerMp_StartTeleport (itembox item 15 and sio_stuff_x multiplayer sync); waits up to 32 frames for gMpLinkSyncSession sync, stores another player's position in teleportDest.x/y then goes to PlayerMp_StateTeleportCountdown which teleports there via PlayerMp_TeleportToDestination."
+  },
+  {
+    "symbol": "PlayerGimmick_StartGrinding",
+    "name": "grind",
+    "confidence": "high",
+    "evidence": "Pre-assigned. Sets MOVE_FLAG_GRINDING, animState=111 GRINDING_NEUTRAL (177 for Sonic with Amy partner), plays SFX_GRINDING, installs PlayerGimmick_StateGrinding; entered from grind_rail."
+  },
+  {
+    "symbol": "PlayerGimmick_SpringLaunchFast",
+    "name": "spring_launch_up",
+    "confidence": "medium",
+    "evidence": "spring.c (non-boosted, upward directions, qSpeedAirX>640) and toy_balloon; PlayerGimmick_ApplySpringVelocity sets air speed from kSpringLaunchVectors by gimmickArg, animState=109, then air state PlayerState_AirborneLaunched (or tag-action jump PlayerState_TagChargedAirborne if charged)."
+  },
+  {
+    "symbol": "PlayerGimmick_SpringLaunchDownward",
+    "name": "spring_launch_down",
+    "confidence": "medium",
+    "evidence": "spring.c branch for downward-facing directions (cases 1/5/7, shouldSwapVerticalAcceleration) and button_spring; same PlayerGimmick_ApplySpringVelocity launch but animState=0x18 FALL, then PlayerState_AirborneLaunched."
+  },
+  {
+    "symbol": "PlayerGimmick_SpringLaunchFastHammerBoost",
+    "name": "spring_launch_up_strong",
+    "confidence": "medium",
+    "evidence": "spring.c branch with sb!=0 for upward directions: PlayerGimmick_ApplySpringVelocity launch, then qSpeedAirX/Y increased by 1.5x, animState=109, air state PlayerState_AirborneLaunched."
+  },
+  {
+    "symbol": "PlayerGimmick_SpringLaunchDownwardHammerBoost",
+    "name": "spring_launch_down_strong",
+    "confidence": "medium",
+    "evidence": "spring.c branch with sb!=0 for downward directions: PlayerGimmick_ApplySpringVelocity launch with speed x1.5 and animState=0x18 FALL, then PlayerState_AirborneLaunched."
+  },
+  {
+    "symbol": "PlayerGimmick_JumpOffLiftHandle",
+    "name": "lift_handle_jump_off",
+    "confidence": "high",
+    "evidence": "lift.c sets it when jump is pressed while holding the handle (qSpeedAirY=-Q(5)); sets MOVE_FLAGS_JUMPING, clears MOVE_FLAG_OBJECT_CONTROLLED, animState=0x13 SPIN_JUMP_A, air state PlayerState_Airborne."
+  },
+  {
+    "symbol": "PlayerGimmick_GrabLiftHandle",
+    "name": "lift_handle_hang",
+    "confidence": "high",
+    "evidence": "lift.c sets it when the player touches the lift handle sprite; animState=0x7A HANDLE_HANGING, moveState |= 0x30000000, callback PlayerState_Halted while the lift positions the player."
+  },
+  {
+    "symbol": "PlayerGimmick_GrabBungeeCord",
+    "name": "bungee_cord",
+    "confidence": "high",
+    "evidence": "Set by bungee_cord.c; animState=0x8A FALL_GRIP, MOVE_FLAG_NO_PLAYER_BUMP, qSpeedAirY=+Q(5), installs PlayerGimmick_StateBungeeCord."
+  },
+  {
+    "symbol": "PlayerGimmick_StateBungeeCord",
+    "name": "bungee_cord_update",
+    "confidence": "high",
+    "evidence": "Decelerates the downward stretch (-24, then -80 per frame) until qSpeedAirY<=-Q(10), then plays SFX_BUNGEE_CORD and releases to Player_EnterLaunchUp; jump can let go while still moving down."
+  },
+  {
+    "symbol": "PlayerGimmick_GrabWaggleCoil",
+    "name": "waggle_coil",
+    "confidence": "high",
+    "evidence": "Set by waggle_coil.c after snapping the player to the coil; animState=0x89, speeds zeroed, MOVE_FLAG_NO_PLAYER_BUMP, installs PlayerGimmick_StateWaggleCoil."
+  },
+  {
+    "symbol": "PlayerGimmick_GrabPole",
+    "name": "pole_slide",
+    "confidence": "high",
+    "evidence": "Set by pole.c when crossing the pole centre; animState=0x85 POLE_DANCE, qSpeedAirY=Q(1) slow slide down, plays SFX_POLE_SLIDE, installs PlayerGimmick_StatePoleSlide."
+  },
+  {
+    "symbol": "PlayerGimmick_StartBarSpinSlideRight",
+    "name": "barrel_hang_right",
+    "confidence": "medium",
+    "evidence": "Interactable 134 sets it with qSpeedAirX=+Q(1.5); animState=0x8E BARREL_HANG, MOVE_FLAG_NO_PLAYER_BUMP, horizontal speed clamped to +/-Q(1), plays SFX_BAR_SLIDE, installs PlayerGimmick_StateBarSpinSlideRight."
+  },
+  {
+    "symbol": "PlayerGimmick_StateBarSpinSlideRight",
+    "name": "barrel_hang_right_update",
+    "confidence": "medium",
+    "evidence": "Advances rotation by 8 per frame to pick the rotation frame (state1=rotation/26) while drifting sideways; jump stops SFX_BAR_SLIDE and launches at qSpeedAirY +/-Q(7) depending on rotation half."
+  },
+  {
+    "symbol": "PlayerGimmick_StartBarSpinSlideLeft",
+    "name": "barrel_hang_left",
+    "confidence": "medium",
+    "evidence": "Interactable 134 sets it with qSpeedAirX=-Q(1.5); same setup as PlayerGimmick_StartBarSpinSlideRight (animState=0x8E BARREL_HANG, SFX_BAR_SLIDE) but installs PlayerGimmick_StateBarSpinSlideLeft."
+  },
+  {
+    "symbol": "PlayerGimmick_StateBarSpinSlideLeft",
+    "name": "barrel_hang_left_update",
+    "confidence": "medium",
+    "evidence": "Mirror of PlayerGimmick_StateBarSpinSlideRight with reversed frame order (state1 = 9 - rotation/26); jump stops SFX_BAR_SLIDE and launches vertically at +/-0x700."
+  },
+  {
+    "symbol": "PlayerGimmick_StateBarSpin",
+    "name": "barrel_spin_vertical_update",
+    "confidence": "medium",
+    "evidence": "Follow-up of PlayerGimmick_StartBarSpin (interactable 135, animState=0x8E, SFX_BAR_SPIN): Y orbits qAnchorY by COS*24 as rotation advances, sprite priority flips per half turn, after counter>0x180 player is thrown up (-Q(8)) or down (+Q(3)) to Player_EnterSpinFall."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterWaterCannon",
+    "name": "water_cannon",
+    "confidence": "high",
+    "evidence": "Set by water_cannon.c with qAnchorX/Y = cannon position; animState=0xB SPIN_NEUTRAL, moveState |= 0x20000006, counter 60, installs PlayerGimmick_StateWaterCannonLoad."
+  },
+  {
+    "symbol": "PlayerGimmick_StateWaterCannonLoad",
+    "name": "water_cannon_update",
+    "confidence": "high",
+    "evidence": "Pulls the player 1px/frame toward the cannon point for 60 frames, then fires straight up with qSpeedAirY=-Q(11), animState=19, into Player_EnterCurledBounce."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterWarpRing",
+    "name": "warp_ring_enter",
+    "confidence": "medium",
+    "evidence": "act_ring, final_zone_ring and the partner at special_spring; MOVE_FLAG_IGNORE_INPUT|4000000, animState=10 spin, speeds zeroed, camera locked, 90-frame counter, follow-up PlayerGimmick_StateActRingWarp calls RingWarp_Create(gStageData.nextMapIndex)."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterFactoryRingWarp",
+    "name": "factory_ring_enter",
+    "confidence": "medium",
+    "evidence": "factory_ring.c for player and partner; same frozen spin setup as PlayerGimmick_EnterWarpRing (animState=10, 90 frames, camera locked) but follow-up PlayerGimmick_StateFactoryRingWarp calls RingWarp_CreateFactory()."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterBonusUfoWarp",
+    "name": "bonus_ufo_abducted",
+    "confidence": "medium",
+    "evidence": "bonus_ufo.c after the UFO animation ends with gimmickArg = destination index; MOVE_FLAG_IGNORE_INPUT, animState=11 spin, 90 frames, follow-up PlayerGimmick_StateBonusUfoWarp calls RingWarp_Create(gimmickArg) to change map."
+  },
+  {
+    "symbol": "PlayerGimmick_StateSuctionTravel",
+    "name": "suction_pipe_travel",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerGimmick_StateSuctionDashAlign (suction.c entry states, plays SFX_SUCTION_EXIT after being pulled in); moves at fixed qSpeedGround=Q(12) along terrain angle rotation with wall snapping (PlayerGimmick_SuctionTravelPushOutOfWall), animState=11 spin."
+  },
+  {
+    "symbol": "PlayerGimmick_StateSuctionExitApproach",
+    "name": "suction_pipe_exit_align",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerGimmick_EnterSuctionShotUp/E490/E4B8/E4E0 (suction.c exit, one per direction at speed 0xA00); slides 5px/frame to qAnchorX/Y, then plays SFX_SUCTION_EXIT and goes to PlayerGimmick_StateSuctionShotFly which shoots the player out."
+  },
+  {
+    "symbol": "PlayerGimmick_MountWheelClockwise",
+    "name": "orbit_wheel_ride_cw",
+    "confidence": "medium",
+    "evidence": "Interactable 116 (ia->isCounterClockwise==0) after the player collides with it; animState=0x8D, speeds zeroed, qAnchorX/Y = object centre, installs PlayerGimmick_StateWheelClockwise."
+  },
+  {
+    "symbol": "PlayerGimmick_StateWheelClockwise",
+    "name": "orbit_wheel_ride_cw_update",
+    "confidence": "medium",
+    "evidence": "Player position is fixed on a radius-0x34 circle around qAnchorX/Y at angle rotation, which advances +2 per frame (+4 with run anim 8 when holding right, held with left); jump detaches."
+  },
+  {
+    "symbol": "PlayerGimmick_MountWheelCounterClockwise",
+    "name": "orbit_wheel_ride_ccw",
+    "confidence": "medium",
+    "evidence": "Interactable 116 when ia->isCounterClockwise!=0; identical setup to PlayerGimmick_MountWheelClockwise (animState=0x8D) but installs PlayerGimmick_StateWheelCounterClockwise."
+  },
+  {
+    "symbol": "PlayerGimmick_StateWheelCounterClockwise",
+    "name": "orbit_wheel_ride_ccw_update",
+    "confidence": "medium",
+    "evidence": "Mirror of PlayerGimmick_StateWheelClockwise: angle rotation decreases by 2 per frame (4 when holding left), radius 0x34 around qAnchorX/Y; jump detaches."
+  },
+  {
+    "symbol": "PlayerGimmick_StateMazeEntryVertical",
+    "name": "maze_launcher_aim_vertical_update",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerGimmick_EnterMazeAimVertical (maze.c MazeEnter_CapturePlayer kinds 0/1, after PlayerGimmick_InitMazeEntry spin setup with 5s timer); qSpeedAirY alternates -/+0x800 every 32 frames, jump press or timeout plays SFX_MAZE_TRANSIT and fires via PlayerGimmick_StateMazeTravel."
+  },
+  {
+    "symbol": "PlayerGimmick_StateMazeCornerTurn",
+    "name": "maze_corner_turn",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerGimmick_EnterMazeCorner from maze.c MazeCorner_SetPlayerDirection (new speed preset, 10 frames); slides 2px/frame to the corner point qAnchorX/Y, then plays SFX_MAZE_TRANSIT and continues in PlayerGimmick_StateMazeTravel tube travel."
+  },
+  {
+    "symbol": "PlayerGimmick_StateMazeExitApproach",
+    "name": "maze_exit_align",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerGimmick_EnterMazeExit from maze.c end-direction code (30 frames); slides 2px/frame to qAnchorX/Y, then snaps there and installs PlayerGimmick_StateMazeExitPop."
+  },
+  {
+    "symbol": "PlayerGimmick_StateMazeExitPop",
+    "name": "maze_exit_launch",
+    "confidence": "medium",
+    "evidence": "After 30 more frames plays SFX_MAZE_TRANSIT, offsets the player 28/32px in the exit direction, sets animState 0x13/0x14 spin jump, MOVE_FLAG_IN_AIR and returns to air state PlayerState_Airborne (or tag-action jump)."
+  },
+  {
+    "symbol": "PlayerGimmick_StateRideUfoPlatform",
+    "name": "ufo_platform_ride_update",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerGimmick_EnterUfoPlatform from ufo_platform.c (animState=8 run, MOVE_FLAG_NO_PLAYER_BUMP); stays attached with ground handling, d-pad only turns facing, jump clears MOVE_FLAG_ON_ENTITY and stops SFX_UFO_PLATFORM."
+  },
+  {
+    "symbol": "PlayerGimmick_StateIceLauncherLoad",
+    "name": "ice_launcher_update",
+    "confidence": "high",
+    "evidence": "Pulls the player 2px/frame to the launcher for 30 frames, then fires up (-Q(12)) or diagonally (+/-Q(8), -0xB00) by qAnchorX low bits, animState=0x8F FROZEN, StageAudio_PlaySong(SFX_ICE_LAUNCHER_LOAD), then PlayerGimmick_StateIceLauncherFlight."
+  },
+  {
+    "symbol": "PlayerGimmick_LaunchFromTrampoline",
+    "name": "trampoline_bounce",
+    "confidence": "high",
+    "evidence": "Set by trampoline.c after boosting qSpeedAirY; sets IN_AIR, animState 0x6C (JUMP) and continues in PlayerState_LaunchUpAirborne, or anim 0x15 (JUMP_TAG_ACTION) + PlayerState_TagChargedAirborne when the tag action is charged."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterForcedSlide",
+    "name": "slope_slide",
+    "confidence": "medium",
+    "evidence": "Set by interactable 085/086 (085.c) on a grounded player; clears IN_AIR, animState 0x8B, disengages boost, spawns the slide effect task (PlayerFx_SpawnSlideSpray, loops SFX_SLIDE_SPRAY) and installs PlayerGimmick_StateForcedSlide. Object 085 is unnamed, so the exact surface is inferred."
+  },
+  {
+    "symbol": "PlayerGimmick_StateForcedSlide",
+    "name": "slope_slide_update",
+    "confidence": "medium",
+    "evidence": "Per-frame follow-up of PlayerGimmick_EnterForcedSlide: ground speed driven by SIN of the floor angle (rotation) with a forced minimum of Q(1) in facing direction, no input handling; leaves via Player_EnterUncontrolledFall when the 085 trigger is no longer touched or the player is airborne."
+  },
+  {
+    "symbol": "PlayerGimmick_GrabBouncyBar",
+    "name": "bouncy_bar_hang",
+    "confidence": "high",
+    "evidence": "Set by bouncy_bar.c after snapping the player to the bar; animState 0x7A (HANDLE_HANGING), MOVE_FLAG_NO_PLAYER_BUMP, speeds reset, then the empty PlayerGimmick_StateBouncyBarHold so the bar object drives the player."
+  },
+  {
+    "symbol": "PlayerState_GoalCoast",
+    "name": "stage_goal_coast",
+    "confidence": "medium",
+    "evidence": "Installed by Player_EnterGoalReachedRemote (sets IGNORE_INPUT|MOVE_FLAG_EXITING_ACT, gStageData.stageState=5, called from sio code when the act ends): grounded deceleration helpers or falling physics with RUN anim (8) on landing, frozen while MOVE_FLAG_OBJECT_CONTROLLED is set."
+  },
+  {
+    "symbol": "PlayerState_GoalVictoryPose",
+    "name": "stage_clear_pose_wait",
+    "confidence": "high",
+    "evidence": "Installed by Player_EnterGoalVictoryPose after it sets STAGE_CLEAR anims 0x9D/0x9E, the clear jingle and voice; counts idleLookTimer (30) down and then calls StageController_EnterResults (ModEvent_StageClear / results). Objects test this callback to release the player."
+  },
+  {
+    "symbol": "PlayerGimmick_LeaveGrindRail",
+    "name": "rail_end_dismount",
+    "confidence": "high",
+    "evidence": "Set by grind_rail.c when a player with MOVE_FLAG_GRINDING reaches the rail-end region: clears GRINDING, resets layer, stops SFX_GRINDING and calls Player_EnterIdle (ground)."
+  },
+  {
+    "symbol": "Player_EnterSpinFall",
+    "name": "airborne_spin_ball",
+    "confidence": "high",
+    "evidence": "Generic release-into-air entry used by many objects (rotating_handle, ferris_wheel, zone_warp, deco_rock...): sets MOVE_FLAGS_JUMPING (0x6), spin anim 0x13/0x14 (SPIN_JUMP_A/B by |qSpeedAirX|), then PlayerState_Airborne."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterPandaCart",
+    "name": "panda_cart_ride",
+    "confidence": "high",
+    "evidence": "Set by panda_cart.c: speeds zeroed, MOVE_FLAG_NO_PLAYER_BUMP, animState 0x90, boost off, plays SFX_PANDA_CART, installs PlayerGimmick_StatePandaCart."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterMinecart",
+    "name": "minecart_ride",
+    "confidence": "high",
+    "evidence": "Set by minecart.c: speeds zeroed, MOVE_FLAG_NO_PLAYER_BUMP, animState 0x8D, plays SFX_MINECART_ROLL, installs PlayerGimmick_StateMinecart."
+  },
+  {
+    "symbol": "PlayerGimmick_StateMinecart",
+    "name": "minecart_ride_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerGimmick_EnterMinecart: keeps SFX_MINECART_ROLL playing; when MOVE_FLAG_ON_ENTITY (0x20) drops the player is lifted 32px and sent to Player_EnterForcedSpinJump, or leaves via the jump check Player_TryJump."
+  },
+  {
+    "symbol": "PlayerGimmick_StatePandaCart",
+    "name": "panda_cart_ride_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerGimmick_EnterPandaCart: waits while attached (MOVESTATE 0x20); on detach lifts 32px, stops SFX_PANDA_CART and goes to Player_EnterForcedSpinJump, or exits via jump check Player_TryJump."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterMazeAimVertical",
+    "name": "maze_launcher_aim_vertical",
+    "confidence": "medium",
+    "evidence": "Set by maze.c MazeEnter_CapturePlayer kinds 0/1: PlayerGimmick_InitMazeEntry turns the player into a SPIN_NEUTRAL ball (5 s timer) and PlayerGimmick_StateMazeEntryVertical toggles qSpeedAirY +-0x800 every 32 frames until jump is pressed or the timer ends (SFX_MAZE_TRANSIT, PlayerGimmick_StateMazeTravel)."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterMazeAimHorizontal",
+    "name": "maze_launcher_aim_horizontal",
+    "confidence": "medium",
+    "evidence": "Set by maze.c MazeEnter_CapturePlayer kinds 2/3: PlayerGimmick_InitMazeEntry ball setup then installs PlayerGimmick_StateMazeAimHorizontal (horizontal variant of PlayerGimmick_StateMazeEntryVertical)."
+  },
+  {
+    "symbol": "PlayerGimmick_StateMazeAimHorizontal",
+    "name": "maze_launcher_aim_horizontal_update",
+    "confidence": "medium",
+    "evidence": "Follow-up of PlayerGimmick_EnterMazeAimHorizontal: pulls the ball to the node (PlayerGimmick_MazeStepTowardNode), toggles qSpeedAirX +-0x800 every 32 frames; jump press or timeout plays SFX_MAZE_TRANSIT and starts PlayerGimmick_StateMazeTravel."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterMazeCorner",
+    "name": "maze_turn",
+    "confidence": "medium",
+    "evidence": "Set by maze.c after assigning a fixed +-Q(8) direction: 10-frame timer, PlayerGimmick_StateMazeCornerTurn pulls the ball to the node centre then fires it (SFX_MAZE_TRANSIT) into PlayerGimmick_StateMazeTravel."
+  },
+  {
+    "symbol": "PlayerGimmick_StateMazeTravel",
+    "name": "maze_travel",
+    "confidence": "high",
+    "evidence": "Moves the ball by qSpeedAirX/Y each frame with no collision until it is >127px off-screen (then Player_EnterIdle); maze.c, grind_rail.c, toggle_gravity.c and toggle_player_layer.c all special-case this callback as the in-maze travel state."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterMazeExit",
+    "name": "maze_exit",
+    "confidence": "medium",
+    "evidence": "Set by maze.c MazeExit_SetPlayerDirection: 30-frame timer, PlayerGimmick_StateMazeExitApproach centres the ball, PlayerGimmick_StateMazeExitPop then ejects it 28-32px with SFX_MAZE_TRANSIT into the normal air state (PlayerState_Airborne)."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterUfoPlatform",
+    "name": "ufo_platform_ride",
+    "confidence": "high",
+    "evidence": "Set by ufo_platform.c when standing/moving on the UFO: speeds zeroed, animState 8, MOVE_FLAG_NO_PLAYER_BUMP, installs PlayerGimmick_StateRideUfoPlatform which steers with the d-pad and stops SFX_UFO_PLATFORM on jump."
+  },
+  {
+    "symbol": "PlayerGimmick_StateIceLauncherFlight",
+    "name": "ice_launcher_flight",
+    "confidence": "high",
+    "evidence": "Installed by PlayerGimmick_StateIceLauncherLoad right after the ice-launcher shot (animState 0x8F FROZEN, SFX_ICE_LAUNCHER_LOAD, speeds Q(8)-Q(12)): air physics without input for 30 frames, then switches to PlayerIceLauncher_ResolveLanding."
+  },
+  {
+    "symbol": "PlayerState_Halted",
+    "name": "inert_wait",
+    "confidence": "medium",
+    "evidence": "Empty body. Installed by PlayerGimmick_GrabLiftHandle for lift.c (anim 0x7A HANDLE_HANGING, MOVESTATE_30000000: hanging on the lift handle) and after death with no lives left / game over (GameOver_Create) and in sio_stuff_x.c; the player is simply left untouched."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSuctionDashUp",
+    "name": "suction_pull_in_up",
+    "confidence": "high",
+    "evidence": "suction.c Suction_StartDash case 2 installs it after SFX_SUCTION; calls PlayerGimmick_InitSuctionIntake (anim 11 SPIN_NEUTRAL, 60-frame timer), presets air speed (0,-0xC00) for the pipe ride, then runs PlayerGimmick_StateSuctionDashAlign."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSuctionDashDown",
+    "name": "suction_pull_in_down",
+    "confidence": "high",
+    "evidence": "suction.c Suction_StartDash case 3; same setup as 800E348 but preset air speed (0,+0xC00), then PlayerGimmick_StateSuctionDashAlign."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSuctionDashLeft",
+    "name": "suction_pull_in_left",
+    "confidence": "high",
+    "evidence": "suction.c Suction_StartDash case 1; same setup, preset air speed (-0xC00,-0x80), then PlayerGimmick_StateSuctionDashAlign."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSuctionDashRight",
+    "name": "suction_pull_in_right",
+    "confidence": "high",
+    "evidence": "suction.c Suction_StartDash case 0; same setup, preset air speed (+0xC00,+0x80), then PlayerGimmick_StateSuctionDashAlign."
+  },
+  {
+    "symbol": "PlayerGimmick_StateSuctionDashAlign",
+    "name": "suction_pull_in_update",
+    "confidence": "high",
+    "evidence": "Per-frame follow-up of the four pull-in entries: moves player 2px/frame toward target qAnchorX/qAnchorY, on timer end stops SFX_SUCTION, plays SFX_SUCTION_EXIT and switches to PlayerGimmick_StateSuctionTravel (pipe travel)."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSuctionShotUp",
+    "name": "suction_eject_up",
+    "confidence": "medium",
+    "evidence": "suction.c Suction_StartShot case 3 (suction with isOutlet set, i.e. the other pipe end); PlayerGimmick_PrepareSuctionShot sets spin anim 11 + 30-frame timer, air speed (0,-0xA00), then PlayerGimmick_StateSuctionExitApproach centres the player before release."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSuctionShotDown",
+    "name": "suction_eject_down",
+    "confidence": "medium",
+    "evidence": "suction.c Suction_StartShot case 2; same as 800E468 with air speed (0,+0xA00)."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSuctionShotLeft",
+    "name": "suction_eject_left",
+    "confidence": "medium",
+    "evidence": "suction.c Suction_StartShot case 0; same as 800E468 with air speed (-0xA00,0)."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSuctionShotRight",
+    "name": "suction_eject_right",
+    "confidence": "medium",
+    "evidence": "suction.c Suction_StartShot case 1; same as 800E468 with air speed (+0xA00,0)."
+  },
+  {
+    "symbol": "PlayerGimmick_StateSuctionShotFly",
+    "name": "suction_eject_release",
+    "confidence": "high",
+    "evidence": "Installed by PlayerGimmick_StateSuctionExitApproach after SFX_SUCTION_EXIT with a 10-frame timer: adds the preset air speed to position each frame, then sets IN_AIR and hands over to the fall state PlayerState_Airborne (or Player_EnterTagChargedAirborne if tag action charged)."
+  },
+  {
+    "symbol": "PlayerGimmick_StateFerrisWheelHang",
+    "name": "ferris_wheel_hang",
+    "confidence": "high",
+    "evidence": "Empty body. Installed only by PlayerGimmick_HangFromFerrisWheel (anim 0x8C HANGING_2, zero speed, MOVE_FLAG_NO_PLAYER_BUMP), which ferris_wheel.c calls on grabbing a gondola; the wheel checks this callback and the jump button to release."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterIceSlideRight",
+    "name": "ice_slide_right",
+    "confidence": "high",
+    "evidence": "127_and_128.c installs it for grounded players in its zone; clears FACING_LEFT, ground speed +0x300, then PlayerGimmick_StartForcedSlide (anim PAS_ICE_SKATE, SFX_PANDA_CART) -> PlayerGimmick_StateIceSlide."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterIceSlideLeft",
+    "name": "ice_slide_left",
+    "confidence": "high",
+    "evidence": "Mirror of 800E5D0: sets FACING_LEFT, ground speed -0x300, then PlayerGimmick_StartForcedSlide (PAS_ICE_SKATE, SFX_PANDA_CART)."
+  },
+  {
+    "symbol": "PlayerGimmick_StateIceSlide",
+    "name": "ice_slide_update",
+    "confidence": "high",
+    "evidence": "Follow-up set by PlayerGimmick_StartForcedSlide: keeps |ground speed| >= Q(3) and runs ground physics; stops SFX_PANDA_CART when the callback changes. 127_and_128.c ends it via PlayerGimmick_LaunchFromIceSlide."
+  },
+  {
+    "symbol": "Player_EnterCurledBounce",
+    "name": "spin_launch_rise",
+    "confidence": "high",
+    "evidence": "Sets IN_AIR|2, anim 0x13 SPIN_JUMP_A, zero ground speed, then PlayerState_CurledBounce. Entered after the water-cannon shot (PlayerGimmick_StateWaterCannonLoad, Y speed -Q(11)), from boss_4/5/7 and ice_spike."
+  },
+  {
+    "symbol": "PlayerState_CurledBounce",
+    "name": "spin_launch_rise_update",
+    "confidence": "high",
+    "evidence": "Airborne physics while rising in spin anim; when qSpeedAirY >= 0 switches to anim 0x18 FALL and Player_EnterFall. Also entered from PlayerGimmick_ReboundFromBreakableWall (breakable_wall bounce) and pole.c release."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSpringPlatformLaunch",
+    "name": "spring_platform_launch",
+    "confidence": "high",
+    "evidence": "spring_platform.c installs it (normal case); PlayerGimmick_ApplySpringVelocity then anim 0x6C JUMP -> PlayerState_LaunchUpAirborne, or anim 0x15 JUMP_TAG_ACTION -> PlayerState_TagChargedAirborne when TAG_ACTION_CHARGED."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSpringLaunch",
+    "name": "spring_launch",
+    "confidence": "high",
+    "evidence": "spring.c and toy_balloon.c install it; body identical to 800E9A4: PlayerGimmick_ApplySpringVelocity, anim 0x6C JUMP -> PlayerState_LaunchUpAirborne (or tag-action jump anim 0x15 -> PlayerState_TagChargedAirborne)."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSpringLaunchBoosted",
+    "name": "spring_launch_boosted",
+    "confidence": "medium",
+    "evidence": "spring.c (sb != 0) and spring_platform.c (r5 set) install it; PlayerGimmick_ApplySpringVelocity, then multiplies both air speeds by 1.5, anim 0x6C JUMP -> PlayerState_LaunchUpAirborne."
+  },
+  {
+    "symbol": "PlayerGimmick_StateActRingWarp",
+    "name": "warp_ring_fade_wait",
+    "confidence": "high",
+    "evidence": "Installed by PlayerGimmick_EnterWarpRing (special spring, act ring, final zone ring; anim 10, IGNORE_INPUT, 90-frame timer): counts down, then RingWarp_Create(gStageData.nextMapIndex) starts the fade to the next map and goes to PlayerState_AwaitStageExit."
+  },
+  {
+    "symbol": "PlayerState_AwaitStageExit",
+    "name": "frozen_for_stage_exit",
+    "confidence": "medium",
+    "evidence": "Only sets identityBits.hideLimbsOnce = 1 each frame. Terminal state after the warp/fade waits above, special-spring-with-key exit (PlayerGimmick_StateSpecialSpringFlight), bonus_ufo.c capture (anim 1 LOOK_UP) and a multiplayer packet in sio_stuff_x.c."
+  },
+  {
+    "symbol": "PlayerState_HeldByObject",
+    "name": "held_by_rocket_or_gemerl",
+    "confidence": "medium",
+    "evidence": "Empty body. Installed by PlayerGimmick_GrabRocketHandle (rocket.c, anim 122 HANDLE_HANGING, MOVE_FLAG_OBJECT_CONTROLLED) and by Player_FreezeInHitPose (gemerl_states.c grab, anim 0x66 HIT, zero speed); rocket.c checks this callback."
+  },
+  {
+    "symbol": "PlayerGimmick_StateWaterfallAirborne",
+    "name": "waterfall_resist_airborne",
+    "confidence": "high",
+    "evidence": "waterfall_resist.c installs it for airborne players inside the waterfall (anim 11 spin) and PlayerGimmick_JumpInWaterfall (jump inside waterfall, SFX_JUMP) falls into it; body is plain air physics after PlayerTag_AbortCharge."
+  },
+  {
+    "symbol": "PlayerGimmick_StateOmochaoHold",
+    "name": "omochao_pick_pose",
+    "confidence": "medium",
+    "evidence": "Empty body. Installed by PlayerGimmick_EnterOmochaoPickUp (anim 163 PAS_SHARED_OMOCHAO_PICK_PICK_UP) and PlayerGimmick_EnterOmochaoSitDown (anim PAS_SHARED_OMOCHAO_PICK_SQUAT), both called from omochao.c."
+  },
+  {
+    "symbol": "PlayerMp_StateTeleportCountdown",
+    "name": "mp_teleport_wait",
+    "confidence": "medium",
+    "evidence": "Second phase of PlayerMp_StateTeleportAwaitSync (entered via PlayerMp_StartTeleport from itembox.c / sio_stuff_x.c): for 32 frames sends a link packet every 8 frames (MpSync_QueueTeleportGoEvent), then PlayerMp_TeleportToDestination moves the player to the stored teleportDest position/layer."
+  },
+  {
+    "symbol": "PlayerEggman_StateParalysed",
+    "name": "eggman_paralysed_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerEggman_StartParalysis: counts the 240 timer down, faster when the player alternates DPAD left/right, then clears bit 8 and returns to PlayerEggman_EnterFlying (Eggman idle)."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateWaitForStart",
+    "name": "super_sonic_intro_wait",
+    "confidence": "high",
+    "evidence": "Installed by PlayerSuperSonic_StateSpawn (Super Sonic init: anim PAS_SUPER_SONIC_MOVE_0, 50 rings, placed at camera edge); scrolls with camera until gStageData.stageState==3, then clears MOVE_FLAG_IGNORE_INPUT and goes to PlayerSuperSonic_EnterFlying (fly idle)."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateFlying",
+    "name": "super_sonic_fly",
+    "confidence": "high",
+    "evidence": "Installed by PlayerSuperSonic_EnterFlying (anim PAS_SUPER_SONIC_MOVE_0); per frame PlayerExtraBoss_ApplyFlightInput d-pad free flight (anims 0x10E-0x110), boost engage, then checks trick button for tag-action charge (PlayerExtraBoss_CheckTagChargeInput) and jump/attack for 8-way dash (PlayerSuperSonic_CheckDashInput)."
+  },
+  {
+    "symbol": "PlayerEggman_StateWaitForStart",
+    "name": "eggman_intro_wait",
+    "confidence": "high",
+    "evidence": "Installed by PlayerEggman_StateSpawn (Eggman/Neo Eggmobile init: anim 300 PAS_NEO_EGGMOBILE_A); scrolls with camera until gStageData.stageState==3, then clears MOVE_FLAG_IGNORE_INPUT and goes to PlayerEggman_EnterFlying."
+  },
+  {
+    "symbol": "PlayerEggman_EnterFlying",
+    "name": "eggman_fly",
+    "confidence": "high",
+    "evidence": "Entry: anim 0x12C (PAS_NEO_EGGMOBILE_A), zero speed, clears rotation/ringCollectBlocked, then installs PlayerEggman_StateFlying (or PlayerEggman_StateFlyingRemote in co-op on player 1's console); every Eggman action state returns here."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StartTagRelease",
+    "name": "super_sonic_tag_release",
+    "confidence": "high",
+    "evidence": "Installed by PlayerSuperSonic_StateTagCharge when the charged trick button is released (>=120 frames); anim 0x123 (PAS_SUPER_SONIC_TAG_ACTION_1), recoil speed X=-0x200 for 20 frames (PlayerSuperSonic_StateTagRelease) while Eggman is launched."
+  },
+  {
+    "symbol": "PlayerEggman_StartRam",
+    "name": "eggman_tag_launch",
+    "confidence": "high",
+    "evidence": "Entered when Sonic releases the tag action (from PlayerEggman_StateTagAssist / co-op PlayerEggman_StateTagCharge); anim 304 (PAS_NEO_EGGMOBILE_E), speed X=+Q(8), SFX_EGGMAN_RAM, attack flag bossData->eggmobile.isAttacking=1."
+  },
+  {
+    "symbol": "PlayerEggman_StateFlyingRemote",
+    "name": "eggman_coop_remote_fly",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerEggman_EnterFlying only in MP_STORY_COOP on player 1's console (Eggman is the partner's character); scrolls/clamps without input and, when synced rotation becomes nonzero, spawns the charge effect and goes to PlayerEggman_StateTagChargeRemote."
+  },
+  {
+    "symbol": "PlayerIceLauncher_ResolveLanding",
+    "name": "ice_launcher_frozen_fall",
+    "confidence": "high",
+    "evidence": "Installed by PlayerGimmick_StateIceLauncherFlight 30 frames after the ice-launcher shot (anim 0x8F FROZEN); runs air physics until IN_AIR clears, then spawns three IceShiver_Spawn shards, bounces (-Q(3)) and goes to Player_EnterSpinFall. ice_launcher.c re-catches a player in this state."
+  },
+  {
+    "symbol": "PlayerIceLauncher_EnterLaunch",
+    "name": "ice_launcher",
+    "confidence": "high",
+    "evidence": "Set by ice_launcher.c; animState=0xB spin, moveState |= 0x20000006, speeds zeroed, 30-frame counter, installs PlayerGimmick_StateIceLauncherLoad."
+  },
+  {
+    "symbol": "PlayerGimmick_EnterSpecialSpringLaunch",
+    "name": "special_spring_launch",
+    "confidence": "high",
+    "evidence": "special_spring.c when the player holds the key; MOVE_FLAG_IGNORE_INPUT, qSpeedAirY=-Q(5), animState=0x6C JUMP, camera locked to current screen, installs PlayerGimmick_StateSpecialSpringFlight."
+  },
+  {
+    "symbol": "PlayerGimmick_StateBouncyBarHold",
+    "name": "bouncy_bar_hang_held",
+    "confidence": "high",
+    "evidence": "Empty body. Installed by PlayerGimmick_GrabBouncyBar (anim 0x7A HANDLE_HANGING, MOVE_FLAG_NO_PLAYER_BUMP), which bouncy_bar.c sets on grab; bouncy_bar.c tests for this callback."
+  },
+  {
+    "symbol": "PlayerGimmick_StateGrinding",
+    "name": "grind_update",
+    "confidence": "high",
+    "evidence": "Per-frame follow-up of PlayerGimmick_StartGrinding: rail physics, faces along qSpeedGround, stops SFX_GRINDING and clears MOVE_FLAG_GRINDING on jump, leaving the rail, stopping or tag action."
+  },
+  {
+    "symbol": "PlayerGimmick_StateCorkscrew",
+    "name": "curved_dip_run_update",
+    "confidence": "medium",
+    "evidence": "Follow-up of PlayerGimmick_EnterCorkscrew (interactable 081/082 exit edge): while |qSpeedGround|>=Q(4) the Y position follows a cosine curve from qAnchorX/Y with animState=0x81 CORKSCREW_RUN_2 frame chosen by angle (or SPIN_NEUTRAL when spinning); below that speed returns to ground."
+  },
+  {
+    "symbol": "PlayerGimmick_StateWaggleCoil",
+    "name": "waggle_coil_update",
+    "confidence": "high",
+    "evidence": "Waits for the anim-over flag (0x4000) then flings the player with qSpeedAirX=+/-Q(3.5), qSpeedAirY=-Q(6), sets MOVE_FLAG_IN_AIR and goes to Player_EnterFall."
+  },
+  {
+    "symbol": "PlayerGimmick_StatePoleSlide",
+    "name": "pole_slide_update",
+    "confidence": "high",
+    "evidence": "Moves down the pole each frame; on jump (Player_TryJump) stops SFX_POLE_SLIDE and hops off sideways at Q(3) in the d-pad direction, to Player_EnterSpinFall."
+  },
+  {
+    "symbol": "PlayerGimmick_StateSpecialSpringFlight",
+    "name": "special_spring_launch_update",
+    "confidence": "high",
+    "evidence": "Flies until off-screen, then counts 90 frames and calls SpecialStageEntry_Create(character) (special stage start, per stage_clear_results.h comment) and parks in PlayerState_AwaitStageExit."
+  },
+  {
+    "symbol": "PlayerGimmick_StartBreathingAirBubble",
+    "name": "breathe_air_bubble",
+    "confidence": "high",
+    "evidence": "Installed by Player_InhaleAirBubble, called only from air_bubbles.c with SFX_AIR_BUBBLE_BREATH; zeroes all speeds, sets animState 36 (BREATHE) and runs PlayerState_BreatheAirBubble until the animation ends, then Player_EnterIdle."
+  },
+  {
+    "symbol": "PlayerGimmick_StateFactoryRingWarp",
+    "name": "factory_ring_fade_wait",
+    "confidence": "high",
+    "evidence": "Installed by PlayerGimmick_EnterFactoryRingWarp (factory_ring.c; same frozen setup, 90-frame timer): counts down, then RingWarp_CreateFactory (screen fade task) and PlayerState_AwaitStageExit."
+  },
+  {
+    "symbol": "PlayerGimmick_StateBonusUfoWarp",
+    "name": "bonus_ufo_abduct_wait",
+    "confidence": "high",
+    "evidence": "Installed by PlayerGimmick_EnterBonusUfoWarp (bonus_ufo.c, anim 11 spin, IGNORE_INPUT, 90 frames): sets identityBits.hideLimbsOnce, then RingWarp_Create(p->gimmickArg) loads the bonus level and goes to PlayerState_AwaitStageExit."
+  },
+  {
+    "symbol": "PlayerState_ScriptedRunRight",
+    "name": "auto_run_right",
+    "confidence": "low",
+    "evidence": "Only installed by Player_EnterScriptedRunRight (anim 8 RUN, Y forced to 177), which has no caller in src; forces ground speed Q(3) until X > 1643, then anim 1 LOOK_UP and PlayerState_ScriptedWalkDone."
+  },
+  {
+    "symbol": "PlayerState_BreatheAirBubble",
+    "name": "breathe_air_bubble_update",
+    "confidence": "high",
+    "evidence": "Installed by PlayerGimmick_StartBreathingAirBubble (anim 36 BREATHE, zero speed), set by Player_InhaleAirBubble which air_bubbles.c calls with SFX_AIR_BUBBLE_BREATH; ground physics until the anim ends, then Player_EnterIdle."
+  },
+  {
+    "symbol": "PlayerState_UncontrolledFall",
+    "name": "slope_slide_fall_off",
+    "confidence": "medium",
+    "evidence": "Installed by Player_EnterUncontrolledFall (clears state flags, sets IN_AIR, boost off), called from PlayerGimmick_StateForcedSlide (interactable 085 slide, anim 0x8B, SFX_SLIDE_SPRAY) when the slide ends or the player leaves the ground; body is plain air physics."
+  },
+  {
+    "symbol": "PlayerState_ScriptedWalkDone",
+    "name": "auto_run_right_end_frozen",
+    "confidence": "low",
+    "evidence": "Empty body. Only installed at the end of PlayerState_ScriptedRunRight (anim 1 LOOK_UP, speed 0); the entry Player_EnterScriptedRunRight has no caller in src."
+  },
+  {
+    "symbol": "PlayerSuperSonic_EnterFlying",
+    "name": "super_sonic_float",
+    "confidence": "high",
+    "evidence": "Neutral Super Sonic state: Player_ClearTransientState, anim PAS_SUPER_SONIC_MOVE_0, zero speed, then PlayerSuperSonic_StateFlying (free flight); every other Super Sonic state returns here. Co-op non-host branch uses PlayerSuperSonic_StateFlyingRemote."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StartDash",
+    "name": "super_sonic_dash",
+    "confidence": "high",
+    "evidence": "Set by PlayerSuperSonic_CheckDashInput from the D-pad direction index: anim from kPlayerSuperSonicDashAnims, speed from kPlayerSuperDashVectors (Q(8) in 8 directions), SFX_AIR_DASH, boost off, then PlayerSuperSonic_StateDash."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateDash",
+    "name": "super_sonic_dash_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerSuperSonic_StartDash: decelerates both axes by 0x64 per frame, swaps to the second dash anim at frame 8 and returns to PlayerSuperSonic_EnterFlying at frame 20."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateTagCharge",
+    "name": "super_sonic_charge_hold",
+    "confidence": "high",
+    "evidence": "Installed by PlayerSuperSonic_StartTagCharge (anim 0x122 PAS_SUPER_SONIC_TAG_ACTION_0) on trick/R press: counts frames while R is held (cap 480); on release picks power 60/120/240 and goes to PlayerSuperSonic_StartTagRelease, or back to float if under 120."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateTagRelease",
+    "name": "super_sonic_charge_release",
+    "confidence": "high",
+    "evidence": "Installed by PlayerSuperSonic_StartTagRelease (anim 0x123 PAS_SUPER_SONIC_TAG_ACTION_1, X speed -0x200, 20-frame timer): recoil drift, then back to PlayerSuperSonic_EnterFlying."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateHurt",
+    "name": "super_sonic_hurt_knockback",
+    "confidence": "high",
+    "evidence": "Installed by PlayerSuperSonic_StartHurt from the hit handler PlayerExtraBoss_TakeHit (anim 0x111, X speed -0x400, SFX_PLAYER_PARALYZED, 120 invulnerable frames): spins rotation, ends when hurtGraceFrames <= 60."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateParalysed",
+    "name": "super_sonic_paralysed_update",
+    "confidence": "high",
+    "evidence": "Installed by PlayerSuperSonic_StartParalysis from PlayerExtraBoss_TakeHit (anim 0x124 PAS_SUPER_SONIC_PARALYSED, timer 240, SFX_PLAYER_PARALYZED): timer drops 1 per frame or 5 when D-pad/jump/attack is pressed, then back to float."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StartDashRebound",
+    "name": "super_sonic_dash_rebound",
+    "confidence": "high",
+    "evidence": "Set via PlayerSuperSonic_EnterDashRebound, called from boss_extra.c on a hitbox collision during a dash: reverses the dash velocity (negated kPlayerSuperDashVectors), clears dash flag, then PlayerSuperSonic_StateDashRebound."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateDashRebound",
+    "name": "super_sonic_dash_rebound_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerSuperSonic_StartDashRebound: decelerates both axes by 0x64 per frame and returns to PlayerSuperSonic_EnterFlying when both reach zero."
+  },
+  {
+    "symbol": "PlayerEggman_StateTagCharge",
+    "name": "eggman_coop_charge_hold",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerEggman_StartTagCharge for the non-Sonic extra-boss partner (Eggman, anims PAS_NEO_EGGMOBILE_*) in MP story co-op: counts frames while jump/attack(/trick) is held, on release picks level 2-4 -> PlayerEggman_StartRam, or PlayerEggman_EnterFlying if under 120."
+  },
+  {
+    "symbol": "PlayerEggman_StateTagChargeRemote",
+    "name": "eggman_coop_remote_charge",
+    "confidence": "medium",
+    "evidence": "Installed only by PlayerEggman_StateFlyingRemote (co-op P1 view of partner-controlled Eggman) when rotation!=0; switch on synced rotation: 1 keeps counting the tag-action charge timer, 2-4 set release power 60/120/240, play SFX_EGGMAN_RAM and go to PlayerEggman_StateRamRemote, 0 returns to PlayerEggman_StateFlyingRemote."
+  },
+  {
+    "symbol": "PlayerEggman_StartParalysis",
+    "name": "eggman_paralysed",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_TakeHit (extra-boss hit, arg!=1) for the non-Sonic player; sets anim 0x133 (PAS_NEO_EGGMOBILE_H), zero speed, 240-frame timer, SFX_PLAYER_PARALYZED and status bit 8, mirroring Super Sonic's PAS_SUPER_SONIC_PARALYSED state."
+  },
+  {
+    "symbol": "PlayerExtraBoss_StartDeath",
+    "name": "extra_boss_death",
+    "confidence": "high",
+    "evidence": "Set on both players by boss_extra.c and game_over.c (zone 8); sets MOVE_FLAG_DEAD, rings=0; Sonic gets anim 0x67, upward speed, SFX_HIT_WITH_NO_RINGS + SFX_VOICE_SONIC_WHOA, then PlayerSuperSonic_StateDying; Eggman goes to PlayerEggman_StateDying."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateDying",
+    "name": "super_sonic_death_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerExtraBoss_StartDeath for SONIC: moves the dead body with the scrolling camera, and when hurtGraceFrames runs out decrements lives / ModEvent_LifeLoss or goes to game over (PlayerState_Halted)."
+  },
+  {
+    "symbol": "PlayerEggman_StateDying",
+    "name": "eggman_death_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerExtraBoss_StartDeath for the non-Sonic (Neo Eggmobile) player: only drifts X backwards relative to the auto-scrolling camera and draws via PlayerEggman_UpdateSprite; no input."
+  },
+  {
+    "symbol": "PlayerEggman_StateFlying",
+    "name": "eggman_fly_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerEggman_EnterFlying: PlayerExtraBoss_ApplyFlightInput d-pad free flight (Eggmobile anims 0x12C-0x12E), screen clamp, and PlayerExtraBoss_CheckTagChargeInput which joins Sonic's tag-action charge."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StartTagCharge",
+    "name": "super_sonic_tag_charge",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_CheckTagChargeInput when Sonic presses the trick button; sets anim 0x122 (PAS_SUPER_SONIC_TAG_ACTION_0), zeroes the charge counters and installs PlayerSuperSonic_StateTagCharge which counts while trick is held."
+  },
+  {
+    "symbol": "PlayerEggman_StartTagAssist",
+    "name": "eggman_tag_charge_held",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_CheckTagChargeInput on Eggman when Sonic's animState is 0x122 (tag charge); sets status bit 4 and spawns the ANIMATION_SUPER_TAG_ACTION_CHARGING effect (PlayerFxSuperTagCharge_Create)."
+  },
+  {
+    "symbol": "PlayerEggman_StateTagAssist",
+    "name": "eggman_tag_charge_held_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerEggman_StartTagAssist: pins Eggman at Sonic's position +48px while Sonic's anim is 0x122; on 0x123 goes to PlayerEggman_StartRam (launch), otherwise clears bit 4 and returns to PlayerEggman_EnterFlying."
+  },
+  {
+    "symbol": "PlayerEggman_StateRam",
+    "name": "eggman_tag_launch_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerEggman_StartRam: decelerates X by Q(0.25) per frame until 0, then clears the attack flag and bit 4 and returns to PlayerEggman_EnterFlying."
+  },
+  {
+    "symbol": "PlayerEggman_StartBounceBack",
+    "name": "eggman_attack_rebound",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_EnterBounceBack (called from boss_extra.c collision code) for the non-Sonic player; clears the launch attack flag and bit 4 and sets speed X=-0x800 (bounce back off the boss)."
+  },
+  {
+    "symbol": "PlayerEggman_StateBounceBack",
+    "name": "eggman_attack_rebound_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerEggman_StartBounceBack: X speed recovers by Q(0.5) per frame until 0, then returns to PlayerEggman_EnterFlying."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StartHurt",
+    "name": "super_sonic_hurt",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_TakeHit(arg 1) for SONIC with hurtGraceFrames=120; anim 0x111 (PAS_SUPER_SONIC_MOVE_3), knockback X=-0x400, SFX_PLAYER_PARALYZED, status bit 2; follow-up PlayerSuperSonic_StateHurt ends when invulnerability <= 60."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StartParalysis",
+    "name": "super_sonic_paralysed",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_TakeHit(arg != 1) for SONIC; anim 0x124 (PAS_SUPER_SONIC_PARALYSED), zero speed, 240-frame timer, SFX_PLAYER_PARALYZED, status bit 8; follow-up PlayerSuperSonic_StateParalysed shortens the timer on button mashing."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StartBounceBack",
+    "name": "super_sonic_boss_hit_recoil",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_EnterBounceBack (boss_extra.c collision) for SONIC; clears the dash status bit 1 and sets speed X=-0x800 (bounce back after hitting the boss)."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateBounceBack",
+    "name": "super_sonic_boss_hit_recoil_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerSuperSonic_StartBounceBack: X speed recovers by Q(0.5) per frame until 0, then returns to PlayerSuperSonic_EnterFlying (Super Sonic fly); also re-engages boost mode."
+  },
+  {
+    "symbol": "PlayerEggman_StartHurt",
+    "name": "eggman_hurt",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_TakeHit(arg 1) for the non-Sonic player with hurtGraceFrames=120; anim 0x131 (PAS_NEO_EGGMOBILE_F), knockback X=-0x400, SFX_PLAYER_PARALYZED, status bit 2."
+  },
+  {
+    "symbol": "PlayerEggman_StateHurt",
+    "name": "eggman_hurt_update",
+    "confidence": "high",
+    "evidence": "Follow-up of PlayerEggman_StartHurt: spins rotation by -0x10 per frame, and when hurtGraceFrames <= 60 clears bit 2 and returns to PlayerEggman_EnterFlying."
+  },
+  {
+    "symbol": "PlayerEggman_StartTagCharge",
+    "name": "eggman_coop_charge",
+    "confidence": "high",
+    "evidence": "Installed by PlayerExtraBoss_CheckTagChargeInput in GAME_MODE_MP_STORY_COOP when the Eggman player presses jump/attack/trick; sets rotation=1, zeroes the shared charge counters, spawns the charging effect and installs PlayerEggman_StateTagCharge (charge until release)."
+  },
+  {
+    "symbol": "PlayerSuperSonic_StateFlyingRemote",
+    "name": "super_sonic_coop_remote_fly",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerSuperSonic_EnterFlying only in MP_STORY_COOP when playerIndex!=0 (Super Sonic is the other console's character); just scrolls/clamps, engages boost and sets anim PAS_SUPER_SONIC_MOVE_3 or PAS_RESET from state1, no input read."
+  },
+  {
+    "symbol": "PlayerEggman_StateRamRemote",
+    "name": "eggman_coop_remote_launch",
+    "confidence": "medium",
+    "evidence": "Installed by PlayerEggman_StateTagChargeRemote after the remote Eggman releases the charge (SFX_EGGMAN_RAM, attack flag set); waits with no input until synced rotation returns to 0, clears the attack flag and goes back to PlayerEggman_StateFlyingRemote."
+  }
+]

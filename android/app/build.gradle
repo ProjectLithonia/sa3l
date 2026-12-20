@@ -1,0 +1,76 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.sa3android.app'
+    compileSdk 34
+    ndkVersion '27.2.12479018'
+
+    defaultConfig {
+        applicationId 'com.sa3android.app'
+        minSdk 24
+        targetSdk 34
+
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-24'
+                cFlags '-O2', '-fwrapv', '-fsigned-char'
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            debuggable true
+            jniDebuggable false
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs = [file("${buildDir}/generated/sa3_assets")]
+        }
+    }
+}
+
+tasks.register('syncSa3Assets', Sync) {
+    def repoRoot = file('../..')
+    from(new File(repoRoot, 'data/lua')) {
+        into 'data/lua'
+    }
+    from(new File(repoRoot, 'mods')) {
+        include '*.zip'
+        into 'mods'
+    }
+    into "${buildDir}/generated/sa3_assets"
+}
+
+tasks.named('preBuild') {
+    dependsOn 'syncSa3Assets'
+}

@@ -6,20 +6,8 @@
 #include "constants/zones.h"
 
 #define MP_RINGS_PACKED_LAYOUT_PTR ((u8 **)(EWRAM_START + 0x33008))
-#define MP_RINGS_PACKED_SIZE_PTR     (u8 **)(EWRAM_START + 0x3300C)
-#define MP_RINGS_UNPACK_BUFFER              (u8 *)(EWRAM_START + 0x3F000)
-
-#ifndef COLLECT_RINGS_ROM
-#define RING_SPRITE_VRAM_SLOT (void *)(OBJ_VRAM0 + 0x1F00)
-#else
-#define RING_SPRITE_VRAM_SLOT (void *)(OBJ_VRAM0 + 0x2E40)
-#endif
-
-#ifndef COLLECT_RINGS_ROM
-#define RING_FX_VRAM_SLOT (void *)(OBJ_VRAM0 + 0x2100)
-#else
-#define RING_FX_VRAM_SLOT (void *)(OBJ_VRAM0 + 0x3040)
-#endif
+#define MP_RINGS_PACKED_SIZE_PTR   (u8 **)(EWRAM_START + 0x3300C)
+#define MP_RINGS_UNPACK_BUFFER     (u8 *)(EWRAM_START + 0x3F000)
 
 #define RING_HITS_RECT(posX, posY, ringIntX, ringIntY, rect)                                                                           \
     ((((ringIntX - TILE_WIDTH) <= BOX_EDGE_MIN_X((posX), rect) && (ringIntX + TILE_WIDTH) >= BOX_EDGE_MIN_X((posX), rect))                           \

@@ -1,4 +1,5 @@
 #include "global.h"
+#include "platform/shared/color_store.h"
 #include "core.h"
 #include "flags.h"
 #include "color.h"
@@ -14,12 +15,13 @@
 #include "game/sa3/stage/stage.h"
 #include "constants/songs.h"
 #include "constants/tilemaps.h"
+#include "platform/shared/mod_characters.h"
 
 typedef struct {
     /* 0x00 */ u8 *statePtr;
     /* 0x00 */ u8 variant;
     /* 0x00 */ u16 reserved6;
-    /* 0x00 */ u8 *vramCursor;
+    /* 0x00 */ u8 *vramCursor; /* unused: was sprite video memory */
     /* 0x00 */ s32 qPosX;
     /* 0x00 */ s32 qPosY;
     /* 0x14 */ SpriteInstance sprTitle;
@@ -41,7 +43,7 @@ typedef struct {
     /* 0x04 */ u8 reserved4;
     /* 0x05 */ u8 pad05;
     /* 0x05 */ u16 holdFrames;
-    /* 0x00 */ u8 *vramCursor;
+    /* 0x00 */ u8 *vramCursor; /* unused: was sprite video memory */
     /* 0x00 */ s32 qPosX;
     /* 0x00 */ s32 qPosY;
     /* 0x14 */ SpriteInstance sprTitle;
@@ -53,7 +55,7 @@ typedef struct {
     /* 0x00 */ u8 isPostMatch;
     /* 0x00 */ u8 pad05;
     /* 0x00 */ u16 reserved6;
-    /* 0x00 */ u8 *vramCursor;
+    /* 0x00 */ u8 *vramCursor; /* unused: was sprite video memory */
     /* 0x00 */ PointS32 qMarkerPos[4];
     /* 0xCC */ SpriteInstance sprSlotMarkers[4];
     /* 0xCC */ SpriteInstance sprActiveMarker;
@@ -64,12 +66,24 @@ typedef struct {
     /* 0x004 */ u8 *selectStatePtr;
     /* 0x008 */ u8 reserved8;
     /* 0x009 */ u8 poseSet;
-    /* 0x00C */ u8 *vramCursor;
+    /* 0x00C */ u8 *vramCursor; /* unused: was sprite video memory */
     /* 0x010 */ s32 *qPosXPtr;
     /* 0x014 */ s32 *qPosYPtr;
     /* 0x018 */ SpriteInstance sprPortraitParts[10];
     /* 0x1A8 */ SpriteInstance sprFrameParts[5];
 } VsPortrait; /* 0x270 */
+
+/* A locked character's sprites draw grey (the colours Colors_FillRows put in "code_2" row 5). */
+static void Code2_GreyCharacter(VsPortrait *strc, u8 character, s32 count, s32 extraCount)
+{
+    u16 grey = Colors_Row("code_2", 5);
+    for (s32 i = 0; i < count && i < (s32)ARRAY_COUNT(strc->sprPortraitParts); i++) {
+        strc->sprPortraitParts[i].colors = grey;
+    }
+    for (s32 i = 0; character == 1 && i < extraCount && i < (s32)ARRAY_COUNT(strc->sprFrameParts); i++) {
+        strc->sprFrameParts[i].colors = grey;
+    }
+}
 
 typedef struct {
     /* 0x00 */ u8 panelSet[4];
@@ -78,7 +92,7 @@ typedef struct {
     /* 0x04 */ u16 fadeInitDone;
     /* 0x04 */ u16 qBlend;
     /* 0x04 */ s16 reserved0A;
-    /* 0x0C */ u8 *vramCursor;
+    /* 0x0C */ u8 *vramCursor; /* unused: was sprite video memory */
     /* 0x10 */ PointS32 qPanelPos[4];
     /* 0x04 */ SpriteInstance sprPanelParts[4][8];
     /* 0x530 */ BgLayerState bgPanels;
@@ -91,7 +105,7 @@ typedef struct {
     /* 0x06 */ u16 reserved6;
     /* 0x08 */ u16 reserved8;
     /* 0x0A */ u16 windowInitDone;
-    /* 0x0C */ u8 *vramCursor;
+    /* 0x0C */ u8 *vramCursor; /* unused: was sprite video memory */
     /* 0x0A */ s32 qWinBottom;
     /* 0x0A */ s32 pad14;
     /* 0x0A */ s32 qWinTop;
@@ -143,18 +157,18 @@ typedef struct {
     /* 0x1A0 */ BgLayerState bgForeground;
 } VsCourseSelect; /* 0x1E0 */
 
-void *CharPortrait_Create(void *charListIndexPtr, void *selectStatePtr, void *qPosXPtr, void *qPosYPtr, void *vramStart);
+void CharPortrait_Create(void *charListIndexPtr, void *selectStatePtr, void *qPosXPtr, void *qPosYPtr);
 void CharPortrait_TaskUpdate(void);
 void CharPortrait_PickPoseSet(VsPortrait *strc);
 void CharPortrait_TaskRestart(void);
 void CharPortrait_OnDestroy(TaskNode *t);
-void VsStartBanner_Create(u8 *vram, u8 *someData);
+void VsStartBanner_Create(u8 *someData);
 void VsStartBanner_TaskAwaitConfirm(void);
 bool32 VsSlotMarkers_StepSlide(VsSlotMarkers *strc);
 void VsSlotMarkers_Display(VsSlotMarkers *strc);
-void VsResultTitle_Create(u8 *vram, u8 *someData);
-void VsResultBanner_Create(u8 *vram, void *someStruct);
-void VsResultMenu_Create(u8 *someData, u8 *vram); // prev. void VsResultMenu_Create(VsResultBanner *someStruct, u8 *vram);
+void VsResultTitle_Create(u8 *someData);
+void VsResultBanner_Create(void *someStruct);
+void VsResultMenu_Create(u8 *someData); // prev. void VsResultMenu_Create(VsResultBanner *someStruct);
 void VsResultMenu_InitSprites(VsResultMenu *strc);
 void VsSlotMarkers_TaskHold(void);
 void VsResultMenu_TaskOpenWindow(void);
@@ -167,7 +181,6 @@ void VsResultMenu_RecordResult(VsResultMenu *unused);
 void VsResultMenu_DisplayArrows(VsResultMenu *strc);
 void VsResultMenu_DisplayOptions(VsResultMenu *strc);
 void VsMatchup_ResetState(VsMatchupPanels *strc);
-void Task_809E0D4(VsMatchupPanels *strc570);
 void VsResultMenu_DisplayTitle(VsResultMenu *strc);
 bool32 VsResultMenu_StepTitleSlide(VsResultMenu *strc);
 void VsResultMenu_OnDestroy(TaskNode *t);
@@ -177,8 +190,8 @@ void VsStartBanner_TaskBounce(void);
 bool32 VsStartBanner_StepDrop(VsStartBanner *strc);
 void VsResultTitle_Display(VsResultTitle *strc);
 bool32 VsResultTitle_StepSlide(VsResultTitle *strc);
-void VsSlotMarkers_Create(u8 *vram, u8 *param1, u8 param2);
-void VsConfirmPrompt_Create(u8 *vram, u8 *someData);
+void VsSlotMarkers_Create(u8 *param1, u8 param2);
+void VsConfirmPrompt_Create(u8 *someData);
 void VsConfirmPrompt_TaskSyncChoice(void);
 void VsResultBanner_TaskSyncPeers(void);
 void VsConfirmPrompt_TaskAwaitChoice(void);
@@ -296,7 +309,6 @@ extern const TileLoadEntryAnimFirst *kCharPortraitPairAnims[];
 void CharPortrait_LoadSprites(VsPortrait *strc)
 {
     const TileLoadEntryAnimFirst *altAnims;
-    s8 *vramCursor;
     PlayableId character;
     u8 partIndex;
     u8 partCount;
@@ -312,11 +324,8 @@ void CharPortrait_LoadSprites(VsPortrait *strc)
         partCount = kCharPortraitPartCounts[character];
         anims = kCharPortraitAnims[character];
     }
-    vramCursor = (s8 *)strc->vramCursor;
     for (partIndex = 0; partIndex < partCount; partIndex++) {
         SpriteInstance *s = &strc->sprPortraitParts[partIndex];
-        s->tiles = (u8 *)vramCursor;
-        vramCursor += anims[partIndex].tileCount * TILE_SIZE_4BPP;
         s->animId = anims[partIndex].animId;
         s->variant = anims[partIndex].variant;
         s->lastVariantId = -1;
@@ -326,7 +335,6 @@ void CharPortrait_LoadSprites(VsPortrait *strc)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0;
         SpriteAnim_Step(s);
     }
@@ -340,9 +348,7 @@ void CharPortrait_LoadSprites(VsPortrait *strc)
 
     for (partIndex = 0; partIndex < partCount; partIndex++) {
         SpriteInstance *s = &strc->sprFrameParts[partIndex];
-        s->tiles = (u8 *)vramCursor;
         partAnim = &altAnims[partIndex];
-        vramCursor += partAnim->tileCount * TILE_SIZE_4BPP;
         s->animId = partAnim->animId;
         s->variant = partAnim->variant;
         s->lastVariantId = -1;
@@ -352,11 +358,9 @@ void CharPortrait_LoadSprites(VsPortrait *strc)
         s->scriptPos = 0;
         s->qFrameTimer = (s16)0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = (u32)0;
         SpriteAnim_Step(s);
     }
-    strc->vramCursor += 0xD40;
 }
 
 void CharPortrait_TaskUpdate(void)
@@ -407,7 +411,7 @@ void CharPortrait_PickPoseSet(VsPortrait *strc)
 {
     u32 playerCharA;
     u8 *unusedPtr;
-    u8 playerCharB;
+    u32 playerCharB;
     u8 poseSetValue;
 
     playerCharA = 0;
@@ -454,7 +458,6 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
     s16 unusedS16A;
     s16 unusedS16B;
     s32 unusedS32;
-    u8 *vramCursor;
     u8 unusedByteA;
     u8 unusedByteB;
     u8 stateByte;
@@ -490,14 +493,7 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
                 s32 poseSetValue = *(vu8 *)&strc->poseSet;
                 switch (poseSetValue) {
                     case 2: {
-#ifndef NON_MATCHING
-                        // TODO: Fake-match
-                        register u32 c asm("r0") = charId;
-                        asm("" : "+r"(c));
-                        if (c == 0) {
-#else
                         if (charId == 0) {
-#endif
                             partCount = kCharPortraitPairCountsA[0];
                             anims = kCharPortraitPairAnims[0];
                         } else {
@@ -510,14 +506,7 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
                     } break;
 
                     case 3: {
-#ifndef NON_MATCHING
-                        // TODO: Fake-match
-                        register u32 c asm("r1") = charId;
-                        asm("" : "+r"(c));
-                        if (c == 0) {
-#else
                         if (charId == 0) {
-#endif
                             partCount = kCharPortraitPairCountsA[1];
                             anims = kCharPortraitPairAnims[4];
                         } else {
@@ -529,14 +518,7 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
                     } break;
 
                     case 4: {
-#ifndef NON_MATCHING
-                        // TODO: Fake-match
-                        register u32 c asm("r2") = charId;
-                        asm("" : "+r"(c));
-                        if (c == 0) {
-#else
                         if (charId == 0) {
-#endif
                             partCount = kCharPortraitPairCountsA[2];
                             anims = kCharPortraitPairAnims[2];
                         } else {
@@ -548,14 +530,7 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
                     } break;
 
                     case 5: {
-#ifndef NON_MATCHING
-                        // TODO: Fake-match
-                        register u32 c asm("r0") = charId;
-                        asm("" : "+r"(c));
-                        if (c == 1) {
-#else
                         if (charId == 1) {
-#endif
                             partCount = (u32)kCharPortraitPairCountsC[0];
                             extraPartCount = (u32)kCharPortraitPairCountsC[2];
                             anims = kCharPortraitPairAnims[7];
@@ -576,18 +551,8 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
         }
     } else if (*strc->selectStatePtr == 0x19 || *strc->selectStatePtr == 0x1A || *strc->selectStatePtr == 0x1B) {
     block_41:
-#ifndef NON_MATCHING
-        // TODO: Fake-match
-        {
-            register u32 z asm("r0") = 0;
-            asm("" : "+r"(z));
-            strc->poseSet = z;
-            isDimmed = z;
-        }
-#else
         strc->poseSet = 0;
         isDimmed = 0;
-#endif
         {
             u32 stateValue = *strc->selectStatePtr;
             if (stateValue == 0x1B) {
@@ -597,14 +562,7 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
         goto block_46;
     } else {
         if (*strc->selectStatePtr == 0x1C) {
-#ifndef NON_MATCHING
-            // TODO: Fake-match
-            register u32 z asm("r1") = 0;
-            asm("" : "+r"(z));
-            isDimmed = z;
-#else
             isDimmed = 0;
-#endif
             strc->poseSet = 1;
         }
 
@@ -623,15 +581,13 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
         }
     }
 
-    vramCursor = strc->sprPortraitParts[0].tiles;
     for (partIndex = 0; partIndex < partCount; partIndex++) {
         {
             s = &strc->sprPortraitParts[partIndex];
-            s->tiles = vramCursor;
-            vramCursor += anims[partIndex].tileCount * TILE_SIZE_4BPP;
             s->animId = anims[partIndex].animId;
             s->variant = anims[partIndex].variant;
             s->lastVariantId = -1;
+            s->colors = COLORS_NONE;
             s->x = (s16)((s32)*strc->qPosXPtr >> 8);
             s->y = (s16)((s32)*strc->qPosYPtr >> 8);
             if (charId != gPlayers[PLAYER_SLOT_A].identityBits.character) {
@@ -642,7 +598,6 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
             s->scriptPos = 0;
             s->qFrameTimer = 0;
             s->playbackRate = 0x10;
-            s->paletteSlot = 0;
             s->frameFlags = 0;
             if (isDimmed != 0) {
                 s->frameFlags = 0x400;
@@ -655,13 +610,12 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
     }
     if (charId == 1) {
         for (partIndex = 0; partIndex < extraPartCount; partIndex++) {
-            u8 chara;
+            u16 chara;
             s = &strc->sprFrameParts[partIndex];
-            s->tiles = vramCursor;
-            vramCursor += extraAnims[partIndex].tileCount * TILE_SIZE_4BPP;
             s->animId = extraAnims[partIndex].animId;
             s->variant = extraAnims[partIndex].variant;
             s->lastVariantId = -1;
+            s->colors = COLORS_NONE;
             s->x = I(*strc->qPosXPtr);
             s->y = I(*strc->qPosYPtr);
             chara = gPlayers[PLAYER_SLOT_A].identityBits.character;
@@ -673,7 +627,6 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
             s->scriptPos = 0;
             s->qFrameTimer = 0;
             s->playbackRate = 0x10;
-            s->paletteSlot = 0;
             s->frameFlags = 0;
             if (isDimmed != 0) {
                 s->frameFlags = 0x400;
@@ -685,12 +638,9 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
         }
         if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
             if (!(ACTIVE_SAVE_PTR->characterUnlockMask & kCharacterSelectUnlockBits[charId]) && ((u32)(u8)(*strc->selectStatePtr - 0x19) > 2U)) {
-                if (FLAGS_PALETTE_FILTER_OBJ & gCoreFlags) {
-                    PaletteFilter_UploadObjThroughMap(kCharPortraitLockedPalette, 0x50U, 0x10U);
-                } else {
-                    DmaCopy16(3, kCharPortraitLockedPalette, &gObjPaletteShadow[0x50], 0x10 * sizeof(ColorBits));
-                    gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
-                }
+                /* a locked character is drawn grey */
+                Colors_FillRows("code_2", (const u16 *)(kCharPortraitLockedPalette), 0x50U, 0x10U);
+                Code2_GreyCharacter(strc, charId, partCount, extraPartCount);
             }
         } else {
             goto ret_1;
@@ -705,12 +655,8 @@ bool32 CharPortrait_UpdateAndDisplay(VsPortrait *strc)
                     LinkError_Show();
                     return 0U;
                 }
-                if (FLAGS_PALETTE_FILTER_OBJ & gCoreFlags) {
-                    PaletteFilter_UploadObjThroughMap(kCharPortraitLockedPalette, kCharPortraitLockedPalSlots[charId] * 0x10, 0x10U);
-                } else {
-                    DmaCopy16(3, kCharPortraitLockedPalette, &gObjPaletteShadow[kCharPortraitLockedPalSlots[charId] * 0x10], 0x20);
-                    gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
-                }
+                Colors_FillRows("code_2", (const u16 *)(kCharPortraitLockedPalette), 0x50U, 0x10U);
+                Code2_GreyCharacter(strc, charId, partCount, extraPartCount);
             }
         }
     }
@@ -719,8 +665,7 @@ ret_1:
     return 1U;
 }
 
-// returns VRAM tile pointer
-void *CharPortrait_Create(void *charListIndexPtr, void *selectStatePtr, void *qPosXPtr, void *qPosYPtr, void *vramStart)
+void CharPortrait_Create(void *charListIndexPtr, void *selectStatePtr, void *qPosXPtr, void *qPosYPtr)
 {
     VsPortrait *portrait;
 
@@ -731,9 +676,7 @@ void *CharPortrait_Create(void *charListIndexPtr, void *selectStatePtr, void *qP
     portrait->reserved8 = 0;
     portrait->qPosXPtr = qPosXPtr;
     portrait->qPosYPtr = qPosYPtr;
-    portrait->vramCursor = vramStart;
     CharPortrait_LoadSprites(portrait);
-    return portrait->vramCursor;
 }
 
 void CharPortrait_TaskRestart(void)
@@ -783,29 +726,20 @@ void VsMatchup_Create(u8 isPostMatch)
     VsMatchup_InitPanelSprites(strc);
     VsMatchup_InitBackdrop(strc);
 
-    if (0x10000 & gCoreFlags) {
-        PaletteFilter_UploadBgThroughMap(kVsMatchupBgPalettes[gPlayers->identityBits.character], 0U, 0x10U);
-    } else {
-        DmaCopy16(3, kVsMatchupBgPalettes[gPlayers[PLAYER_SLOT_A].identityBits.character], &gBgPaletteShadow[0x00], 0x20);
-        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
-    }
-    if (0x10000 & gCoreFlags) {
-        PaletteFilter_UploadBgThroughMap(kVsMatchupBgPalettes[gPlayers[PLAYER_SLOT_B].identityBits.character], 0x10U, 0x10U);
-    } else {
-        DmaCopy16(3, kVsMatchupBgPalettes[gPlayers[PLAYER_SLOT_B].identityBits.character], &gBgPaletteShadow[0x10], 0x20);
-        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
-    }
-    if (0x10000 & gCoreFlags) {
-        PaletteFilter_UploadBgThroughMap(kVsMatchupBgPalettes[gPlayers[PLAYER_SLOT_C].identityBits.character], 0x20U, 0x10U);
-    } else {
-        DmaCopy16(3, kVsMatchupBgPalettes[gPlayers[PLAYER_SLOT_C].identityBits.character], &gBgPaletteShadow[0x20], 0x20);
-        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
-    }
-    if (0x10000 & gCoreFlags) {
-        PaletteFilter_UploadBgThroughMap(kVsMatchupBgPalettes[gPlayers[PLAYER_SLOT_D].identityBits.character], 0x30U, 0x10U);
-    } else {
-        DmaCopy16(3, kVsMatchupBgPalettes[gPlayers[PLAYER_SLOT_D].identityBits.character], &gBgPaletteShadow[0x30], 0x20);
-        gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
+    {
+        int pi;
+        for (pi = 0; pi < MULTI_SIO_PLAYERS_MAX; pi++) {
+            u16 mpBgId = ModChar_MpBgColors(gPlayers[pi].identityBits.character);
+            const ColorList *cl = (mpBgId != COLORS_NONE) ? Colors_Get(mpBgId) : NULL;
+            const ColorBits *src = (cl != NULL && cl->count >= 16) ? (const ColorBits *)cl->c555 : kVsMatchupBgPalettes[CHARACTER_SONIC];
+            u16 offset = (u16)(pi * 0x10U);
+            if (0x10000 & gCoreFlags) {
+                PaletteFilter_UploadBgThroughMap(src, offset, 0x10U);
+            } else {
+                DmaCopy16(3, src, &gBgPaletteShadow[offset], 0x20);
+                gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
+            }
+        }
     }
     m4aMPlayAllStop();
 
@@ -870,18 +804,14 @@ void VsMatchup_InitPanelSprites(VsMatchupPanels *strc)
     SpriteInstance *s;
     u8 *unusedPtrB;
     u8 *unusedPtrC;
-    u8 *vram;
     u8 partIndex;
     u8 panelIndex;
     const TileLoadEntryAnimFirst *anims;
 
-    vram = (u8 *)OBJ_VRAM0;
     for (panelIndex = 0; panelIndex < 4; panelIndex++) {
         for (partIndex = 0; partIndex < kVsMatchupPanelPartCounts[strc->panelSet[panelIndex]]; partIndex++) {
             s = &strc->sprPanelParts[panelIndex][partIndex];
             anims = kVsMatchupPanelAnims[strc->panelSet[panelIndex]];
-            s->tiles = vram;
-            vram += anims[partIndex].tileCount * TILE_SIZE_4BPP;
             s->animId = anims[partIndex].animId;
             s->variant = anims[partIndex].variant;
             s->lastVariantId = -1;
@@ -891,7 +821,6 @@ void VsMatchup_InitPanelSprites(VsMatchupPanels *strc)
             s->scriptPos = 0;
             s->qFrameTimer = 0;
             s->playbackRate = 0x10;
-            s->paletteSlot = 0;
             s->frameFlags = 0x1000;
             if (1 & panelIndex) {
                 s->frameFlags = 0x400;
@@ -902,7 +831,6 @@ void VsMatchup_InitPanelSprites(VsMatchupPanels *strc)
         }
     }
 
-    strc->vramCursor = vram;
 }
 
 void VsMatchup_TaskAssignInputs(void)
@@ -1131,7 +1059,7 @@ void VsMatchup_DisplayPanels(VsMatchupPanels *strc)
     }
 }
 
-void VsStartBanner_Create(u8 *vram, u8 *someData)
+void VsStartBanner_Create(u8 *someData)
 {
     VsStartBanner *strc = TASK_PAYLOAD(Tasks_Spawn(VsStartBanner_TaskDropIn, sizeof(VsStartBanner), 0x2100U, 0U, VsStartBanner_OnDestroy));
     strc->holdTimer = 0;
@@ -1142,8 +1070,6 @@ void VsStartBanner_Create(u8 *vram, u8 *someData)
 
     {
         SpriteInstance *s = &strc->sprBannerA;
-        s->tiles = vram;
-        vram += (kVsStartBannerAnims[0].tileCount * TILE_SIZE_4BPP);
         s->animId = kVsStartBannerAnims[0].animId;
         s->variant = kVsStartBannerAnims[0].variant;
         s->lastVariantId = -1;
@@ -1153,7 +1079,6 @@ void VsStartBanner_Create(u8 *vram, u8 *someData)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0;
         s->hitboxSlots[0].index = -1;
         SpriteAnim_Step(s);
@@ -1161,7 +1086,6 @@ void VsStartBanner_Create(u8 *vram, u8 *someData)
 
     {
         SpriteInstance *s = &strc->sprBannerB;
-        s->tiles = vram;
         s->animId = kVsStartBannerAnims[1].animId;
         s->variant = kVsStartBannerAnims[1].variant;
         s->lastVariantId = -1;
@@ -1171,7 +1095,6 @@ void VsStartBanner_Create(u8 *vram, u8 *someData)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0;
         s->hitboxSlots[0].index = -1;
         SpriteAnim_Step(s);
@@ -1224,12 +1147,8 @@ void VsStartBanner_TaskAwaitConfirm(void)
     s16 playerIndex = gStageData.playerIndex;
     VsStartBanner *strc = TASK_PAYLOAD(gRunningTask);
 
-#ifdef APPLY_ORIGINAL_BUGFIXES
     // TODO: Should this be initted to 0 ?
     s16 pollResult = -1;
-#else
-    s16 pollResult;
-#endif
 
     VsStartBanner_Display(strc);
 
@@ -1279,7 +1198,7 @@ void VsStartBanner_TaskBeginTimeout(void)
     gRunningTask->entryFn = VsStartBanner_TaskTimeout;
 }
 
-void VsSlotMarkers_Create(u8 *vram, u8 *param1, u8 param2)
+void VsSlotMarkers_Create(u8 *param1, u8 param2)
 {
     u8 i;
 
@@ -1299,8 +1218,6 @@ void VsSlotMarkers_Create(u8 *vram, u8 *param1, u8 param2)
 
     for (i = 0; i < 4; i++) {
         SpriteInstance *s = &strc->sprSlotMarkers[i];
-        s->tiles = vram;
-        vram += kVsSlotMarkerAnims[i].tileCount * TILE_SIZE_4BPP;
         s->animId = kVsSlotMarkerAnims[i].animId;
         s->variant = kVsSlotMarkerAnims[i].variant;
         s->lastVariantId = -1;
@@ -1310,7 +1227,6 @@ void VsSlotMarkers_Create(u8 *vram, u8 *param1, u8 param2)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0x1000;
         s->hitboxSlots[0].index = -1;
         SpriteAnim_Step(s);
@@ -1318,8 +1234,6 @@ void VsSlotMarkers_Create(u8 *vram, u8 *param1, u8 param2)
 
     {
         SpriteInstance *s = &strc->sprActiveMarker;
-        s->tiles = vram;
-        vram += (kVsSlotMarkerAnims[4].tileCount * TILE_SIZE_4BPP);
         s->animId = kVsSlotMarkerAnims[4].animId;
         s->variant = kVsSlotMarkerAnims[4].variant;
         s->lastVariantId = -1;
@@ -1329,12 +1243,10 @@ void VsSlotMarkers_Create(u8 *vram, u8 *param1, u8 param2)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0x1000;
         s->hitboxSlots[0].index = -1;
         SpriteAnim_Step(s);
     }
-    strc->vramCursor = vram;
 }
 
 bool32 VsSlotMarkers_StepSlide(VsSlotMarkers *strc)
@@ -1416,7 +1328,7 @@ void VsSlotMarkers_Display(VsSlotMarkers *strc)
     }
 }
 
-void VsResultTitle_Create(u8 *vram, u8 *someData)
+void VsResultTitle_Create(u8 *someData)
 {
     VsResultTitle *strc = TASK_PAYLOAD(Tasks_Spawn(VsResultTitle_TaskSlideIn, sizeof(VsResultTitle), 0x2100U, 0U, VsResultTitle_OnDestroy));
     SpriteInstance *s;
@@ -1427,8 +1339,6 @@ void VsResultTitle_Create(u8 *vram, u8 *someData)
     strc->qPosY = 0x5000;
 
     s = &strc->sprTitle;
-    s->tiles = vram;
-    vram += (kVsResultTitleAnims[0].tileCount * TILE_SIZE_4BPP);
 
     s->animId = kVsResultTitleAnims[0].animId;
     s->variant = kVsResultTitleAnims[0].variant;
@@ -1439,13 +1349,11 @@ void VsResultTitle_Create(u8 *vram, u8 *someData)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
     SpriteAnim_Step(s);
-    strc->vramCursor = vram;
 }
 
-void VsConfirmPrompt_Create(u8 *vram, u8 *someData)
+void VsConfirmPrompt_Create(u8 *someData)
 {
     VsResultTitle *strc = TASK_PAYLOAD(Tasks_Spawn(VsConfirmPrompt_TaskAwaitChoice, sizeof(VsResultTitle), 0x2100U, 0U, VsConfirmPrompt_OnDestroy));
     SpriteInstance *s;
@@ -1456,8 +1364,6 @@ void VsConfirmPrompt_Create(u8 *vram, u8 *someData)
     strc->qPosY = 0x5000;
 
     s = &strc->sprTitle;
-    s->tiles = vram;
-    vram += (kVsResultBannerAnims[3].tileCount * TILE_SIZE_4BPP);
 
     s->animId = kVsResultBannerAnims[3].animId;
     s->variant = kVsResultBannerAnims[3].variant;
@@ -1468,10 +1374,8 @@ void VsConfirmPrompt_Create(u8 *vram, u8 *someData)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
     SpriteAnim_Step(s);
-    strc->vramCursor = vram;
 }
 
 void VsConfirmPrompt_TaskAwaitChoice(void)
@@ -1568,7 +1472,7 @@ void VsConfirmPrompt_TaskSyncChoice(void)
     }
 }
 
-void VsResultBanner_Create(u8 *vram, void *someData)
+void VsResultBanner_Create(void *someData)
 {
     s32 rightBannerIndex = 0;
     s32 unusedZero;
@@ -1602,8 +1506,6 @@ void VsResultBanner_Create(u8 *vram, void *someData)
 
     {
         SpriteInstance *s = &strc->sprTitle;
-        s->tiles = vram;
-        vram += (kVsResultBannerAnims[leftBannerIndex + (language * 4)].tileCount * TILE_SIZE_4BPP);
         s->animId = kVsResultBannerAnims[leftBannerIndex + language * 4].animId;
         s->variant = kVsResultBannerAnims[leftBannerIndex + language * 4].variant;
         s->lastVariantId = -1;
@@ -1613,16 +1515,13 @@ void VsResultBanner_Create(u8 *vram, void *someData)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0x1000;
         unusedZero = 0;
         SpriteAnim_Step(s);
     }
     {
         SpriteInstance *s = &strc->sprBanner;
-        s->tiles = vram;
         index = rightBannerIndex + language * 4;
-        vram += (kVsResultBannerAnims[index].tileCount * TILE_SIZE_4BPP);
         s->animId = kVsResultBannerAnims[index].animId;
         s->variant = kVsResultBannerAnims[index].variant;
         s->lastVariantId = -1;
@@ -1632,11 +1531,9 @@ void VsResultBanner_Create(u8 *vram, void *someData)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0x1000;
         SpriteAnim_Step(s);
     }
-    strc->vramCursor = vram;
 }
 
 void VsResultBanner_TaskSlideIn(void)
@@ -1668,7 +1565,7 @@ void VsResultBanner_TaskSlideIn(void)
             send->handshake.packetId = 0x6610;
             if (recv->handshake.packetId == 0x6611) {
                 send->handshake.packetId = 0x6611;
-                VsResultMenu_Create(strc->statePtr, strc->vramCursor);
+                VsResultMenu_Create(strc->statePtr);
                 gRunningTask->entryFn = VsResultBanner_TaskHold;
             }
         }
@@ -1714,15 +1611,14 @@ void VsResultBanner_TaskSyncPeers(void)
     }
 
     if (repliedCount == remoteCount) {
-        VsResultMenu_Create(strc->statePtr, strc->vramCursor);
+        VsResultMenu_Create(strc->statePtr);
         gRunningTask->entryFn = VsResultBanner_TaskHold;
     }
 }
 
-void VsResultMenu_Create(u8 *someData, u8 *vram)
+void VsResultMenu_Create(u8 *someData)
 {
     VsResultMenu *strc = TASK_PAYLOAD(Tasks_Spawn(VsResultMenu_TaskOpenWindow, sizeof(VsResultMenu), 0x2100U, 0U, VsResultMenu_OnDestroy));
-    strc->vramCursor = vram;
     strc->statePtr = someData;
     strc->choice = 0;
     strc->reserved6 = 0;
@@ -1743,9 +1639,9 @@ void VsResultMenu_Create(u8 *someData, u8 *vram)
     gBgPaletteShadow[0] = 0;
     gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
 
-    CpuFastSet(&kVsResultMenuObjPalette, &OBJ_PLTT[0 * PAL_BANK_COLORS], (20 * sizeof(ColorBits)));
-    CpuFastSet(&kVsResultMenuObjPaletteExtra, &gObjPaletteShadow[7 * PAL_BANK_COLORS], (4 * sizeof(ColorBits)));
-    CpuFastSet(&kVsResultMenuObjPalette, &gObjPaletteShadow[0 * PAL_BANK_COLORS], (20 * sizeof(ColorBits)));
+    /* CpuFastSet counts words: 80 colours from row 0, 16 from row 7 */
+    Colors_FillRows("code_2_cast", kVsResultMenuObjPaletteExtra, 7 * PAL_BANK_COLORS, 16);
+    Colors_FillRows("code_2_cast", kVsResultMenuObjPalette, 0 * PAL_BANK_COLORS, 80);
 
     gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
 }
@@ -1757,8 +1653,7 @@ void VsResultMenu_InitSprites(VsResultMenu *strc)
 
     {
         SpriteInstance *s = &strc->sprChoiceA;
-        s->tiles = strc->vramCursor;
-        strc->vramCursor += kVsResultMenuAnims[lang4 = lang * 4].tileCount * TILE_SIZE_4BPP;
+        lang4 = lang * 4;
         s->animId = kVsResultMenuAnims[lang * 4].animId;
         s->variant = kVsResultMenuAnims[lang * 4].variant;
         s->lastVariantId = -1;
@@ -1768,15 +1663,13 @@ void VsResultMenu_InitSprites(VsResultMenu *strc)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
+        s->colors = Colors_Row("code_2_cast", 0);
         s->frameFlags = 0x80;
         SpriteAnim_Step(s);
     }
 
     {
         SpriteInstance *s = &strc->sprChoiceB;
-        s->tiles = strc->vramCursor;
-        strc->vramCursor += kVsResultMenuAnims[lang4 + 1].tileCount * TILE_SIZE_4BPP;
         s->animId = kVsResultMenuAnims[lang4 + 1].animId;
         s->variant = kVsResultMenuAnims[lang4 + 1].variant;
         s->lastVariantId = -1;
@@ -1786,15 +1679,13 @@ void VsResultMenu_InitSprites(VsResultMenu *strc)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
+        s->colors = Colors_Row("code_2_cast", 0);
         s->frameFlags = 0;
         SpriteAnim_Step(s);
     }
 
     {
         SpriteInstance *s = &strc->sprChoiceC;
-        s->tiles = strc->vramCursor;
-        strc->vramCursor += kVsResultMenuAnims[lang4 + 2].tileCount * TILE_SIZE_4BPP;
         s->animId = kVsResultMenuAnims[lang4 + 2].animId;
         s->variant = kVsResultMenuAnims[lang4 + 2].variant;
         s->lastVariantId = -1;
@@ -1804,15 +1695,13 @@ void VsResultMenu_InitSprites(VsResultMenu *strc)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
+        s->colors = Colors_Row("code_2_cast", 0);
         s->frameFlags = 0;
         SpriteAnim_Step(s);
     }
 
     {
         SpriteInstance *s = &strc->sprCursor;
-        s->tiles = strc->vramCursor;
-        strc->vramCursor += kVsResultMenuAnims[3].tileCount * TILE_SIZE_4BPP;
         s->animId = kVsResultMenuAnims[3].animId;
         s->variant = kVsResultMenuAnims[3].variant;
         s->lastVariantId = -1;
@@ -1822,7 +1711,7 @@ void VsResultMenu_InitSprites(VsResultMenu *strc)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
+        s->colors = Colors_Row("code_2_cast", 0);
         s->frameFlags = 0;
         SpriteAnim_Step(s);
     }
@@ -2214,9 +2103,9 @@ void VsResultMenu_DisplayArrows(VsResultMenu *strc)
     s->y = 80;
     FRAME_BIT_LOWER(s, X_FLIP);
     if (strc->choice == 0) {
-        s->paletteSlot = 4;
+        s->colors = Colors_Row("code_2_cast", 4);
     } else {
-        s->paletteSlot = 0;
+        s->colors = Colors_Row("code_2_cast", 0);
     }
     SpriteAnim_Step(s);
     SpriteDraw_Emit(s);
@@ -2225,9 +2114,9 @@ void VsResultMenu_DisplayArrows(VsResultMenu *strc)
     s->y = 80;
     FRAME_BIT_RAISE(s, X_FLIP);
     if (strc->choice == 0) {
-        s->paletteSlot = 0;
+        s->colors = Colors_Row("code_2_cast", 0);
     } else {
-        s->paletteSlot = 4;
+        s->colors = Colors_Row("code_2_cast", 4);
     }
     SpriteAnim_Step(s);
     SpriteDraw_Emit(s);
@@ -2241,9 +2130,9 @@ void VsResultMenu_DisplayOptions(VsResultMenu *strc)
         s->x = I(strc->qOptionX);
         s->y = I(strc->qOptionY);
         if (strc->choice == 0) {
-            s->paletteSlot = 0;
+            s->colors = Colors_Row("code_2_cast", 0);
         } else {
-            s->paletteSlot = 2;
+            s->colors = Colors_Row("code_2_cast", 2);
         }
         s->frameFlags = 0;
         SpriteDraw_Emit(s);
@@ -2254,9 +2143,9 @@ void VsResultMenu_DisplayOptions(VsResultMenu *strc)
         s->x = DISPLAY_WIDTH - I(strc->qOptionX);
         s->y = I(strc->qOptionY);
         if (strc->choice == 0) {
-            s->paletteSlot = 2;
+            s->colors = Colors_Row("code_2_cast", 2);
         } else {
-            s->paletteSlot = 0;
+            s->colors = Colors_Row("code_2_cast", 0);
         }
         s->frameFlags = 0;
         SpriteDraw_Emit(s);
@@ -2305,7 +2194,7 @@ void VsMatchup_TaskSlideIn(void)
 
     if (VsMatchup_StepPanelSlide(strc) == 1) {
         strc->state = 1;
-        VsSlotMarkers_Create(strc->vramCursor, &strc->state, strc->isPostMatch);
+        VsSlotMarkers_Create(&strc->state, strc->isPostMatch);
         gRunningTask->entryFn = VsMatchup_TaskWaitOverlay;
     }
 }
@@ -2443,9 +2332,9 @@ void VsSlotMarkers_TaskSlideIn(void)
 
     if (VsSlotMarkers_StepSlide(strc) == 1) {
         if (strc->isPostMatch == 0) {
-            VsStartBanner_Create(strc->vramCursor, strc->statePtr);
+            VsStartBanner_Create(strc->statePtr);
         } else if (strc->isPostMatch == 1) {
-            VsResultTitle_Create(strc->vramCursor, strc->statePtr);
+            VsResultTitle_Create(strc->statePtr);
         }
         gRunningTask->entryFn = VsSlotMarkers_TaskHold;
     }
@@ -2491,10 +2380,10 @@ void VsResultTitle_TaskSlideIn(void)
     VsResultTitle_Display(strc);
     if (VsResultTitle_StepSlide(strc) == 1) {
         if (strc->variant == 1) {
-            VsConfirmPrompt_Create(strc->vramCursor, strc->statePtr);
+            VsConfirmPrompt_Create(strc->statePtr);
             gRunningTask->entryFn = VsResultTitle_TaskHold;
         } else {
-            VsResultBanner_Create(strc->vramCursor, strc->statePtr);
+            VsResultBanner_Create(strc->statePtr);
             gRunningTask->entryFn = VsResultTitle_TaskHold;
         }
     }
@@ -2739,15 +2628,10 @@ void VsCourseSelect_Create(u8 useSaveProgress)
 // TODO: asm-fakematch
 void VsCourseSelect_InitSprites(VsCourseSelect *strc)
 {
-#ifndef NON_MATCHING
-    register SpriteInstance *s asm("r0");
-#else
     SpriteInstance *s;
-#endif
     s32 unusedS32A;
     s32 unusedS32B;
     u32 langVariant;
-    u8 *vram;
     u8 *unusedPtrA;
     u8 *unusedPtrB;
     u8 langId;
@@ -2755,12 +2639,9 @@ void VsCourseSelect_InitSprites(VsCourseSelect *strc)
     void *unusedVoidB;
     const TileLoadEntryAnimFirst *tileInfo;
 
-    vram = (u8 *)OBJ_VRAM0;
     langId = strc->language;
     langVariant = (u32)((0 - langId) | langId) >> 0x1F;
     s = &strc->sprHeader;
-    s->tiles = vram;
-    vram += kVsCourseSelectHeaderAnims[langVariant].tileCount * TILE_SIZE_4BPP;
     s->animId = kVsCourseSelectHeaderAnims[langVariant].animId;
     s->variant = kVsCourseSelectHeaderAnims[langVariant].variant;
     s->lastVariantId = -1;
@@ -2770,13 +2651,10 @@ void VsCourseSelect_InitSprites(VsCourseSelect *strc)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     SpriteAnim_Step(s);
 
     s = &strc->sprHeaderFrame;
-    s->tiles = vram;
-    vram += (kVsCourseSelectHeaderAnims[2].tileCount << 5);
     s->animId = kVsCourseSelectHeaderAnims[2].animId;
     s->variant = kVsCourseSelectHeaderAnims[2].variant;
     s->lastVariantId = -1;
@@ -2786,13 +2664,10 @@ void VsCourseSelect_InitSprites(VsCourseSelect *strc)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     SpriteAnim_Step(s);
 
     s = &strc->sprLabel;
-    strc->sprLabel.tiles = vram;
-    vram += kVsCourseSelectLabelAnims[langVariant][0].tileCount * TILE_SIZE_4BPP;
     s->animId = kVsCourseSelectLabelAnims[langVariant][0].animId;
     s->variant = kVsCourseSelectLabelAnims[langVariant][0].variant;
     s->lastVariantId = -1;
@@ -2802,13 +2677,10 @@ void VsCourseSelect_InitSprites(VsCourseSelect *strc)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     SpriteAnim_Step(s);
 
     s = &strc->sprSeparator;
-    strc->sprSeparator.tiles = vram;
-    vram += (kVsCourseSelectSeparatorAnims[langVariant].tileCount << 5);
     s->animId = kVsCourseSelectSeparatorAnims[langVariant].animId;
     s->variant = kVsCourseSelectSeparatorAnims[langVariant].variant;
     s->lastVariantId = -1;
@@ -2818,13 +2690,10 @@ void VsCourseSelect_InitSprites(VsCourseSelect *strc)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     SpriteAnim_Step(s);
 
     s = &strc->sprZoneName;
-    s->tiles = vram;
-    vram += 0x80;
     tileInfo = &kTimeRecordDigitTileLoad;
     s->animId = tileInfo->animId;
     s->variant = tileInfo->variant;
@@ -2835,13 +2704,10 @@ void VsCourseSelect_InitSprites(VsCourseSelect *strc)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     SpriteAnim_Step(s);
 
     s = &strc->sprActName;
-    s->tiles = vram;
-    vram += 0x80;
     s->animId = tileInfo->animId;
     s->variant = tileInfo->variant;
     s->lastVariantId = -1;
@@ -2851,12 +2717,10 @@ void VsCourseSelect_InitSprites(VsCourseSelect *strc)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     SpriteAnim_Step(s);
 
     s = &strc->sprArrow;
-    s->tiles = vram;
     s->animId = kVsCourseSelectArrowAnim.animId;
     s->variant = kVsCourseSelectArrowAnim.variant;
     s->lastVariantId = -1;
@@ -2866,7 +2730,6 @@ void VsCourseSelect_InitSprites(VsCourseSelect *strc)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     SpriteAnim_Step(s);
 }
@@ -2977,7 +2840,7 @@ void VsCourseSelect_TaskSlideIn()
         min = WIN_RANGE(120, 0);
         strc->reserved1C = Q(120);
         strc->reserved14 = Q(24);
-        gWindowRegs[WINREG_WIN0V] = min + (120 + 24);
+        gWindowRegs[WINREG_WIN0V] = WIN_RANGE(120, 120 + 24);
 
         VsCourseSelect_DisplayLevelLabel(strc);
         VsCourseSelect_DisplayHeader(strc);
@@ -3439,9 +3302,6 @@ void VsCourseSelect_TaskAbort(void)
 
 void VsCourseSelect_TaskReturnToStatus(void)
 {
-#ifndef NON_MATCHING
-    u8 unused[0x20];
-#endif
     VsCourseSelect *strc = TASK_PAYLOAD(gRunningTask);
 
     TASKS_DESTROY_EVERY();

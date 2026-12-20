@@ -41,25 +41,25 @@ int main(int argCount, char **args)
 
 void export_notification_strings(RawFile file)
 {
-    RomPtrArray kNotifStringsByLang = {
+    RomPtrArray gNotificationTexts = {
         // NOTE: This offset is based on the European version!
         0x08E7EA78,
-        LANG_COUNT
+        NUM_LANGUAGES
     };
 
-    for(int language = LANG_JA;
-        language < kNotifStringsByLang.count;
+    for(int language = JAPANESE;
+        language < gNotificationTexts.count;
         language++)
     {
         RomPtrArray string_list;
-        string_list.base = read_romptr(file, kNotifStringsByLang.base, language);
+        string_list.base = read_romptr(file, gNotificationTexts.base, language);
         string_list.count = 256;
 
         generate_and_output_string_list(file, language, string_list);
     }
 
-    printf("const u16 *(*kNotifStringsByLang[])[] = {\n");
-    for(int lang = LANG_JA; lang < LANG_COUNT; lang++)
+    printf("const u16 *(*gNotificationTexts[])[] = {\n");
+    for(int lang = JAPANESE; lang < NUM_LANGUAGES; lang++)
     {
         printf("    sNotificationTexts_%s,\n", langIdents[lang]);
     }
@@ -68,8 +68,8 @@ void export_notification_strings(RawFile file)
 
 void generate_and_output_string_list(RawFile file, eLanguage language, RomPtrArray string_list)
 {
-    /* u16 kNotifText00Jp[] = {...}; */
-    static const int templateLength = strlen("const u16 kNotifText00Jp[] = { };") + 1;
+    /* u16 NTXT_00_JP[] = {...}; */
+    static const int templateLength = strlen("const u16 NTXT_00_JP[] = { };") + 1;
 
     char labelBuffer[10+1] = {0};
     uint16_t *notif = NULL;

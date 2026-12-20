@@ -31,13 +31,18 @@ void IntrMain(void)
     u16 flag;
 
     u32 index = 0;
-    CHECK_INTR(flag, flags, (INTR_FLAG_TIMER3 | INTR_FLAG_SERIAL));
+    if (flags == 0) {
+        return;
+    }
+
+    CHECK_INTR(flag, flags, INTR_FLAG_SERIAL);
     CHECK_INTR(flag, flags, INTR_FLAG_VBLANK);
     CHECK_INTR(flag, flags, INTR_FLAG_HBLANK);
     CHECK_INTR(flag, flags, INTR_FLAG_VCOUNT);
     CHECK_INTR(flag, flags, INTR_FLAG_TIMER0);
     CHECK_INTR(flag, flags, INTR_FLAG_TIMER1);
     CHECK_INTR(flag, flags, INTR_FLAG_TIMER2);
+    CHECK_INTR(flag, flags, INTR_FLAG_TIMER3);
     CHECK_INTR(flag, flags, INTR_FLAG_DMA0);
     CHECK_INTR(flag, flags, INTR_FLAG_DMA1);
     CHECK_INTR(flag, flags, INTR_FLAG_DMA2);
@@ -45,10 +50,14 @@ void IntrMain(void)
     CHECK_INTR(flag, flags, INTR_FLAG_KEYPAD);
     CHECK_INTR(flag, flags, INTR_FLAG_GAMEPAK);
 
-found_instr:
-    REG_IF = flag;
+    return;
 
-    gIrqVectorTable[index]();
+found_instr:
+    REG_IF &= ~flag;
+
+    if (gIrqVectorTable[index] != NULL) {
+        gIrqVectorTable[index]();
+    }
 
 #undef CHECK_INTR
 }

@@ -8,9 +8,7 @@
 
 typedef enum {
     CHARACTER_SONIC, // 0
-#if (GAME_TITLE_ACTIVE > GAME_TITLE_SA1)
     CHARACTER_CREAM, // 1
-#endif
     CHARACTER_TAILS, // 2
     CHARACTER_KNUCKLES, // 3
     CHARACTER_AMY, // 4
@@ -18,9 +16,9 @@ typedef enum {
     CHARACTER_VOID = 0xFF,
 } PlayableCharacterId;
 
-#define SOLO_TEAM_SIZE 2
-#define MULTI_ROSTER_SIZE  4
-#define LEAD_PLAYER_ALIVE         (!(PLAYER_FROM_SLOT_A(PLAYER_SLOT_A)->moveState & MOVE_FLAG_DEAD))
+#define SOLO_TEAM_SIZE    2
+#define MULTI_ROSTER_SIZE 4
+#define LEAD_PLAYER_ALIVE (!(PLAYER_FROM_SLOT_A(PLAYER_SLOT_A)->moveState & MOVE_FLAG_DEAD))
 
 #define PLAYER_NAME_CAPACITY 6
 
@@ -32,15 +30,15 @@ struct PlayerActor;
 typedef struct PlayerActor PlayerActor;
 typedef void (*PlayerStateFn)(PlayerActor *p);
 
-#define PLAYER_BUFF_NONE            0x00
-#define PLAYER_BUFF_SHIELD_BASIC   0x01
-#define PLAYER_BUFF_STAR   0x02
-#define PLAYER_BUFF_SPEED_SHOES        0x04
-#define PLAYER_BUFF_SHIELD_MAGNET 0x08
-#define PLAYER_BUFF_SLOWED_MP    0x10
-#define PLAYER_ITEM_EFFECT__UNUSED_20              0x20
-#define PLAYER_BUFF_CONFUSED       0x40
-#define PLAYER_BUFF_WARP        0x80 // The name doesn't seem right...
+#define PLAYER_BUFF_NONE              0x00
+#define PLAYER_BUFF_SHIELD_BASIC      0x01
+#define PLAYER_BUFF_STAR              0x02
+#define PLAYER_BUFF_SPEED_SHOES       0x04
+#define PLAYER_BUFF_SHIELD_MAGNET     0x08
+#define PLAYER_BUFF_SLOWED_MP         0x10
+#define PLAYER_ITEM_EFFECT__UNUSED_20 0x20
+#define PLAYER_BUFF_CONFUSED          0x40
+#define PLAYER_BUFF_WARP              0x80 // The name doesn't seem right...
 
 #define PLAYER_HAS_SHIELD(p) ((p)->itemEffect & (PLAYER_BUFF_SHIELD_MAGNET | PLAYER_BUFF_SHIELD_BASIC))
 
@@ -50,10 +48,10 @@ typedef void (*PlayerStateFn)(PlayerActor *p);
 // Teleport in SA2... Grinding in SA1?
 #define PLAYER_ITEM_EFFECT__UNUSED_80 0x80
 
-#define PLAYER_PLANE_FRONT 0x00
-#define PLAYER_PLANE_BACK  0x01
-#define PLAYER_PLANE_MASK  0x01
-#define PLAYER_LAYER_SKIP_PASSABLE_TILES    0x80
+#define PLAYER_PLANE_FRONT               0x00
+#define PLAYER_PLANE_BACK                0x01
+#define PLAYER_PLANE_MASK                0x01
+#define PLAYER_LAYER_SKIP_PASSABLE_TILES 0x80
 
 #define PLAYER_SLOT_A 0
 #define PLAYER_SLOT_B 1
@@ -136,7 +134,7 @@ PACKED_UNION(PlayerStateWord, {
 
 // SA3
 //
-// Pointed to by PlayerActor::unkE0
+// Pointed to by PlayerActor::bodyDraw and PlayerActor::limbsDraw
 typedef struct {
     /* 0x00 */ SpriteAffineParams tf;
     /* 0x0C */ SpriteInstanceHb2 s;
@@ -148,6 +146,11 @@ typedef struct PlayerTaskData {
 } PlayerTaskData;
 
 // TODO: Could these be the character flags in SA3?
+/*
+ * On 64-bit targets, keep union members explicitly padded so pointers
+ * (PlayerExtraBossEggmobileTiles::tiles, PlayerExtraBossEggmobileSprite::s) do not overlap scalar fields
+ * (PlayerExtraBossEggmobileSprite::reserved08/lastAnimState, PlayerExtraBossEggmobile::isAttacking).
+ */
 typedef struct PlayerExtraBossSuperSonic {
     s16 chargeFrames;
     s16 tagPowerFrames;
@@ -155,6 +158,7 @@ typedef struct PlayerExtraBossSuperSonic {
     u8 tagRecoilFrames;
     u8 dashFrame;
     u8 outOfLives;
+    u8 *padTiles;
     s16 paralysisTimer;
     u8 reserved0A;
     u8 bufferedTrick;
@@ -168,6 +172,7 @@ typedef struct PlayerExtraBossEggmobile {
     u8 reserved05;
     u8 reserved06;
     u8 reserved07;
+    u8 *padTiles;
     u8 isAttacking;
     u8 reserved09;
     u8 reserved0A;
@@ -178,6 +183,7 @@ typedef struct PlayerExtraBossEggmobileTiles {
     s16 reserved00;
     u8 reserved02;
     u8 reserved03;
+    u8 pad4[4];
     u8 *tiles;
     u8 reserved08;
     u8 reserved09;
@@ -186,9 +192,12 @@ typedef struct PlayerExtraBossEggmobileTiles {
     s16 reserved0C;
 } PlayerExtraBossEggmobileTiles;
 typedef struct PlayerExtraBossEggmobileSprite {
-    u8 reserved00[0x8];
+    u8 reserved00[0x4];
+    u8 pad4[4];
+    u8 *tiles_alias;
     u16 reserved08;
     s16 lastAnimState;
+    u16 padC;
     SpriteInstance s;
 } PlayerExtraBossEggmobileSprite;
 typedef union PlayerExtraBossState {
@@ -197,6 +206,26 @@ typedef union PlayerExtraBossState {
     PlayerExtraBossEggmobileTiles eggmobileTiles;
     PlayerExtraBossEggmobileSprite eggmobileSprite;
 } PlayerExtraBossState;
+
+/* The collision box of a player (Step 3C2; CHARACTER_LUA_PLAN Step 3C2 item 4). The box in force is
+ * PlayerActor.spriteOffsetX/Y (half sizes); this says what it is: the shape the current move asked for, whether
+ * a pose's own box overrides it, and a box waiting for room. Shapes are indices into the player's
+ * character's ModCharDef.shapes (-1: a plain size, no shape). */
+typedef struct PlayerBox {
+    s32 moveShape;  /* the shape the move set (-1: a plain size moveW x moveH) */
+    s32 shape;      /* the shape of the box in force (-1: a plain size) */
+    u8 from;        /* PlayerBoxFrom (mod_characters.h) of the box in force */
+    bool8 waiting;  /* a box asked for does not fit yet: wait* */
+    u16 moveW, moveH; /* the move's box, whole pixels */
+    s32 waitShape;
+    u8 waitFrom;
+    u8 waitAnchor;
+    u8 unused;
+    u16 waitW, waitH;
+    /* the move (ModPlayerState_ActiveName) that asked for the move's box through Lua (player:set_collision);
+     * NULL when a game move set it. When the player leaves that move, the standing shape comes back. */
+    const char *setIn;
+} PlayerBox;
 
 struct PlayerActor {
     // Code (Character Movement) to be executed
@@ -228,16 +257,18 @@ struct PlayerActor {
     u16 newKeys; // 0x20
     u16 ignoredKeyInput;
 
-    /* 0x24 */ s8 spriteOffsetX;
-    /* 0x25 */ s8 spriteOffsetY;
+    /* The collision box in force: its half width and half height in pixels (Step 3C2: 16 bits, sides up to
+     * 1024 px). Set only through the box functions of player.c (Player_SetShape ...); see `box`. */
+    s16 spriteOffsetX;
+    s16 spriteOffsetY;
     /* 0x26 */ u8 rotation; // rotation? - old comment: maybe a bitfield (upper 2 bits is 1 value)
     /* 0x27 */ u8 layer;
 
     struct {
         u8 sensorRotationA;
         u8 sensorRotationB;
-        /* 0x2A */ u8 character : 4; // PLAYABLE_SONIC, ..., PLAYABLE_AMY | 0x2A
-        /* 0x2A */ u8 playerIndex : 4; // NOTE: Basically only set in Character Select and then completely unused. SA3 uses
+        /* 0x2A */ u16 character;    // CHARACTER_SONIC..CHARACTER_AMY or the Lua roster id (0..65534; LIMITS_PLAN.md Kind D)
+        /*      */ u8 playerIndex : 4; // NOTE: Basically only set in Character Select and then completely unused. SA3 uses
                                        // gStageData.playerIndex instead everywhere.
 
         u8 partnerIndex : 2; // Index of the partner in gPlayers[] | 0x2B
@@ -266,12 +297,12 @@ struct PlayerActor {
 
         // NOTE: In rotating_handle.c:RotatingHandle_TaskSpin anim0 is divided by 86
         // TODO: Find meaning of that value!
-        /* 0x30 */ PlayerAnimStateId animState; // Index in kPlayerStateAnims[charFlags.anim0][]
-        /* 0x32 */ s16 prevAnimState; // Previous value of anim0.
-        /* 0x34 */ AnimIndex animIndex; // 0x34 | Actually an animation index! | TODO: Rename anim2 -> anim
+        /* 0x30 */ PlayerAnimStateId animState; // Animation state of the character (PAS_* id; Lua characters map it to a sprite slot)
+        /* 0x32 */ s16 prevAnimState; // Previous value of animState.
+        /* 0x34 */ AnimIndex animIndex; // 0x34 | Animation index into the character sprite set
 
         // TODO: Rename state1 -> anim2Pattern
-        u16 animPattern; // 0x36-0x37 | anim2Pattern
+        u16 animPattern; // 0x36-0x37
     } identityBits;
 
     s32 qTagJoinX;
@@ -304,7 +335,7 @@ struct PlayerActor {
     s8 airTickTimer;
     u8 reserved58;
     u8 reserved59;
-    u8 dustSpawnCounter; // TODO: unk5A might be an s8 ?
+    u8 dustSpawnCounter; // TODO: might be an s8 ?
     u8 sfxTimer;
     u8 goalPoseDelay;
     u8 pad5D;
@@ -363,6 +394,7 @@ struct PlayerActor {
 
     PlayerDrawBlock *bodyDraw;
     PlayerDrawBlock *limbsDraw;
+    u16 limbCount;
 
     PointS16 teleportDest;
     u8 teleportDestFlags;
@@ -385,6 +417,8 @@ struct PlayerActor {
         u8 scratchBytes[4];
         s16 scratchHalves[2];
     } moveScratch2;
+
+    PlayerBox box; /* Step 3C2: what the collision box in force (spriteOffsetX/Y) is and where it comes from */
 };
 
 extern PlayerActor gPlayers[MULTI_ROSTER_SIZE];
@@ -456,15 +490,11 @@ typedef struct PartnerAiAction {
 } PartnerAiAction;
 
 void Player_SetupSlot(s16 playerId);
-#ifndef NON_MATCHING
-bool16 Water_ContainsPoint(s16 worldX, s16 worldY, s16 *outYPos);
-#else
 bool16 Water_ContainsPoint(CameraPosInt worldX, CameraPosInt worldY, s16 *outYPos);
-#endif
 extern s16 Player_TryJump(PlayerActor *p);
 void Player_InflictDamage(PlayerActor *p);
 void DemoPlay_LoadInputTape(PlayerActor *p, s16 zoneIndex);
-bool32 EntitiesManager_IsPlayerOutOfLocalPlay(PlayerActor *p);
+bool32 EntitiesManager_IsPlayerOutOfLocalPlay(PlayerActor *p); // Player_Hurt ?
 bool32 EntitiesManager_IsPlayerIntangible(PlayerActor *p);
 void Player_DestroyTasks(s16 playerId);
 void PlayerMp_RequestCharacterSelect(void);
@@ -480,7 +510,7 @@ extern bool32 Player_HitboxOverlapsSprite(SpriteInstance *s, s32 worldX, s32 wor
 // TerrainCollisionData - 'p5' might be hitbox ID?
 extern u32 Player_GetSpriteHitboxContact(SpriteInstance *s, s32 worldX, s32 worldY, s16 spriteHbIndex, PlayerActor *p, s16 playerHbIndex, u8 allowRisingLanding);
 u32 Player_CollideSolidSprite(SpriteInstance *s, s32 worldX, s32 worldY, PlayerActor *p, u8 allowRisingLanding); // collision
-bool32 Player_CalcHitboxContact(SpriteInstance *s, s16 hbIndex, s32 worldX, s32 worldY, HitRect8 *param4, PlayerActor *p, u8 allowRisingLanding);
+bool32 Player_CalcHitboxContact(SpriteInstance *s, s16 hbIndex, s32 worldX, s32 worldY, Rect16 *param4, PlayerActor *p, u8 allowRisingLanding);
 bool32 Player_HurtOnSpriteHitbox(SpriteInstance *s, s32 worldX, s32 worldY, s16 hbIndex, PlayerActor *p);
 bool32 Player_AttackHitboxOverlapsSprite(SpriteInstance *s, s32 param1, s32 param2, s16 param3, PlayerActor *p);
 

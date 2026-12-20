@@ -2,8 +2,8 @@
 #define INC_TILEMAP_H
 
 #define TILEENTRY_INDEX_MASK   0x03FF
-#define TILEENTRY_HFLIP_MASK  0x0400
-#define TILEENTRY_VFLIP_MASK  0x0800
+#define TILEENTRY_HFLIP_MASK   0x0400
+#define TILEENTRY_VFLIP_MASK   0x0800
 #define TILEENTRY_PALBANK_MASK 0xF000
 
 // TODO: This should be the type of TerrainCollisionData::metatiles, if that matches anywhere...

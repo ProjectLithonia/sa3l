@@ -1,4 +1,8 @@
+#include <stdlib.h>
 #include "global.h"
+#include "platform/shared/color_store.h"
+#include "platform/shared/sprite_store.h"
+#include "platform/shared/mod_loader.h"
 #include "core.h"
 #include "flags.h"
 #include "trig.h"
@@ -6,7 +10,6 @@
 #include "palette_filter.h"
 #include "game/main_menu.h"
 #include "malloc_ewram.h"
-#include "malloc_vram.h"
 #include "lib/m4a/m4a.h"
 #include "game/stage_clear_results.h"
 #include "game/game_over.h"
@@ -25,9 +28,13 @@
 #include "constants/anim_commands.h" // for ANIMATION_CMD_PALETTE
 #include "constants/move_states.h"
 #include "constants/songs.h"
-#include "constants/vram_hardcoded.h"
 #include "constants/zones.h"
-#include "game/game.h"
+#include "platform/shared/mod_sprites.h"
+#include "platform/shared/mod_characters.h"
+#include "platform/shared/mod_events.h"
+#include "platform/shared/mod_player_states.h"
+#include "platform/shared/mod_lua.h"
+#include "platform/shared/mod_lua_moves_api.h"
 
 typedef enum PlayerRingSpeedTier {
     RING_TIER_BASE,
@@ -55,12 +62,7 @@ void Player_ApplyJumpImpulse(PlayerActor *p, s32 param1);
 void PlayerAnim_InitBodySprite(s16 playerId);
 void PlayerAnim_InitLimbsSprite(s16 playerId);
 void Player_ResetForSpawn(PlayerActor *p);
-void Player_InitTeamAbilityFlags(PlayerActor *p, u8 charIndexPlayer, u8 charIndexPartner);
 bool16 Player_TryCrouchJumpMove(PlayerActor *p);
-void PartnerAi_Init(PartnerAiState *strc);
-void PartnerAi_Teardown(PartnerAiState *strc);
-bool32 PartnerAi_CanTargetEnemies(PartnerAiState *strc);
-void PartnerAi_RegisterEnemyTarget(PartnerAiController *strc, PlayerActor *p, s32 qTargetX, s32 qTargetY);
 void SceneSwitch_ResetToCallback(NoArgCallback sceneInitFn, u16 color);
 void GameOver_Create();
 extern void StageEntry_RespawnPlayers(void);
@@ -77,14 +79,11 @@ void PlayerFxDrownCountdown_Task(void);
 void PlayerAmyHearts_TaskAirPiko(void);
 void PlayerAmyHearts_TaskDownAttack(void);
 void PlayerAmyHearts_TaskTrick(void);
-void PlayerFxTagCharge_TaskOnPartner(void);
-void PlayerFxTagCharge_TaskFinish(void);
 void PlayerFxDebuffIndicator_Task(void);
-void PlayerFxTagCharge_TaskTrackOwner(void);
 void PlayerFxTagPartnerPalette_Task(void);
 void PlayerFxAfterImages_TaskFollow();
 void PlayerFxAfterImages_ClearPoses();
-void SpriteAnim_UploadFirstPalette(u16 animId, u16 insertOffset);
+u16 SpriteAnim_UploadFirstPalette(u16 animId);
 void PlayerFxAfterImages_SpawnTrail(PlayerActor *p);
 void PlayerFxAfterImages_OnDestroy(TaskNode *t);
 void PlayerAmyHearts_OnDestroy(TaskNode *t);
@@ -97,7 +96,6 @@ void PlayerFxGrindSparks_OnDestroy(struct TaskNode *t);
 void PlayerFxWaterSplash_OnDestroy(struct TaskNode *t);
 void PlayerFxWaterRun_OnDestroy(struct TaskNode *t);
 void PlayerFxDebuffIndicator_OnDestroy(struct TaskNode *t);
-void PlayerFxTagCharge_OnDestroy(struct TaskNode *t);
 void PlayerFxDrownCountdown_OnDestroy(struct TaskNode *t);
 void PlayerFxForcedSlide_OnDestroy(TaskNode *t);
 void PlayerFxSlideDust_OnDestroy(struct TaskNode *t);
@@ -122,18 +120,12 @@ void PlayerFxBoundEcho_Task(void);
 void PlayerFxKnucklesFloat_Task(void);
 void PlayerFxKnucklesFloat_OnDestroy(struct TaskNode *t);
 void PlayerFxForcedSlide_Task(void);
-void PlayerSonic_StateJumpDash(PlayerActor *p);
-void PlayerState_TrickSideSonicAmy(PlayerActor *p);
-void PlayerKnuckles_StateKnuckleheadDash(PlayerActor *p);
-void PlayerKnuckles_StateUppercutRise(PlayerActor *p);
 void ChaoMap_Create();
 void MpSync_BuildSendPacket(PlayerActor *p);
 void MpSync_ApplyRemotePlayerPacket(s16);
 void MpSync_QueueSetLivesEvent(u8);
 void MpSync_QueuePartnerDeathEvent(void);
 
-void PartnerAi_Update(PartnerAiState *, PlayerActor *, PlayerActor *);
-u16 PartnerAi_GetInput(PartnerAiState *);
 
 extern void StageController_EnterResults(void);
 extern void MpSync_QueueTeleportGoEvent(void);
@@ -200,7 +192,7 @@ typedef struct PlayerAmyHeartSprite {
 } PlayerAmyHeartSprite;
 
 typedef struct PlayerAmyHeartsFx {
-    /* 0x00 */ u8 *vram;
+    /* 0x00 */ u8 *vram; /* unused: was sprite video memory */
     /* 0x04 */ s16 frameCounter;
     /* 0x06 */ s16 startFacingLeft;
     /* 0x08 */ PlayerActor *p;
@@ -209,7 +201,7 @@ typedef struct PlayerAmyHeartsFx {
 } PlayerAmyHeartsFx;
 
 typedef struct PlayerFxSparkleBurst {
-    /* 0x00 */ void *vram;
+    /* 0x00 */ void *vram; /* unused: was sprite video memory */
     /* 0x04 */ SpriteInstance sprLeadSparkle;
     /* 0x2C */ SpriteInstance sprSmallSparkle;
     /* 0x54 */ PointS16 extraScreenPos[10];
@@ -240,24 +232,17 @@ extern PlayerFxAfterImageHistory gPlayerAfterImageHistory;
 extern u16 kGameMedalTimeThresholds[][2];
 extern u8 kSpringLaunchSpeeds[];
 extern s16 kSpringLaunchVectors[][2];
-const s16 kPlayerSpindashLaunchSpeeds[9] = {
-    Q(6.00), Q(6.375), Q(6.75), Q(7.125), Q(7.50), Q(7.875), Q(8.25), Q(8.625), Q(9.00),
-}; // Spindash accel related
 
 extern const s16 kPlayerRingSpeedAccel[RING_TIER_TOTAL][2];
 extern const s16 kPlayerRingSpeedBoostThresholds[RING_TIER_TOTAL];
-extern s16 gUnknown_080CECD0[PLAYABLE_COUNT][2];
-extern s16 gUnknown_080CECE4[PLAYABLE_COUNT][2];
 extern u16 kCameraMapLimits[][2];
 extern PointS16 *kStageRespawnPointsByLevel[];
 
-extern PlayerDrawBlock gPlayerTailsDrawBlock; // Tails
-extern PlayerDrawBlock gPlayerCreamDrawBlock; // Cream
+static PlayerDrawBlock *sPlayerLimbs[MULTI_ROSTER_SIZE];
 extern PlayerDrawBlock gPlayerBodyDrawBlocks[4];
 
 extern PlayerShieldAnimEntry kPlayerShieldTileLoads[];
 extern u16 kPlayerFxDrownCountdownSprites[][3];
-extern u16 kPlayerTagPartnerAnimByCharacter[PLAYABLE_COUNT][2];
 extern u16 kCheeseSpriteAnimPairs[][2];
 PartnerAiState gPartnerAiState;
 
@@ -282,8 +267,8 @@ static inline void PlayerBoost_TickEngageDelay(PlayerActor *p)
 static inline void PlayerTag_CancelChargeBeforeAction(PlayerActor *p)
 {
     PlayerActor *partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    PlayerTag_FinishChargeFx(p);
-    PlayerSfx_Stop(p, SFX_TAG_ACTION_CHARGING);
+    ModTagEffect_Advance(p);
+    Player_StopEvent(p, MOD_SND_TAG_CHARGING, SFX_TAG_ACTION_CHARGING);
     if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGING) {
         p->tagChargeElapsed = 0;
         p->moveState &= ~MOVE_FLAG_TAG_ACTION_CHARGING;
@@ -297,12 +282,23 @@ static inline void PlayerTag_CancelChargeBeforeAction(PlayerActor *p)
     }
 }
 
-static inline void PlayerFxTagCharge_BeginFinish(PlayerActor *p)
+static void Player_ShowSlot(PlayerActor *p, int slot);
+static void Player_8017D18From(PlayerActor *p, const PlayerActor *hammer);
+static void PlayerAmy_SpawnHeartsFrom(PlayerActor *p, const PlayerActor *hammer);
+
+static void Player_InvokeTagAction(PlayerActor *p)
 {
-    if (p->tagChargeTask != NULL) {
-        PlayerFxOwnedSpriteParam *strcTag = TASK_PAYLOAD(p->tagChargeTask);
-        strcTag->s.variant = 1;
-        p->tagChargeTask->entryFn = PlayerFxTagCharge_TaskFinish;
+    PlayerActor *partner = &gPlayers[p->identityBits.partnerIndex];
+    bool32 inAir = (p->moveState & MOVE_FLAG_IN_AIR) != 0;
+    int leaderId = ModChar_GetPlayerChar(p);
+    int partnerId = ModChar_GetPlayerChar(partner);
+    if (ModChar_PairTagActionIsFn(leaderId, partnerId, inAir)) {
+        ModChar_InvokePairTagActionFn(p, partner, inAir);
+    } else {
+        const char *moveId = ModChar_GetPairTagAction(leaderId, partnerId, inAir);
+        if (moveId != NULL && moveId[0] != '\0') {
+            ModPlayerState_Enter(p, moveId);
+        }
     }
 }
 
@@ -310,7 +306,7 @@ void Player_SetupSlot(s16 playerId)
 {
     PlayerActor *player;
     PlayerActor *partner;
-    PlayerTaskData *unkC4;
+    PlayerTaskData *taskData;
     TaskNode *t;
     TaskNode *unusedTaskA;
     TaskNode *unusedTaskB;
@@ -323,25 +319,25 @@ void Player_SetupSlot(s16 playerId)
     partner = &gPlayers[player->identityBits.partnerIndex];
 
     player->coreTasks[0] = Tasks_Spawn(PlayerControl_TaskUpdate, sizeof(PlayerTaskData), playerId + 0x3000, 0U, PlayerControl_OnDestroy);
-    unkC4 = TASK_PAYLOAD(player->coreTasks[0]);
-    unkC4->playerId = playerId;
-    unkC4->reserved0 = 0;
+    taskData = TASK_PAYLOAD(player->coreTasks[0]);
+    taskData->playerId = playerId;
+    taskData->reserved0 = 0;
 
     player->coreTasks[1] = Tasks_Spawn(PlayerAnim_TaskDisplay, sizeof(PlayerTaskData), playerId + 0x3010, 0U, NULL);
-    unkC4 = TASK_PAYLOAD(player->coreTasks[1]);
-    unkC4->playerId = playerId;
-    unkC4->reserved0 = 0;
+    taskData = TASK_PAYLOAD(player->coreTasks[1]);
+    taskData->playerId = playerId;
+    taskData->reserved0 = 0;
 
     player->coreTasks[2] = Tasks_Spawn(PlayerControl_TaskStorePrevMoveState, sizeof(PlayerTaskData), playerId + 0x3020, 0U, NULL);
-    unkC4 = TASK_PAYLOAD(player->coreTasks[2]);
-    unkC4->playerId = playerId;
-    unkC4->reserved0 = 0;
+    taskData = TASK_PAYLOAD(player->coreTasks[2]);
+    taskData->playerId = playerId;
+    taskData->reserved0 = 0;
 
     Player_ResetForSpawn(player);
-    Player_InitTeamAbilityFlags(player, player->identityBits.character, partner->identityBits.character);
+    player->teamAbilities = ModChar_GetPairAbilityFlags(ModChar_GetPlayerChar(player), ModChar_GetPlayerChar(partner));
 
     if ((gStageData.zone != 8) && (player->stateFn != Player_EnterSpawnWait)) {
-        PlayerState_AssignHandler(player, Player_EnterIdle);
+        ModPlayerState_Enter(player, "shared.ground");
     }
 
     PlayerAnim_InitBodySprite(playerId);
@@ -356,12 +352,138 @@ void Player_SetupSlot(s16 playerId)
         }
 
         Cheese_SpawnForCream(player);
-        PartnerAi_Init(&gPartnerAiState);
+        if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE) && playerId == PLAYER_SLOT_B) {
+            ModPartnerAi_DispatchInit(&gPartnerAiState, player, partner);
+        }
 
         if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
             PlayerShield_SetupSprite(player);
         }
     }
+}
+
+/* ---------- Terrain test points of a box larger than the original's (Step 3C2 item 5) ----------
+ * The original tests each side of the box at one or two points: the floor and ceiling 2 px beyond the two
+ * ends of the bottom and top, a wall at the middle of a side (or at its two ends). Those are laid out for
+ * boxes up to 12 x 28 px, and a box that size keeps exactly them (the same calls, in the same order). A
+ * longer side gets points between, never more than PLAYER_TEST_GAP apart, so it cannot straddle a gap or
+ * pass through a wall, pillar or slope narrower than itself. Engine-wide numbers, not a character's size: */
+#define PLAYER_TEST_GAP     8  /* the most two test points along a side of a large box are apart */
+#define PLAYER_PLAIN_HALF_W 6  /* the original's points cover a box up to 12 px wide ... */
+#define PLAYER_PLAIN_HALF_H 14 /* ... and 28 px tall */
+#define PLAYER_STEP_DEPTH   14 /* how far above the feet a floor is stepped onto (Player_SnapToSurface) */
+
+static void Player_UpdateBoxInForce(PlayerActor *p);
+static bool32 Player_MoveShape(PlayerActor *p, int builtinShape, int anchor);
+static void Player_ResetBox(PlayerActor *p);
+
+/* How far above the feet a floor may be and still be stepped onto: the original's 14 px, and for a box wider
+ * than the original's half its width + 8, so a 45-degree slope under its far corner is still floor (that is
+ * 14 for the original's 12 px). */
+static s32 PlayerBox_StepDepthFor(s32 halfAcross) { return MAX(PLAYER_STEP_DEPTH, halfAcross + 8); }
+static s32 PlayerBox_StepDepth(const PlayerActor *p) { return PlayerBox_StepDepthFor(p->spriteOffsetX); }
+
+/* The points from a toward b along a side (a excluded; b included when withEnd), no more than PLAYER_TEST_GAP
+ * apart: each result nearer than *dist replaces it (and *angle). TRUE when one did. */
+static bool32 PlayerBox_TestBetween(s32 at, s32 a, s32 b, s32 layer, s32 dir, s32 *dist, u8 *angle, TerrainTileAngleProbeFn fn, bool32 withEnd)
+{
+    s32 span = b - a;
+    s32 n = (ABS(span) + PLAYER_TEST_GAP - 1) / PLAYER_TEST_GAP;
+    bool32 nearer = FALSE;
+    for (s32 i = 1; i < n + (withEnd ? 1 : 0); i++) {
+        u8 ang = 0;
+        s32 d = Terrain_ScanSurfaceDistance(at, a + span * i / n, layer, dir, &ang, fn);
+        if (d < *dist) {
+            *dist = d;
+            if (angle != NULL) {
+                *angle = ang;
+            }
+            nearer = TRUE;
+        }
+    }
+    return nearer;
+}
+
+/* The points between the two ends of a side the original tests (ends at a and b, results already in
+ * *dist / *angle) when the side is longer than the original's (`longer`). */
+static bool32 PlayerBox_TestPair(bool32 longer, s32 at, s32 a, s32 b, s32 layer, s32 dir, s32 *dist, u8 *angle, TerrainTileAngleProbeFn fn)
+{
+    return longer && PlayerBox_TestBetween(at, a, b, layer, dir, dist, angle, fn, FALSE);
+}
+
+/* The distance to the surface from `at` (scanning toward dir), followed past the ~3 tiles one probe sees:
+ * a probe deep in terrain reads only "at least so deep", so a floor deeper than that under a wide box (whose
+ * step depth is more) is measured again from where the first reading ends. Stops once past -limit. */
+static s32 PlayerBox_SurfaceDist(s32 at, s32 along, s32 layer, s32 dir, TerrainTileAngleProbeFn fn, s32 limit)
+{
+    s32 sgn = (dir > 0) ? 1 : -1;
+    s32 total = 0;
+    for (s32 guard = 0; guard < 64; guard++) {
+        s32 d = Terrain_ScanSurfaceDistance(at + sgn * total, along, layer, dir, NULL, fn);
+        total += d;
+        if (d >= 0 || total < -limit) {
+            break;
+        }
+    }
+    return total;
+}
+
+/* For a box whose step depth is more than one probe can measure: the true depth of the highest floor under
+ * the bottom side (points a..b, no more than PLAYER_TEST_GAP apart, ends included). */
+static s32 PlayerBox_DeepStep(s32 at, s32 a, s32 b, s32 layer, s32 dir, TerrainTileAngleProbeFn fn, s32 limit)
+{
+    s32 span = b - a;
+    s32 n = MAX(1, (ABS(span) + PLAYER_TEST_GAP - 1) / PLAYER_TEST_GAP);
+    s32 best = 0x7FFF;
+    for (s32 i = 0; i <= n; i++) {
+        best = MIN(best, PlayerBox_SurfaceDist(at, a + span * i / n, layer, dir, fn, limit));
+    }
+    return best;
+}
+
+/* A test at the middle of a side (the original's one point, at `along`): for a side longer than the
+ * original's (half its length `half`; `halfAcross` the box's other half size), also points no more than
+ * PLAYER_TEST_GAP apart from the middle toward each end, stopping the step depth short of each end (the floor
+ * and ceiling tests cover the ends, and a slope under a corner is floor, not a wall). The nearest result. */
+static s32 PlayerBox_TestSide(s32 half, s32 halfAcross, s32 at, s32 along, s32 layer, s32 dir, u8 *angle, TerrainTileAngleProbeFn fn)
+{
+    s32 d = Terrain_ScanSurfaceDistance(at, along, layer, dir, angle, fn);
+    s32 reach = half - PlayerBox_StepDepthFor(halfAcross);
+    if (reach > 0) {
+        PlayerBox_TestBetween(at, along, along - reach, layer, dir, &d, angle, fn, TRUE);
+        PlayerBox_TestBetween(at, along, along + reach, layer, dir, &d, angle, fn, TRUE);
+    }
+    return d;
+}
+
+/* A wall test on the ground (Player_ProbeTerrainAtAngle) for a box taller than the original's: as PlayerBox_TestSide,
+ * and also up to the top end of the side (the end away from the floor, `upSign` -1 or +1 along `along`;
+ * 0 when the floor is not across this side), since on the ground no ceiling test covers the top: a tall
+ * box walks into a ceiling lower than its top instead of under it. The bottom end still stops the step
+ * depth short, so floors and slopes are stepped onto as before. */
+static s32 PlayerBox_GroundSide(const PlayerActor *p, s32 at, s32 along, s32 dir, s32 upSign, TerrainTileAngleProbeFn fn)
+{
+    s32 half = p->spriteOffsetY;
+    s32 d = PlayerBox_TestSide(half, p->spriteOffsetX, at, along, p->layer, dir, NULL, fn);
+    if (upSign != 0 && half > PLAYER_PLAIN_HALF_H) {
+        s32 reach = half - PlayerBox_StepDepthFor(p->spriteOffsetX);
+        PlayerBox_TestBetween(at, along + upSign * MAX(reach, 0), along + upSign * half, p->layer, dir, &d, NULL, fn, TRUE);
+    }
+    return d;
+}
+
+/* A wall test at the middle of the player's left or right side, and one at the middle of its top or bottom. */
+static s32 PlayerBox_WallTest(const PlayerActor *p, s32 at, s32 along, s32 layer, s32 dir, u8 *angle)
+{
+    return PlayerBox_TestSide(p->spriteOffsetY, p->spriteOffsetX, at, along, layer, dir, angle, Terrain_ProbeTileAngleAlongX);
+}
+s32 PlayerPhys_WallTest(const PlayerActor *p, s32 at, s32 along, s32 layer, s32 dir, u8 *angle)
+{
+    return PlayerBox_WallTest(p, at, along, layer, dir, angle);
+}
+static s32 PlayerBox_EndTest(const PlayerActor *p, s32 at, s32 along, s32 layer, s32 dir, u8 *angle)
+{
+    return PlayerBox_TestSide(p->spriteOffsetX, p->spriteOffsetY, at, along, layer, dir, angle, Terrain_ProbeTileAngleAlongY);
 }
 
 void Player_ShiftForHalfHeightChange(PlayerActor *p, s32 spriteOffsetY)
@@ -435,26 +557,12 @@ void Player_OfferTarget(s32 qTargetX, s32 qTargetY)
     player = gPlayers;
     for (i = 0; i < 4; i++, player++) {
         if ((player->identityBits.inputSource == 1) || (player->identityBits.inputSource == 4)) {
-            switch (player->identityBits.character) {
-                case 0:
-                    Player_TrackHomingTargetAhead(player, qTargetX, qTargetY);
-                    Player_TrackCheeseTarget(player, qTargetX, qTargetY);
-                    break;
-                case 1:
-                    Player_TrackCheeseTarget(player, qTargetX, qTargetY);
-                    break;
-                case 2:
-                    Player_TrackHomingTargetAhead(player, qTargetX, qTargetY);
-                    Player_TrackCheeseTarget(player, qTargetX, qTargetY);
-                    break;
-                case 3:
-                    Player_TrackHomingTargetAround(player, qTargetX, qTargetY);
-                    Player_TrackCheeseTarget(player, qTargetX, qTargetY);
-                    break;
-                case 4:
-                    Player_TrackCheeseTarget(player, qTargetX, qTargetY);
-                    break;
+            if (ModChar_CanHomingScan(player)) {
+                Player_TrackHomingTargetAhead(player, qTargetX, qTargetY);
+            } else if (ModChar_CanGlideTargetScan(player)) {
+                Player_TrackHomingTargetAround(player, qTargetX, qTargetY);
             }
+            Player_TrackCheeseTarget(player, qTargetX, qTargetY);
         }
     }
 }
@@ -531,6 +639,7 @@ void PlayerControl_TaskUpdate(void)
 
     Player_UpdateSpeedLimits(p);
     PlayerAnim_UpdateRunSpeedTier(p);
+    ModLoader_FireOnPlayerUpdate(p);
     switch (p->identityBits.inputSource - 1) {
         case 0:
             Player_ReadLocalPadInput();
@@ -591,8 +700,9 @@ void PlayerControl_TaskUpdate(void)
                         p->newKeys = partner->newKeys;
                     } else {
                         if (gStageData.zone != 8) {
-                            PartnerAi_Update(&gPartnerAiState, p, partner);
-                            p->heldKeys = PartnerAi_GetInput(&gPartnerAiState);
+                            u16 aiKeys = 0;
+                            ModPartnerAi_DispatchUpdate(&gPartnerAiState, p, partner, &aiKeys);
+                            p->heldKeys = aiKeys;
                         } else {
                             p->heldKeys = 0;
 
@@ -656,6 +766,7 @@ void PlayerControl_TaskUpdate(void)
         if (gStageData.zone != 8) {
             if ((p->identityBits.inputSource == 1) || (p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 4)) {
                 if (!(p->moveState & MOVE_FLAG_OBJECT_CONTROLLED)) {
+                    ModEvent_PlayerStateTick(p);
                     p->stateFn(p);
                 }
                 if (gStageData.stageState == STAGE_STATE_PLAYING) {
@@ -665,13 +776,14 @@ void PlayerControl_TaskUpdate(void)
                 }
             }
         } else if (!(p->moveState & MOVE_FLAG_OBJECT_CONTROLLED)) {
+            ModEvent_PlayerStateTick(p);
             p->stateFn(p);
         }
 
         if (gStageData.stageState == STAGE_STATE_PLAYING) {
             if (!(p->moveState & MOVE_FLAG_DEAD)) {
                 if (MOVE_FLAG_TAG_ACTION_CHARGING & p->moveState) {
-                    PlayerFxTagCharge_SpawnTask(p);
+                    ModTagEffect_Spawn(p, -1);
                     if (++p->tagChargeElapsed == TAG_ACTION_PARTNER_LAUNCH_FRAME) {
                         PlayerActor *partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
                         if (!(partner->moveState & MOVE_FLAG_DEAD) || ((partner->identityBits.inputSource) == 2)) {
@@ -679,7 +791,7 @@ void PlayerControl_TaskUpdate(void)
                             partner->moveState = (partner->moveState & ~(MOVE_FLAG_ON_ENTITY | MOVE_FLAG_DEAD | MOVE_FLAG_OBJECT_CONTROLLED))
                                 | MOVE_FLAG_TAG_SUMMONED;
                             partner->touchedSprite = NULL;
-                            PlayerTag_StartPartnerGather(partner);
+                            Player_EnterStateNow(partner, "tag.partner_approach");
                             if (gStageData.arenaRecheckPending == 0) {
                                 gStageData.arenaRecheckPending = 1;
                             } else if ((partner->identityBits.inputSource) == 1) {
@@ -693,7 +805,7 @@ void PlayerControl_TaskUpdate(void)
                     }
                 } else if (MOVE_FLAG_TAG_ACTION_CHARGED & p->moveState) {
                     PlayerActor *partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
-                    PlayerTag_FinishChargeFx(p);
+                    ModTagEffect_Advance(p);
                     p->tagChargeElapsed = 0;
 
                     if (partner->moveState & MOVE_FLAG_DEAD) {
@@ -714,7 +826,7 @@ void PlayerControl_TaskUpdate(void)
                             PlayerTag_AbortCharge(partner);
                         }
                     } else {
-                        PlayerTag_DestroyChargeFx(p);
+                        ModTagEffect_Clear(p);
                         p->tagChargeElapsed = 0;
                     }
                 }
@@ -734,6 +846,7 @@ void PlayerControl_TaskUpdate(void)
     } else {
         if (p->identityBits.inputSource == 1) {
             if (!(p->moveState & MOVE_FLAG_OBJECT_CONTROLLED)) {
+                ModEvent_PlayerStateTick(p);
                 p->stateFn(p);
             }
             PlayerMp_CollideWithPlayers(p);
@@ -745,13 +858,8 @@ void PlayerControl_TaskUpdate(void)
 void Player_ReadLocalPadInput(void)
 {
     PlayerActor *p;
-#ifndef NON_MATCHING
-    register u32 frameTimer asm("r0");
-    register s32 rotationThenInput asm("r1");
-#else
     u32 frameTimer;
     s32 rotationThenInput;
-#endif
     u16 prevInput;
     u8 rotatedDpad;
     u32 input;
@@ -759,6 +867,7 @@ void Player_ReadLocalPadInput(void)
     PlayerTaskData *strc = TASK_PAYLOAD(gRunningTask);
 
     p = &gPlayers[strc->playerId];
+
     if (gStageData.stageState != STAGE_STATE_CUTSCENE) {
         if (p->moveState & MOVE_FLAG_IGNORE_INPUT) {
             p->heldKeys = 0;
@@ -776,11 +885,7 @@ void Player_ReadLocalPadInput(void)
             if ((ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) && (p->timerConfusion != 0)) {
                 u32 dpadAny;
                 u32 dpad;
-#ifndef NON_MATCHING
-                asm("mov %0, #0xF0" : "=r"(dpadAny));
-#else
                 dpadAny = DPAD_ANY;
-#endif
                 dpad = (input & dpadAny) >> 4;
 
                 frameTimer = ((gStageData.timer));
@@ -812,7 +917,7 @@ void Player_TrackHomingTargetAhead(PlayerActor *p, s32 qWorldX, s32 qWorldY)
     PlayerActor *partner;
 
     partner = &gPlayers[p->identityBits.partnerIndex];
-    if (partner->identityBits.character == CHARACTER_CREAM) {
+    if (ModChar_HasAttackCompanion(partner)) {
         qPlayerX = p->qWorldX;
         qPlayerY = p->qWorldY;
         if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
@@ -865,30 +970,47 @@ void Player_TrackHomingTargetAhead(PlayerActor *p, s32 qWorldX, s32 qWorldY)
 void Player_DestroyTasks(s16 playerId)
 {
     PlayerActor *p;
-    TaskNode **unusedSlotA;
-    TaskNode **unusedSlotB;
-    TaskNode **unusedSlotC;
-    TaskNode **unusedSlotD;
+    bool32 hadTasks;
+
+    if (playerId < 0 || playerId >= MULTI_ROSTER_SIZE) {
+        return;
+    }
 
     p = &gPlayers[playerId];
-    Tasks_Kill(p->coreTasks[0]);
-    p->coreTasks[0] = NULL;
-    Tasks_Kill(p->coreTasks[1]);
-    p->coreTasks[1] = NULL;
-    Tasks_Kill(p->coreTasks[2]);
-    p->coreTasks[2] = NULL;
+    hadTasks = (p->coreTasks[0] != NULL || p->coreTasks[1] != NULL || p->coreTasks[2] != NULL);
+    if (p->coreTasks[0] != NULL) {
+        Tasks_Kill(p->coreTasks[0]);
+        p->coreTasks[0] = NULL;
+    }
+    if (p->coreTasks[1] != NULL) {
+        Tasks_Kill(p->coreTasks[1]);
+        p->coreTasks[1] = NULL;
+    }
+    if (p->coreTasks[2] != NULL) {
+        Tasks_Kill(p->coreTasks[2]);
+        p->coreTasks[2] = NULL;
+    }
 
     p->tagChargeTask = NULL;
     p->taskTagGatheredFx = 0;
     p->taskWaterRunFx = 0;
     p->taskItemStatusFx = 0;
 
-    if (playerId != PLAYER_SLOT_A) {
-        PartnerAi_Teardown(&gPartnerAiState);
+    if (hadTasks && playerId != PLAYER_SLOT_A) {
+        ModPartnerAi_DispatchTeardown(&gPartnerAiState, p, &gPlayers[p->identityBits.partnerIndex]);
     }
 }
 
-void PlayerControl_OnDestroy(TaskNode *t) { }
+void PlayerControl_OnDestroy(TaskNode *t)
+{
+    PlayerTaskData *taskData = TASK_PAYLOAD(t);
+    if (taskData != NULL && taskData->playerId >= 0 && taskData->playerId < MULTI_ROSTER_SIZE) {
+        free(sPlayerLimbs[taskData->playerId]);
+        sPlayerLimbs[taskData->playerId] = NULL;
+        gPlayers[taskData->playerId].limbsDraw = NULL;
+        gPlayers[taskData->playerId].limbCount = 0;
+    }
+}
 
 void PlayerMp_RequestCharacterSelect(void)
 {
@@ -904,8 +1026,10 @@ void Player_OfferEnemyTarget(s32 x, s32 y)
 
     p = &gPlayers[PLAYER_SLOT_A];
     for (i = 0; i < 4; i++, p++) {
-        if (((p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 5)) && PartnerAi_CanTargetEnemies(&gPartnerAiState)) {
-            PartnerAi_RegisterEnemyTarget(&gPartnerAiState.controller, p, x, y);
+        bool32 cueOk = FALSE;
+        if (((p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 5))
+            && ModPartnerAi_DispatchEnemyCue(&gPartnerAiState, p, &gPlayers[p->identityBits.partnerIndex], &cueOk) && cueOk) {
+            ModPartnerAi_DispatchTargetCue(&gPartnerAiState, p, &gPlayers[p->identityBits.partnerIndex], x, y);
         }
     }
     Player_OfferTarget(x, y);
@@ -928,9 +1052,6 @@ void Player_OfferCheeseFetchTarget(s32 qWorldX, s32 qWorldY)
 // TRUE     : In water
 // FALSE    : Not in water
 // *outYPos : WaterEffectState's upper y-position
-#ifndef NON_MATCHING
-bool16 Water_ContainsPoint(s16 worldX, s16 worldY, s16 *outYPos)
-#else
 // TODO: WaterBox contains u16 values.
 //       It is unlikely to cause problems, because maps would have to be huge,
 //       but we may have to account for that.
@@ -938,7 +1059,6 @@ bool16 Water_ContainsPoint(s16 worldX, s16 worldY, s16 *outYPos)
 //       ranges effectively only being half as big as they could be,
 //       because of signed vs. unsigned checks of the same integer width.
 bool16 Water_ContainsPoint(CameraPosInt worldX, CameraPosInt worldY, s16 *outYPos)
-#endif
 {
     // TODO: waterRange type: (WaterBox *)
     u16 *waterRange;
@@ -992,15 +1112,56 @@ void PlayerSfx_Stop(PlayerActor *p, u16 song)
     }
 }
 
-extern u8 *kDemoPlayRecordings[];
+bool32 Player_PlayEvent(PlayerActor *p, int event, u16 gameCue)
+{
+    u16 cue = ModChar_SoundCue(p, event, gameCue);
+    return (cue != 0) ? PlayerSfx_Start(p, cue) : FALSE;
+}
+
+bool32 Player_PlayOrContinueEvent(PlayerActor *p, int event, u16 gameCue)
+{
+    u16 cue = ModChar_SoundCue(p, event, gameCue);
+    return (cue != 0) ? (bool32)PlayerSfx_StartOrKeep(p, cue) : FALSE;
+}
+
+void Player_StopEvent(PlayerActor *p, int event, u16 gameCue)
+{
+    u16 cue = ModChar_SoundCue(p, event, gameCue);
+    if (cue != 0) {
+        PlayerSfx_Stop(p, cue);
+    }
+}
+
+/* R8: the player touched the ground from the air (the game plays nothing here). Several of the
+   landing paths can run in one frame; the event starts once per frame. */
+void Player_LandEvent(PlayerActor *p)
+{
+    static u32 sLandFrame[MULTI_ROSTER_SIZE];
+    int idx = (int)(p - &gPlayers[0]);
+    if (idx < 0 || idx >= MULTI_ROSTER_SIZE || sLandFrame[idx] == gFrameCounter + 1) {
+        return;
+    }
+    sLandFrame[idx] = gFrameCounter + 1;
+    Player_PlayEvent(p, MOD_SND_LAND, 0);
+}
+
+#include "platform/shared/misc_store.h"
+#include "game/game.h"
+
+extern const void *kDemoPlayRecordings[];
 void DemoPlay_LoadInputTape(PlayerActor *p, s16 zoneIndex)
 {
     const s32 BUFFER_SIZE = 0x1000;
-
-    void *compressedInput = kDemoPlayRecordings[zoneIndex];
+    const void *demoInput = kDemoPlayRecordings[zoneIndex];
+    size_t demoBytes = MiscStore_GetDemoSize(zoneIndex);
     void *inputBuffer = EwramHeap_Acquire(BUFFER_SIZE);
     CpuFill16(0, inputBuffer, BUFFER_SIZE);
-    LZ77UnCompWram(compressedInput, inputBuffer);
+    if (demoInput != NULL && demoBytes > 0) {
+        if (demoBytes > (size_t)BUFFER_SIZE) {
+            demoBytes = (size_t)BUFFER_SIZE;
+        }
+        memcpy(inputBuffer, demoInput, demoBytes);
+    }
 
     p->replayBufStart = p->replayCursor = inputBuffer;
 }
@@ -1040,19 +1201,8 @@ void Player_ReadDemoInput(PlayerActor *p)
 
 void PlayerFlight_StopLoopSfx(PlayerActor *p)
 {
-    switch (p->identityBits.character) {
-        case CHARACTER_TAILS:
-            if ((&gPlayers[gStageData.playerIndex] == p) && (ACTIVE_PLAY_MODE != GAME_MODE_CREDITS_DEMO)) {
-                m4aSongNumStop(SFX_TAILS_FLYING);
-                return;
-            }
-            return;
-        case CHARACTER_CREAM:
-            if ((&gPlayers[gStageData.playerIndex] == p) && (ACTIVE_PLAY_MODE != GAME_MODE_CREDITS_DEMO)) {
-                m4aSongNumStop(SFX_CREAM_FLYING);
-            }
-            break;
-    }
+    /* the character's own fly entry (nothing when it has none) */
+    Player_StopEvent(p, MOD_SND_FLY, 0);
 }
 
 void PlayerAnim_TaskDisplay(void)
@@ -1063,6 +1213,7 @@ void PlayerAnim_TaskDisplay(void)
     if (p->identityBits.inputSource != 5) {
         PlayerAnim_UpdateBodyAnim(p, p->bodyDraw);
         PlayerAnim_RenderBody(ctrl->playerId);
+        Player_UpdateBoxInForce(p); /* the shown pose's own collision box, or the move's (Step 3C2) */
         if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
             PlayerAnim_RenderLimbs(ctrl->playerId);
         }
@@ -1209,142 +1360,15 @@ void PlayerState_SpawnWait(PlayerActor *p)
             if (p->moveState & MOVE_FLAG_IN_AIR) {
                 p->stateFn = Player_EnterSpinFall;
             } else {
-                p->stateFn = Player_EnterIdle;
+                ModPlayerState_Enter(p, "shared.ground");
             }
         }
     }
 }
 
-void Player_EnterIdle(PlayerActor *p)
-{
-    s16 slopeQuadrant;
-    u16 *unusedPtrA;
-    u8 *unusedPtrB;
-    u8 *unusedPtrC;
 
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
 
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
 
-    Player_ResizeToStandingHitbox(p);
-    if ((p->qSpeedGround != 0) || (slopeQuadrant = (p->rotation + 0x20) & 0xC0, (slopeQuadrant != 0))) {
-        Player_EnterWalk(p);
-        return;
-    }
-    p->idleLookTimer = 360;
-    p->identityBits.animState = slopeQuadrant;
-    p->identityBits.grindRailId = 0;
-    PlayerBoost_Cancel(p);
-    p->stateFn = PlayerState_Idle;
-    PlayerState_Idle(p);
-}
-
-void PlayerState_Idle(PlayerActor *p)
-{
-    PlayerActor *partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
-
-    if (((p->moveState & (MOVE_FLAG_EXITING_ACT | MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR)) != MOVE_FLAG_EXITING_ACT) && !PlayerTag_HandleChargeInput(p) && !Player_TryCrouchOrRoll(p) && !Player_TryLookUp(p) && !Player_TryGroundAttack(p)) {
-        Player_CheckLedgeBalance(p);
-        Player_HandleGroundRunInput(p);
-
-        if (!Player_TryJump(p)) {
-            Player_ApplySlopeGravity(p);
-            PlayerAnim_TriggerIdleWait(p);
-
-            if (!Player_EnforceStageBounds(p)) {
-                Player_GroundSpeedToVelocity(p);
-                Player_MoveByVelocity(p);
-                Player_KeepGroundedOrFall(p);
-                Player_SlipOnSteepSlope(p);
-
-                if (!Player_EnforceStageBounds(p)) {
-                    if (p->qSpeedGround != 0) {
-                        p->stateFn = Player_EnterWalk;
-                        return;
-                    }
-
-                    if (((p->identityBits.inputSource == 2) && (p->identityBits.character == CHARACTER_AMY))
-                        && ((partner->identityBits.character == CHARACTER_SONIC) && (p->identityBits.animState == PAS_IDLE))) {
-                        p->identityBits.animState = PAS_AMY_IDLE_WITH_SONIC;
-                    }
-                }
-            }
-        }
-    }
-}
-
-void Player_EnterWalk(PlayerActor *p)
-{
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-
-    Player_ResizeToStandingHitbox(p);
-    p->identityBits.animState = PAS_RUN;
-    p->dustSpawnCounter = 0;
-    p->idleLookTimer = 0;
-    p->identityBits.grindRailId = 0;
-    p->stateFn = PlayerState_Walk;
-    PlayerState_Walk(p);
-}
-
-void PlayerState_Walk(PlayerActor *p)
-{
-    PlayerActor *partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
-
-    if (((p->moveState & (MOVE_FLAG_EXITING_ACT | MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR)) != MOVE_FLAG_EXITING_ACT) && !PlayerTag_HandleChargeInput(p)
-        && !Player_TryCrouchOrRoll(p) && !Player_TryGroundAttack(p)) {
-        Player_CheckLedgeBalance(p);
-        Player_HandleGroundRunInput(p);
-
-        if (!Player_TryJump(p)) {
-            Player_ApplySlopeGravity(p);
-
-            if (!Player_EnforceStageBounds(p)) {
-                Player_GroundSpeedToVelocity(p);
-                Player_MoveByVelocity(p);
-                Player_KeepGroundedOrFall(p);
-                Player_SlipOnSteepSlope(p);
-                PlayerFx_UpdateBrakeDust(p);
-
-                if ((p->qSpeedGround == 0) && !((p->rotation + 0x20) & 0xC0)) {
-                    {
-                        if (p->idleLookTimer < 10) {
-                            p->idleLookTimer++;
-                        } else {
-                            p->stateFn = Player_EnterIdle;
-                            return;
-                        }
-                    }
-                } else {
-                    p->idleLookTimer = 0;
-                }
-
-                if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-                    if (((p->identityBits.inputSource == 2) && (p->identityBits.character == CHARACTER_AMY))
-                        && ((partner->identityBits.character == CHARACTER_SONIC) && (p->identityBits.animState == PAS_RUN))) {
-                        p->identityBits.animState = PAS_AMY_RUN_WITH_SONIC;
-                    }
-                }
-            }
-        }
-    }
-}
 
 void PlayerTag_EnterBoostWalk(PlayerActor *p)
 {
@@ -1371,8 +1395,7 @@ void PlayerTag_EnterBoostWalk(PlayerActor *p)
     p->dustSpawnCounter = 0;
     p->idleLookTimer = 30;
     p->identityBits.grindRailId = 0;
-    p->stateFn = PlayerState_Walk;
-    PlayerState_Walk(p);
+    Player_EnterStateNow(p, "shared.run_update");
 }
 
 void PlayerTag_StateBoostWalkTimed(PlayerActor *p)
@@ -1390,7 +1413,7 @@ void PlayerTag_StateBoostWalkTimed(PlayerActor *p)
 
                 if (--p->idleLookTimer == 0) {
                     p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED);
-                    Player_EnterWalk(p);
+                    Player_EnterStateNow(p, "shared.run");
                 }
             }
         }
@@ -1404,6 +1427,7 @@ void Player_HandleGroundRunInput(PlayerActor *p)
     s16 pushAnim;
     s8 unusedSigned;
     s8 moveAnim;
+
 
     moveAnim = -1;
     if ((p->controlLockTimer == 0) && (DPAD_SIDEWAYS & p->heldKeys) != 0) {
@@ -1486,11 +1510,7 @@ void Player_HandleGroundRunInput(PlayerActor *p)
 void Player_AccelerateOnGround(PlayerActor *p, u16 toLeft)
 {
     s16 dirSpeed;
-#ifndef NON_MATCHING
-    register s32 toLeftShifted asm("r0");
-#else
     s32 toLeftShifted;
-#endif
     s32 leftFlag;
     s32 accel;
 
@@ -1503,9 +1523,6 @@ void Player_AccelerateOnGround(PlayerActor *p, u16 toLeft)
 
     toLeftShifted = toLeft << 0x10;
     leftFlag = toLeftShifted;
-#ifndef NON_MATCHING
-    asm("" ::"r"(toLeftShifted));
-#endif
     if (leftFlag == 0) {
         dirSpeed = +p->qSpeedGround;
     } else {
@@ -1559,16 +1576,16 @@ s8 Player_BrakeOnGround(PlayerActor *p, s32 unused)
                 }
             }
 
-            PlayerSfx_StartOrKeep(p, SFX_STOPPING);
+            Player_PlayOrContinueEvent(p, MOD_SND_SKID, SFX_STOPPING);
         }
     }
 
     if (brakedSpeed > 0 && brakedSpeed < 512) {
         if ((((p->qSpeedGround < 0)) && (MOVE_FLAG_FACING_LEFT & p->moveState)) || ((p->qSpeedGround > 0) && !(MOVE_FLAG_FACING_LEFT & p->moveState))) {
             if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) && (MOVE_FLAG_TAG_ACTION_CHARGED & p->moveState)) {
-                p->stateFn = Player_EnterTagChargedTurnAround;
+                ModPlayerState_Enter(p, "tag.skid_turn_around");
             } else {
-                p->stateFn = Player_EnterTurnAround;
+                ModPlayerState_Enter(p, "shared.skid_turn_around");
             }
         }
     }
@@ -1590,7 +1607,7 @@ u8 Player_ApplyGroundFriction(PlayerActor *p)
 
     qSpeed = ABS(p->qSpeedGround);
 
-    qSpeed -= 8;
+    qSpeed -= ModChar_Friction(p); /* physics.friction */
     if (qSpeed < 0) {
         if (((p->rotation + 0x20) & 0xC0) == 0) {
             p->qSpeedGround = 0;
@@ -1625,9 +1642,9 @@ s8 Player_StartMovingFromRest(PlayerActor *p)
         Player_ResizeToStandingHitbox(p);
     } else {
         if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            p->stateFn = Player_EnterTagChargedTurnAround;
+            ModPlayerState_Enter(p, "tag.skid_turn_around");
         } else {
-            p->stateFn = Player_EnterTurnAround;
+            ModPlayerState_Enter(p, "shared.skid_turn_around");
         }
 
         result = 8;
@@ -1674,11 +1691,11 @@ void PlayerState_GoalAutoWalk(PlayerActor *p)
     s16 screenX = I(p->qWorldX) - gCameraState.x;
 
     if ((uintptr_t)p < (uintptr_t)PLAYER_FROM_SLOT_A(PLAYER_SLOT_B)) {
-        maxScreenX = 0x96;
-        minScreenX = 0x82;
+        maxScreenX = (s32)DISPLAY_CENTER_X + 30;
+        minScreenX = (s32)DISPLAY_CENTER_X + 10;
     } else {
-        maxScreenX = 0x6E;
-        minScreenX = 0x5A;
+        maxScreenX = (s32)DISPLAY_CENTER_X - 10;
+        minScreenX = (s32)DISPLAY_CENTER_X - 30;
     }
 
     if ((s32)screenX < minScreenX) {
@@ -1752,21 +1769,12 @@ void Player_EnterGoalReachedRemote(PlayerActor *p)
 
 void Player_EnterGoalVictoryPose(PlayerActor *p)
 {
-    u16 clearVoices[PLAYABLE_COUNT][2] = {
-        [CHARACTER_SONIC] = { 0x268, 0x268 },    [CHARACTER_CREAM] = { 0x27B, 0x27B }, [CHARACTER_TAILS] = { 0x26C, 0x26D },
-        [CHARACTER_KNUCKLES] = { 0x271, 0x273 }, [CHARACTER_AMY] = { 0x277, 0x277 },
-    };
     s16 *unusedPtrA;
     s16 unusedValue;
     u8 *unusedPtrB;
     u8 recordActIndex;
-#ifndef NON_MATCHING
-    register s32 resultBits asm("r1");
-    register u32 gameMode asm("r2");
-#else
     s32 resultBits;
     u32 gameMode;
-#endif
     u16 time;
     StageSession *pStageData;
 
@@ -1790,9 +1798,40 @@ void Player_EnterGoalVictoryPose(PlayerActor *p)
     p->touchedSprite = NULL;
     p->qLookShiftY = -0x320;
     if (p->identityBits.inputSource == 2) {
-        p->qWorldX = Q(gCameraState.x + 100);
-        p->qWorldY = Q(gCameraState.y + 120);
-        p->layer = gPlayers[p->identityBits.partnerIndex].layer;
+        PlayerActor *mainPlayer = &gPlayers[p->identityBits.partnerIndex];
+        s32 targetX = I(mainPlayer->qWorldX) - 40;
+        s32 minX = gCameraState.x + 16;
+        s32 targetY;
+        s32 footY;
+        s32 deltaL;
+        s32 deltaR;
+        s32 floorDelta;
+
+        Player_ResizeToStandingHitbox(p);
+        p->moveState &= ~MOVE_FLAG_IN_AIR;
+        if (targetX < minX) {
+            targetX = minX;
+        }
+        p->qWorldX = Q(targetX);
+        p->layer = mainPlayer->layer;
+        targetY = I(mainPlayer->qWorldY) + mainPlayer->spriteOffsetY - p->spriteOffsetY;
+        footY = targetY + p->spriteOffsetY;
+        deltaL = Terrain_ScanSurfaceDistanceFar(footY, targetX - 2 - p->spriteOffsetX, p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY);
+        deltaR = Terrain_ScanSurfaceDistanceFar(footY, targetX + 2 + p->spriteOffsetX, p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY);
+        floorDelta = (deltaL < deltaR) ? deltaL : deltaR;
+        if (p->spriteOffsetX > PLAYER_PLAIN_HALF_W) {
+            /* a bottom wider than the original's: the points between the feet too (Step 3C2 item 5) */
+            s32 a = targetX - 2 - p->spriteOffsetX, span = 2 * (2 + p->spriteOffsetX);
+            s32 n = (span + PLAYER_TEST_GAP - 1) / PLAYER_TEST_GAP;
+            for (s32 i = 1; i < n; i++) {
+                s32 d = Terrain_ScanSurfaceDistanceFar(footY, a + span * i / n, p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY);
+                floorDelta = MIN(floorDelta, d);
+            }
+        }
+        if (floorDelta > -40 && floorDelta < 40) {
+            targetY += floorDelta;
+        }
+        p->qWorldY = Q(targetY);
     }
 
     gameMode = ACTIVE_PLAY_MODE;
@@ -1807,13 +1846,13 @@ void Player_EnterGoalVictoryPose(PlayerActor *p)
         }
     } else if ((gStageData.stageClock <= kGameMedalTimeThresholds[gStageData.mapId][0]) && (gStageData.hadTimeOver == 0)) {
         p->identityBits.animState = PAS_STAGE_CLEAR_GOLD;
-        PlayerSfx_Start(p, clearVoices[p->identityBits.character][1]);
+        Player_PlayEvent(p, MOD_SND_VOICE_VICTORY_GOLD, 0);
     } else {
         p->identityBits.animState = PAS_STAGE_CLEAR;
-        PlayerSfx_Start(p, clearVoices[p->identityBits.character][0]);
+        Player_PlayEvent(p, MOD_SND_VOICE_VICTORY, 0);
     }
 
-    if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) && (p->identityBits.character == CHARACTER_CREAM)) {
+    if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) && ModChar_HasAttackCompanion(p)) {
         if ((ACTIVE_PLAY_MODE != GAME_MODE_MP_MULTI_PACK) || (p->identityBits.animState == PAS_STAGE_CLEAR_GOLD)) {
             p->moveState &= ~MOVE_FLAG_FACING_LEFT;
             if (p->identityBits.animState == PAS_STAGE_CLEAR) {
@@ -1913,196 +1952,28 @@ void PlayerState_GoalRunOffRight(PlayerActor *p)
     p->stateFn = PlayerState_GoalRunOffRight;
 }
 
-void Player_EnterSpinJump(PlayerActor *p)
-{
-    s32 jumpSpeed;
-    u32 rollJumpLock = ((-((s32)p->moveState & MOVE_FLAG_SPINNING)) >> 31) & 8;
 
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= MOVE_FLAGS_JUMPING;
-    p->moveState |= rollJumpLock;
-    p->moveState &= ~MOVE_FLAG_ON_ENTITY;
-    Player_SetCurledHitbox(p);
-
-    if (ABS(p->qSpeedAirX) < 0x140) {
-        p->identityBits.animState = PAS_SPIN_JUMP_SLOW;
-    } else {
-        p->identityBits.animState = PAS_SPIN_JUMP_FAST;
-    }
-
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        jumpSpeed = 0x2A0;
-    } else {
-        jumpSpeed = 0x4E0;
-    }
-    Player_ApplyJumpImpulse(p, jumpSpeed);
-    p->stateFn = PlayerState_SpinJumpRise;
-    PlayerState_SpinJumpRise(p);
-}
-
-void Player_EnterUncurledJump(PlayerActor *p)
-{
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    s32 jumpSpeed;
-    u32 unusedFlags;
-    u8 *unusedPtr;
-    u32 rollJumpLock = ((-((s32)p->moveState & MOVE_FLAG_SPINNING)) >> 31) & 8;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= MOVE_FLAG_IN_AIR;
-    p->moveState |= rollJumpLock;
-    Player_ResizeToStandingHitbox(p);
-
-    p->identityBits.animState = PAS_JUMP;
-
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        jumpSpeed = 0x2A0;
-    } else {
-        jumpSpeed = 0x4E0;
-    }
-    Player_ApplyJumpImpulse(p, jumpSpeed);
-    p->stateFn = PlayerState_UncurledJumpRise;
-    PlayerState_UncurledJumpRise(p);
-}
 
 void Player_ApplyJumpImpulse(PlayerActor *p, s32 jumpSpeed)
 {
     PlayerDrawBlock *playerSprite;
     u8 launchAngle;
 
+    jumpSpeed = ModLoader_ScaleJumpImpulse(jumpSpeed);
+    jumpSpeed = ModChar_ScaleJumpImpulse(p, jumpSpeed);
     launchAngle = p->rotation - 0x40;
     p->qSpeedAirX += I(jumpSpeed * (COS_AS_Q8(launchAngle * 4)));
     p->qSpeedAirY += I(jumpSpeed * (SIN_AS_Q8(launchAngle * 4)));
     p->identityBits.launchedIntoAir = 0;
-    PlayerSfx_StartOrKeep(p, SFX_JUMP);
+    Player_PlayOrContinueEvent(p, MOD_SND_JUMP, SFX_JUMP);
 
     playerSprite = p->bodyDraw;
     playerSprite->s.frameFlags &= ~0x4000;
 }
 
-void Player_StartAirCurl(PlayerActor *p)
-{
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
 
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= MOVE_FLAGS_JUMPING;
-    Player_ResizeToCurledHitbox(p);
 
-    if (ABS(p->qSpeedAirX) < Q(1.25)) {
-        p->identityBits.animState = PAS_SPIN_JUMP_SLOW;
-    } else {
-        p->identityBits.animState = PAS_SPIN_JUMP_FAST;
-    }
 
-    {
-        PlayerDrawBlock *playerSprite = p->bodyDraw;
-        playerSprite->s.frameFlags &= ~0x4000;
-    }
-    PlayerSfx_Start(p, SFX_AIR_ATTACK);
-    p->stateFn = PlayerState_SpinJumpRise;
-    PlayerState_SpinJumpRise(p);
-}
-
-void PlayerState_UncurledJumpRise(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 jumpCutSpeed;
-    s16 unusedValue;
-    u16 unusedAnim;
-    u32 unusedFlags;
-
-    jumpCutSpeed = -Q(3);
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        jumpCutSpeed = -Q(1.5);
-    }
-    if ((Player_TryAirAction(p) == 0) && ((PlayerTag_HandleChargeInput(p) << 0x10) == 0)) {
-        if ((p->qSpeedAirY < jumpCutSpeed) && !(p->heldKeys & gStageData.padLayout.keyJump)) {
-            p->qSpeedAirY = jumpCutSpeed;
-            p->stateFn = PlayerState_UncurledJumpAirborne;
-        } else if (p->qSpeedAirY > 0) {
-            p->stateFn = PlayerState_UncurledJumpAirborne;
-        }
-
-        if ((p->identityBits.animPattern == 0) && (p->qSpeedAirY >= 0)) {
-            p->identityBits.animPattern = 1;
-        } else if (p->identityBits.animPattern == 1) {
-            bodySprite = p->bodyDraw;
-            if (bodySprite->s.frameFlags & 0x4000) {
-                bodySprite->s.frameFlags &= ~0x4000;
-                p->identityBits.animPattern = 2;
-            }
-        }
-        Player_UpdateAirMotion(p);
-    }
-}
-
-void PlayerKnuckles_StartClimbJumpOff(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    u8 *unusedPtr;
-    void (*unusedCallback)(PlayerActor * p);
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->moveState ^= MOVE_FLAG_FACING_LEFT;
-    p->rotation = 0;
-    p->qSpeedAirX = +Q(3);
-    p->qSpeedAirY = -Q(2.625);
-
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedAirX = -p->qSpeedAirX;
-    }
-
-    if (p->teamAbilities & 0x40) {
-        p->moveState |= MOVE_FLAGS_JUMPING;
-        Player_SetCurledHitbox(p);
-        p->identityBits.animState = PAS_SPIN_JUMP_FAST;
-        p->stateFn = PlayerState_SpinJumpAirborne;
-    } else {
-        p->moveState |= MOVE_FLAG_IN_AIR;
-        Player_SetStandingHitbox(p);
-        p->identityBits.animState = PAS_JUMP;
-        p->stateFn = PlayerState_UncurledJumpAirborne;
-    }
-}
-
-void PlayerState_Airborne(PlayerActor *);
 
 void PlayerGimmick_JumpOffGrindRail(PlayerActor *p)
 {
@@ -2130,8 +2001,7 @@ void PlayerGimmick_JumpOffGrindRail(PlayerActor *p)
     p->qSpeedAirY += ((SIN_AS_Q8(v * 4) * 39) >> 3);
 
     p->identityBits.launchedIntoAir = 1;
-    p->stateFn = PlayerState_Airborne;
-    PlayerState_Airborne(p);
+    Player_EnterStateNow(p, "shared.airborne_update");
 }
 
 void PlayerGimmick_JumpOffGrindRailWithAmy(PlayerActor *p)
@@ -2160,8 +2030,7 @@ void PlayerGimmick_JumpOffGrindRailWithAmy(PlayerActor *p)
     p->qSpeedAirY += ((SIN_AS_Q8(v * 4) * 39) >> 3);
 
     p->identityBits.launchedIntoAir = 1;
-    p->stateFn = PlayerState_Airborne;
-    PlayerState_Airborne(p);
+    Player_EnterStateNow(p, "shared.airborne_update");
 }
 
 void PlayerGimmick_LaunchFromIceSlide(PlayerActor *p)
@@ -2201,8 +2070,7 @@ void PlayerGimmick_LaunchFromIceSlide(PlayerActor *p)
     p->qWorldX += p->qSpeedAirX;
     p->qWorldY += p->qSpeedAirY;
 
-    p->stateFn = PlayerState_Airborne;
-    PlayerState_Airborne(p);
+    Player_EnterStateNow(p, "shared.airborne_update");
 }
 
 void Player_EnterForcedSpinJump(PlayerActor *p)
@@ -2246,8 +2114,7 @@ void Player_EnterForcedSpinJump(PlayerActor *p)
     v = p->rotation - 0x40;
     p->qSpeedAirX += ((COS_AS_Q8(v * 4) * jumpSpeed) >> 8);
     p->qSpeedAirY += ((SIN_AS_Q8(v * 4) * jumpSpeed) >> 8);
-    p->stateFn = PlayerState_Airborne;
-    PlayerState_Airborne(p);
+    Player_EnterStateNow(p, "shared.airborne_update");
 }
 
 void Player_EnterItemBoxRebound(PlayerActor *p)
@@ -2294,8 +2161,7 @@ void Player_EnterItemBoxRebound(PlayerActor *p)
     p->qSpeedAirY += ((SIN_AS_Q8(v * 4) * jumpSpeed) >> 8);
     p->qSpeedAirY >>= 2;
     p->qSpeedAirY += p->qSpeedAirY >> 2;
-    p->stateFn = PlayerState_Airborne;
-    PlayerState_Airborne(p);
+    Player_EnterStateNow(p, "shared.airborne_update");
 }
 
 void Player_EnterSpinAirborne(PlayerActor *p)
@@ -2324,8 +2190,7 @@ void Player_EnterSpinAirborne(PlayerActor *p)
         playerSprite->s.frameFlags &= ~0x4000;
     }
 
-    p->stateFn = PlayerState_AirborneNoTagCharge;
-    PlayerState_AirborneNoTagCharge(p);
+    Player_EnterStateNow(p, "shared.airborne_update_no_tag_charge");
 }
 
 void Player_EnterSurfaceLaunchUp(PlayerActor *p)
@@ -2367,38 +2232,9 @@ void Player_EnterSurfaceLaunchUp(PlayerActor *p)
     p->qSpeedAirY += ((SIN_AS_Q8(v * 4) * jumpSpeed) >> 8);
     playerSprite = p->bodyDraw;
     playerSprite->s.frameFlags &= ~0x4000;
-    p->stateFn = PlayerState_LaunchUpAirborne;
-    PlayerState_LaunchUpAirborne(p);
+    Player_EnterStateNow(p, "shared.launched_air_update");
 }
 
-void PlayerState_LaunchUpAirborne(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-    u16 unusedValue;
-    u16 unusedPhase;
-    u32 unusedFlags;
-
-    if (!PlayerTag_HandleChargeInput(p)) {
-        if ((p->identityBits.animPattern == 0) && ((s32)p->qSpeedAirY >= 0)) {
-            unusedPhase = 1;
-            p->identityBits.animPattern = 1;
-        } else if (p->identityBits.animPattern == 1) {
-            if (0x4000 & p->bodyDraw->s.frameFlags) {
-                p->bodyDraw->s.frameFlags &= ~0x4000;
-                p->identityBits.animPattern = 2;
-            }
-        }
-        Player_ApplyAirSteering(p);
-
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
 
 void PlayerGimmick_JumpInWaterfall(PlayerActor *p)
 {
@@ -2471,7 +2307,7 @@ void PlayerGimmick_EnterBouncyBarLaunch(PlayerActor *p)
     p->idleLookTimer = 0xa;
 
     if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        Player_EnterTagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold");
     } else {
         p->identityBits.animState = PAS_JUMP;
         p->stateFn = PlayerGimmick_StateBouncyBarRise;
@@ -2506,38 +2342,6 @@ void PlayerGimmick_StateBouncyBarRise(PlayerActor *p)
     }
 }
 
-void Player_EnterLaunchUpUncurled(PlayerActor *p)
-{
-    PlayerDrawBlock *playerSprite;
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    s32 unusedSpeedC;
-    s32 unusedJumpSpeed;
-    s32 unusedChargedFlag;
-    u8 v;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState &= ~(MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_IGNORE_INPUT | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAG_SPINNING);
-
-    p->moveState |= (MOVE_FLAG_IN_AIR);
-
-    playerSprite = p->bodyDraw;
-    playerSprite->s.frameFlags &= ~0x4000;
-
-    p->identityBits.animState = PAS_JUMP;
-
-    p->stateFn = PlayerState_LaunchUpAirborne;
-    PlayerState_LaunchUpAirborne(p);
-}
 
 void Player_EnterLaunchUp(PlayerActor *p)
 {
@@ -2566,11 +2370,10 @@ void Player_EnterLaunchUp(PlayerActor *p)
     playerSprite->s.frameFlags &= ~0x4000;
 
     if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        Player_EnterTagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold");
     } else {
         p->identityBits.animState = PAS_JUMP;
-        p->stateFn = PlayerState_LaunchUpAirborne;
-        PlayerState_LaunchUpAirborne(p);
+        Player_EnterStateNow(p, "shared.launched_air_update");
     }
 }
 
@@ -2608,11 +2411,10 @@ void Player_EnterLaunchDiagonal(PlayerActor *p)
     playerSprite->s.frameFlags &= ~0x4000;
 
     if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        Player_EnterTagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold");
     } else {
         p->identityBits.animState = PAS_LAUNCH_FORWARD;
-        p->stateFn = PlayerState_AirborneLaunched;
-        PlayerState_AirborneLaunched(p);
+        Player_EnterStateNow(p, "shared.launched_airborne_update");
     }
 }
 
@@ -2639,8 +2441,7 @@ void PlayerGimmick_EnterDashRingSideways(PlayerActor *p)
     PlayerTag_AbortCharge(p);
     p->identityBits.animState = PAS_LAUNCH_DASH;
     p->identityBits.animPattern = 0;
-    p->stateFn = PlayerState_AirborneLaunched;
-    PlayerState_AirborneLaunched(p);
+    Player_EnterStateNow(p, "shared.launched_airborne_update");
 }
 
 void PlayerGimmick_EnterDashRingUp(PlayerActor *p)
@@ -2665,8 +2466,7 @@ void PlayerGimmick_EnterDashRingUp(PlayerActor *p)
     bodySprite->s.frameFlags &= ~0x4000;
     PlayerTag_AbortCharge(p);
     p->identityBits.animState = PAS_JUMP;
-    p->stateFn = PlayerState_LaunchUpAirborne;
-    PlayerState_LaunchUpAirborne(p);
+    Player_EnterStateNow(p, "shared.launched_air_update");
 }
 
 void PlayerGimmick_EnterDashRingDown(PlayerActor *p)
@@ -2691,8 +2491,7 @@ void PlayerGimmick_EnterDashRingDown(PlayerActor *p)
     bodySprite->s.frameFlags &= ~0x4000;
     PlayerTag_AbortCharge(p);
     p->identityBits.animState = PAS_FALL;
-    p->stateFn = PlayerState_AirborneLaunched;
-    PlayerState_AirborneLaunched(p);
+    Player_EnterStateNow(p, "shared.launched_airborne_update");
 }
 
 void PlayerGimmick_EnterCapsuleSwitchBounce(PlayerActor *p)
@@ -2716,1170 +2515,33 @@ void PlayerGimmick_EnterCapsuleSwitchBounce(PlayerActor *p)
     bodySprite = p->bodyDraw;
     bodySprite->s.frameFlags &= ~0x4000;
     p->identityBits.animState = PAS_CAPSULE_BOUNCE;
-    p->stateFn = PlayerState_AirborneLaunched;
-    PlayerState_AirborneLaunched(p);
+    Player_EnterStateNow(p, "shared.launched_airborne_update");
 }
 
-void Player_StartUpTrickSonicAmy(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 unusedSpeed;
-    s32 trickSpeed;
-    u32 unusedFlags;
-    u8 *unusedPtr;
 
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
 
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
 
-    p->moveState = (p->moveState & ~MOVE_FLAG_ON_ENTITY) | MOVE_FLAG_IN_AIR;
-    Player_ResizeToStandingHitbox(p);
-    switch (p->identityBits.character) {
-        case CHARACTER_SONIC:
-            p->identityBits.animState = PAS_SONIC_TRICK_UP;
-            break;
-        case CHARACTER_AMY:
-            p->identityBits.animState = PAS_AMY_TRICK_UP;
-            break;
-    }
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        trickSpeed = 0x2A0;
-    } else {
-        trickSpeed = 0x4E0;
-    }
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0 - trickSpeed;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->stateFn = PlayerState_UpTrickSonicAmy;
-    PlayerState_UpTrickSonicAmy(p);
-}
 
-void PlayerState_UpTrickSonicAmy(PlayerActor *p)
-{
-    if (!PlayerTag_HandleChargeInput(p)) {
-        if ((p->identityBits.animPattern == 0) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-            p->identityBits.animPattern = 1;
-        } else if ((p->identityBits.animPattern == 1) && ((s32)p->qSpeedAirY >= 0)) {
-            p->bodyDraw->s.frameFlags &= ~0x4000;
-            p->identityBits.animPattern = 2;
-        }
-        Player_ApplyAirSteering(p);
 
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
 
-void Player_StartForwardTrickCreamTails(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-    s16 unusedSpeed;
-    s32 unusedTrickSpeed;
-    u32 unusedFlags;
-    u8 *unusedPtr;
 
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
 
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
 
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_SetStandingHitbox(p);
 
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->moveState |= MOVE_FLAG_IN_AIR;
 
-    switch (p->identityBits.character) {
-        case CHARACTER_CREAM:
-            p->identityBits.animState = PAS_CREAM_TRICK_SIDE;
-            break;
-        case CHARACTER_TAILS:
-            p->identityBits.animState = PAS_TAILS_TRICK_SIDE;
-            break;
-    }
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        unusedTrickSpeed = 0x2A0;
-    } else {
-        unusedTrickSpeed = 0x4E0;
-    }
-    p->stateFn = PlayerState_ForwardTrickCreamTails;
-    PlayerState_ForwardTrickCreamTails(p);
-}
 
-void PlayerState_ForwardTrickCreamTails(PlayerActor *p)
-{
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        if (p->identityBits.animPattern == 0) {
-            p->identityBits.animPattern = 1;
-            if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-                if (p->qSpeedAirX > -Q(3)) {
-                    p->qSpeedAirX -= Q(3);
 
-                    if (p->qSpeedAirX < -Q(5)) {
-                        p->qSpeedAirX = -Q(5);
-                    }
-                }
-            } else if (p->qSpeedAirX < Q(3)) {
-                p->qSpeedAirX += Q(3);
-                if (p->qSpeedAirX > +Q(5)) {
-                    p->qSpeedAirX = +Q(5);
-                }
-            }
-            p->qSpeedAirY = -Q(3);
-        }
-    }
 
-    if (p->identityBits.animPattern != 0) {
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_ApplyAirSteering(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
 
-void Player_StartHomingAttack(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 homingAngle;
-    u8 *unusedPtr;
 
-    if (p->homingTargetDistSq != -1) {
-        PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
 
-        p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                          | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                          | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-        p->identityBits.reserved2BBit5 = 0;
-        p->identityBits.airActionPhase = 0;
-        p->reserved99 = 0;
-        p->reserved9A = 0;
-        p->qLookShiftY = 0;
-        p->moveState |= (MOVE_FLAG_ATTACK_ACTION | MOVE_FLAGS_JUMPING);
-        bodySprite = p->bodyDraw;
-        bodySprite->s.frameFlags &= ~0x4000;
-        p->identityBits.animState = PAS_SPIN_JUMP_FAST;
-        Player_ResizeToCurledHitbox(p);
-        homingAngle = (s16)p->homingTargetAngle;
-        p->qSpeedAirX = COS(homingAngle) >> 4; // = COS_AS_Q8(temp_r1_2) * 4;
-        p->qSpeedAirY = SIN(homingAngle) >> 4; // = SIN_AS_Q8(temp_r1_2) * 4;
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            s32 qSpeedAirY = p->qSpeedAirY;
-            p->qSpeedAirY = -qSpeedAirY;
-        }
-        p->idleLookTimer = 30;
-        PlayerSfx_Start(p, SFX_AIR_DASH);
-        PlayerBoost_Activate(p);
-        p->stateFn = PlayerState_HomingAttack;
-        PlayerState_HomingAttack(p);
-    }
-}
-
-void PlayerState_HomingAttack(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-    s16 theta;
-    u8 *unusedPtr;
-
-    if ((--p->idleLookTimer == 0) || (p->homingTargetDistSq == -1)) {
-        p->moveState &= ((u32)~MOVE_FLAG_ATTACK_ACTION);
-        p->stateFn = Player_EnterSpinFall;
-        PlayerBoost_Cancel(p);
-        return;
-    }
-
-    theta = (s16)p->homingTargetAngle;
-    p->qSpeedAirX = COS(theta) >> 3; // = COS_AS_Q8(theta) * 2;
-    p->qSpeedAirY = SIN(theta) >> 3; // = SIN_AS_Q8(theta) * 2;
-    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        s32 qSpeedAirY = p->qSpeedAirY;
-        p->qSpeedAirY = -qSpeedAirY;
-    }
-
-    PlayerAnim_UpdateJumpPhase(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void Player_EnterTagChargedGround(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-    s16 unusedAngle;
-    u8 *unusedPtr;
-    u32 moveState = (p->moveState & (MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR));
-
-    if (moveState || !(p->moveState & MOVE_FLAG_FREEZE_GROUND_STATE)) {
-        PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-        p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                          | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                          | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-        p->identityBits.reserved2BBit5 = 0;
-        p->identityBits.airActionPhase = 0;
-        p->reserved99 = 0;
-        p->reserved9A = 0;
-        p->qLookShiftY = 0;
-        p->moveState |= MOVE_FLAG_TAG_ACTION_CHARGED;
-        unusedSprite = p->bodyDraw;
-        Player_ResizeToStandingHitbox(p);
-        p->dustSpawnCounter = 0;
-
-        if (p->qSpeedGround) {
-            p->identityBits.animState = PAS_TAG_ACTION_RUN;
-        } else if (p->moveState & MOVE_FLAG_PUSHING) {
-            p->identityBits.animState = PAS_PUSH;
-            p->stateFn = Player_EnterTagChargedGround;
-            return;
-        } else {
-            p->identityBits.animState = PAS_TAG_ACTION_IDLE;
-        }
-
-        p->identityBits.grindRailId = 0;
-        p->stateFn = PlayerState_TagChargedGround;
-        PlayerState_TagChargedGround(p);
-    }
-}
-
-void PlayerState_TagChargedGround(PlayerActor *p)
-{
-    u32 entityOrAirBits = p->moveState & (MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR);
-
-    if ((entityOrAirBits || !(p->moveState & MOVE_FLAG_FREEZE_GROUND_STATE)) && PlayerTag_HandleChargeInput(p) && !PlayerTag_CancelChargeOnSlope(p) && !Player_TryCrouchOrRoll(p) && !Player_TryLookUp(p)) {
-        Player_HandleGroundRunInput(p);
-        Player_ApplySlopeGravity(p);
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        if (!Player_TryJump(p)) {
-            Player_KeepGroundedOrFall(p);
-            Player_SlipOnSteepSlope(p);
-            if (!Player_EnforceStageBounds(p)) {
-                PlayerFx_UpdateBrakeDust(p);
-            }
-        }
-    }
-}
-
-void PlayerTag_StartPartnerGather(PlayerActor *p)
-{
-    PlayerTaskData *unkC4 = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *partner;
-    TaskNode *unusedTask;
-    s16 unusedIndex;
-    s16 colorId;
-    s32 unusedValue;
-    s32 screenY;
-    s32 screenX;
-    u16 unusedColorA;
-    u16 unusedColorB;
-    u32 unusedFlags;
-    void *unusedData;
-
-    partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
-    p->moveState &= ((u32)~(MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_DEAD));
-    if (partner->moveState & MOVE_FLAG_TAG_SUMMONED) {
-        p->moveState &= ~MOVE_FLAG_TAG_SUMMONED;
-        p->stateFn = Player_EnterIdle;
-        return;
-    }
-    p->moveState &= ~MOVE_FLAG_PUSHING;
-    p->moveState |= MOVE_FLAG_TAG_SUMMONED;
-    p->identityBits.animState = PAS_ROLL;
-    p->qSpeedGround = 0;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->tagChargeElapsed = 0;
-    p->tagJoinTimer = 0;
-    p->qLookShiftY = 0;
-    p->layer = partner->layer;
-    p->moveState = (p->moveState & ((u32)~(MOVE_FLAG_GRAVITY_FLIPPED | MOVE_FLAG_FACING_LEFT))) | (partner->moveState & (MOVE_FLAG_GRAVITY_FLIPPED | MOVE_FLAG_FACING_LEFT));
-
-    for (colorId = 0; colorId < 16; colorId++) {
-        p->paletteColors[colorId] = gObjPaletteShadow[unkC4->playerId * 16 + colorId];
-    }
-
-    PlayerTag_AbortCharge(p);
-    if ((p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 5) || (p->identityBits.inputSource == 4)) {
-        screenX = I(p->qWorldX) - gCameraState.x;
-        screenY = I(p->qWorldY) - gCameraState.y;
-    } else {
-        screenX = I(partner->qWorldX) - gCameraState.x;
-        screenY = I(partner->qWorldY) - gCameraState.y;
-    }
-    p->qTagJoinX = partner->qWorldX;
-    p->qTagJoinY = partner->qWorldY;
-
-    // TODO: Use cam-range macros!
-    if (((u32)(screenX + 32) <= (DISPLAY_WIDTH + 32) + 32) && (screenY >= -32) && (screenY <= (DISPLAY_HEIGHT + 32))) {
-        p->qTagJoinStartY = p->qWorldY;
-        p->stateFn = PlayerTag_StatePartnerGatherArc;
-        PlayerTag_StatePartnerGatherArc(p);
-    } else {
-        p->stateFn = PlayerTag_StatePartnerGatherOffscreen;
-        PlayerTag_StatePartnerGatherOffscreen(p);
-    }
-
-    if (gStageData.cheeseTask != NULL) {
-        CheeseFollower *taskCheese = TASK_PAYLOAD(gStageData.cheeseTask);
-        screenX = I(taskCheese->qWorldX) - gCameraState.x;
-        screenY = I(taskCheese->qWorldY) - gCameraState.y;
-
-        // TODO: Use cam-range macros!
-        if ((((u32)(screenX + 32) > (DISPLAY_WIDTH + 32) + 32)) || (screenY < -32) || (screenY > (DISPLAY_HEIGHT + 32))) {
-            taskCheese->qWorldX = partner->qWorldX - Q(150);
-            taskCheese->qWorldY = partner->qWorldY;
-        }
-    }
-}
-
-void PlayerTag_StatePartnerGatherArc(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s16 unusedValue;
-    s32 arcSine;
-    s16 *unusedPtr;
-    s32 unusedA;
-    s32 unusedB;
-    s32 qWorldY;
-    s32 arcOffset;
-    s32 arcPeakY;
-    u32 unusedFlags;
-    s32 qWorldX;
-
-    partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
-    p->layer = partner->layer;
-    p->moveState = (p->moveState & ((u32)~(MOVE_FLAG_GRAVITY_FLIPPED | MOVE_FLAG_FACING_LEFT))) | (partner->moveState & (MOVE_FLAG_GRAVITY_FLIPPED | MOVE_FLAG_FACING_LEFT));
-    if (!(partner->moveState & MOVE_FLAG_TAG_SUMMONED)) {
-        p->qTagJoinX = partner->qWorldX;
-        p->qTagJoinY = partner->qWorldY;
-    }
-    qWorldX = p->qTagJoinX;
-    qWorldY = p->qTagJoinY;
-
-    if (++p->tagJoinTimer <= 30) {
-        s32 qUnkF0 = p->qTagJoinStartY;
-
-        if (qUnkF0 < qWorldY) {
-            arcPeakY = qUnkF0 - Q(32);
-        } else {
-            arcPeakY = qWorldY - Q(32);
-        }
-        arcSine = SIN(p->tagJoinTimer * 16);
-        if (p->tagJoinTimer > 0xF) {
-            arcOffset = (arcSine * (arcPeakY - qWorldY)) >> 0xE;
-            p->qWorldY = qWorldY;
-        } else {
-            arcOffset = (arcSine * (arcPeakY - qUnkF0)) >> 0xE;
-            p->qWorldY = qUnkF0;
-        }
-        p->qWorldY += arcOffset;
-        p->qWorldX += partner->qSpeedAirX;
-#ifdef APPLY_ORIGINAL_BUGFIXES
-        // Prevent div. by zero.
-        if (p->tagJoinTimer < 30)
-#endif
-        {
-            p->qWorldX += ((qWorldX - p->qWorldX) / (30 - p->tagJoinTimer));
-        }
-    } else {
-        p->qWorldX = partner->qWorldX;
-        p->qWorldY = partner->qWorldY;
-        if (!(MOVE_FLAG_TAG_ACTION_CHARGING & partner->moveState)) {
-            if (!(partner->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
-                p->stateFn = Player_EnterIdle;
-            } else {
-                p->stateFn = PlayerTag_StatePartnerReady;
-            }
-        }
-    }
-}
-
-void PlayerTag_StatePartnerGatherOffscreen(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s32 maxCamX;
-    s32 maxCamY;
-    s32 unusedValue;
-    s32 camY;
-    s32 camX;
-    s32 fromLeft;
-    u32 qMaxX;
-    u32 qMaxY;
-    void (*unusedCallback)(PlayerActor *);
-
-    partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
-    fromLeft = 0;
-    p->layer = partner->layer;
-    p->moveState = (p->moveState & ~(MOVE_FLAG_GRAVITY_FLIPPED | MOVE_FLAG_FACING_LEFT))
-        | (partner->moveState & (MOVE_FLAG_GRAVITY_FLIPPED | MOVE_FLAG_FACING_LEFT));
-    if (!(partner->moveState & MOVE_FLAG_TAG_SUMMONED)) {
-        p->qTagJoinX = partner->qWorldX;
-        p->qTagJoinY = partner->qWorldY;
-    }
-
-    if (p->qWorldX < p->qTagJoinX) {
-        fromLeft = 1;
-    }
-    p->qWorldX = p->qTagJoinX;
-    p->qWorldY = p->qTagJoinY;
-    if (++p->tagJoinTimer <= 30) {
-        p->qWorldY -= SIN(p->tagJoinTimer * 16) >> 1;
-        if (fromLeft != 0) {
-            p->qWorldX = p->qWorldX - ((30 - p->tagJoinTimer) * Q(5));
-        } else {
-            p->qWorldX = p->qWorldX + ((30 - p->tagJoinTimer) * Q(5));
-        }
-
-        if (p->qWorldX < 0) {
-            p->qWorldX = 0;
-        } else {
-            qMaxX = Q(kCameraMapLimits[gStageData.mapId][0]) - 1;
-
-            if (p->qWorldX > qMaxX) {
-                p->qWorldX = qMaxX;
-            }
-        }
-
-        if (p->qWorldY < 0) {
-            p->qWorldY = 0;
-        } else {
-            qMaxY = Q(kCameraMapLimits[gStageData.mapId][1]) - 1;
-
-            if (p->qWorldY > qMaxY) {
-                p->qWorldY = qMaxY;
-            }
-        }
-
-        if (p->qWorldX < 0) {
-            p->qWorldX = 0;
-        }
-
-        if (p->identityBits.inputSource == 1) {
-            camX = I(p->qWorldX) - DISPLAY_CENTER_X;
-            camY = I(p->qWorldY) - DISPLAY_CENTER_Y;
-            if (camX < 0) {
-                camX = 0;
-            } else {
-                maxCamX = kCameraMapLimits[gStageData.mapId][0] - 0xF1;
-                if (camX > maxCamX) {
-                    camX = maxCamX;
-                }
-            }
-            if (camY < 0) {
-                camY = 0;
-            } else {
-                maxCamY = kCameraMapLimits[gStageData.mapId][1] - 0xA1;
-                if (camY > maxCamY) {
-                    camY = maxCamY;
-                }
-            }
-            gCameraState.x = camX;
-            gCameraState.targetX = camX;
-            gCameraState.y = camY;
-            gCameraState.targetY = camY;
-        }
-    } else {
-        if (!(MOVE_FLAG_TAG_ACTION_CHARGING & partner->moveState)) {
-            if (!(partner->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
-                p->stateFn = Player_EnterIdle;
-            } else {
-                p->stateFn = PlayerTag_StatePartnerReady;
-            }
-        }
-    }
-}
-
-void PlayerTag_StatePartnerReady(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s16 *unusedPtr;
-    s32 qLeaderX;
-    s32 unusedOffset;
-
-    partner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B);
-    p->layer = partner->layer;
-    p->moveState = (p->moveState & ((u32)~(MOVE_FLAG_GRAVITY_FLIPPED | MOVE_FLAG_FACING_LEFT))) | (partner->moveState & (MOVE_FLAG_GRAVITY_FLIPPED | MOVE_FLAG_FACING_LEFT));
-    qLeaderX = partner->qWorldX;
-    p->qWorldX = qLeaderX;
-    if (partner->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qWorldX += -Q(10);
-    } else {
-        p->qWorldX += +Q(10);
-    }
-
-    p->qWorldY = partner->qWorldY;
-    p->tagJoinTimer++;
-    if (MOVE_FLAG_TAG_PAIRED & partner->moveState) {
-        PlayerTag_ExecuteTagAction(partner);
-        p->moveState &= ~(MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED);
-        PlayerSfx_Stop(p, SFX_TAG_ACTION_CHARGING);
-        return;
-    }
-    if (!(partner->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
-        p->qWorldX = partner->qWorldX;
-        p->qWorldY = partner->qWorldY;
-        p->stateFn = Player_EnterIdle;
-    }
-}
-
-void Player_EnterTagChargedJump(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-    s16 unusedAngle;
-    s32 jumpSpeed;
-    u8 *unusedPtr;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState &= ~MOVE_FLAG_NO_PLAYER_BUMP;
-    p->moveState |= (MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_IN_AIR);
-    p->identityBits.animState = PAS_TAG_ACTION_JUMP;
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        jumpSpeed = 0x2A0;
-    } else {
-        jumpSpeed = 0x4E0;
-    }
-    Player_ResizeToStandingHitbox(p);
-    Player_ApplyJumpImpulse(p, jumpSpeed);
-
-    p->stateFn = PlayerState_TagChargedJumpRise;
-    PlayerState_TagChargedJumpRise(p);
-}
-
-void PlayerState_TagChargedJumpRise(PlayerActor *p)
-{
-    s16 jumpCutSpeed;
-
-    jumpCutSpeed = -Q(3);
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        jumpCutSpeed = -Q(1.5);
-    }
-    if (!Player_TryAirAction(p) && PlayerTag_HandleChargeInput(p)) {
-        if ((p->qSpeedAirY < jumpCutSpeed) && !(p->heldKeys & gStageData.padLayout.keyJump)) {
-            p->qSpeedAirY = jumpCutSpeed;
-            p->stateFn = PlayerState_TagChargedJumpAirborne;
-        } else if (p->qSpeedAirY > 0) {
-            p->stateFn = PlayerState_TagChargedJumpAirborne;
-        }
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_ApplyAirSteering(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
-
-void Player_EnterCrouch(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-    s16 unusedAngle;
-    s32 unusedSpeed;
-    u8 *unusedPtr;
-    s32 tagChargedFlag = MOVE_FLAG_TAG_ACTION_CHARGED & p->moveState;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= tagChargedFlag;
-
-    if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        p->identityBits.animState = PAS_TAG_ACTION_LOOK_DOWN;
-    } else {
-        p->identityBits.animState = PAS_LOOK_DOWN;
-    }
-
-    p->qSpeedGround = 0;
-    p->qLookShiftY = 0;
-    p->idleLookTimer = 0x28;
-    p->stateFn = PlayerState_Crouch;
-    PlayerState_Crouch(p);
-}
-
-void PlayerState_Crouch(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    SpriteInstanceHb2 *s;
-    s16 unusedValueA;
-    s16 unusedValueB;
-    s16 unusedValueC;
-    s16 unusedValueD;
-    s16 *unusedPtrA;
-    s16 *unusedPtrB;
-    s16 *unusedPtrC;
-    s32 unusedWide;
-    u16 charAnim;
-    void (*unusedCallbackA)(PlayerActor *);
-    void (*unusedCallbackB)(PlayerActor *);
-
-    s = &p->bodyDraw->s;
-    charAnim = p->identityBits.animIndex - kPlayerCharAnimBases[p->identityBits.character];
-    if (Player_TryCrouchJumpMove(p)) {
-        p->moveState &= ~MOVE_FLAG_TAG_ACTION_CHARGED;
-        p->qLookShiftY = 0;
-        return;
-    }
-    if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        if (PlayerTag_HandleChargeInput(p) == 0) {
-            p->qLookShiftY = 0;
-            return;
-        }
-    } else {
-        PlayerTag_HandleChargeInput(p);
-    }
-
-    if (!(p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
-        p->identityBits.animState = PAS_LOOK_DOWN;
-        if (Player_TryGroundAttack(p) != 0) {
-            p->qLookShiftY = 0;
-            return;
-        }
-    } else {
-        p->identityBits.animState = PAS_TAG_ACTION_LOOK_DOWN;
-    }
-
-    if ((DPAD_ANY & p->heldKeys) == 0) {
-        u16 state1 = p->identityBits.animPattern;
-        if (((charAnim == 2) && (state1 == 0))) {
-            p->identityBits.animPattern = 1;
-            bodySprite = p->bodyDraw;
-            bodySprite->s.frameFlags &= ~0x4000;
-        } else if ((charAnim == 5) && (p->identityBits.animPattern == 0)) {
-            p->identityBits.animPattern = 1;
-            bodySprite = p->bodyDraw;
-            bodySprite->s.frameFlags &= ~0x4000;
-        }
-    } else if ((DPAD_ANY & p->heldKeys) != DPAD_DOWN) {
-        if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            p->stateFn = Player_EnterTagChargedGround;
-        } else {
-            p->stateFn = Player_EnterIdle;
-        }
-        p->qLookShiftY = 0;
-    }
-    if (((charAnim == 2) || (charAnim == 5)) && (p->identityBits.animPattern == 0)) {
-        if (p->idleLookTimer > 0) {
-            p->idleLookTimer = p->idleLookTimer - 1;
-        } else if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            if (p->qLookShiftY > -Q(3.75)) {
-                p->qLookShiftY -= 0x20;
-            }
-        } else {
-            if (p->qLookShiftY <= 0x3BF) {
-                p->qLookShiftY += 0x20;
-            }
-        }
-    } else if ((charAnim == 2) || (charAnim == 5)) {
-        if (p->identityBits.animPattern == 1) {
-            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                if (p->qLookShiftY < 0) {
-                    p->qLookShiftY += 0x20;
-                }
-            } else {
-                if (p->qLookShiftY > 0) {
-                    p->qLookShiftY -= 0x20;
-                }
-            }
-        } else {
-            goto block_48;
-        }
-    }
-block_40:
-    if ((p->identityBits.animPattern == 1) && (s->frameFlags & 0x4000)) {
-        if (charAnim == 2) {
-            p->stateFn = Player_EnterIdle;
-        } else {
-            if (charAnim != 5) {
-                p->stateFn = Player_EnterIdle;
-                return;
-            }
-            p->stateFn = Player_EnterTagChargedGround;
-        }
-
-        p->qLookShiftY = 0;
-    }
-block_48:
-    Player_ApplySlopeGravity(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-
-        if (Player_TryJump(p)) {
-            p->qLookShiftY = 0;
-        } else {
-            Player_KeepGroundedOrFall(p);
-            Player_SlipOnSteepSlope(p);
-            if (p->moveState & MOVE_FLAG_IN_AIR) {
-                p->qLookShiftY = 0;
-            }
-        }
-    }
-}
-
-void Player_EnterLookUp(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-    s16 unusedAngle;
-    s32 unusedSpeed;
-    u8 *unusedPtr;
-    s32 tagChargedFlag = p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= tagChargedFlag;
-
-    if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        p->identityBits.animState = PAS_TAG_ACTION_LOOK_UP;
-    } else {
-        p->identityBits.animState = PAS_LOOK_UP;
-    }
-
-    p->qSpeedGround = 0;
-    p->qLookShiftY = 0;
-    p->idleLookTimer = 0x28;
-    p->stateFn = PlayerState_LookUp;
-    PlayerState_LookUp(p);
-}
-
-void PlayerState_LookUp(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    SpriteInstanceHb2 *s;
-    s16 unusedValueA;
-    s16 unusedValueB;
-    s16 unusedValueC;
-    s16 unusedValueD;
-    s16 *unusedPtrA;
-    s16 *unusedPtrB;
-    s16 *unusedPtrC;
-    s32 unusedWide;
-    u16 charAnim;
-    void (*unusedCallbackA)(PlayerActor *);
-    void (*unusedCallbackB)(PlayerActor *);
-
-    s = &p->bodyDraw->s;
-    charAnim = p->identityBits.animIndex - kPlayerCharAnimBases[p->identityBits.character];
-
-    if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        if (PlayerTag_HandleChargeInput(p) == 0) {
-            p->qLookShiftY = 0;
-            return;
-        }
-    } else {
-        PlayerTag_HandleChargeInput(p);
-    }
-
-    if (!(p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
-        p->identityBits.animState = PAS_LOOK_UP;
-        if (Player_TryGroundAttack(p) != 0) {
-            p->qLookShiftY = 0;
-            return;
-        }
-    } else {
-        p->identityBits.animState = PAS_TAG_ACTION_LOOK_UP;
-    }
-
-    if ((DPAD_ANY & p->heldKeys) == 0) {
-        u16 state1 = p->identityBits.animPattern;
-        if (((charAnim == 1) && (state1 == 0))) {
-            p->identityBits.animPattern = 1;
-            bodySprite = p->bodyDraw;
-            bodySprite->s.frameFlags &= ~0x4000;
-        } else if ((charAnim == 4) && (p->identityBits.animPattern == 0)) {
-            p->identityBits.animPattern = 1;
-            bodySprite = p->bodyDraw;
-            bodySprite->s.frameFlags &= ~0x4000;
-        }
-    } else if ((DPAD_ANY & p->heldKeys) != DPAD_UP) {
-        if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            p->stateFn = Player_EnterTagChargedGround;
-        } else {
-            p->stateFn = Player_EnterIdle;
-        }
-        p->qLookShiftY = 0;
-    }
-    if (((charAnim == 1) || (charAnim == 4)) && (p->identityBits.animPattern == 0)) {
-        if (p->idleLookTimer > 0) {
-            p->idleLookTimer = p->idleLookTimer - 1;
-        } else if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            if (p->qLookShiftY < +Q(4.3125)) {
-                p->qLookShiftY += 0x20;
-            }
-        } else {
-            if (p->qLookShiftY > -Q(4.3125)) {
-                p->qLookShiftY -= 0x20;
-            }
-        }
-    } else if ((charAnim == 1) || (charAnim == 4)) {
-        if (p->identityBits.animPattern == 1) {
-            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                if (p->qLookShiftY > 0) {
-                    p->qLookShiftY -= 4;
-                }
-            } else {
-                if (p->qLookShiftY < 0) {
-                    p->qLookShiftY += 4;
-                }
-            }
-        } else {
-            goto block_48;
-        }
-    }
-block_40:
-    if ((p->identityBits.animPattern == 1) && (s->frameFlags & 0x4000)) {
-        if (charAnim == 1) {
-            p->stateFn = Player_EnterIdle;
-        } else {
-            if (charAnim != 4) {
-                p->stateFn = Player_EnterIdle;
-                return;
-            }
-            p->stateFn = Player_EnterTagChargedGround;
-        }
-
-        p->qLookShiftY = 0;
-    }
-block_48:
-    Player_ApplySlopeGravity(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-
-        if (Player_TryJump(p)) {
-            p->qLookShiftY = 0;
-        } else {
-            Player_KeepGroundedOrFall(p);
-            Player_SlipOnSteepSlope(p);
-            if (p->moveState & MOVE_FLAG_IN_AIR) {
-                p->qLookShiftY = 0;
-            }
-        }
-    }
-}
 
 // TODO: Fake-match!
-void PlayerState_EdgeBalanceForward(PlayerActor *p)
-{
-    s32 inputKind;
-    s32 inputKindCopy;
 
-    if (!PlayerTag_HandleChargeInput(p)) {
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            if (DPAD_SIDEWAYS & p->heldKeys) {
-                if (DPAD_RIGHT & p->heldKeys) {
-                    p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-                }
-                inputKind = 1;
-            } else {
-                inputKind = 2;
-            }
-        } else {
-            if (DPAD_SIDEWAYS & p->heldKeys) {
-                if (DPAD_LEFT & p->heldKeys) {
-                    p->moveState |= MOVE_FLAG_FACING_LEFT;
-                }
 
-                inputKind = 1;
-            } else {
-                inputKind = 2;
-            }
-        }
 
-#ifndef NON_MATCHING
-        asm("mov %0, %1" : "=r"(inputKindCopy) : "r"(inputKind));
-#else
-        inputKindCopy = inputKind;
-#endif
 
-        if (inputKindCopy != 0) {
-            Player_HandleGroundRunInput(p);
-            if (inputKindCopy == 1) {
-                p->stateFn = Player_EnterIdle;
-                Player_CheckLedgeBalance(p);
-                if (p->stateFn != &Player_EnterEdgeBalanceForward) {
-                    return;
-                }
 
-                p->stateFn = PlayerState_EdgeBalanceForward;
-            } else {
-                p->identityBits.animState = PAS_EDGE_FORWARD;
-            }
-        }
-
-        if ((p->heldKeys & gStageData.padLayout.keyTrick) && (p->identityBits.animState == PAS_EDGE_FORWARD)) {
-            p->identityBits.animState = PAS_IDLE;
-        }
-        Player_ApplySlopeGravity(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_GroundSpeedToVelocity(p);
-            Player_MoveByVelocity(p);
-            Player_CollideGroundWalls(p);
-            if (!Player_TryJump(p)) {
-                Player_KeepGroundedOrFall(p);
-                Player_SlipOnSteepSlope(p);
-            }
-        }
-    }
-}
-
-void PlayerState_EdgeBalanceBackward(PlayerActor *p)
-{
-    u32 prevMoveState;
-    u32 unusedFlags;
-
-    if (!PlayerTag_HandleChargeInput(p)) {
-        prevMoveState = p->moveState;
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            if (DPAD_RIGHT & p->heldKeys) {
-                p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-                p->stateFn = Player_EnterEdgeBalanceForward;
-                return;
-            }
-        } else if (DPAD_LEFT & p->heldKeys) {
-            p->moveState |= MOVE_FLAG_FACING_LEFT;
-            p->stateFn = Player_EnterEdgeBalanceForward;
-            return;
-        }
-
-        Player_HandleGroundRunInput(p);
-        p->stateFn = Player_EnterIdle;
-        Player_CheckLedgeBalance(p);
-
-        if (p->stateFn == Player_EnterEdgeBalanceBackward) {
-            p->stateFn = PlayerState_EdgeBalanceBackward;
-            if (p->qSpeedGround == 0) {
-                p->identityBits.animState = PAS_EDGE_BACKWARD;
-            }
-            if ((p->heldKeys & gStageData.padLayout.keyTrick) && (p->identityBits.animState == PAS_EDGE_BACKWARD)) {
-                p->identityBits.animState = PAS_IDLE;
-            }
-            Player_ApplySlopeGravity(p);
-            if (!Player_EnforceStageBounds(p)) {
-                Player_GroundSpeedToVelocity(p);
-                Player_MoveByVelocity(p);
-                Player_CollideGroundWalls(p);
-                if (!Player_TryJump(p)) {
-                    Player_KeepGroundedOrFall(p);
-                    Player_SlipOnSteepSlope(p);
-                }
-            }
-        }
-    }
-}
-
-void Player_EnterSpindash(PlayerActor *p)
-{
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_SPINNING;
-    p->identityBits.animState = PAS_SPIN_DASH;
-    Player_ResizeToCurledHitbox(p);
-
-    p->qSpinRevSpeed = Q(2);
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->qSpeedGround = 0;
-
-    PlayerTag_AbortCharge(p);
-    PlayerFx_SpawnSpindashDust(p);
-
-    PlayerSfx_Start(p, SFX_SPIN_ATTACK);
-
-    p->stateFn = PlayerState_Spindash;
-    PlayerState_Spindash(p);
-}
-
-void PlayerState_Spindash(PlayerActor *p)
-{
-    SpriteInstanceHb2 *bodySpr;
-    s32 qSpeed;
-    u16 charAnim;
-    s16 qVelocity;
-
-    bodySpr = &p->bodyDraw->s;
-    charAnim = p->identityBits.animIndex - kPlayerCharAnimBases[p->identityBits.character];
-    if (!(DPAD_DOWN & p->heldKeys)) {
-        p->moveState &= ~MOVE_FLAG_SPINDASH_CHARGING;
-        qVelocity = p->qSpinRevSpeed >> 8;
-        if (qVelocity > 8) {
-            qVelocity = 8;
-        }
-
-        qSpeed = kPlayerSpindashLaunchSpeeds[qVelocity];
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            qSpeed = -qSpeed;
-        }
-        p->qSpeedGround = qSpeed;
-        p->stateFn = Player_EnterRoll;
-        PlayerSfx_Start(p, SFX_SPIN_RELEASE);
-        return;
-    }
-
-    qVelocity = p->qSpinRevSpeed;
-    if (qVelocity != 0) {
-        qVelocity -= (qVelocity >> 5);
-        if (qVelocity <= 0) {
-            qVelocity = 0;
-        }
-    }
-    if (p->newKeys & gStageData.padLayout.keyJump) {
-        qVelocity += Q(2);
-        qVelocity = (qVelocity < Q(8)) ? Q(8) : qVelocity;
-
-        p->identityBits.animPattern = 1;
-        p->identityBits.forceAnimRestart = 1;
-        PlayerSfx_Start(p, SFX_SPIN_ATTACK);
-    }
-    p->qSpinRevSpeed = qVelocity;
-    if ((charAnim == 10) && (p->identityBits.animPattern == 1) && (bodySpr->frameFlags & 0x4000)) {
-        p->identityBits.animPattern = 0;
-    }
-    Player_ApplySlopeGravity(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-        if (p->moveState & MOVE_FLAG_IN_AIR) {
-            p->stateFn = Player_EnterIdle;
-        }
-    }
-}
-
-void Player_EnterRoll(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-    s16 unusedAngle;
-    u8 *unusedPtr;
-    u32 moveState = (p->moveState & (MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR));
-
-    if (moveState || !(p->moveState & MOVE_FLAG_FREEZE_GROUND_STATE)) {
-        PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-        p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                          | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                          | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-        p->identityBits.reserved2BBit5 = 0;
-        p->identityBits.airActionPhase = 0;
-        p->reserved99 = 0;
-        p->reserved9A = 0;
-        p->qLookShiftY = 0;
-        p->moveState |= MOVE_FLAG_SPINNING;
-        Player_ResizeToCurledHitbox(p);
-        PlayerTag_AbortCharge(p);
-        p->identityBits.animState = PAS_ROLL;
-        p->bodyDraw->s.frameFlags &= ~0x4000;
-        p->rollJumpDelay[0] = 0;
-
-        p->stateFn = PlayerState_Roll;
-        PlayerState_Roll(p);
-    }
-}
-
-void PlayerState_Roll(PlayerActor *p)
-{
-    u32 moveState = p->moveState;
-
-    if ((((MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR) & p->moveState) || !(moveState & MOVE_FLAG_FREEZE_GROUND_STATE)) && !PlayerTag_HandleChargeInput(p)) {
-        if (p->qSpeedGround > 0) {
-            p->qSpeedGround = p->qSpeedGround - 8;
-        } else if (p->qSpeedGround < 0) {
-            p->qSpeedGround = p->qSpeedGround + 8;
-        }
-        if ((u16)(p->qSpeedGround + Q(0.5) - 1) < Q(1) - 1) {
-            p->qSpeedGround = 0;
-        }
-
-        if (p->qSpeedGround == 0) {
-            Player_EnterIdle(p);
-        } else {
-            Player_ApplySlopeGravity(p);
-            if (!Player_EnforceStageBounds(p)) {
-                Player_GroundSpeedToVelocity(p);
-                if (p->moveState & MOVE_FLAG_IN_AIR) {
-                    Player_ApplyGravity(p);
-                }
-                Player_MoveByVelocity(p);
-                Player_CollideGroundWalls(p);
-
-                if (p->rollJumpDelay[0] != 0) {
-                    p->rollJumpDelay[0] -= 1;
-                } else if (Player_TryJump(p)) {
-                    return;
-                }
-
-                Player_KeepGroundedOrFall(p);
-                Player_SlipOnSteepSlope(p);
-            }
-        }
-    }
-}
 
 typedef struct { u8 lowNibble : 4; u8 highNibble : 4; } PlayerMpTeleportNibbles;
 
@@ -3890,23 +2552,18 @@ void PlayerMp_StateTeleportAwaitSync(PlayerActor *p)
     u32 newMoveState;
     u8 slot;
     s32 selfId;
-#ifndef NON_MATCHING // TODO: Fake-match
-    register s32 one asm("r8");
-#else
     s32 lowNibble;
     s32 gravityBit;
-#endif
 
     if (++p->idleLookTimer > 0x1F) {
         p->qLookShiftY = 0;
         newMoveState = (p->moveState & ~((MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING))) | MOVE_FLAG_IN_AIR;
         p->moveState = newMoveState;
         if (newMoveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            Player_EnterTagChargedAirborne(p);
+            Player_EnterStateNow(p, "tag.jump_hold");
             return;
         }
-        p->stateFn = PlayerState_Airborne;
-        PlayerState_Airborne(p);
+        Player_EnterStateNow(p, "shared.airborne_update");
         return;
     }
     if (gMpLinkSyncSession.connectedMask != gMpLinkSyncSession.teleportSeenMask) {
@@ -3920,48 +2577,6 @@ void PlayerMp_StateTeleportAwaitSync(PlayerActor *p)
         }
     }
 
-#ifndef NON_MATCHING // TODO: Fake-match
-    targetId = (2 & selfId);
-    one = 1;
-    {
-        s32 b = selfId & 1;
-        s32 o = one;
-        asm("bic %0, %1" : "+l"(o) : "l"(b));
-        targetId |= o;
-    }
-    if (!((gMpLinkSyncSession.connectedMask >> targetId) & 1)) {
-        targetId &= 1;
-    }
-    if ((gMpLinkSyncSession.teleportSeenMask >> targetId) & 1) {
-        if (((gMpLinkSyncSession.teleportFlagBits >> (targetId + 4)) & 1) && ((gMpLinkSyncSession.teleportFlagBits >> (selfId + 4)) & 1)) {
-            register u8 val asm("r4");
-            register u8 *pEC asm("r3");
-            register u8 ec asm("r1");
-            register s32 mask asm("r0");
-            register s32 v1 asm("r1");
-            p->teleportDest.x = I(gPlayers[targetId].qWorldX);
-            p->teleportDest.y = I(gPlayers[targetId].qWorldY);
-            val = (gMpLinkSyncSession.teleportFlagBits >> targetId) & one;
-            pEC = &p->teleportDestFlags;
-            ec = *pEC;
-            asm("mov %0, #16\n\tneg %0, %0" : "=l"(mask));
-            asm("and %0, %1\n\torr %0, %2" : "+l"(mask) : "l"(ec), "l"(val));
-            *pEC = mask;
-            v1 = ((gPlayers[targetId].moveState >> 16) & one) << 4;
-            mask &= 0xF;
-            *pEC = (s8)(mask | v1);
-        } else {
-            register u8 ownLayer asm("r0");
-            register s32 v1 asm("r1");
-            p->teleportDest.x = I(p->qWorldX);
-            p->teleportDest.y = I(p->qWorldY);
-            ownLayer = p->layer;
-            ((PlayerMpTeleportNibbles *)&p->teleportDestFlags)->lowNibble = ownLayer;
-            v1 = ((p->moveState >> 16) & 0x1) << 4;
-            p->teleportDestFlags = (s8)((p->teleportDestFlags & 0xF) | v1);
-        }
-    }
-#else
     targetId = (2 & selfId) | (1 & ~(selfId & 1));
     if (!((gMpLinkSyncSession.connectedMask >> targetId) & 1)) {
         targetId &= 1;
@@ -3986,7 +2601,6 @@ void PlayerMp_StateTeleportAwaitSync(PlayerActor *p)
         }
         p->teleportDestFlags = (s8)(lowNibble | gravityBit);
     }
-#endif
     p->idleLookTimer = 0;
     p->stateFn = PlayerMp_StateTeleportCountdown;
 }
@@ -4017,154 +2631,18 @@ void PlayerMp_TeleportToDestination(PlayerActor *p)
         gCameraState.y = I(p->qWorldY) - DISPLAY_CENTER_Y;
         gCameraState.targetY = gCameraState.y;
     }
-    p->stateFn = Player_EnterFall;
+    ModPlayerState_Enter(p, "shared.airborne_keep_anim");
 }
 
-void Player_StartHurtKnockback(PlayerActor *p)
-{
-    s16 speedX;
-    s16 knockbackSpeedX;
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    u8 *unusedFieldPtr;
 
-    p->hurtGraceFrames = DURATION_FRAMES(0, 2);
-    PlayerTag_AbortCharge(p);
-    p->moveState &= ~MOVE_FLAG_TAG_PAIRED;
-    PlayerBoost_Cancel(p);
-    PlayerFlight_StopLoopSfx(p);
-
-    if (ABS(p->qSpeedAirX) <= Q(2.5)) {
-        speedX = p->qSpeedAirX;
-        if (speedX > 0xA0) {
-            knockbackSpeedX = -Q(1.5);
-            p->qSpeedAirX = knockbackSpeedX;
-        } else if (speedX < -Q(0.625)) {
-            p->qSpeedAirX = Q(1.5);
-        } else {
-            if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-                p->qSpeedAirX = +Q(1.5);
-            } else {
-                p->qSpeedAirX = -Q(1.5);
-            }
-        }
-        p->identityBits.animState = PAS_HURT;
-    } else {
-        if (p->qSpeedAirX >= 0) {
-            p->qSpeedAirX = +Q(1.5);
-        } else {
-            p->qSpeedAirX = -Q(1.5);
-        }
-        p->identityBits.animState = PAS_HURT;
-    }
-    p->qSpeedAirY = -Q(3);
-    if (MOVE_FLAG_UNDERWATER & p->moveState) {
-        p->qSpeedAirY >>= 1;
-        p->qSpeedAirX >>= 1;
-    }
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-#ifndef NON_MATCHING
-    unusedFieldPtr = &p->reserved6A[0x2F];
-#else
-    unusedFieldPtr = (u8 *)&p->reserved99;
-    (void)unusedFieldPtr;
-#endif
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-
-    // TODO: Match without goto!
-    if ((p->identityBits.character) == CHARACTER_CREAM) {
-        if (p->cheeseLendTimer == 0) {
-            goto block_26;
-        }
-    } else if (p->cheeseLendTimer != 0) {
-    block_26:
-        Cheese_RequestAction(4U, p);
-    }
-    p->moveState |= MOVE_FLAG_IN_AIR;
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_IGNORE_INPUT | MOVE_FLAG_ON_ENTITY | MOVE_FLAG_SPINNING);
-    Player_ResizeToStandingHitbox(p);
-    p->stateFn = PlayerState_HurtKnockback;
-    PlayerState_HurtKnockback(p);
-}
-
-void PlayerDeath_ApplyDeathState(PlayerActor *p)
-{
-    u16 charDeadSongIDs[PLAYABLE_COUNT] = { [CHARACTER_SONIC] = SFX_VOICE_SONIC_WHOA,
-                                 [CHARACTER_CREAM] = SFX_VOICE_CREAM_OH,
-                                 [CHARACTER_TAILS] = SFX_VOICE_TAILS_UARGH,
-                                 [CHARACTER_KNUCKLES] = SFX_VOICE_KNUCKLES_HUH,
-                                 [CHARACTER_AMY] = SFX_VOICE_AMY_NO };
-    PlayerActor *partner;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-
-    p->moveState &= ~(MOVE_FLAG_ON_ENTITY | MOVE_FLAG_FACING_LEFT);
-    p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
-    p->moveState |= MOVE_FLAG_DEAD;
-    Player_SetStandingHitbox(p);
-    p->identityBits.animState = PAS_DEATH;
-    p->shieldFlags = 0;
-    p->displayedShield = 0;
-    p->starPowerFrames = 0;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = (p->moveState & MOVE_FLAG_UNDERWATER) ? -Q(2.625) : -Q(4.875);
-    p->qLookShiftY = 0;
-
-    if ((gStageData.stageClock == (COURSE_TIME_LIMIT - 1)) && (gStageData.disableTimeLimit == 0)) {
-        // TODO: You get longer invulnerability when you reached the max timer?
-        p->hurtGraceFrames = DURATION_FRAMES(0, 10);
-    } else if ((p->moveState & MOVE_FLAG_UNDERWATER) && (ACTIVE_PLAY_MODE == PLAY_MODE_SOLO)) {
-        p->hurtGraceFrames = DURATION_FRAMES(0, 3);
-    } else {
-        p->hurtGraceFrames = DURATION_FRAMES(0, 2);
-    }
-
-    PlayerTag_AbortCharge(p);
-    p->moveState &= ~(MOVE_FLAG_TAG_PAIRED);
-    PlayerSfx_Start(p, SFX_HIT_WITH_NO_RINGS);
-    PlayerSfx_Start(p, charDeadSongIDs[p->identityBits.character]);
-    if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
-        if (p->identityBits.inputSource == 1) {
-            partner = &gPlayers[p->identityBits.partnerIndex];
-            if (!(partner->moveState & MOVE_FLAG_DEAD)) {
-                Player_StartDeathWithLeader(partner);
-            }
-            MpSync_QueuePartnerDeathEvent();
-            if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
-                MpSync_QueueSetLivesEvent(gStageData.lives);
-            }
-        }
-    }
-    p->stateFn = PlayerState_DeadAwaitRespawn;
-    PlayerState_DeadAwaitRespawn(p);
-}
 
 void PlayerDeath_EnterDying(PlayerActor *p)
 {
-    u16 charDeadSongIDs[PLAYABLE_COUNT] = { [CHARACTER_SONIC] = SFX_VOICE_SONIC_WHOA,
-                                            [CHARACTER_CREAM] = SFX_VOICE_CREAM_OH,
-                                            [CHARACTER_TAILS] = SFX_VOICE_TAILS_UARGH,
-                                            [CHARACTER_KNUCKLES] = SFX_VOICE_KNUCKLES_HUH,
-                                            [CHARACTER_AMY] = SFX_VOICE_AMY_NO };
     PlayerActor *partner;
 
+    if (!ModEvent_PlayerDeath(p)) {
+        return; /* a mod cancelled the death */
+    }
     PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
 
     p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
@@ -4191,8 +2669,8 @@ void PlayerDeath_EnterDying(PlayerActor *p)
 
     PlayerTag_AbortCharge(p);
     p->moveState &= ~MOVE_FLAG_TAG_PAIRED;
-    PlayerSfx_Start(p, SFX_HIT_WITH_NO_RINGS);
-    PlayerSfx_Start(p, charDeadSongIDs[p->identityBits.character]);
+    Player_PlayEvent(p, MOD_SND_DEATH, SFX_HIT_WITH_NO_RINGS);
+    Player_PlayEvent(p, MOD_SND_VOICE_DEATH, 0);
     if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
         if (p->identityBits.inputSource == 1) {
             partner = &gPlayers[p->identityBits.partnerIndex];
@@ -4205,8 +2683,7 @@ void PlayerDeath_EnterDying(PlayerActor *p)
             }
         }
     }
-    p->stateFn = PlayerState_DeadAwaitRespawn;
-    PlayerState_DeadAwaitRespawn(p);
+    Player_EnterStateNow(p, "shared.death_update");
 }
 
 #define PLAYER_RESET_FOR_RESPAWN(_player)                                                                                                       \
@@ -4240,20 +2717,18 @@ void PlayerDeath_EnterDying(PlayerActor *p)
     (_player)->timerInvisibility = 0;                                                                                                                  \
     (_player)->reserved68 = 0;
 
-void PlayerState_DeadAwaitRespawn(PlayerActor *p)
+void PlayerPhys_MpDeathSync(void)
+{
+    MpSync_QueuePartnerDeathEvent();
+    if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
+        MpSync_QueueSetLivesEvent(gStageData.lives);
+    }
+}
+
+void PlayerPhys_PlayerDeathDone(PlayerActor *p)
 {
     PlayerActor *partner;
-    u32 aliveMoveState;
-
-    Player_ApplyGravity(p);
-    Player_MoveByVelocity(p);
-    if (I(p->qWorldY) - gCameraState.y > 0xD0) {
-        p->qSpeedAirY = 0;
-    }
-
-    if (p->hurtGraceFrames > 0) {
-        return;
-    }
+    u32 temp_r0;
 
     partner = &gPlayers[p->identityBits.partnerIndex];
     if (p->identityBits.inputSource == 2) {
@@ -4272,10 +2747,10 @@ void PlayerState_DeadAwaitRespawn(PlayerActor *p)
         p->hurtGraceFrames = 0x78;
         p->airLeft = 0xE;
         p->airTickTimer = 0x3C;
-        aliveMoveState = p->moveState & ~MOVE_FLAG_DEAD;
-        p->moveState = aliveMoveState;
-        p->moveState = (aliveMoveState & ~MOVE_FLAG_GRAVITY_FLIPPED) | (partner->moveState & MOVE_FLAG_GRAVITY_FLIPPED);
-        p->stateFn = Player_EnterIdle;
+        temp_r0 = p->moveState & ~MOVE_FLAG_DEAD;
+        p->moveState = temp_r0;
+        p->moveState = (temp_r0 & ~MOVE_FLAG_GRAVITY_FLIPPED) | (partner->moveState & MOVE_FLAG_GRAVITY_FLIPPED);
+        ModPlayerState_Enter(p, "shared.ground");
         return;
     }
 
@@ -4311,6 +2786,7 @@ void PlayerState_DeadAwaitRespawn(PlayerActor *p)
             return;
         }
         gStageData.lives--;
+            ModEvent_LifeLoss(p);
         if (((u32)gStageData.zone < 7) && ((u32)gStageData.act > 2U) && ((u32)gStageData.act < 7)) {
             gStageData.actSpKeyTaken = 0;
         }
@@ -4350,6 +2826,7 @@ void PlayerState_DeadAwaitRespawn(PlayerActor *p)
     gCameraState.y = gCameraState.targetY = gStageData.spawnPosY - DISPLAY_CENTER_Y;
 }
 
+
 void Player_StartDeathWithLeader(PlayerActor *p)
 {
     PlayerActor *partner;
@@ -4383,21 +2860,11 @@ void Player_StartDeathWithLeader(PlayerActor *p)
         p->hurtGraceFrames = DURATION_FRAMES(0, 2);
     }
 
-    p->stateFn = PlayerState_DeadWithLeader;
-    PlayerState_DeadWithLeader(p);
+    Player_EnterStateNow(p, "shared.partner_death_update");
 }
 
-void PlayerState_DeadWithLeader(PlayerActor *p)
+void PlayerPhys_PartnerDeathDone(PlayerActor *p)
 {
-    PlayerActor *partner;
-    u32 unusedMoveState;
-
-    if (p->hurtGraceFrames > 0) {
-        return;
-    }
-
-    // partner = &gPlayers[p->charFlags.partnerIndex];
-
     if (ACTIVE_PLAY_MODE == PLAY_MODE_TIME_TRIAL || ACTIVE_PLAY_MODE == PLAY_MODE_BOSS_TIME_TRIAL) {
         StageController_DestroyPlayersAndCamera();
         TASKS_DESTROY_EVERY();
@@ -4415,6 +2882,7 @@ void PlayerState_DeadWithLeader(PlayerActor *p)
             return;
         } else {
             gStageData.lives--;
+            ModEvent_LifeLoss(p);
             SceneSwitch_ResetToCallback(StageEntry_RespawnPlayers, 0);
             return;
         }
@@ -4442,35 +2910,7 @@ void PlayerState_DeadWithLeader(PlayerActor *p)
     gCameraState.y = gStageData.spawnPosY;
 }
 
-void Player_StartHammerAttack(PlayerActor *p)
-{
-    u16 hammerAnims[PLAYABLE_COUNT] = { 168, 184, 204, 230, 254 };
 
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    PlayerTag_AbortCharge(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->qSpeedGround = 0;
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = hammerAnims[p->identityBits.character];
-    p->sfxTimer = 0xA;
-
-    if (p->identityBits.character == CHARACTER_AMY) {
-        PlayerAmy_SpawnHammerHearts(p);
-    }
-
-    p->stateFn = PlayerState_PikoHammerAttack;
-    PlayerState_PikoHammerAttack(p);
-}
 
 void Player_FreezeInHitPose(PlayerActor *p)
 {
@@ -4515,10 +2955,15 @@ void PlayerGimmick_StartGrinding(PlayerActor *p)
     Player_ResizeToStandingHitbox(p);
 
     partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    if ((p->identityBits.character == CHARACTER_SONIC) && (partner->identityBits.character == CHARACTER_AMY)) {
-        p->identityBits.animState = PAS_SONIC_GRIND_WITH_AMY;
-    } else {
-        p->identityBits.animState = PAS_GRIND;
+    (void)partner;
+    {
+        s16 grindAnim;
+        if (ModChar_PlayerSlot(p, MOD_SLOT_GRINDING_NEUTRAL, &grindAnim, NULL)
+            && ModChar_IsSlotAnim(p, MOD_SLOT_GRINDING_2, grindAnim)) {
+            p->identityBits.animState = PAS_SONIC_GRIND_WITH_AMY;
+        } else {
+            p->identityBits.animState = (PlayerAnimStateId)ModChar_PlayerSlotState(p, MOD_SLOT_GRINDING_NEUTRAL);
+        }
     }
 
     if (p->qSpeedAirX > -Q(1) && p->qSpeedAirX < +Q(1)) {
@@ -4546,7 +2991,7 @@ void PlayerGimmick_StateGrinding(PlayerActor *p)
 
     if (p->moveState & MOVE_FLAG_IN_AIR) {
         PlayerSfx_Stop(p, SFX_GRINDING);
-        p->stateFn = Player_EnterFall;
+        ModPlayerState_Enter(p, "shared.airborne_keep_anim");
     } else {
         Player_ApplyGrindSlopeAndInput(p);
         if (Player_EnforceStageBounds(p)) {
@@ -4581,7 +3026,7 @@ void PlayerGimmick_StateGrinding(PlayerActor *p)
                 p->moveState &= ~MOVE_FLAG_GRINDING;
                 Player_SetStandingHitbox(p);
                 p->identityBits.animState = PAS_FALL;
-                p->stateFn = Player_EnterFall;
+                ModPlayerState_Enter(p, "shared.airborne_keep_anim");
                 return;
             }
         }
@@ -4594,7 +3039,7 @@ void PlayerGimmick_StateGrinding(PlayerActor *p)
             PlayerSfx_Stop(p, SFX_GRINDING);
             p->moveState &= ~MOVE_FLAG_GRINDING;
             p->moveState |= MOVE_FLAG_IN_AIR;
-            p->stateFn = Player_EnterTagChargedAirborne;
+            ModPlayerState_Enter(p, "tag.jump_hold");
         }
     }
 
@@ -4614,12 +3059,11 @@ void PlayerGimmick_SpringLaunchFast(PlayerActor *p)
         Player_ResizeToStandingHitbox(p);
         bodySprite = p->bodyDraw;
         bodySprite->s.frameFlags &= ~0x4000;
-        p->stateFn = PlayerState_TagChargedAirborne;
-        PlayerState_TagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold_update");
         return;
     }
     p->identityBits.animState = PAS_LAUNCH_FORWARD;
-    p->stateFn = PlayerState_AirborneLaunched;
+    ModPlayerState_Enter(p, "shared.launched_airborne_update");
     if ((PlayerTag_HandleChargeInput(p) << 0x10) == 0) {
         PlayerAnim_UpdateJumpPhase(p);
         Player_ApplyAirSteering(p);
@@ -4641,12 +3085,11 @@ void PlayerGimmick_SpringLaunchDownward(PlayerActor *p)
         p->identityBits.animState = PAS_TAG_ACTION_JUMP;
         Player_ResizeToStandingHitbox(p);
         p->bodyDraw->s.frameFlags &= ~0x4000;
-        p->stateFn = PlayerState_TagChargedAirborne;
-        PlayerState_TagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold_update");
         return;
     }
     p->identityBits.animState = PAS_FALL;
-    p->stateFn = PlayerState_AirborneLaunched;
+    ModPlayerState_Enter(p, "shared.launched_airborne_update");
     if ((PlayerTag_HandleChargeInput(p) << 0x10) == 0) {
         PlayerAnim_UpdateJumpPhase(p);
         Player_ApplyAirSteering(p);
@@ -4666,7 +3109,7 @@ void PlayerGimmick_SpringLaunchFastHammerBoost(PlayerActor *p)
     p->qSpeedAirX += p->qSpeedAirX >> 1;
     p->qSpeedAirY += p->qSpeedAirY >> 1;
     p->identityBits.animState = PAS_LAUNCH_FORWARD;
-    p->stateFn = PlayerState_AirborneLaunched;
+    ModPlayerState_Enter(p, "shared.launched_airborne_update");
 
     if (!PlayerTag_HandleChargeInput(p)) {
         PlayerAnim_UpdateJumpPhase(p);
@@ -4687,7 +3130,7 @@ void PlayerGimmick_SpringLaunchDownwardHammerBoost(PlayerActor *p)
     p->qSpeedAirX += p->qSpeedAirX >> 1;
     p->qSpeedAirY += p->qSpeedAirY >> 1;
     p->identityBits.animState = PAS_FALL;
-    p->stateFn = PlayerState_AirborneLaunched;
+    ModPlayerState_Enter(p, "shared.launched_airborne_update");
 
     if (!PlayerTag_HandleChargeInput(p)) {
         PlayerAnim_UpdateJumpPhase(p);
@@ -4794,13 +3237,11 @@ void PlayerGimmick_StartSpringRise(PlayerActor *p)
         p->identityBits.animState = PAS_TAG_ACTION_JUMP;
         Player_ResizeToStandingHitbox(p);
         p->bodyDraw->s.frameFlags &= ~0x4000;
-        p->stateFn = PlayerState_TagChargedAirborne;
-        PlayerState_TagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold_update");
     } else {
         p->identityBits.animState = PAS_JUMP;
         p->identityBits.animPattern = 0;
-        p->stateFn = PlayerState_LaunchUpAirborne;
-        PlayerState_LaunchUpAirborne(p);
+        Player_EnterStateNow(p, "shared.launched_air_update");
     }
 }
 
@@ -4831,7 +3272,7 @@ void PlayerGimmick_LaunchFromRamp(PlayerActor *p, s16 qAddSpeedX, s16 qAddSpeedY
     bodySprite = *bodySpritePtr;
     bodySprite->s.frameFlags &= ~0x4000;
     p->qSpeedAirX += qAddSpeedX;
-    p->qSpeedAirY = qAddSpeedY - Q(4.875);
+    p->qSpeedAirY = qAddSpeedY - ModChar_ScaleJumpImpulse(p, Q(4.875)); /* launch pads throw by the jump impulse */
     PlayerSfx_Start(p, SFX_LAUNCH_PAD);
     curMoveState = p->moveState;
     if (curMoveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
@@ -4840,14 +3281,12 @@ void PlayerGimmick_LaunchFromRamp(PlayerActor *p, s16 qAddSpeedX, s16 qAddSpeedY
         Player_ResizeToStandingHitbox(p);
         chargedBodySprite = *bodySpritePtr;
         chargedBodySprite->s.frameFlags &= ~0x4000;
-        p->stateFn = PlayerState_TagChargedAirborne;
-        PlayerState_TagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold_update");
         return;
     }
     p->identityBits.launchedIntoAir = 1;
     p->identityBits.animState = PAS_LAUNCH_DASH;
-    p->stateFn = PlayerState_LaunchUpAirborne;
-    PlayerState_LaunchUpAirborne(p);
+    Player_EnterStateNow(p, "shared.launched_air_update");
 }
 
 void PlayerGimmick_JumpOffLiftHandle(PlayerActor *p)
@@ -4869,7 +3308,7 @@ void PlayerGimmick_JumpOffLiftHandle(PlayerActor *p)
     p->identityBits.animState = PAS_SPIN_JUMP_SLOW;
     bodySprite = p->bodyDraw;
     bodySprite->s.frameFlags &= ~0x4000;
-    p->stateFn = PlayerState_Airborne;
+    ModPlayerState_Enter(p, "shared.airborne_update");
     if ((PlayerTag_HandleChargeInput(p) << 0x10) == 0) {
         PlayerAnim_UpdateJumpPhase(p);
         Player_ApplyAirSteering(p);
@@ -4957,7 +3396,7 @@ void PlayerGimmick_StateCorkscrew(PlayerActor *p)
 
     if (ABS(p->qSpeedGround) < Q(4)) {
         if (!(p->moveState & MOVE_FLAG_SPINNING)) {
-            p->stateFn = Player_EnterIdle;
+            ModPlayerState_Enter(p, "shared.ground");
         } else {
             p->stateFn = Player_EnterSpinFall;
         }
@@ -4981,7 +3420,7 @@ void PlayerGimmick_StateCorkscrew(PlayerActor *p)
 
         if (!(p->moveState & MOVE_FLAG_SPINNING)) {
             p->identityBits.animState = PAS_CORKSCREW_RUN;
-            p->identityBits.animIndex = kPlayerCharAnimBases[p->identityBits.character] + 0x81;
+            Player_ShowSlot(p, MOD_SLOT_CORKSCREW_RUN_2);
             distThenFrame = ((unsigned)((theta & 0x3FF) * 11) >> 10);
             if (isLeftOfStart == 0) {
                 p->identityBits.animPattern = 00 + distThenFrame;
@@ -5079,7 +3518,7 @@ void PlayerGimmick_StateWaggleCoil(PlayerActor *p)
         p->moveState = MOVE_FLAG_IN_AIR | (~((MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_ON_ENTITY)) & p->moveState);
         p->touchedSprite = NULL;
         p->identityBits.animPattern = 1;
-        p->stateFn = Player_EnterFall;
+        ModPlayerState_Enter(p, "shared.airborne_keep_anim");
     }
 }
 
@@ -5973,14 +4412,13 @@ void PlayerGimmick_StateMazeExitPop(PlayerActor *p)
             p->identityBits.animState = PAS_SPIN_JUMP_FAST;
         }
 
-        p->stateFn = Player_EnterFall;
+        ModPlayerState_Enter(p, "shared.airborne_keep_anim");
         p->moveState = (p->moveState & ~(MOVE_FLAG_PUSHING | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_NO_PLAYER_BUMP)) | MOVE_FLAG_IN_AIR;
         if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            Player_EnterTagChargedAirborne(p);
+            Player_EnterStateNow(p, "tag.jump_hold");
             return;
         }
-        p->stateFn = PlayerState_Airborne;
-        PlayerState_Airborne(p);
+        Player_EnterStateNow(p, "shared.airborne_update");
     }
 }
 
@@ -6048,11 +4486,7 @@ void PlayerGimmick_StateIceLauncherLoad(PlayerActor *p)
     s32 unusedPosB;
     s32 unusedPosC;
     s32 unusedPosD;
-#ifndef NON_MATCHING
-    register s32 qTargetX asm("r3");
-#else
     s32 qTargetX;
-#endif
     s32 qTargetY;
 
     qTargetX = p->qAnchorX & 0xFFFFFF00;
@@ -6226,13 +4660,11 @@ void PlayerGimmick_LaunchFromTrampoline(PlayerActor *p)
         Player_ResizeToStandingHitbox(p);
         chargedBodySprite = *bodySpritePtr;
         chargedBodySprite->s.frameFlags &= ~0x4000;
-        p->stateFn = PlayerState_TagChargedAirborne;
-        PlayerState_TagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold_update");
         return;
     }
     p->identityBits.animState = PAS_JUMP;
-    p->stateFn = PlayerState_LaunchUpAirborne;
-    PlayerState_LaunchUpAirborne(p);
+    Player_EnterStateNow(p, "shared.launched_air_update");
 }
 
 void PlayerGimmick_EnterForcedSlide(PlayerActor *p)
@@ -6344,1258 +4776,48 @@ void PlayerGimmick_GrabBouncyBar(PlayerActor *p)
     PlayerGimmick_StateBouncyBarHold(p);
 }
 
-void PlayerTag_ExecuteTagAction(PlayerActor *p)
-{
-    PlayerActor *partner;
-    u32 charPartner;
 
-    partner = &gPlayers[p->identityBits.partnerIndex];
-    charPartner = partner->identityBits.character;
-    partner->layer = p->layer;
-    partner->moveState = (partner->moveState & ~MOVE_FLAG_GRAVITY_FLIPPED) | (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED);
-    if (p->moveState & MOVE_FLAG_IN_AIR) {
-#ifndef NON_MATCHING
-        register s32 airPartnerChar asm("r0") = charPartner;
-#else
-        s32 airPartnerChar = charPartner;
-#endif
-        switch (airPartnerChar) {
-            case CHARACTER_SONIC:
-                PlayerTag_StartSonicBoostDash(p);
-                break;
-            case CHARACTER_CREAM:
-                PlayerTag_StartCreamCheeseShare(p);
-                break;
-            case CHARACTER_TAILS:
-                PlayerTag_StartTailsFlyCarry(p);
-                break;
-            case CHARACTER_KNUCKLES:
-                PlayerTag_StartKnucklesGlideCarry(p);
-                break;
-            case CHARACTER_AMY:
-                PlayerTag_ReleaseWithAmy(p);
-                break;
-        }
-    } else {
-#ifndef NON_MATCHING
-        register s32 charPartner_r0 asm("r0") = charPartner;
-#else
-        s32 charPartner_r0 = charPartner;
-#endif
-        switch (charPartner_r0) {
-            case CHARACTER_SONIC:
-                PlayerTag_StartSonicBoostDash(p);
-                break;
-            case CHARACTER_CREAM:
-                PlayerTag_StartCreamCheeseShare(p);
-                break;
-            case CHARACTER_TAILS:
-                PlayerTag_ReleaseWithTailsOnGround(p);
-                break;
-            case CHARACTER_KNUCKLES:
-                PlayerTag_ReleaseWithKnucklesOnGround(p);
-                break;
-            case CHARACTER_AMY:
-                PlayerTag_ReleaseWithAmy(p);
-                break;
-            default:
-                break;
-        }
-    }
-}
 
-void PlayerTag_StartSonicBoostDash(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s16 qDashSpeed;
 
-    partner = &gPlayers[p->identityBits.partnerIndex];
-    qDashSpeed = +Q(12);
-    p->reserved99 = 0;
-    PlayerBoost_Activate(p);
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        // TODO: Macro?
-        partner->moveState |= MOVE_FLAG_FACING_LEFT;
-        qDashSpeed = -qDashSpeed;
-    } else {
-        partner->moveState &= ~MOVE_FLAG_FACING_LEFT;
-    }
-    if (p->moveState & MOVE_FLAG_IN_AIR) {
-        p->rotation = 0;
-        partner->rotation = 0;
-    }
-    partner->moveState |= p->moveState & MOVE_FLAG_IN_AIR;
-    partner->qWorldX = p->qWorldX;
-    partner->qWorldY = p->qWorldY;
-    PlayerTag_EnterBoostPartnerSpinDash(partner);
-    p->qSpeedAirX = qDashSpeed;
-    p->qSpeedAirY = 0;
-    p->qSpeedGround = qDashSpeed;
-    PlayerTag_EnterBoostWalk(p);
 
-    PlayerSfx_Start(p, SFX_SPEED_BOOSTER);
-}
-
-void PlayerTag_StartCreamCheeseShare(PlayerActor *p)
-{
-    PlayerActor *partner;
-    u32 unusedMoveState;
-    s32 wasInAir;
-    u8 *unusedPtr;
-
-    partner = &gPlayers[p->identityBits.partnerIndex];
-    wasInAir = BIT_EXTRACT(p->moveState, 2);
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED);
-    if (wasInAir) {
-        p->rotation = 0;
-        partner->rotation = 0;
-        if (p->teamAbilities & 0x40) {
-            PlayerTag_StartCreamTagSpinJump(p);
-        } else {
-            PlayerTag_StartCreamTagJump(p);
-        }
-        if (partner->teamAbilities & 0x40) {
-            PlayerTag_StartCreamTagSpinJump(partner);
-        } else {
-            PlayerTag_StartCreamTagJump(partner);
-        }
-        PlayerSfx_Start(p, SFX_JUMP);
-    } else {
-        PlayerTag_EnterCreamLinkedGround(p);
-        PlayerTag_EnterCreamLinkedGround(partner);
-    }
-    p->cheeseLendTimer = 600;
-    partner->cheeseLendTimer = 600;
-    Cheese_RequestAction(0xC, p);
-}
-
-void PlayerTag_StartTailsFlyCarry(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s32 qSavedWorldY;
-    s32 unusedValue;
-    u32 curMoveState;
-    u32 unusedMoveState;
-    u32 partnerMoveState;
-    u32 unusedFlags;
-
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    qSavedWorldY = p->qWorldY;
-    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        p->qWorldY += -Q(32);
-    } else {
-        p->qWorldY += +Q(32);
-    };
-    p->rotation = 0;
-    partner->rotation = 0;
-    if (Player_ProbeFloorOrCeiling(1, p, 0, 0) < 0) {
-        p->qWorldY = qSavedWorldY;
-        PlayerTag_AbortCharge(p);
-        Player_SetStandingHitbox(p);
-        p->identityBits.animState = PAS_FALL;
-        if ((s32)p->qSpeedAirY < 0) {
-            p->qSpeedAirY = 0;
-        }
-        curMoveState = (p->moveState & ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING))) | MOVE_FLAG_IN_AIR;
-        p->moveState = curMoveState;
-        if (curMoveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            Player_EnterTagChargedAirborne(p);
-        } else {
-            p->stateFn = PlayerState_Airborne;
-            PlayerState_Airborne(p);
-        }
-        partner->qWorldX = p->qWorldX;
-        partner->qWorldY = p->qWorldY;
-        PlayerTag_AbortCharge(partner);
-        Player_SetStandingHitbox(partner);
-        partner->identityBits.animState = PAS_FALL;
-        if ((s32)partner->qSpeedAirY < 0) {
-            partner->qSpeedAirY = 0;
-        }
-        partner->moveState = (partner->moveState & ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING))) | MOVE_FLAG_IN_AIR;
-        if (partner->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            Player_EnterTagChargedAirborne(partner);
-        } else {
-            partner->stateFn = PlayerState_Airborne;
-            PlayerState_Airborne(partner);
-        }
-    } else {
-        p->qWorldY = qSavedWorldY;
-        partnerMoveState = partner->moveState | (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_IN_AIR);
-        partner->moveState = partnerMoveState;
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            partner->moveState = partnerMoveState | MOVE_FLAG_FACING_LEFT;
-        } else {
-            partner->moveState = partnerMoveState & ~MOVE_FLAG_FACING_LEFT;
-        }
-
-        partner->qWorldX = p->qWorldX;
-        partner->qWorldY = p->qWorldY;
-        PlayerTag_StartTailsCarryFlight(partner);
-        PlayerTag_EnterCarriedByTails(p);
-    }
-}
-
-void PlayerTag_StartKnucklesGlideCarry(PlayerActor *p)
-{
-    PlayerActor *partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-
-    p->rotation = 0;
-    partner->rotation = 0;
-    PlayerTag_EnterCarriedByKnuckles(p);
-    partner->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED);
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        partner->moveState |= MOVE_FLAG_FACING_LEFT;
-    } else {
-        partner->moveState &= ~MOVE_FLAG_FACING_LEFT;
-    }
-
-    partner->qWorldX = p->qWorldX;
-    partner->qWorldY = p->qWorldY;
-    partner->qSpeedAirY = -0x200;
-    partner->identityBits.animState = PAS_KNUCKLES_GLIDE;
-    PlayerKnuckles_StartGlide(partner);
-}
 
 void Player_TryStartAirTrick(PlayerActor *p)
 {
-    u16 trickVoices[PLAYABLE_COUNT] = { SFX_VOICE_SONIC_YEAH, SFX_VOICE_CREAM_YEAH, SFX_VOICE_TAILS_YEAH, 0, SFX_VOICE_AMY_HEY };
-    u16 unusedVoice;
-    s32 character;
-    u8 unusedFlags;
-
-    if ((p->identityBits.character != CHARACTER_KNUCKLES) && (p->moveState & MOVE_FLAG_IN_AIR) && (p->teamAbilities & 0x800000)) {
-        character = p->identityBits.character;
-        PlayerSfx_Start(p, trickVoices[character]);
-        if (DPAD_UP & p->heldKeys) {
-            switch (character) {
-                case CHARACTER_CREAM:
-                    Player_EnterAirTrickUpCreamTails(p);
-                    break;
-                case CHARACTER_TAILS:
-                    Player_EnterAirTrickUpCreamTails(p);
-                    break;
-                case CHARACTER_SONIC:
-                    Player_EnterAirTrickUpSonicAmy(p);
-                    break;
-                case CHARACTER_AMY:
-                    Player_EnterAirTrickUpSonicAmy(p);
-                    break;
-            }
-        } else if (DPAD_DOWN & p->heldKeys) {
-            switch (character) {
-                case CHARACTER_SONIC:
-                    Player_EnterAirTrickDownSonic(p);
-                    break;
-                case CHARACTER_CREAM:
-                    Player_EnterAirTrickDownCreamTails(p);
-                    break;
-                case CHARACTER_TAILS:
-                    Player_EnterAirTrickDownCreamTails(p);
-                    break;
-                case CHARACTER_AMY:
-                    Player_EnterAirTrickDownAmy(p);
-                    break;
-            }
-        } else {
-            switch (character) {
-                case CHARACTER_SONIC:
-                    Player_EnterAirTrickForwardSonicAmy(p);
-                    break;
-                case CHARACTER_CREAM:
-                    Player_EnterAirTrickForwardCreamTails(p);
-                    break;
-                case CHARACTER_TAILS:
-                    Player_EnterAirTrickForwardCreamTails(p);
-                    break;
-                case CHARACTER_AMY:
-                    Player_EnterAirTrickForwardSonicAmy(p);
-                    break;
-            }
+    if (ModChar_CanAirTrick(p) && (p->moveState & MOVE_FLAG_IN_AIR) && (p->teamAbilities & 0x800000)) {
+        const char *mv = ModChar_SelectAirTrick(p);
+        /* the same direction test ModChar_SelectAirTrick makes */
+        int trickEvent = (p->heldKeys & DPAD_UP) ? MOD_SND_TRICK_UP : (p->heldKeys & DPAD_DOWN) ? MOD_SND_TRICK_DOWN : MOD_SND_TRICK_NEUTRAL;
+        Player_PlayEvent(p, MOD_SND_VOICE_TRICK, 0);
+        Player_PlayEvent(p, trickEvent, 0);
+        if (mv != NULL) {
+            ModPlayerState_Enter(p, mv);
         }
     }
 }
 
-void PlayerTag_StateCreamTagIdle(PlayerActor *p)
-{
-    if (!PlayerTag_HandleChargeInput(p) && !Player_TryCrouchOrRoll(p) && !Player_TryLookUp(p) && !Player_TryGroundAttack(p)) {
-        Player_CheckLedgeBalance(p);
-        Player_HandleGroundRunInput(p);
 
-        if (!Player_TryJump(p)) {
-            Player_ApplySlopeGravity(p);
 
-            if (!Player_EnforceStageBounds(p)) {
-                Player_GroundSpeedToVelocity(p);
-                Player_MoveByVelocity(p);
-                Player_KeepGroundedOrFall(p);
-                Player_SlipOnSteepSlope(p);
-                if (p->qSpeedGround != 0) {
-                    p->stateFn = PlayerTag_EnterCreamLinkedRun;
-                    return;
-                }
 
-                if (--p->idleLookTimer == 0) {
-                    p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED));
-                    Player_EnterIdle(p);
-                }
-            }
-        }
-    }
-}
 
-void PlayerTag_StateCreamTagRun(PlayerActor *p)
-{
-    if (!PlayerTag_HandleChargeInput(p) && !Player_TryCrouchOrRoll(p) && !Player_TryGroundAttack(p)) {
-        Player_CheckLedgeBalance(p);
-        Player_HandleGroundRunInput(p);
 
-        if (!Player_TryJump(p)) {
-            Player_ApplySlopeGravity(p);
 
-            if (!Player_EnforceStageBounds(p)) {
-                Player_GroundSpeedToVelocity(p);
-                Player_MoveByVelocity(p);
-                Player_KeepGroundedOrFall(p);
-                Player_SlipOnSteepSlope(p);
 
-                if (--p->idleLookTimer == 0) {
-                    p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED));
-                    Player_EnterWalk(p);
-                }
-            }
-        }
-    }
-}
 
-void PlayerTag_StartCreamTagSpinJump(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 unusedAnim;
-    s32 absSpeedX;
-    s32 qSpeed;
 
-    p->moveState = (p->moveState | MOVE_FLAGS_JUMPING) & ~MOVE_FLAG_NO_PLAYER_BUMP;
-    Player_SetCurledHitbox(p);
-    absSpeedX = p->qSpeedAirX;
-    if (absSpeedX < 0) {
-        absSpeedX = -absSpeedX;
-    }
-    if (absSpeedX < Q(1.25)) {
-        p->identityBits.animState = PAS_SPIN_JUMP_SLOW;
-    } else {
-        p->identityBits.animState = PAS_SPIN_JUMP_FAST;
-    }
 
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        qSpeed = 0x2A0;
-    } else {
-        qSpeed = 0x4E0;
-    }
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
 
-    p->rotation = 0;
-    p->qSpeedAirX += FIXED_MUL_8(qSpeed, COS_AS_Q8(0x300));
-    p->qSpeedAirY += FIXED_MUL_8(qSpeed, SIN_AS_Q8(0x300));
-    p->idleLookTimer = 30;
-    p->stateFn = PlayerTag_StateCreamTagSpinJump;
-    PlayerTag_StateCreamTagSpinJump(p);
-}
 
-void PlayerTag_StateCreamTagSpinJump(PlayerActor *p)
-{
-    s16 unusedValue;
-    s16 *unusedCounterPtr;
-    u32 unusedMoveState;
 
-    if (!PlayerTag_HandleChargeInput(p)) {
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_ApplyAirSteering(p);
 
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-
-            if (--p->idleLookTimer == 0) {
-                p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED));
-                p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING));
-                p->moveState |= MOVE_FLAG_IN_AIR;
-
-                if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-                    Player_EnterTagChargedAirborne(p);
-                } else {
-                    p->stateFn = PlayerState_Airborne;
-                    PlayerState_Airborne(p);
-                }
-            }
-        }
-    }
-}
-
-void PlayerTag_StartCreamTagJump(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s32 qJumpSpeed;
-    u8 jumpAngle;
-
-    p->moveState &= ~MOVE_FLAG_ON_ENTITY;
-    p->moveState &= ~MOVE_FLAG_NO_PLAYER_BUMP;
-    p->moveState |= MOVE_FLAG_IN_AIR;
-    Player_ResizeToStandingHitbox(p);
-    p->identityBits.animState = PAS_JUMP;
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        qJumpSpeed = 0x2A0;
-    } else {
-        qJumpSpeed = 0x4E0;
-    }
-    jumpAngle = p->rotation - 0x40;
-    p->qSpeedAirX += FIXED_MUL_8(qJumpSpeed, COS_AS_Q8(jumpAngle * 4));
-    p->qSpeedAirY += FIXED_MUL_8(qJumpSpeed, SIN_AS_Q8(jumpAngle * 4));
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->idleLookTimer = 30;
-    p->stateFn = PlayerTag_StateCreamTagJump;
-    PlayerTag_StateCreamTagJump(p);
-}
-
-void PlayerTag_StateCreamTagJump(PlayerActor *p)
-{
-    PlayerDrawBlock *spriteSprite;
-    u32 unusedMoveState;
-
-    if (!PlayerTag_HandleChargeInput(p)) {
-        if ((p->identityBits.animPattern == 0) && (p->qSpeedAirY >= 0)) {
-            p->identityBits.animPattern = 1;
-        } else if (p->identityBits.animPattern == 1) {
-            spriteSprite = p->bodyDraw;
-            if (0x4000 & spriteSprite->s.frameFlags) {
-                spriteSprite->s.frameFlags &= ~0x4000;
-                p->identityBits.animPattern = 2;
-            }
-        }
-
-        Player_ApplyAirSteering(p);
-
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-
-            if (--p->idleLookTimer == 0) {
-                p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED));
-                p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING));
-                p->moveState |= MOVE_FLAG_IN_AIR;
-
-                if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-                    Player_EnterTagChargedAirborne(p);
-                } else {
-                    p->stateFn = PlayerState_Airborne;
-                    PlayerState_Airborne(p);
-                }
-            }
-        }
-    }
-}
-
-void PlayerTag_StartSharedCheeseAttack(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 unusedAnim;
-    u8 *unusedPtr;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-
-    if (p->qSpeedGround == 0) {
-        p->identityBits.animState = PAS_COMMAND_CHEESE;
-    } else {
-        p->identityBits.animState = PAS_COMMAND_CHEESE_MOVING;
-    }
-
-    p->stateFn = PlayerState_CheeseCommandGround;
-    PlayerState_CheeseCommandGround(p);
-}
-
-void PlayerTag_StartSharedCheeseAirAttack(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 unusedAnim;
-    u8 *unusedPtr;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-
-    p->moveState |= MOVE_FLAG_IN_AIR;
-    p->identityBits.animState = PAS_COMMAND_CHEESE_AIR;
-    p->stateFn = Player_EnterFall;
-    p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING));
-    p->moveState |= MOVE_FLAG_IN_AIR;
-
-    if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        Player_EnterTagChargedAirborne(p);
-    } else {
-        p->stateFn = PlayerState_Airborne;
-        PlayerState_Airborne(p);
-    }
-}
-
-void PlayerTag_StateCarriedByTails(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s32 unusedOffsetA;
-    s32 unusedOffsetB;
-    u16 unusedAnim;
-    u32 curMoveState;
-    u32 moveStateNoGravity;
-    void (*callback)(PlayerActor *);
-
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        p->qWorldY += -Q(32);
-    } else {
-        p->qWorldY += +Q(32);
-    }
-
-    if (partner->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->moveState |= MOVE_FLAG_FACING_LEFT;
-    } else {
-        p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-    }
-
-    moveStateNoGravity = p->moveState & ((u32)~MOVE_FLAG_GRAVITY_FLIPPED);
-    p->moveState = moveStateNoGravity;
-    p->moveState = moveStateNoGravity | (partner->moveState & MOVE_FLAG_GRAVITY_FLIPPED);
-    if (Player_EnforceStageBounds(p)) {
-        return;
-    }
-    Player_AirCollideMovingDown(p);
-    Player_AirCollideMovingUp(p);
-    Player_AirCollideMovingLeft(p);
-    Player_AirCollideMovingRight(p);
-    if ((p->identityBits.animState != PAS_HANG_FROM_PARTNER) || (callback = p->stateFn, (callback != PlayerTag_StateCarriedByTails))
-        || (Player_LandOnObjectIfStanding(p), (p->identityBits.animState != PAS_HANG_FROM_PARTNER)) || (p->stateFn != callback)) {
-        do {
-            partner->moveState &= ~MOVE_FLAG_TAG_PAIRED;
-        } while (0);
-        p->stateFn(p);
-        return;
-    }
-    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        p->qWorldY += +Q(32);
-    } else {
-        p->qWorldY += -Q(32);
-    }
-
-    if ((PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) || (p->identityBits.inputSource == 2) || (partner->identityBits.inputSource == 2)) {
-        if (partner->identityBits.animState == PAS_TAILS_FLY || partner->identityBits.animState == PAS_TAILS_FLY_TURN || partner->identityBits.animState == PAS_TAILS_FLY_TIRED) {
-            return;
-        } else {
-            goto block_25;
-        }
-    }
-    {
-        if ((partner->identityBits.animIndex != 0x151) && (partner->identityBits.animIndex != 0x15F) && (partner->identityBits.animIndex != 0x19D)
-            && (partner->identityBits.animIndex != 0x160)) {
-        block_25:
-            p->qSpeedAirX = 0;
-            partner->moveState &= ~MOVE_FLAG_TAG_PAIRED;
-            Player_SetStandingHitbox(p);
-            p->identityBits.animState = PAS_FALL;
-            curMoveState = (p->moveState & ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING))) | MOVE_FLAG_IN_AIR;
-            p->moveState = curMoveState;
-            if (curMoveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-                Player_EnterTagChargedAirborne(p);
-                return;
-            }
-            p->stateFn = PlayerState_Airborne;
-            PlayerState_Airborne(p);
-        }
-    }
-}
-
-void PlayerTag_StartTailsPiggybackLaunch(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedBodySprite;
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED);
-    p->identityBits.animState = PAS_PIGGY_BACK;
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-
-    p->qSpeedGround = 0;
-
-    p->stateFn = PlayerTag_StateTailsPiggybackLaunch;
-    PlayerTag_StateTailsPiggybackLaunch(p);
-}
-
-void PlayerTag_StateTailsPiggybackLaunch(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s32 unusedValueA;
-    s32 unusedValueB;
-    u32 unusedMoveStateA;
-    u32 unusedMoveStateB;
-    gPlayers;
-
-    p->moveState &= ~MOVE_FLAG_GRAVITY_FLIPPED;
-
-    p->moveState |= gPlayers[p->identityBits.partnerIndex].moveState & MOVE_FLAG_GRAVITY_FLIPPED;
-
-    if (FRAME_BIT_GET(&p->bodyDraw->s, ANIM_OVER)) {
-        if (FRAME_BIT_GET(&p->bodyDraw->s, X_FLIP)) {
-            p->qSpeedAirX = Q(2);
-            p->qWorldX += Q(5);
-            p->qSpeedAirY = -Q(11);
-        } else {
-            p->qSpeedAirX = -Q(2);
-            p->qWorldX += -Q(5);
-            p->qSpeedAirY = -Q(11);
-        }
-
-        if (MOVE_FLAG_GRAVITY_FLIPPED & p->moveState) {
-            p->qWorldY += +Q(5);
-        } else {
-            p->qWorldY += -Q(5);
-        }
-
-        p->moveState |= MOVE_FLAG_IN_AIR;
-        p->stateFn = PlayerTag_StatePiggyBackLeap;
-        p->identityBits.animPattern += 1;
-        PlayerSfx_Start(p, SFX_JUMP);
-    }
-    Player_CollideGroundWalls(p);
-}
-
-void PlayerTag_StartTailsPiggybackLift(PlayerActor *p)
-{
-    PlayerActor *partner;
-    PlayerDrawBlock *bodySprite;
-    u32 curMoveState;
-    u8 *unusedPtr;
-
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    curMoveState = (p->moveState | MOVE_FLAG_NO_PLAYER_BUMP) & ~MOVE_FLAG_FACING_LEFT;
-    p->moveState = curMoveState;
-    p->moveState = curMoveState | (partner->moveState & MOVE_FLAG_FACING_LEFT);
-    p->identityBits.animState = PAS_TAILS_LAUNCH_PARTNER;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->qSpeedGround = 0;
-    p->stateFn = PlayerTag_StateTailsPiggyBackBase;
-    PlayerTag_StateTailsPiggyBackBase(p);
-}
-
-void PlayerTag_StartKnucklesThrow(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 unusedAnim;
-    s32 character_r0;
-    s32 character_r5;
-    u8 *unusedPtr;
-
-    character_r5 = p->identityBits.character;
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED);
-
-#ifndef NON_MATCHING
-    asm("mov %0, %1" : "=r"(character_r0) : "r"(character_r5));
-#else
-    character_r0 = character_r5;
-#endif
-
-    switch (character_r0) {
-        case 0:
-            p->identityBits.animState = PAS_SONIC_THROW_PARTNER;
-            break;
-        case 1:
-            p->identityBits.animState = PAS_CREAM_THROW_PARTNER;
-            break;
-        case 2:
-            p->identityBits.animState = PAS_TAILS_THROW_PARTNER;
-            break;
-        case 4:
-            p->identityBits.animState = PAS_AMY_THROW_PARTNER;
-            break;
-    }
-    p->idleLookTimer = 0x14;
-    p->qSpeedGround = 0;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->stateFn = PlayerTag_StateKnucklesThrow;
-    PlayerTag_StateKnucklesThrow(p);
-}
-
-void PlayerTag_StateKnucklesThrow(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s16 unusedValueA;
-    s16 unusedValueB;
-    u16 unusedValueC;
-
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-
-    if (p->idleLookTimer > 0) {
-        p->idleLookTimer--;
-        partner->qWorldX = p->qWorldX;
-        partner->qWorldY = p->qWorldY;
-    } else if (p->idleLookTimer == 0) {
-        p->idleLookTimer = -1;
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            partner->qSpeedAirX = -Q(7);
-        } else {
-            partner->qSpeedAirX = +Q(7);
-        }
-        partner->qSpeedAirY = -Q(2);
-
-        partner->idleLookTimer = 0;
-        PlayerSfx_Start(p, SFX_KNUCKLES_THROW);
-    }
-
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED));
-        p->stateFn = Player_EnterIdle;
-    }
-
-    Player_ApplySlopeGravity(p);
-
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerTag_EnterCarriedByKnuckles(PlayerActor *p)
-{
-    s16 unusedAnim;
-    u32 unusedMoveState;
-    s8 character = p->identityBits.character;
-
-    p->moveState = (p->moveState & ~MOVE_FLAG_PUSHING) | (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED);
-    switch (character) {
-        case 0:
-            p->identityBits.animState = PAS_SONIC_RIDE_PARTNER;
-            break;
-        case 1:
-            p->identityBits.animState = PAS_CREAM_RIDE_PARTNER;
-            break;
-        case 2:
-            p->identityBits.animState = PAS_TAILS_RIDE_PARTNER;
-            break;
-        case 4:
-            p->identityBits.animState = PAS_AMY_RIDE_PARTNER;
-            break;
-    }
-    p->qSpeedGround = 0;
-    p->stateFn = PlayerTag_StateCarriedByKnuckles;
-}
 
 // TODO: Fake-match!
-void PlayerTag_StateCarriedByKnuckles(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s32 scratchValue;
-    s32 carryPose;
-    s32 unusedPose;
-    s32 shouldLetGo;
-    u16 partnerAnim;
-    u16 unusedAnim;
-    u32 curMoveState;
-    u32 moveStateNoGravity;
-    u32 unusedMoveState;
 
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    shouldLetGo = 0;
-    if (partner->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->moveState = p->moveState | MOVE_FLAG_FACING_LEFT;
-    } else {
-        p->moveState = p->moveState & ~MOVE_FLAG_FACING_LEFT;
-    }
 
-    moveStateNoGravity = p->moveState & ((u32)~MOVE_FLAG_GRAVITY_FLIPPED);
-    p->moveState = moveStateNoGravity;
-    p->moveState = moveStateNoGravity | (partner->moveState & MOVE_FLAG_GRAVITY_FLIPPED);
-    if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) {
-        if (partner->identityBits.animState == PAS_KNUCKLES_GLIDE_TURN) {
-            carryPose = 1;
-        } else {
-            carryPose = 2;
-        }
-    } else {
-        if (partner->identityBits.animIndex == 0x203) {
-            carryPose = 1;
-        } else {
-            carryPose = 2;
-        }
-    }
 
-    scratchValue = carryPose;
-    if (scratchValue == 1) {
-        switch (p->identityBits.character) {
-            case CHARACTER_SONIC:
-                p->identityBits.animState = PAS_SONIC_RIDE_PARTNER_TURN;
-                p->identityBits.animIndex = 0x5F;
-                break;
-            case CHARACTER_CREAM:
-                p->identityBits.animState = PAS_CREAM_RIDE_PARTNER_TURN;
-                p->identityBits.animIndex = 0x102;
-                break;
-            case CHARACTER_TAILS:
-                p->identityBits.animState = PAS_TAILS_RIDE_PARTNER_TURN;
-                p->identityBits.animIndex = 0x1A5;
-                break;
-            case CHARACTER_AMY:
-                p->identityBits.animState = PAS_AMY_RIDE_PARTNER_TURN;
-                p->identityBits.animIndex = 0x2EB;
-                break;
-        }
-        p->identityBits.animPattern = partner->identityBits.animPattern;
-    } else if (scratchValue == 2) {
-        switch (p->identityBits.character) {
-            case CHARACTER_SONIC:
-                p->identityBits.animState = PAS_SONIC_RIDE_PARTNER;
-                break;
-            case CHARACTER_CREAM:
-                p->identityBits.animState = PAS_CREAM_RIDE_PARTNER;
-                break;
-            case CHARACTER_TAILS:
-                p->identityBits.animState = PAS_TAILS_RIDE_PARTNER;
-                break;
-            case CHARACTER_AMY:
-                p->identityBits.animState = PAS_AMY_RIDE_PARTNER;
-                break;
-        }
-    }
-    if (((u32)PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) || ((p->identityBits.inputSource) == 2) || (partner->identityBits.inputSource == 2)) {
-        if (partner->identityBits.animState != PAS_KNUCKLES_GLIDE && partner->identityBits.animState != PAS_KNUCKLES_GLIDE_TURN) {
-#ifndef NON_MATCHING
-            // NOTE: Weirdly the fake-match compile only matches with var_r5 as input, not as output variable.
-            asm("mov %0, #1" ::"r"(shouldLetGo));
-#else
-            shouldLetGo = 1;
-#endif
-            goto block_44;
-        }
-    } else {
-        partnerAnim = partner->identityBits.animIndex;
-        if (((u32)(u16)(partnerAnim - 514) > 1U) && (partnerAnim != 0x1F4)) {
-            shouldLetGo = 1;
-        }
-    }
-block_43:
-    if (shouldLetGo != 0) {
-    block_44:
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            p->qWorldY += +0x900;
-        } else {
-            p->qWorldY += -0x900;
-        }
 
-        p->qSpeedAirX = 0;
-        p->qSpeedAirY = 0;
-        partner->moveState &= ~MOVE_FLAG_TAG_PAIRED;
-        Player_SetStandingHitbox(p);
-        p->identityBits.animState = PAS_FALL;
-        curMoveState = (p->moveState & ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING))) | MOVE_FLAG_IN_AIR;
-        p->moveState = curMoveState;
-        if (curMoveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            Player_EnterTagChargedAirborne(p);
-            return;
-        }
-        p->stateFn = PlayerState_Airborne;
-        PlayerState_Airborne(p);
-        return;
-    }
-    if (Player_ProbeTerrainRaw(3U, p, NULL, NULL) < 0) {
-        if (MOVE_FLAG_GRAVITY_FLIPPED & p->moveState) {
-            p->qWorldY += 0x900;
-        } else {
-            p->qWorldY += -0x900;
-        }
 
-        if (MOVE_FLAG_FACING_LEFT & p->moveState) {
-            scratchValue = p->qWorldX + 0x1000;
-        } else {
-            scratchValue = p->qWorldX + 0xFFFFF000;
-        }
-        p->qWorldX = scratchValue;
-    }
-    Player_AirCollideTerrain(p);
-    Player_LandOnObjectIfStanding(p);
-    Player_EnforceStageBounds(p);
-}
 
-void PlayerTag_StartAmyHammerLaunchAir(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedBodySprite;
-    u8 *unusedPtr;
 
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    p->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_IN_AIR);
-    p->identityBits.animState = PAS_ROLL;
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    p->idleLookTimer = 0xF;
-    p->qSpeedGround = 0;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->stateFn = PlayerTag_StateAmyHammerLaunchAirHold;
-    PlayerTag_StateAmyHammerLaunchAirHold(p);
-}
-
-void PlayerTag_StateAmyHammerLaunchHold(PlayerActor *p)
-{
-    s32 ceilingTooClose;
-    u16 unusedDist;
-    u32 curMoveState;
-    u32 unusedMoveState;
-    void (*nextCallback)(PlayerActor *);
-
-    ceilingTooClose = 0;
-    p->moveState &= ~MOVE_FLAG_GRAVITY_FLIPPED;
-    p->moveState |= gPlayers[p->identityBits.partnerIndex].moveState & MOVE_FLAG_GRAVITY_FLIPPED;
-    if (--p->idleLookTimer == 0) {
-        curMoveState = p->moveState | MOVE_FLAG_IN_AIR;
-        p->moveState = curMoveState;
-        if (curMoveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            if (Terrain_ScanSurfaceDistanceFar(I(p->qWorldY), I(p->qWorldX), (s32)p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY) >= 40) {
-                goto block_6;
-            } else {
-                goto block_7;
-            }
-        }
-        if (Terrain_ScanSurfaceDistanceFar((s32)p->qWorldY >> 8, (s32)p->qWorldX >> 8, (s32)p->layer, -8, NULL, Terrain_ProbeTileAngleAlongY) <= 0x27) {
-            ceilingTooClose = 1;
-        }
-    block_6:
-        if (ceilingTooClose != 0) {
-        block_7:
-            p->qSpeedAirY = -0x600;
-            nextCallback = Player_EnterLaunchUpUncurled;
-        } else {
-            p->identityBits.animState = PAS_HAMMER_LAUNCHED;
-            Player_ResizeToStandingHitbox(p);
-            nextCallback = PlayerTag_StateAmyHammerLaunchRise;
-        }
-        p->stateFn = nextCallback;
-        PlayerSfx_Start(p, SFX_AMY_PIKO_PIKO_NEUTRAL);
-    }
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_CollideGroundWalls(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerTag_StateAmyHammerLaunchRise(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 phase;
-    s16 animEnded;
-    s32 unusedValueA;
-    s32 unusedValueB;
-
-    animEnded = 0;
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        if (p->identityBits.animPattern == 0) {
-            p->identityBits.animPattern = 1;
-            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                p->qWorldY += Q(1);
-            } else {
-                p->qWorldY -= Q(1);
-            }
-            p->qSpeedAirY = -Q(4);
-        } else {
-            animEnded = 1;
-        }
-        bodySprite = p->bodyDraw;
-        bodySprite->s.frameFlags &= ~0x4000;
-    }
-    if (animEnded != 0) {
-        p->idleLookTimer = -1;
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            p->qWorldY += Q(1);
-        } else {
-            p->qWorldY -= Q(1);
-        }
-
-        p->qSpeedAirY = -Q(4);
-        p->identityBits.animState = PAS_SPIN_JUMP_SLOW;
-    } else {
-        phase = p->idleLookTimer;
-        if (phase == -1) {
-            p->idleLookTimer = -2;
-            p->qSpeedAirX = animEnded;
-            p->qSpeedAirY = -0xA00;
-        } else if (phase == -2) {
-            p->stateFn = Player_EnterLaunchUpUncurled;
-            p->moveState |= MOVE_FLAG_IN_AIR;
-        }
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerTag_StartAmyHammerSwing(PlayerActor *p)
-{
-    PlayerActor *partner;
-    PlayerDrawBlock *bodySprite;
-    u32 prevMoveState;
-    u32 curMoveState;
-    u32 unusedFlags;
-    u8 *unusedPtr;
-
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    prevMoveState = p->moveState;
-    curMoveState = p->moveState |= MOVE_FLAG_NO_PLAYER_BUMP;
-    p->moveState = curMoveState;
-    p->qWorldX = partner->qWorldX;
-    p->qWorldY = partner->qWorldY;
-
-    if (partner->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->moveState |= MOVE_FLAG_FACING_LEFT;
-    } else {
-        p->moveState = curMoveState & ~MOVE_FLAG_FACING_LEFT;
-    }
-
-    p->qWorldY = partner->qWorldY;
-    p->idleLookTimer = 0x14;
-    p->qSpeedGround = 0;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    PlayerAmy_SpawnHammerHearts(p);
-    p->stateFn = PlayerTag_StateAmyPartnerHammerGround;
-    PlayerTag_StateAmyPartnerHammerGround(p);
-}
-
-void PlayerTag_StateAmyHammerLaunchAirHold(PlayerActor *p)
-{
-    s32 ceilingTooClose;
-    u16 unusedDist;
-    u32 curMoveState;
-    u32 moveStateNoGravity;
-    void (*unusedCallback)(PlayerActor *);
-
-    ceilingTooClose = 0;
-    moveStateNoGravity = p->moveState & ((u32)~MOVE_FLAG_GRAVITY_FLIPPED);
-    p->moveState = moveStateNoGravity;
-    p->moveState |= gPlayers[p->identityBits.partnerIndex].moveState & MOVE_FLAG_GRAVITY_FLIPPED;
-    if (--p->idleLookTimer == 0) {
-        curMoveState = p->moveState | MOVE_FLAG_IN_AIR;
-        p->moveState = curMoveState;
-        if (curMoveState & 0x10000) {
-            if (Terrain_ScanSurfaceDistanceFar(I(p->qWorldY), I(p->qWorldX), p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY) >= 40) {
-                goto block_6;
-            } else {
-                goto block_7;
-            }
-        }
-        if (Terrain_ScanSurfaceDistanceFar((s32)p->qWorldY >> 8, (s32)p->qWorldX >> 8, (s32)p->layer, -8, NULL, Terrain_ProbeTileAngleAlongY) <= 0x27) {
-            ceilingTooClose = 1;
-        }
-    block_6:
-        if (ceilingTooClose != 0) {
-        block_7:
-            p->qSpeedAirY = -0x600;
-            p->stateFn = Player_EnterSpinFall;
-        } else {
-            p->identityBits.animState = PAS_HAMMER_LAUNCHED;
-            Player_ResizeToStandingHitbox(p);
-            p->stateFn = PlayerTag_StateAmyHammerLaunchAirRise;
-        }
-
-        PlayerSfx_Start(p, SFX_AMY_PIKO_PIKO_NEUTRAL);
-    }
-
-    if (!Player_EnforceStageBounds(p)) {
-        Player_CollideGroundWalls(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerTag_StateAmyHammerLaunchAirRise(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 phase;
-    s16 animEnded;
-    s32 unusedValueA;
-    s32 unusedValueB;
-
-    animEnded = 0;
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        if (p->identityBits.animPattern == 0) {
-            p->identityBits.animPattern = 1;
-            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                p->qWorldY += Q(1);
-            } else {
-                p->qWorldY -= Q(1);
-            }
-            p->qSpeedAirY = -Q(4);
-        } else {
-            animEnded = 1;
-        }
-        bodySprite = p->bodyDraw;
-        bodySprite->s.frameFlags &= ~0x4000;
-    }
-    if (animEnded != 0) {
-        p->idleLookTimer = -1;
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            p->qWorldY += Q(1);
-        } else {
-            p->qWorldY -= Q(1);
-        }
-        p->qSpeedAirY = -Q(4);
-        p->identityBits.animState = PAS_SPIN_JUMP_SLOW;
-    } else {
-        phase = p->idleLookTimer;
-        if (phase == -1) {
-            p->idleLookTimer = -2;
-            p->qSpeedAirX = animEnded;
-            p->qSpeedAirY = -0x700;
-        } else if (phase == -2) {
-            p->stateFn = Player_EnterSpinFall;
-            p->moveState |= MOVE_FLAG_IN_AIR;
-        }
-    }
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerTag_StartAmyHammerSwingAir(PlayerActor *p)
-{
-    PlayerActor *partner;
-    PlayerDrawBlock *bodySprite;
-    u32 unusedMoveStateA;
-    u32 unusedMoveStateB;
-    u32 unusedFlags;
-    u8 *unusedPtr;
-
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    PlayerSfx_StopIfOnWater(p, SFX_PLAYER_LOOP_STOP);
-
-    p->moveState &= ~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_RESERVED_BIT21
-                      | MOVE_FLAG_NO_WALL_COLLISION | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_GRINDING | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_AIR_TURN_LOCKED
-                      | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_RESERVED_BIT10 | MOVE_FLAG_PUSHING | MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING);
-    p->identityBits.reserved2BBit5 = 0;
-    p->identityBits.airActionPhase = 0;
-    p->reserved99 = 0;
-    p->reserved9A = 0;
-    p->qLookShiftY = 0;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-
-    p->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_IN_AIR);
-    p->qWorldX = partner->qWorldX;
-    p->qWorldY = partner->qWorldY;
-
-    if (partner->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->moveState |= MOVE_FLAG_FACING_LEFT;
-    } else {
-        p->moveState = p->moveState & ~MOVE_FLAG_FACING_LEFT;
-    }
-
-    p->qWorldY = partner->qWorldY;
-    p->idleLookTimer = 30;
-    p->qSpeedGround = 0;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    PlayerAmy_SpawnTagAirHearts(p);
-    p->stateFn = PlayerTag_StateAmyPartnerHammerAir;
-    PlayerTag_StateAmyPartnerHammerAir(p);
-}
 
 void PlayerFx_UpdateBrakeDust(PlayerActor *p)
 {
@@ -7645,7 +4867,11 @@ void PlayerFx_UpdateGrindSparks(PlayerActor *p)
     }
 }
 
-void PlayerState_AssignHandler(PlayerActor *p, void (*callback)(PlayerActor *)) { p->stateFn = callback; }
+void PlayerState_AssignHandler(PlayerActor *p, void (*callback)(PlayerActor *))
+{
+    ModPlayerState_OnCallbackChanged(p, callback);
+    p->stateFn = callback;
+}
 
 void Player_ClearTransientState(PlayerActor *p)
 {
@@ -7712,7 +4938,7 @@ void PlayerGimmick_LeaveGrindRail(PlayerActor *p)
     PlayerSfx_Stop(p, SFX_GRINDING);
 
     p->identityBits.grindRailId = 0;
-    Player_EnterIdle(p);
+    Player_EnterStateNow(p, "shared.ground");
 }
 
 void PlayerGimmick_LaunchOffGrindRailEnd(PlayerActor *p)
@@ -7728,66 +4954,8 @@ void PlayerGimmick_LaunchOffGrindRailEnd(PlayerActor *p)
     PlayerGimmick_JumpOffGrindRail(p);
 }
 
-void Player_EnterTurnAround(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    u16 unusedAnim;
 
-    p->moveState &= ((u32)~(MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING));
-    if ((u32)(u16)(p->identityBits.animState - PAS_BRAKE) <= 1U) {
-        p->identityBits.animState = PAS_BRAKE_TURN;
-    } else {
-        p->identityBits.animState = PAS_TURN;
-    }
 
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->identityBits.grindRailId = 0;
-    PlayerBoost_Cancel(p);
-    p->qSpeedGround = 0;
-    p->moveState ^= MOVE_FLAG_FACING_LEFT;
-    p->stateFn = PlayerState_TurnAround;
-    PlayerState_TurnAround(p);
-}
-
-void PlayerState_TurnAround(PlayerActor *p)
-{
-    if (!Player_TryCrouchOrRoll(p) && !Player_TryLookUp(p)) {
-        if (PlayerTag_HandleChargeInput(p)) {
-            p->stateFn = Player_EnterTagChargedGround;
-            return;
-        }
-        if (Player_TryGroundAttack(p) == 0) {
-            if (p->bodyDraw->s.frameFlags & 0x4000) {
-                p->stateFn = Player_EnterIdle;
-                return;
-            }
-            if (!Player_EnforceStageBounds(p)) {
-                Player_GroundSpeedToVelocity(p);
-                Player_MoveByVelocity(p);
-                Player_CollideGroundWalls(p);
-                if (!Player_TryJump(p)) {
-                    Player_KeepGroundedOrFall(p);
-                    Player_SlipOnSteepSlope(p);
-                }
-            }
-        }
-    }
-}
-
-void Player_EnterFall(PlayerActor *p)
-{
-    u32 newMoveState;
-
-    newMoveState = (p->moveState & ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING))) | MOVE_FLAG_IN_AIR;
-    p->moveState = newMoveState;
-    if (newMoveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        Player_EnterTagChargedAirborne(p);
-        return;
-    }
-    p->stateFn = PlayerState_Airborne;
-    PlayerState_Airborne(p);
-}
 
 void Player_EnterSpinFall(PlayerActor *p)
 {
@@ -7803,8 +4971,7 @@ void Player_EnterSpinFall(PlayerActor *p)
     }
 
     Player_SetCurledHitbox(p);
-    p->stateFn = PlayerState_Airborne;
-    PlayerState_Airborne(p);
+    Player_EnterStateNow(p, "shared.airborne_update");
 }
 
 void PlayerGimmick_EnterPandaCart(PlayerActor *p)
@@ -7940,7 +5107,7 @@ void PlayerGimmick_StateMazeTravel(PlayerActor *p)
     screenY = I(p->qWorldY) - gCameraState.y;
 
     if ((screenX < -127) || (screenX > (DISPLAY_WIDTH + 127)) || (((s32)screenY <= -128)) || ((s32)screenY >= DISPLAY_HEIGHT + 128)) {
-        Player_EnterIdle(p);
+        Player_EnterStateNow(p, "shared.ground");
     }
 }
 
@@ -7983,70 +5150,12 @@ void PlayerGimmick_StateIceLauncherFlight(PlayerActor *p)
     }
 }
 
-void PlayerState_Airborne(PlayerActor *p)
-{
-    if (!PlayerTag_HandleChargeInput(p)) {
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_ApplyAirSteering(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
 
-void PlayerState_AirborneNoTagCharge(PlayerActor *p)
-{
-    PlayerAnim_UpdateJumpPhase(p);
-    Player_ApplyAirSteering(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
 
 void PlayerState_Halted(PlayerActor *p) { }
 
-void PlayerState_AirborneLaunched(PlayerActor *p)
-{
-    if (!PlayerTag_HandleChargeInput(p)) {
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_ApplyAirSteering(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
 
-void Player_EnterEdgeBalanceForward(PlayerActor *p)
-{
-    p->moveState &= ~MOVE_FLAG_TAG_PAIRED;
-    p->identityBits.animState = PAS_EDGE_FORWARD;
-    p->qSpeedGround = 0;
-    p->rotation = 0;
-    p->stateFn = PlayerState_EdgeBalanceForward;
-    PlayerState_EdgeBalanceForward(p);
-}
 
-void Player_EnterEdgeBalanceBackward(PlayerActor *p)
-{
-    p->moveState &= ~MOVE_FLAG_TAG_PAIRED;
-    p->identityBits.animState = PAS_EDGE_BACKWARD;
-    p->qSpeedGround = 0;
-    p->rotation = 0;
-    p->stateFn = PlayerState_EdgeBalanceBackward;
-    PlayerState_EdgeBalanceBackward(p);
-}
 
 void Player_ApplyFlightPhysics(PlayerActor *p)
 {
@@ -8059,130 +5168,13 @@ void Player_ApplyFlightPhysics(PlayerActor *p)
     Player_EnforceStageBounds(p);
 }
 
-void Player_EnterTagChargedTurnAround(PlayerActor *p)
-{
-    p->moveState = (p->moveState & ((u32)~(MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING))) | MOVE_FLAG_TAG_ACTION_CHARGED;
-    p->identityBits.animState = PAS_TAG_ACTION_TURN;
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    p->qSpeedGround = 0;
-    p->moveState ^= MOVE_FLAG_FACING_LEFT;
-    p->stateFn = PlayerState_TagChargedTurnAround;
-    PlayerState_TagChargedTurnAround(p);
-}
 
-void PlayerState_TagChargedTurnAround(PlayerActor *p)
-{
-    if (PlayerTag_HandleChargeInput(p) && !Player_TryCrouchOrRoll(p) && !Player_TryLookUp(p)) {
-        if (p->bodyDraw->s.frameFlags & 0x4000) {
-            p->stateFn = Player_EnterTagChargedGround;
-        }
-        Player_ApplySlopeGravity(p);
-        if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-            Player_GroundSpeedToVelocity(p);
-            Player_MoveByVelocity(p);
-            Player_CollideGroundWalls(p);
-            if ((Player_TryJump(p) << 0x10) == 0) {
-                Player_KeepGroundedOrFall(p);
-                Player_SlipOnSteepSlope(p);
-            }
-        }
-    }
-}
 
-void Player_EnterTagChargedAirborne(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
 
-    p->moveState = (p->moveState & ((u32)~(MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_SPINNING))) | MOVE_FLAG_TAG_ACTION_CHARGED;
-    p->identityBits.animState = PAS_TAG_ACTION_JUMP;
-    Player_ResizeToStandingHitbox(p);
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->stateFn = PlayerState_TagChargedAirborne;
-    PlayerState_TagChargedAirborne(p);
-}
 
-void PlayerState_TagChargedAirborne(PlayerActor *p)
-{
-    if (PlayerTag_HandleChargeInput(p)) {
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_ApplyAirSteering(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
 
-void PlayerState_HurtKnockback(PlayerActor *p)
-{
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
 
-void PlayerTag_EnterCreamLinkedGround(PlayerActor *p)
-{
-    p->moveState = (p->moveState | MOVE_FLAG_TAG_PAIRED) & ~MOVE_FLAG_NO_PLAYER_BUMP;
-    Player_ResizeToStandingHitbox(p);
-    p->idleLookTimer = 360;
-    if (p->qSpeedGround != 0) {
-        PlayerTag_EnterCreamLinkedRun(p);
-    } else {
-        p->identityBits.animState = PAS_IDLE;
-        p->idleLookTimer = 30;
-        p->identityBits.grindRailId = 0;
-        PlayerBoost_Cancel(p);
-        p->stateFn = PlayerTag_StateCreamTagIdle;
-        PlayerTag_StateCreamTagIdle(p);
-    }
-}
 
-void PlayerTag_EnterCreamLinkedRun(PlayerActor *p)
-{
-    p->moveState = (p->moveState | MOVE_FLAG_TAG_PAIRED) & ~MOVE_FLAG_NO_PLAYER_BUMP;
-    Player_ResizeToStandingHitbox(p);
-    p->identityBits.animState = PAS_RUN;
-    p->dustSpawnCounter = 0;
-    p->identityBits.grindRailId = 0;
-    p->stateFn = PlayerTag_StateCreamTagRun;
-    PlayerTag_StateCreamTagRun(p);
-}
-
-void PlayerState_PikoHammerAttack(PlayerActor *p)
-{
-    u8 *unusedDelayPtr;
-    u8 unusedDelayA;
-    u8 unusedDelayB;
-
-    Player_ApplySlopeGravity(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-
-        if (p->sfxTimer != 0) {
-            if (--p->sfxTimer == 0) {
-                PlayerSfx_Start(p, SFX_AMY_PIKO_PIKO_NEUTRAL);
-            }
-        }
-        if (p->bodyDraw->s.frameFlags & 0x4000) {
-            p->stateFn = Player_EnterIdle;
-        }
-        if (p->moveState & MOVE_FLAG_IN_AIR) {
-            p->stateFn = Player_EnterSpinFall;
-        }
-    }
-}
 
 void PlayerGimmick_EnterSuctionDashUp(PlayerActor *p)
 {
@@ -8320,15 +5312,14 @@ void PlayerGimmick_StateSuctionShotFly(PlayerActor *p)
     p->qWorldY += p->qSpeedAirY;
 
     if (--p->idleLookTimer == 0) {
-        p->stateFn = Player_EnterFall;
+        ModPlayerState_Enter(p, "shared.airborne_keep_anim");
         newMoveState = (p->moveState & ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_PUSHING))) | MOVE_FLAG_IN_AIR;
         p->moveState = newMoveState;
         if (newMoveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            Player_EnterTagChargedAirborne(p);
+            Player_EnterStateNow(p, "tag.jump_hold");
             return;
         }
-        p->stateFn = PlayerState_Airborne;
-        PlayerState_Airborne(p);
+        Player_EnterStateNow(p, "shared.airborne_update");
     }
 }
 
@@ -8399,145 +5390,20 @@ void PlayerState_CurledBounce(PlayerActor *p)
         if ((s32)p->qSpeedAirY >= 0) {
             p->identityBits.animState = PAS_FALL;
             Player_SetStandingHitbox(p);
-            p->stateFn = Player_EnterFall;
+            ModPlayerState_Enter(p, "shared.airborne_keep_anim");
         }
     }
 }
 
 void Player_UnreferencedNoOp(void) { }
 
-void PlayerTag_EnterBoostPartnerSpinDash(PlayerActor *partner)
-{
-    partner->moveState = (partner->moveState & ~MOVE_FLAG_PUSHING) | (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_SPINNING);
-    Player_ResizeToCurledHitbox(partner);
-    partner->identityBits.animState = PAS_SPIN_DASH;
-    partner->qSpeedGround = 0;
-    partner->idleLookTimer = 0xA;
-    partner->stateFn = PlayerTag_StateBoostPartnerSpinDash;
-    PlayerTag_StateBoostPartnerSpinDash(partner);
-}
 
-void PlayerTag_StateBoostPartnerSpinDash(PlayerActor *p)
-{
-    s16 *unusedCounterPtr;
-    s16 unusedCounter;
-    u32 newMoveState;
-    void (*unusedNextCallback)(PlayerActor *);
 
-    if (--p->idleLookTimer == 0) {
-        newMoveState = p->moveState & ~MOVE_FLAG_NO_PLAYER_BUMP;
-        p->moveState = newMoveState;
-        if (newMoveState & 4) {
-            p->stateFn = Player_EnterSpinFall;
-        } else {
-            p->stateFn = Player_EnterIdle;
-        }
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_CollideGroundWalls(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
 
-void PlayerTag_EnterCarriedByTails(PlayerActor *p)
-{
-    p->moveState = (p->moveState & ~MOVE_FLAG_PUSHING) | (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_IN_AIR);
-    p->identityBits.animState = PAS_HANG_FROM_PARTNER;
-    p->qSpeedGround = 0;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->rotation = 0;
-    Player_SetStandingHitbox(p);
-    PlayerSfx_Start(p, SFX_TAILS_FLYING);
-    p->stateFn = PlayerTag_StateCarriedByTails;
-    PlayerTag_StateCarriedByTails(p);
-}
 
-void PlayerTag_StatePiggyBackLeap(PlayerActor *p)
-{
-    if ((s32)p->qSpeedAirY >= 0) {
-        if (p->identityBits.animPattern == 1) {
-            p->identityBits.animPattern++;
-        }
-    }
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        if (p->identityBits.animPattern == 2) {
-            p->identityBits.animPattern++;
-            p->stateFn = PlayerState_Airborne;
-        }
-    }
-    PlayerAnim_UpdateJumpPhase(p);
-    Player_ApplyAirSteering(p);
 
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
 
-void PlayerTag_StateTailsPiggyBackBase(PlayerActor *p)
-{
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        if (p->identityBits.animPattern == 1) {
-            p->stateFn = Player_EnterIdle;
-        } else {
-            p->identityBits.animPattern++;
-        }
-    }
-    Player_ApplySlopeGravity(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
 
-void PlayerTag_EnterAmyHammerLaunchGround(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-
-    p->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED);
-    p->identityBits.animState = PAS_ROLL;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->idleLookTimer = 0xA;
-    p->qSpeedGround = 0;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->stateFn = PlayerTag_StateAmyHammerLaunchHold;
-    PlayerTag_StateAmyHammerLaunchHold(p);
-}
-
-void PlayerTag_StateAmyPartnerHammerGround(PlayerActor *p)
-{
-    if (!Player_EnforceStageBounds(p)) {
-        Player_CollideGroundWalls(p);
-        Player_SlipOnSteepSlope(p);
-        if (--p->idleLookTimer == 0) {
-            p->moveState &= ~MOVE_FLAG_NO_PLAYER_BUMP;
-            p->stateFn = Player_EnterIdle;
-        }
-    }
-}
-
-void PlayerTag_StateAmyPartnerHammerAir(PlayerActor *p)
-{
-    s16 *unusedCounterPtr;
-    s16 unusedCounter;
-
-    if (!Player_EnforceStageBounds(p)) {
-        Player_LandOnObjectIfStanding(p);
-        if (--p->idleLookTimer == 0) {
-            p->moveState |= MOVE_FLAG_NO_PLAYER_BUMP;
-            p->stateFn = Player_EnterFall;
-        }
-    }
-}
 
 void PlayerGimmick_EnterSpringPlatformLaunch(PlayerActor *p)
 {
@@ -8552,13 +5418,11 @@ void PlayerGimmick_EnterSpringPlatformLaunch(PlayerActor *p)
         Player_ResizeToStandingHitbox(p);
         bodySprite = p->bodyDraw;
         bodySprite->s.frameFlags &= ~0x4000;
-        p->stateFn = PlayerState_TagChargedAirborne;
-        PlayerState_TagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold_update");
         return;
     }
     p->identityBits.animState = PAS_JUMP;
-    p->stateFn = PlayerState_LaunchUpAirborne;
-    PlayerState_LaunchUpAirborne(p);
+    Player_EnterStateNow(p, "shared.launched_air_update");
 }
 
 void PlayerGimmick_EnterSpringLaunch(PlayerActor *p)
@@ -8573,13 +5437,11 @@ void PlayerGimmick_EnterSpringLaunch(PlayerActor *p)
         Player_ResizeToStandingHitbox(p);
         bodySprite = p->bodyDraw;
         bodySprite->s.frameFlags &= ~0x4000;
-        p->stateFn = PlayerState_TagChargedAirborne;
-        PlayerState_TagChargedAirborne(p);
+        Player_EnterStateNow(p, "tag.jump_hold_update");
         return;
     }
     p->identityBits.animState = PAS_JUMP;
-    p->stateFn = PlayerState_LaunchUpAirborne;
-    PlayerState_LaunchUpAirborne(p);
+    Player_EnterStateNow(p, "shared.launched_air_update");
 }
 
 void PlayerGimmick_EnterSpringLaunchBoosted(PlayerActor *p)
@@ -8588,8 +5450,7 @@ void PlayerGimmick_EnterSpringLaunchBoosted(PlayerActor *p)
     p->qSpeedAirX += p->qSpeedAirX >> 1;
     p->qSpeedAirY += p->qSpeedAirY >> 1;
     p->identityBits.animState = PAS_JUMP;
-    p->stateFn = PlayerState_LaunchUpAirborne;
-    PlayerState_LaunchUpAirborne(p);
+    Player_EnterStateNow(p, "shared.launched_air_update");
 }
 
 void PlayerGimmick_StateBouncyBarHold(PlayerActor *p) { }
@@ -8672,7 +5533,7 @@ void PlayerState_BreatheAirBubble(PlayerActor *p)
         Player_KeepGroundedOrFall(p);
         Player_SlipOnSteepSlope(p);
         if (p->bodyDraw->s.frameFlags & 0x4000) {
-            p->stateFn = Player_EnterIdle;
+            ModPlayerState_Enter(p, "shared.ground");
         }
     }
 }
@@ -8744,64 +5605,9 @@ void PlayerMp_StateTeleportCountdown(PlayerActor *p)
     }
 }
 
-void PlayerState_SpinJumpRise(PlayerActor *p)
-{
-    s16 qSpeed = -Q(3);
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        qSpeed = -Q(1.5);
-    }
 
-    if (!Player_TryAirAction(p) && (PlayerTag_HandleChargeInput(p) == 0)) {
-        if ((p->qSpeedAirY < qSpeed) && !(p->heldKeys & gStageData.padLayout.keyJump)) {
-            p->qSpeedAirY = qSpeed;
-            p->stateFn = PlayerState_SpinJumpAirborne;
-        } else if (p->qSpeedAirY > 0) {
-            p->stateFn = PlayerState_SpinJumpAirborne;
-        }
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_UpdateAirMotion(p);
-    }
-}
 
-void PlayerState_SpinJumpAirborne(PlayerActor *p)
-{
-    if ((Player_TryAirAction(p) == 0) && !PlayerTag_HandleChargeInput(p)) {
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_UpdateAirMotion(p);
-    }
-}
 
-void PlayerState_UncurledJumpAirborne(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedBodySprite;
-
-    if (!Player_TryAirAction(p) && !PlayerTag_HandleChargeInput(p)) {
-        if ((p->identityBits.animPattern == 0) && (p->qSpeedAirY >= 0)) {
-            p->identityBits.animPattern = 1;
-        } else if (p->identityBits.animPattern == 1) {
-            if (0x4000 & p->bodyDraw->s.frameFlags) {
-                p->bodyDraw->s.frameFlags &= ~0x4000;
-                p->identityBits.animPattern = 2;
-            }
-        }
-        Player_UpdateAirMotion(p);
-    }
-}
-
-void PlayerState_TagChargedJumpAirborne(PlayerActor *p)
-{
-    if (!Player_TryAirAction(p) && PlayerTag_HandleChargeInput(p)) {
-        PlayerAnim_UpdateJumpPhase(p);
-        Player_ApplyAirSteering(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
 
 void Player_UpdateAirMotion(PlayerActor *p)
 {
@@ -8816,78 +5622,22 @@ void Player_UpdateAirMotion(PlayerActor *p)
     }
 }
 
-void PlayerTag_ReleaseWithTailsOnGround(PlayerActor *p)
-{
-    PlayerActor *partner;
-    u32 unusedValue;
 
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-    partner->identityBits.animState = PAS_TAILS_LAUNCH_PARTNER;
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        partner->moveState = partner->moveState | MOVE_FLAG_FACING_LEFT;
-    } else {
-        partner->moveState = partner->moveState & ~MOVE_FLAG_FACING_LEFT;
-    }
 
-    PlayerTag_StartTailsPiggybackLift(partner);
-    PlayerTag_StartTailsPiggybackLaunch(p);
-    partner->qWorldX = p->qWorldX;
-    partner->qWorldY = p->qWorldY;
-}
 
-void PlayerTag_ReleaseWithKnucklesOnGround(PlayerActor *p)
-{
-    PlayerActor *partner;
-    u32 partnerMoveState;
-    u32 taggedMoveState;
-    u32 unusedValue;
+void Player_EnterAirTrickUpSonicAmy(PlayerActor *p) { ModPlayerState_Enter(p, "sonic.air_trick_up"); }
 
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    partnerMoveState = partner->moveState;
-    taggedMoveState = partnerMoveState | (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED);
-    partner->moveState = taggedMoveState;
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        partner->moveState |= MOVE_FLAG_FACING_LEFT;
-    } else {
-        partner->moveState &= ~MOVE_FLAG_FACING_LEFT;
-    }
+void Player_EnterAirTrickUpCreamTails(PlayerActor *p) { ModPlayerState_Enter(p, "cream.trick_up"); }
 
-    PlayerTag_StartKnucklesSpinCharge(partner);
-    PlayerTag_StartKnucklesThrow(p);
-}
+void Player_EnterAirTrickDownSonic(PlayerActor *p) { ModPlayerState_Enter(p, "sonic.bound_attack"); }
 
-void PlayerTag_ReleaseWithAmy(PlayerActor *p)
-{
-    PlayerActor *partner;
+void Player_EnterAirTrickDownCreamTails(PlayerActor *p) { ModPlayerState_Enter(p, "cream.trick_down"); }
 
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    if (p->moveState & MOVE_FLAG_IN_AIR) {
-        partner->identityBits.animState = PAS_AMY_TAG_HAMMER_SWING_AIR;
-        p->rotation = 0;
-        partner->rotation = 0;
-        PlayerTag_StartAmyHammerLaunchAir(p);
-        PlayerTag_StartAmyHammerSwingAir(partner);
-    } else {
-        partner->identityBits.animState = PAS_AMY_TAG_HAMMER_SWING;
-        PlayerTag_EnterAmyHammerLaunchGround(p);
-        PlayerTag_StartAmyHammerSwing(partner);
-    }
-}
+void Player_EnterAirTrickDownAmy(PlayerActor *p) { ModPlayerState_Enter(p, "amy.hammer_dive"); }
 
-void Player_EnterAirTrickUpSonicAmy(PlayerActor *p) { p->stateFn = Player_StartUpTrickSonicAmy; }
+void Player_EnterAirTrickForwardSonicAmy(PlayerActor *p) { ModPlayerState_Enter(p, "sonic.trick_neutral"); }
 
-void Player_EnterAirTrickUpCreamTails(PlayerActor *p) { p->stateFn = Player_StartTrickUpCreamTails; }
-
-void Player_EnterAirTrickDownSonic(PlayerActor *p) { p->stateFn = PlayerSonic_EnterBoundAttack; }
-
-void Player_EnterAirTrickDownCreamTails(PlayerActor *p) { p->stateFn = Player_StartTrickDownCreamTails; }
-
-void Player_EnterAirTrickDownAmy(PlayerActor *p) { p->stateFn = PlayerAmy_StartHammerDrop; }
-
-void Player_EnterAirTrickForwardSonicAmy(PlayerActor *p) { p->stateFn = Player_StartTrickSideSonicAmy; }
-
-void Player_EnterAirTrickForwardCreamTails(PlayerActor *p) { p->stateFn = Player_StartForwardTrickCreamTails; }
+void Player_EnterAirTrickForwardCreamTails(PlayerActor *p) { ModPlayerState_Enter(p, "cream.trick_forward"); }
 
 void Player_LandOnFloorOrCeiling(PlayerActor *p)
 {
@@ -8908,6 +5658,9 @@ void Player_TryLandOnFloor(PlayerActor *p)
 
     floorDist = Player_ProbeFloorOrCeiling(1U, p, hitAngle, &farDist);
     if (floorDist <= 0) {
+        if (p->moveState & MOVE_FLAG_IN_AIR) {
+            Player_LandEvent(p);
+        }
         p->moveState &= ~(MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAG_IN_AIR);
         p->qWorldY += floorDist << 8;
         p->rotation = hitAngle[0];
@@ -8924,6 +5677,9 @@ void Player_TryLandOnCeiling(PlayerActor *p)
 
     ceilingDist = Player_ProbeFloorOrCeiling(0U, p, hitAngle, &farDist);
     if (ceilingDist <= 0) {
+        if (p->moveState & MOVE_FLAG_IN_AIR) {
+            Player_LandEvent(p);
+        }
         p->moveState &= ~(MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAG_IN_AIR);
         p->qWorldY += ceilingDist << 8;
         p->rotation = hitAngle[0];
@@ -9495,6 +6251,20 @@ void PlayerEggman_StateParalysed(PlayerActor *p)
     PlayerEggman_UpdateSprite(p);
 }
 
+/* The GBA's 160-px screen only moves between y 0 and 80 of the 240-px extra stage, so its screen clamp keeps the
+ * fight between world y 8 and 240. A taller view centres the whole level and shows more above and below it;
+ * keep Super Sonic and Eggman inside the same band, where the boss's attacks reach. */
+static void PlayerExtraBoss_ClampToLevelHeight(PlayerActor *p)
+{
+    u16 maxX, maxY;
+    StageCamera_ResolveMaxCoords(gStageData.mapId, &maxX, &maxY);
+    if (I(p->qWorldY) < 8) {
+        p->qWorldY = Q(8);
+    } else if (maxY > 0 && I(p->qWorldY) > (s32)maxY) {
+        p->qWorldY = Q((s32)maxY);
+    }
+}
+
 void PlayerExtraBoss_ClampToScreen(PlayerActor *p)
 {
     s16 screenX;
@@ -9518,7 +6288,8 @@ void PlayerExtraBoss_ClampToScreen(PlayerActor *p)
         qPosX = p->qWorldX;
         relX = (qPosX >> 8) - gCameraState.x;
         if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
-            if (ABS(relX) > 0x1E0) {
+            s32 wrapThresh = MAX(0x1E0, (s32)DISPLAY_WIDTH + 240);
+            if (ABS(relX) > wrapThresh) {
                 qWrappedX = qPosX + 0xFFF5B000;
                 p->qWorldX = qWrappedX;
                 relX = (qWrappedX >> 8) - gCameraState.x;
@@ -9529,19 +6300,18 @@ void PlayerExtraBoss_ClampToScreen(PlayerActor *p)
             clampedX = gCameraState.x + 8;
             goto block_15;
         }
-        if ((s32)screenX > 0xE8) {
-            clampedX = gCameraState.x + 0xE8;
+        if ((s32)screenX > (s32)DISPLAY_WIDTH - 8) {
+            clampedX = gCameraState.x + DISPLAY_WIDTH - 8;
         block_15:
             p->qWorldX = clampedX << 8;
         }
         screenY = ((s32)p->qWorldY >> 8) - gCameraState.y;
         if ((s32)screenY <= 7) {
             p->qWorldY = Q(gCameraState.y + 8);
-            return;
-        }
-        if ((s32)screenY > 0xA0) {
+        } else if ((s32)screenY > (s32)DISPLAY_HEIGHT) {
             p->qWorldY = Q(gCameraState.y + DISPLAY_HEIGHT);
         }
+        PlayerExtraBoss_ClampToLevelHeight(p);
     }
 }
 
@@ -9565,6 +6335,7 @@ void PlayerExtraBoss_ClampToScreenAxis(PlayerActor *p, u8 axis)
             } else if (screenPos > DISPLAY_HEIGHT) {
                 p->qWorldY = Q(gCameraState.y + DISPLAY_HEIGHT);
             }
+            PlayerExtraBoss_ClampToLevelHeight(p);
         }
     }
 }
@@ -9775,7 +6546,6 @@ void PlayerFxSuperTagCharge_Create(PlayerActor *p)
     chargeFx->qWorldY = p->qWorldY;
 
     s = &chargeFx->s;
-    s->tiles = eggmanData->eggmobileTiles.tiles;
     s->animId = ANIMATION_SUPER_TAG_ACTION_CHARGING;
     s->variant = 0;
     s->oamOrderBits = 0x2C0;
@@ -9783,7 +6553,6 @@ void PlayerFxSuperTagCharge_Create(PlayerActor *p)
     s->qFrameTimer = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
     s->frameFlags = 0x1000;
     s->x = I(chargeFx->qWorldX) - gCameraState.x;
@@ -9978,11 +6747,7 @@ void PlayerEggman_UpdateSprite(PlayerActor *p)
                 break;
         }
     } else if (p->identityBits.animState != eggmanData->eggmobileSprite.lastAnimState) {
-#ifndef NON_MATCHING
-        switch (p->identityBits.animState) {
-#else
         switch ((u32)p->identityBits.animState) {
-#endif
             case PAS_NEO_EGGMOBILE_A:
                 s->animId = ANIMATION_EGGMAN_SIDE;
                 s->variant = 0;
@@ -10063,12 +6828,12 @@ void PlayerExtraBoss_StartDeath(PlayerActor *p)
         p->moveState |= MOVE_FLAG_DEAD;
         p->identityBits.animState = PAS_DEATH;
         p->qSpeedAirX = 0;
-        p->qSpeedAirY = (p->moveState & MOVE_FLAG_UNDERWATER) ? -Q(2.625) : -Q(4.875);
+        p->qSpeedAirY = (p->moveState & MOVE_FLAG_UNDERWATER) ? -Q(ModChar_DeathImpulse(p, TRUE)) : -Q(ModChar_DeathImpulse(p, FALSE));
 
         p->hurtGraceFrames = DURATION_FRAMES(0, 2);
         p->ringCollectBlocked = 1;
-        PlayerSfx_Start(p, SFX_HIT_WITH_NO_RINGS);
-        PlayerSfx_Start(p, SFX_VOICE_SONIC_WHOA);
+        Player_PlayEvent(p, MOD_SND_DEATH, SFX_HIT_WITH_NO_RINGS);
+        Player_PlayEvent(p, MOD_SND_VOICE_DEATH, 0);
         PlayerBoost_Cancel(p);
         PlayerState_AssignHandler(p, PlayerSuperSonic_StateDying);
         PlayerSuperSonic_StateDying(p);
@@ -10128,6 +6893,7 @@ void PlayerSuperSonic_StateDying(PlayerActor *p)
             sonicData->superSonic.outOfLives = 1;
         } else {
             gStageData.lives--;
+            ModEvent_LifeLoss(p);
             SceneSwitch_ResetToCallback(&StageEntry_RespawnPlayers, 0);
         }
     }
@@ -10595,7 +7361,39 @@ void PlayerEggman_StateRamRemote(PlayerActor *p)
     PlayerEggman_UpdateSprite(p);
 }
 
-s32 Player_ProbeTerrain(s16 direction, PlayerActor *p, u8 *outAngle, u32 *outFarDist)
+static void PlayerPhys_ApplyEvent(PlayerActor *p, PlayerPhysEvent ev)
+{
+    switch (ev) {
+        case PLAYER_PHYS_EV_LAND:
+            ModPlayerState_Enter(p, "shared.ground");
+            break;
+        case PLAYER_PHYS_EV_LAND_TAG_CHARGED:
+            ModPlayerState_Enter(p, "tag.hold_walk");
+            break;
+        case PLAYER_PHYS_EV_LAND_ROLLING:
+            ModPlayerState_Enter(p, "shared.spin_roll");
+            break;
+        case PLAYER_PHYS_EV_LEFT_GROUND:
+            ModPlayerState_Enter(p, "shared.airborne_keep_anim");
+            break;
+        case PLAYER_PHYS_EV_WATER_FLOAT:
+            ModPlayerState_Enter(p, "knuckles.water_float");
+            break;
+        case PLAYER_PHYS_EV_WATER_FLOAT_ALT:
+            ModPlayerState_Enter(p, "cream.water_float_enter");
+            break;
+        case PLAYER_PHYS_EV_GLIDE_DROP:
+            ModPlayerState_Enter(p, "knuckles.glide_drop");
+            break;
+        case PLAYER_PHYS_EV_NONE:
+        default:
+            break;
+    }
+}
+
+static PlayerPhysEvent PlayerPhys_Air0x80000(PlayerActor *p);
+
+s32 PlayerPhys_Sensor(s16 direction, PlayerActor *p, u8 *outAngle, u32 *outFarDist, PlayerPhysEvent *outEvent)
 {
     u8 scratchAngle;
     u32 scratchFarDist;
@@ -10603,7 +7401,11 @@ s32 Player_ProbeTerrain(s16 direction, PlayerActor *p, u8 *outAngle, u32 *outFar
     u16 dirIndex;
     u16 probeDir;
     s32 angleValue;
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
 
+    if (outEvent != NULL) {
+        *outEvent = PLAYER_PHYS_EV_NONE;
+    }
     dirIndex = direction;
     if (outAngle == NULL) {
         outAngle = &scratchAngle;
@@ -10611,17 +7413,18 @@ s32 Player_ProbeTerrain(s16 direction, PlayerActor *p, u8 *outAngle, u32 *outFar
     if (outFarDist == NULL) {
         outFarDist = &scratchFarDist;
     }
-    if ((dirIndex != 2) && Player_TryRunOnWater(p)) {
+    if ((dirIndex != 2) && PlayerPhys_CheckWaterSurface(p, &ev)) {
         *outAngle = 0;
         *outFarDist = 0;
         p->qSpeedGround = p->qSpeedAirX;
 
-        if (p->moveState & MOVE_FLAG_SPINNING) {
-            PlayerState_AssignHandler(p, Player_EnterRoll);
-        } else {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
+        if (outEvent != NULL) {
+            *outEvent = (p->moveState & MOVE_FLAG_SPINNING) ? PLAYER_PHYS_EV_LAND_ROLLING : PLAYER_PHYS_EV_LAND;
         }
         return 0;
+    }
+    if (outEvent != NULL && ev != PLAYER_PHYS_EV_NONE) {
+        *outEvent = ev;
     }
     switch (dirIndex) {
         case 0:
@@ -10654,6 +7457,14 @@ s32 Player_ProbeTerrain(s16 direction, PlayerActor *p, u8 *outAngle, u32 *outFar
     return dist;
 }
 
+s32 Player_ProbeTerrain(s16 direction, PlayerActor *p, u8 *outAngle, u32 *outFarDist)
+{
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
+    s32 res = PlayerPhys_Sensor(direction, p, outAngle, outFarDist, &ev);
+    PlayerPhys_ApplyEvent(p, ev);
+    return res;
+}
+
 s32 Player_ProbeTerrainRaw(u16 direction, PlayerActor *p, u8 *outAngle, u32 *outFarDist)
 {
     u8 scratchAngle;
@@ -10667,6 +7478,11 @@ s32 Player_ProbeTerrainRaw(u16 direction, PlayerActor *p, u8 *outAngle, u32 *out
     s16 worldX;
     s16 worldY;
     u32 scanLayer;
+    /* Step 3C2 item 5: the side tested, for the points between its two ends */
+    s32 bAt = 0, bA = 0, bB = 0, bDir = 0;
+    u32 bLayer = 0;
+    bool32 bLonger = FALSE;
+    TerrainTileAngleProbeFn bFn = Terrain_ProbeTileAngleAlongX;
 
     if (outAngle == NULL) {
         outAngle = &scratchAngle;
@@ -10695,6 +7511,8 @@ s32 Player_ProbeTerrainRaw(u16 direction, PlayerActor *p, u8 *outAngle, u32 *out
                 scanLayer |= 0x80;
             }
             distB = Terrain_ScanSurfaceDistance(px2, py2, scanLayer, -8, &angleB, Terrain_ProbeTileAngleAlongX);
+            bLonger = p->spriteOffsetY > PLAYER_PLAIN_HALF_H, bAt = px, bA = py, bB = py2, bLayer = scanLayer, bDir = -8;
+            bFn = Terrain_ProbeTileAngleAlongX;
             break;
         }
         case 1: {
@@ -10715,6 +7533,8 @@ s32 Player_ProbeTerrainRaw(u16 direction, PlayerActor *p, u8 *outAngle, u32 *out
                 scanLayer |= 0x80;
             }
             distB = Terrain_ScanSurfaceDistance(px2, py2, scanLayer, +8, &angleB, Terrain_ProbeTileAngleAlongX);
+            bLonger = p->spriteOffsetY > PLAYER_PLAIN_HALF_H, bAt = px, bA = py, bB = py2, bLayer = scanLayer, bDir = +8;
+            bFn = Terrain_ProbeTileAngleAlongX;
             break;
         }
         case 2: {
@@ -10736,6 +7556,8 @@ s32 Player_ProbeTerrainRaw(u16 direction, PlayerActor *p, u8 *outAngle, u32 *out
                 scanLayer |= 0x80;
             }
             distB = Terrain_ScanSurfaceDistance(py2, px2, scanLayer, -8, &angleB, Terrain_ProbeTileAngleAlongY);
+            bLonger = p->spriteOffsetX > PLAYER_PLAIN_HALF_W, bAt = py, bA = px, bB = px2, bLayer = scanLayer, bDir = -8;
+            bFn = Terrain_ProbeTileAngleAlongY;
             break;
         }
         case 3: {
@@ -10758,6 +7580,8 @@ s32 Player_ProbeTerrainRaw(u16 direction, PlayerActor *p, u8 *outAngle, u32 *out
             }
 
             distB = Terrain_ScanSurfaceDistance(py2, px2, scanLayer, +8, &angleB, Terrain_ProbeTileAngleAlongY);
+            bLonger = p->spriteOffsetX > PLAYER_PLAIN_HALF_W, bAt = py, bA = px, bB = px2, bLayer = scanLayer, bDir = +8;
+            bFn = Terrain_ProbeTileAngleAlongY;
             break;
         }
     }
@@ -10769,6 +7593,16 @@ s32 Player_ProbeTerrainRaw(u16 direction, PlayerActor *p, u8 *outAngle, u32 *out
         nearDist = distB;
         *outAngle = angleB;
         *outFarDist = distA;
+    }
+    {
+        /* a side longer than the original's: the nearest of the points between its ends, the farther end as the other */
+        s32 best = nearDist;
+        u8 ang = *outAngle;
+        if (PlayerBox_TestPair(bLonger, bAt, bA, bB, (s32)bLayer, bDir, &best, &ang, bFn)) {
+            *outAngle = ang;
+            *outFarDist = MAX(distA, distB);
+            nearDist = best;
+        }
     }
     return nearDist;
 }
@@ -10879,33 +7713,36 @@ s16 Player_ForceFollowGround(PlayerActor *p)
     }
 }
 
-u16 Player_TryRunOnWater(PlayerActor *p)
+u16 PlayerPhys_CheckWaterSurface(PlayerActor *p, PlayerPhysEvent *outEvent)
 {
-    s16 surfaceY;
-    s16 alignedY;
+    s16 sp00;
+    s16 temp_r6;
     u32 mask;
 
+    if (outEvent != NULL) {
+        *outEvent = PLAYER_PHYS_EV_NONE;
+    }
     if (gCameraState.waterVisible == 0) {
         return 0U;
     }
-    alignedY = I(p->qWorldY);
-    Water_ContainsPoint(I(p->qWorldX), (p->spriteOffsetY + I(p->qWorldY)), &surfaceY);
+    temp_r6 = I(p->qWorldY);
+    Water_ContainsPoint(I(p->qWorldX), (p->spriteOffsetY + I(p->qWorldY)), &sp00);
     mask = ~3;
-    alignedY = (u16)alignedY & mask;
-    surfaceY = (surfaceY - p->spriteOffsetY) & mask;
-    if ((alignedY == surfaceY) && (p->qSpeedAirY >= 0)) {
+    temp_r6 = (u16)temp_r6 & mask;
+    sp00 = (sp00 - p->spriteOffsetY) & mask;
+    if ((temp_r6 == sp00) && (p->qSpeedAirY >= 0)) {
         if ((u8)(p->rotation + 24) <= 48) {
             if ((!(p->moveState & MOVE_FLAG_IN_AIR) && (ABS(p->qSpeedGround) >= Q(4)))
                 || ((p->moveState & MOVE_FLAG_IN_AIR) && ((ABS(p->qSpeedAirX) >= Q(4)) && (ABS(p->qSpeedAirY) <= Q(1.5))))) {
                 Player_SnapToSurface(0, p);
-                if (p->qWorldY >= Q(surfaceY)) {
+                if (p->qWorldY >= Q(sp00)) {
                     if (!(p->moveState & MOVE_FLAG_ON_WATER_SURFACE)) {
                         p->moveState = p->moveState | MOVE_FLAG_ON_WATER_SURFACE;
                         PlayerFx_StartWaterRunSpray(p);
                         PlayerSfx_Start(p, SFX_PLAYER_LOOP_STOP);
                     }
                     PlayerSfx_StartOrKeep(p, SFX_PLAYER_LOOP_STOP);
-                    p->qWorldY = Q(surfaceY);
+                    p->qWorldY = Q(sp00);
                     p->rotation = 0;
                     p->moveState &= ~MOVE_FLAG_IN_AIR;
                     return 1U;
@@ -10920,12 +7757,10 @@ u16 Player_TryRunOnWater(PlayerActor *p)
         }
     }
 
-    if ((alignedY >= surfaceY) && (alignedY <= (surfaceY + 8)) && ((0x180000 & p->teamAbilities) != 0)) {
+    if ((temp_r6 >= sp00) && (temp_r6 <= (sp00 + 8)) && ((0x180000 & p->teamAbilities) != 0)) {
         if (p->moveState & MOVE_FLAG_IN_AIR) {
-            if (p->teamAbilities & 0x80000) {
-                PlayerState_AssignHandler(p, PlayerCream_StartWaterFloat);
-            } else {
-                PlayerState_AssignHandler(p, PlayerKnuckles_StartWaterFloat);
+            if (outEvent != NULL) {
+                *outEvent = (p->teamAbilities & 0x80000) ? PLAYER_PHYS_EV_WATER_FLOAT_ALT : PLAYER_PHYS_EV_WATER_FLOAT;
             }
         }
         PlayerSfx_Stop(p, SFX_PLAYER_LOOP_STOP);
@@ -10940,6 +7775,14 @@ u16 Player_TryRunOnWater(PlayerActor *p)
 
         return 0U;
     }
+}
+
+u16 Player_TryRunOnWater(PlayerActor *p)
+{
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
+    u16 res = PlayerPhys_CheckWaterSurface(p, &ev);
+    PlayerPhys_ApplyEvent(p, ev);
+    return res;
 }
 
 s16 Player_SnapToSurface(s16 surfaceMode, PlayerActor *p)
@@ -10962,6 +7805,9 @@ s16 Player_SnapToSurface(s16 surfaceMode, PlayerActor *p)
     qPosY = p->qWorldY;
     scanLayer = (s32)p->layer;
     nearDist = +2;
+    /* Step 3C2 item 5: the bottom tested (feet pair), for the points between its ends */
+    s32 bAt = 0, bA = 0, bB = 0, bDir = 0;
+    TerrainTileAngleProbeFn bFn = Terrain_ProbeTileAngleAlongY;
     switch (surfaceMode) {
         case 0:
             pixelY = I(qPosY);
@@ -10972,6 +7818,7 @@ s16 Player_SnapToSurface(s16 surfaceMode, PlayerActor *p)
             distA = Terrain_ScanSurfaceDistance(scanPos, crossPos, scanLayer, 8, &p->identityBits.sensorRotationA, Terrain_ProbeTileAngleAlongY);
             distB = Terrain_ScanSurfaceDistance(pixelY + p->spriteOffsetY, (pixelX += 2) + p->spriteOffsetX, scanLayer, 8, &p->identityBits.sensorRotationB,
                                             Terrain_ProbeTileAngleAlongY);
+            bAt = scanPos, bA = crossPos, bB = pixelX + p->spriteOffsetX, bDir = 8, bFn = Terrain_ProbeTileAngleAlongY;
             break;
 
         case 1:
@@ -10979,6 +7826,8 @@ s16 Player_SnapToSurface(s16 surfaceMode, PlayerActor *p)
                                           &p->identityBits.sensorRotationA, Terrain_ProbeTileAngleAlongY);
             distB = Terrain_ScanSurfaceDistance(I(qPosY) - p->spriteOffsetY, ((-2) - p->spriteOffsetX) + I(qPosX), scanLayer, -8, &p->identityBits.sensorRotationB,
                                             Terrain_ProbeTileAngleAlongY);
+            bAt = I(qPosY) - p->spriteOffsetY, bA = I(qPosX) + 2 + p->spriteOffsetX, bB = I(qPosX) - 2 - p->spriteOffsetX, bDir = -8;
+            bFn = Terrain_ProbeTileAngleAlongY;
             break;
 
         case 2:
@@ -10986,6 +7835,8 @@ s16 Player_SnapToSurface(s16 surfaceMode, PlayerActor *p)
                                           Terrain_ProbeTileAngleAlongX);
             distB = Terrain_ScanSurfaceDistance(I(qPosX) - p->spriteOffsetY, (nearDist + I(qPosY)) + p->spriteOffsetX, scanLayer, -8, &p->identityBits.sensorRotationB,
                                             Terrain_ProbeTileAngleAlongX);
+            bAt = I(qPosX) - p->spriteOffsetY, bA = I(qPosY) - 2 - p->spriteOffsetX, bB = I(qPosY) + 2 + p->spriteOffsetX, bDir = -8;
+            bFn = Terrain_ProbeTileAngleAlongX;
             break;
 
         case 3:
@@ -10993,19 +7844,35 @@ s16 Player_SnapToSurface(s16 surfaceMode, PlayerActor *p)
                                           Terrain_ProbeTileAngleAlongX);
             distB = Terrain_ScanSurfaceDistance(I(qPosX) + p->spriteOffsetY, ((-2) - p->spriteOffsetX) + I(qPosY), scanLayer, 8, &p->identityBits.sensorRotationB,
                                             Terrain_ProbeTileAngleAlongX);
+            bAt = I(qPosX) + p->spriteOffsetY, bA = I(qPosY) + 2 + p->spriteOffsetX, bB = I(qPosY) - 2 - p->spriteOffsetX, bDir = 8;
+            bFn = Terrain_ProbeTileAngleAlongX;
             break;
 
         default:
             return 0;
     }
 
+    {
+        /* a bottom wider than the original's: a nearer point between the feet takes the first foot's place */
+        s32 best = MIN(distA, distB);
+        u8 ang = p->identityBits.sensorRotationA;
+        if (PlayerBox_TestPair(p->spriteOffsetX > PLAYER_PLAIN_HALF_W, bAt, bA, bB, scanLayer, bDir, &best, &ang, bFn)) {
+            distA = best;
+            p->identityBits.sensorRotationA = ang;
+        }
+    }
     nearDist = distB;
     if (nearDist > distA) {
         nearDist = distA;
     }
+    if (nearDist < -PLAYER_STEP_DEPTH && PlayerBox_StepDepth(p) > PLAYER_STEP_DEPTH) {
+        /* deeper than one probe measures (a wall's face reads as "at least ~20 px"): measure it, so a wide
+         * box steps only onto a floor within its step depth and never climbs a wall */
+        nearDist = PlayerBox_DeepStep(bAt, bA, bB, scanLayer, bDir, bFn, PlayerBox_StepDepth(p));
+    }
     if (nearDist != 0) {
         if (nearDist < 0) {
-            if (nearDist >= (-14)) {
+            if (nearDist >= -PlayerBox_StepDepth(p)) {
                 switch (surfaceMode) {
                     case 0:
                         qPosY += Q(nearDist);
@@ -11101,6 +7968,9 @@ s16 Player_ForceSnapToSurface(s16 surfaceMode, PlayerActor *p)
     qPosY = p->qWorldY;
     scanLayer = p->layer;
     unusedMode = (u16)surfaceMode;
+    /* Step 3C2 item 5: the bottom tested (feet pair), for the points between its ends */
+    s32 bAt = 0, bA = 0, bB = 0, bDir = 0;
+    TerrainTileAngleProbeFn bFn = Terrain_ProbeTileAngleAlongY;
     switch (surfaceMode) {
         case 0: {
             s32 isp10 = I(qPosY);
@@ -11111,6 +7981,7 @@ s16 Player_ForceSnapToSurface(s16 surfaceMode, PlayerActor *p)
             distA = Terrain_ScanSurfaceDistance(a, b, scanLayer, +8, &p->identityBits.sensorRotationA, Terrain_ProbeTileAngleAlongY);
             distB = Terrain_ScanSurfaceDistance(isp10 + p->spriteOffsetY, (ispC += 2) + p->spriteOffsetX, scanLayer, +8, &p->identityBits.sensorRotationB,
                                             Terrain_ProbeTileAngleAlongY);
+            bAt = a, bA = b, bB = ispC + p->spriteOffsetX, bDir = +8, bFn = Terrain_ProbeTileAngleAlongY;
         } break;
         case 1: {
             s32 isp10 = I(qPosY);
@@ -11121,6 +7992,7 @@ s16 Player_ForceSnapToSurface(s16 surfaceMode, PlayerActor *p)
             distA = Terrain_ScanSurfaceDistance(a, b, scanLayer, -8, &p->identityBits.sensorRotationA, Terrain_ProbeTileAngleAlongY);
             distB = Terrain_ScanSurfaceDistance(isp10 - p->spriteOffsetY, (ispC -= 2) - p->spriteOffsetX, scanLayer, -8, &p->identityBits.sensorRotationB,
                                             Terrain_ProbeTileAngleAlongY);
+            bAt = a, bA = b, bB = ispC - p->spriteOffsetX, bDir = -8, bFn = Terrain_ProbeTileAngleAlongY;
         } break;
         case 2: {
             s32 ispC = I(qPosX);
@@ -11131,6 +8003,7 @@ s16 Player_ForceSnapToSurface(s16 surfaceMode, PlayerActor *p)
             distA = Terrain_ScanSurfaceDistance(a, b, scanLayer, -8, &p->identityBits.sensorRotationA, Terrain_ProbeTileAngleAlongX);
             distB = Terrain_ScanSurfaceDistance(ispC - p->spriteOffsetY, (isp10 += 2) + p->spriteOffsetX, scanLayer, -8, &p->identityBits.sensorRotationB,
                                             Terrain_ProbeTileAngleAlongX);
+            bAt = a, bA = b, bB = isp10 + p->spriteOffsetX, bDir = -8, bFn = Terrain_ProbeTileAngleAlongX;
         } break;
         case 3: {
             s32 ispC = I(qPosX);
@@ -11141,9 +8014,19 @@ s16 Player_ForceSnapToSurface(s16 surfaceMode, PlayerActor *p)
             distA = Terrain_ScanSurfaceDistance(a, b, scanLayer, +8, &p->identityBits.sensorRotationA, Terrain_ProbeTileAngleAlongX);
             distB = Terrain_ScanSurfaceDistance(ispC + p->spriteOffsetY, (isp10 -= 2) - p->spriteOffsetX, scanLayer, +8, &p->identityBits.sensorRotationB,
                                             Terrain_ProbeTileAngleAlongX);
+            bAt = a, bA = b, bB = isp10 - p->spriteOffsetX, bDir = +8, bFn = Terrain_ProbeTileAngleAlongX;
         } break;
     }
 
+    {
+        /* a bottom wider than the original's: a nearer point between the feet takes the first foot's place */
+        s32 best = MIN(distA, distB);
+        u8 ang = p->identityBits.sensorRotationA;
+        if (PlayerBox_TestPair(p->spriteOffsetX > PLAYER_PLAIN_HALF_W, bAt, bA, bB, scanLayer, bDir, &best, &ang, bFn)) {
+            distA = best;
+            p->identityBits.sensorRotationA = ang;
+        }
+    }
     nearDist = distB;
 
     if (nearDist > distA) {
@@ -11189,72 +8072,78 @@ s16 Player_ForceSnapToSurface(s16 surfaceMode, PlayerActor *p)
     return 0;
 }
 
-#ifdef NON_MATCHING
 // TODO: Fake-match
-#endif
 s32 Player_ProbeTerrainAtAngle(u8 dirAngle, PlayerActor *p)
 {
     s32 worldY;
     s32 worldX;
     s32 shiftedAngle;
-#ifndef NON_MATCHING
-    register s32 signedAngle asm("r3");
-    register u32 val asm("r2");
-#else
     s32 signedAngle;
     u8 val;
-#endif
 
     worldX = I(p->qWorldX);
     worldY = I(p->qWorldY);
     p->identityBits.sensorRotationB = dirAngle;
-#ifndef NON_MATCHING
-    shiftedAngle = dirAngle << 24;
-    signedAngle = shiftedAngle >> 24;
-    {
-        register u32 tmp asm("r0") = (u32)shiftedAngle >> 24;
-        p->identityBits.sensorRotationA = tmp;
-    }
-#else
     signedAngle = (s8)dirAngle;
     p->identityBits.sensorRotationA = signedAngle;
-#endif
     shiftedAngle = ((dirAngle + 0x20) << 24);
     if (((shiftedAngle > 0) && (signedAngle > 0)) || ((shiftedAngle <= 0) && (signedAngle <= 0))) {
         shiftedAngle = ((dirAngle + 0x1F) << 24);
     }
     val = (u32)shiftedAngle >> 24;
-#ifndef NON_MATCHING
-    asm("" : "+r"(val));
-#endif
 
-    switch ((s32)(val >> 6)) {
-        case 0: {
-            s32 p0 = +2 + worldY;
-            return Terrain_ScanSurfaceDistance(p0 + p->spriteOffsetX, worldX, p->layer, +8, NULL, Terrain_ProbeTileAngleAlongY);
-        } break;
+    {
+        /* which way the floor is (the quadrant of the player's angle, mirrored as the caller mirrors arg0
+         * for switched gravity): 0 +y, 1 -x, 2 -y, 3 +x; the top of the box is the other way */
+        u8 down = p->rotation;
+        s32 upX = 0, upY = 0;
+        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+            down += 0x40;
+            down = (u8)-down;
+            down -= 0x40;
+        }
+        switch ((u8)(down + 0x20) >> 6) {
+            case 0:
+                upY = -1;
+                break;
+            case 1:
+                upX = +1;
+                break;
+            case 2:
+                upY = +1;
+                break;
+            default:
+                upX = -1;
+                break;
+        }
 
-        case 2: {
-            s32 p0 = -2 + worldY;
-            return Terrain_ScanSurfaceDistance(p0 - p->spriteOffsetX, worldX, p->layer, -8, NULL, Terrain_ProbeTileAngleAlongY);
-        } break;
+        switch ((s32)(val >> 6)) {
+            case 0: {
+                s32 p0 = +2 + worldY;
+                return PlayerBox_GroundSide(p, p0 + p->spriteOffsetX, worldX, +8, upX, Terrain_ProbeTileAngleAlongY);
+            } break;
 
-        case 1: {
-            s32 p0 = -2 + worldX;
-            return Terrain_ScanSurfaceDistance(p0 - p->spriteOffsetX, worldY, p->layer, -8, NULL, Terrain_ProbeTileAngleAlongX);
-        } break;
+            case 2: {
+                s32 p0 = -2 + worldY;
+                return PlayerBox_GroundSide(p, p0 - p->spriteOffsetX, worldX, -8, upX, Terrain_ProbeTileAngleAlongY);
+            } break;
 
-        case 3: {
-            s32 p0 = worldX + 2;
-            return Terrain_ScanSurfaceDistance(p0 + p->spriteOffsetX, worldY, p->layer, +8, NULL, Terrain_ProbeTileAngleAlongX);
-        } break;
-        default:
-            return 0;
+            case 1: {
+                s32 p0 = -2 + worldX;
+                return PlayerBox_GroundSide(p, p0 - p->spriteOffsetX, worldY, -8, upY, Terrain_ProbeTileAngleAlongX);
+            } break;
+
+            case 3: {
+                s32 p0 = worldX + 2;
+                return PlayerBox_GroundSide(p, p0 + p->spriteOffsetX, worldY, +8, upY, Terrain_ProbeTileAngleAlongX);
+            } break;
+            default:
+                return 0;
+        }
     }
 }
 
-// TODO: Fake-match!
-void Player_AirCollideMovingDown(PlayerActor *p)
+static PlayerPhysEvent PlayerPhys_AirDown(PlayerActor *p)
 {
     s8 hitAngle;
     u32 farDist;
@@ -11265,21 +8154,14 @@ void Player_AirCollideMovingDown(PlayerActor *p)
     s32 floorDist;
     s32 probeDown;
     s32 dist;
-    s8 *unusedPtr;
-    s32 unusedWord;
     u8 landAngle;
-#ifndef NON_MATCHING
-    register s32 scanValue asm("r0");
-    register s32 rightX asm("r3");
-    register s32 baseLayer asm("r5");
-#else
     s32 scanValue;
     s32 rightX;
     s32 baseLayer;
-#endif
     u8 leftLayer;
     u8 rightLayer;
     s32 worldX, worldY;
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
 
     baseLayer = p->layer;
     worldX = -3 - p->spriteOffsetX + I(p->qWorldX);
@@ -11289,7 +8171,7 @@ void Player_AirCollideMovingDown(PlayerActor *p)
         leftLayer = 0x80;
         leftLayer |= baseLayer;
     }
-    leftDist = Terrain_ScanSurfaceDistance(worldX, worldY, leftLayer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+    leftDist = PlayerBox_WallTest(p, worldX, worldY, leftLayer, -8, NULL);
     dist = leftDist;
     if (dist <= 0) {
         p->qWorldX -= Q(dist);
@@ -11304,7 +8186,7 @@ void Player_AirCollideMovingDown(PlayerActor *p)
     if ((s32)p->qSpeedAirY < Q(3)) {
         rightLayer |= 0x80;
     }
-    scanValue = Terrain_ScanSurfaceDistance(rightX, worldY, (s32)rightLayer, 8, NULL, Terrain_ProbeTileAngleAlongX);
+    scanValue = PlayerBox_WallTest(p, rightX, worldY, (s32)rightLayer, 8, NULL);
     dist = scanValue;
     if (dist <= 0) {
         p->qWorldX += Q(dist);
@@ -11316,9 +8198,9 @@ void Player_AirCollideMovingDown(PlayerActor *p)
         probeDown = 0;
     }
     if (probeDown == 0) {
-        floorDist = Player_ProbeTerrain(2, p, (u8 *)&hitAngle, farDistPtr);
+        floorDist = PlayerPhys_Sensor(2, p, (u8 *)&hitAngle, farDistPtr, &ev);
     } else {
-        floorDist = Player_ProbeTerrain(3, p, (u8 *)&hitAngle, farDistPtr);
+        floorDist = PlayerPhys_Sensor(3, p, (u8 *)&hitAngle, farDistPtr, &ev);
     }
     dist = floorDist;
     if (dist < 0) {
@@ -11327,7 +8209,7 @@ void Player_AirCollideMovingDown(PlayerActor *p)
             dist = -dist;
         }
         p->qWorldY += dist << 8;
-        Player_EnterGroundState(p);
+        ev = PlayerPhys_LandFromAir(p);
         landAngle = hitAngle;
         if ((landAngle + 0x20) & 0x40) {
             p->qSpeedAirX = 0;
@@ -11350,9 +8232,12 @@ void Player_AirCollideMovingDown(PlayerActor *p)
             }
         }
     }
+    return ev;
 }
 
-void Player_AirCollideMovingUp(PlayerActor *p)
+void Player_AirCollideMovingDown(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_AirDown(p)); }
+
+static PlayerPhysEvent PlayerPhys_AirUp(PlayerActor *p)
 {
     u8 hitAngle;
     u32 farDist;
@@ -11366,12 +8251,12 @@ void Player_AirCollideMovingUp(PlayerActor *p)
     s32 worldX2, worldY2;
     u32 leftLayer;
     u32 rightLayer;
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
 
     layer = p->layer;
     verticalOnly = p->moveState & MOVE_FLAG_NO_WALL_COLLISION;
     if (verticalOnly != 0) {
-        Player_AirCollideFloorAndCeiling(p);
-        return;
+        return PlayerPhys_Air0x80000(p);
     }
 
     {
@@ -11384,7 +8269,7 @@ void Player_AirCollideMovingUp(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         leftLayer = 0x80 | layer;
     }
-    dist = Terrain_ScanSurfaceDistance(worldX, worldY, leftLayer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+    dist = PlayerBox_WallTest(p, worldX, worldY, leftLayer, -8, NULL);
     if (dist <= 0) {
         p->qWorldX -= Q(dist);
         p->qSpeedAirX = Q(0);
@@ -11399,16 +8284,16 @@ void Player_AirCollideMovingUp(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         rightLayer |= 0x80;
     }
-    dist = Terrain_ScanSurfaceDistance(worldX2, worldY2, rightLayer, 8, NULL, Terrain_ProbeTileAngleAlongX);
+    dist = PlayerBox_WallTest(p, worldX2, worldY2, rightLayer, 8, NULL);
     if (dist <= 0) {
         p->qWorldX += Q(dist);
         p->qSpeedAirX = Q(0);
     }
     farDistPtr = &farDist;
     if (!(p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) {
-        ceilingDist = Player_ProbeTerrain(2, p, &hitAngle, farDistPtr);
+        ceilingDist = PlayerPhys_Sensor(2, p, &hitAngle, farDistPtr, &ev);
     } else {
-        ceilingDist = Player_ProbeTerrain(3, p, &hitAngle, farDistPtr);
+        ceilingDist = PlayerPhys_Sensor(3, p, &hitAngle, farDistPtr, &ev);
     }
     dist = ceilingDist;
     if (dist <= 0) {
@@ -11419,15 +8304,18 @@ void Player_AirCollideMovingUp(PlayerActor *p)
         landAngle = hitAngle;
         if (((landAngle + 0x20) & 0x40) && ((s32)((s8)hitAngle - 0x40) > 0)) {
             p->rotation = landAngle;
-            Player_EnterGroundState(p);
+            ev = PlayerPhys_LandFromAir(p);
             p->qSpeedGround = ABS(p->qSpeedAirY);
-            return;
+            return ev;
         }
         p->qSpeedAirY = 0;
     }
+    return ev;
 }
 
-void Player_AirCollideMovingLeft(PlayerActor *p)
+void Player_AirCollideMovingUp(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_AirUp(p)); }
+
+static PlayerPhysEvent PlayerPhys_AirLeft(PlayerActor *p)
 {
     u8 hitAngle;
     u32 farDist;
@@ -11440,6 +8328,7 @@ void Player_AirCollideMovingLeft(PlayerActor *p)
     u32 layer;
     u32 scanLayer;
     u32 moveState;
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
 
     layer = p->layer;
     moveState = p->moveState & MOVE_FLAG_GRAVITY_FLIPPED;
@@ -11450,7 +8339,7 @@ void Player_AirCollideMovingLeft(PlayerActor *p)
             tmp -= 3;
             x = tmp - p->spriteOffsetX;
         }
-        dist = Terrain_ScanSurfaceDistance(x, I(p->qWorldY), layer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+        dist = PlayerBox_WallTest(p, x, I(p->qWorldY), layer, -8, NULL);
     } else {
         s32 x;
         s32 y;
@@ -11464,7 +8353,7 @@ void Player_AirCollideMovingLeft(PlayerActor *p)
         if (p->qSpeedAirY < Q(3)) {
             scanLayer |= 0x80;
         }
-        dist = Terrain_ScanSurfaceDistance(x, y, scanLayer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+        dist = PlayerBox_WallTest(p, x, y, scanLayer, -8, NULL);
     }
     if (dist <= 0) {
         p->qWorldX -= Q(dist);
@@ -11473,9 +8362,9 @@ void Player_AirCollideMovingLeft(PlayerActor *p)
     }
 
     if ((moveState = p->moveState & MOVE_FLAG_GRAVITY_FLIPPED), farDistPtr = &farDist, moveState == 0) {
-        ceilingDist = Player_ProbeTerrain(2, p, &hitAngle, farDistPtr);
+        ceilingDist = PlayerPhys_Sensor(2, p, &hitAngle, farDistPtr, &ev);
     } else {
-        ceilingDist = Player_ProbeTerrain(3, p, &hitAngle, farDistPtr);
+        ceilingDist = PlayerPhys_Sensor(3, p, &hitAngle, farDistPtr, &ev);
     }
     dist = ceilingDist;
     if (dist <= 0) {
@@ -11487,15 +8376,19 @@ void Player_AirCollideMovingLeft(PlayerActor *p)
             p->qSpeedAirY = 0;
         }
     } else if (p->qSpeedAirY >= 0) {
+        PlayerPhysEvent ev2 = PLAYER_PHYS_EV_NONE;
         u32 *farDistPtr2 = &farDist;
         probeDown = 1;
         if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
             probeDown = 0;
         }
         if (probeDown == 0) {
-            floorDist = Player_ProbeTerrain(2, p, &hitAngle, farDistPtr2);
+            floorDist = PlayerPhys_Sensor(2, p, &hitAngle, farDistPtr2, &ev2);
         } else {
-            floorDist = Player_ProbeTerrain(3, p, &hitAngle, farDistPtr2);
+            floorDist = PlayerPhys_Sensor(3, p, &hitAngle, farDistPtr2, &ev2);
+        }
+        if (ev2 != PLAYER_PHYS_EV_NONE) {
+            ev = ev2;
         }
         floorGap = floorDist;
         if (floorGap <= 0) {
@@ -11504,14 +8397,17 @@ void Player_AirCollideMovingLeft(PlayerActor *p)
             }
             p->qWorldY += floorGap << 8;
             p->rotation = hitAngle;
-            Player_EnterGroundState(p);
+            ev = PlayerPhys_LandFromAir(p);
             p->qSpeedAirY = 0;
             p->qSpeedGround = p->qSpeedAirX;
         }
     }
+    return ev;
 }
 
-void Player_AirCollideMovingRight(PlayerActor *p)
+void Player_AirCollideMovingLeft(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_AirLeft(p)); }
+
+static PlayerPhysEvent PlayerPhys_AirRight(PlayerActor *p)
 {
     u8 hitAngle;
     u32 farDist;
@@ -11524,6 +8420,7 @@ void Player_AirCollideMovingRight(PlayerActor *p)
     u32 layer;
     u32 scanLayer;
     u32 moveState;
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
 
     layer = p->layer;
     moveState = p->moveState & MOVE_FLAG_GRAVITY_FLIPPED;
@@ -11534,7 +8431,7 @@ void Player_AirCollideMovingRight(PlayerActor *p)
             tmp += 3;
             x = tmp + p->spriteOffsetX;
         }
-        dist = Terrain_ScanSurfaceDistance(x, I(p->qWorldY), layer, +8, NULL, Terrain_ProbeTileAngleAlongX);
+        dist = PlayerBox_WallTest(p, x, I(p->qWorldY), layer, +8, NULL);
     } else {
         s32 x;
         s32 y;
@@ -11548,7 +8445,7 @@ void Player_AirCollideMovingRight(PlayerActor *p)
         if (p->qSpeedAirY < Q(3)) {
             scanLayer |= 0x80;
         }
-        dist = Terrain_ScanSurfaceDistance(x, y, scanLayer, +8, NULL, Terrain_ProbeTileAngleAlongX);
+        dist = PlayerBox_WallTest(p, x, y, scanLayer, +8, NULL);
     }
     if (dist <= 0) {
         p->qWorldX += Q(dist);
@@ -11557,9 +8454,9 @@ void Player_AirCollideMovingRight(PlayerActor *p)
     }
 
     if ((moveState = p->moveState & MOVE_FLAG_GRAVITY_FLIPPED), farDistPtr = &farDist, moveState == 0) {
-        ceilingDist = Player_ProbeTerrain(2, p, &hitAngle, farDistPtr);
+        ceilingDist = PlayerPhys_Sensor(2, p, &hitAngle, farDistPtr, &ev);
     } else {
-        ceilingDist = Player_ProbeTerrain(3, p, &hitAngle, farDistPtr);
+        ceilingDist = PlayerPhys_Sensor(3, p, &hitAngle, farDistPtr, &ev);
     }
     dist = ceilingDist;
     if (dist <= 0) {
@@ -11571,15 +8468,19 @@ void Player_AirCollideMovingRight(PlayerActor *p)
             p->qSpeedAirY = 0;
         }
     } else if (p->qSpeedAirY >= 0) {
+        PlayerPhysEvent ev2 = PLAYER_PHYS_EV_NONE;
         u32 *farDistPtr2 = &farDist;
         probeDown = 1;
         if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
             probeDown = 0;
         }
         if (probeDown == 0) {
-            floorDist = Player_ProbeTerrain(2, p, &hitAngle, farDistPtr2);
+            floorDist = PlayerPhys_Sensor(2, p, &hitAngle, farDistPtr2, &ev2);
         } else {
-            floorDist = Player_ProbeTerrain(3, p, &hitAngle, farDistPtr2);
+            floorDist = PlayerPhys_Sensor(3, p, &hitAngle, farDistPtr2, &ev2);
+        }
+        if (ev2 != PLAYER_PHYS_EV_NONE) {
+            ev = ev2;
         }
         floorGap = floorDist;
         if (floorGap <= 0) {
@@ -11588,12 +8489,15 @@ void Player_AirCollideMovingRight(PlayerActor *p)
             }
             p->qWorldY += floorGap << 8;
             p->rotation = hitAngle;
-            Player_EnterGroundState(p);
+            ev = PlayerPhys_LandFromAir(p);
             p->qSpeedAirY = 0;
             p->qSpeedGround = p->qSpeedAirX;
         }
     }
+    return ev;
 }
+
+void Player_AirCollideMovingRight(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_AirRight(p)); }
 
 s32 Player_ProbeCrushCeiling(PlayerActor *p)
 {
@@ -11622,7 +8526,7 @@ s32 Player_ProbeCrushCeiling(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         leftScanLayer = 0x80 | layer;
     }
-    res = Terrain_ScanSurfaceDistance(worldX, worldY, leftScanLayer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+    res = PlayerBox_WallTest(p, worldX, worldY, leftScanLayer, -8, NULL);
     if (res <= 0) {
         p->qWorldX -= Q(res);
     }
@@ -11636,7 +8540,7 @@ s32 Player_ProbeCrushCeiling(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         rightScanLayer |= 0x80;
     }
-    res = Terrain_ScanSurfaceDistance(worldX2, worldY2, rightScanLayer, 8, NULL, Terrain_ProbeTileAngleAlongX);
+    res = PlayerBox_WallTest(p, worldX2, worldY2, rightScanLayer, 8, NULL);
     if (res <= 0) {
         p->qWorldX += Q(res);
     }
@@ -11680,7 +8584,7 @@ s32 Player_ProbeCrushFloor(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         leftScanLayer = 0x80 | layer;
     }
-    res = Terrain_ScanSurfaceDistance(worldX, worldY, leftScanLayer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+    res = PlayerBox_WallTest(p, worldX, worldY, leftScanLayer, -8, NULL);
     if (res <= 0) {
         p->qWorldX -= Q(res);
     }
@@ -11694,7 +8598,7 @@ s32 Player_ProbeCrushFloor(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         rightScanLayer |= 0x80;
     }
-    res = Terrain_ScanSurfaceDistance(worldX2, worldY2, rightScanLayer, 8, NULL, Terrain_ProbeTileAngleAlongX);
+    res = PlayerBox_WallTest(p, worldX2, worldY2, rightScanLayer, 8, NULL);
     if (res <= 0) {
         p->qWorldX += Q(res);
     }
@@ -11744,7 +8648,7 @@ s32 Player_ProbeCrushLeftWall(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         upScanLayer = 0x80 | layer;
     }
-    res = Terrain_ScanSurfaceDistance(worldX, worldY, upScanLayer, -8, NULL, Terrain_ProbeTileAngleAlongY);
+    res = PlayerBox_EndTest(p, worldX, worldY, upScanLayer, -8, NULL);
     if (res <= 0) {
         p->qWorldY -= Q(res);
     }
@@ -11759,7 +8663,7 @@ s32 Player_ProbeCrushLeftWall(PlayerActor *p)
     if (p->qSpeedAirY < Q(0)) {
         downScanLayer |= 0x80;
     }
-    res = Terrain_ScanSurfaceDistance(worldX2, worldY2, downScanLayer, 8, NULL, Terrain_ProbeTileAngleAlongY);
+    res = PlayerBox_EndTest(p, worldX2, worldY2, downScanLayer, 8, NULL);
     if (res <= 0) {
         p->qWorldY += Q(res);
     }
@@ -11800,7 +8704,7 @@ s32 Player_ProbeCrushRightWall(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         upScanLayer = 0x80 | layer;
     }
-    res = Terrain_ScanSurfaceDistance(worldX, worldY, upScanLayer, -8, NULL, Terrain_ProbeTileAngleAlongY);
+    res = PlayerBox_EndTest(p, worldX, worldY, upScanLayer, -8, NULL);
     if (res <= 0) {
         p->qWorldY -= Q(res);
     }
@@ -11815,7 +8719,7 @@ s32 Player_ProbeCrushRightWall(PlayerActor *p)
     if (p->qSpeedAirY < Q(0)) {
         downScanLayer |= 0x80;
     }
-    res = Terrain_ScanSurfaceDistance(worldX2, worldY2, downScanLayer, 8, NULL, Terrain_ProbeTileAngleAlongY);
+    res = PlayerBox_EndTest(p, worldX2, worldY2, downScanLayer, 8, NULL);
     if (res <= 0) {
         p->qWorldY += Q(res);
     }
@@ -11876,15 +8780,9 @@ void Player_FlightCollideDescending(PlayerActor *p)
     s32 worldX, worldY;
     s32 worldX2, worldY2;
     s32 worldX3, worldY3;
-#ifndef NON_MATCHING
-    register s32 scanDist asm("r0");
-    register s32 off asm("r2");
-    register u32 baseLayer asm("r5") = p->layer;
-#else
     s32 scanDist;
     s32 off;
     u32 baseLayer = p->layer;
-#endif
 
     worldX = -3 - p->spriteOffsetX + I(p->qWorldX);
     worldY = I(p->qWorldY);
@@ -11894,7 +8792,7 @@ void Player_FlightCollideDescending(PlayerActor *p)
         probeLayer = 0x80;
         probeLayer |= baseLayer;
     }
-    scanDist = Terrain_ScanSurfaceDistance(worldX, worldY, (s32)probeLayer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+    scanDist = PlayerBox_WallTest(p, worldX, worldY, (s32)probeLayer, -8, NULL);
     off = scanDist;
     if (off <= 0) {
         scanDist = Q(off);
@@ -11914,7 +8812,7 @@ void Player_FlightCollideDescending(PlayerActor *p)
     if ((s32)p->qSpeedAirY <= 0x2FF) {
         probeLayer |= 0x80;
     }
-    scanDist = Terrain_ScanSurfaceDistance(worldX3, worldY3, probeLayer, 8, NULL, Terrain_ProbeTileAngleAlongX);
+    scanDist = PlayerBox_WallTest(p, worldX3, worldY3, probeLayer, 8, NULL);
     off = scanDist;
     if (off <= 0) {
         scanDist = Q(off);
@@ -11959,15 +8857,9 @@ void Player_FlightCollideAscending(PlayerActor *p)
     s32 worldX, worldY;
     s32 worldX2, worldY2;
     s32 worldX3, worldY3;
-#ifndef NON_MATCHING
-    register s32 scanDist asm("r0");
-    register s32 off asm("r2");
-    register u32 baseLayer asm("r5") = p->layer;
-#else
     s32 scanDist;
     s32 off;
     u32 baseLayer = p->layer;
-#endif
 
     worldX = -3 - p->spriteOffsetX + I(p->qWorldX);
     worldY = I(p->qWorldY);
@@ -11977,7 +8869,7 @@ void Player_FlightCollideAscending(PlayerActor *p)
         probeLayer = 0x80;
         probeLayer |= baseLayer;
     }
-    scanDist = Terrain_ScanSurfaceDistance(worldX, worldY, (s32)probeLayer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+    scanDist = PlayerBox_WallTest(p, worldX, worldY, (s32)probeLayer, -8, NULL);
     off = scanDist;
     if (off <= 0) {
         scanDist = Q(off);
@@ -11997,7 +8889,7 @@ void Player_FlightCollideAscending(PlayerActor *p)
     if ((s32)p->qSpeedAirY <= 0x2FF) {
         probeLayer |= 0x80;
     }
-    scanDist = Terrain_ScanSurfaceDistance(worldX3, worldY3, probeLayer, 8, NULL, Terrain_ProbeTileAngleAlongX);
+    scanDist = PlayerBox_WallTest(p, worldX3, worldY3, probeLayer, 8, NULL);
     off = scanDist;
     if (off <= 0) {
         scanDist = Q(off);
@@ -12039,13 +8931,8 @@ void Player_FlightCollideLeftward(PlayerActor *p)
     u8 *pLayer;
     s32 worldX, worldY;
     u32 mask;
-#ifndef NON_MATCHING
-    register s32 scanDist asm("r0");
-    register s32 res asm("r2");
-#else
     s32 scanDist;
     s32 res;
-#endif
 
     pLayer = &p->layer;
     worldX = -2 - p->spriteOffsetX + I(p->qWorldX);
@@ -12054,7 +8941,7 @@ void Player_FlightCollideLeftward(PlayerActor *p)
     if ((s32)p->qSpeedAirY <= 0x2FF) {
         probeLayer |= 0x80;
     }
-    scanDist = Terrain_ScanSurfaceDistance(worldX, worldY, probeLayer, -8, NULL, Terrain_ProbeTileAngleAlongX);
+    scanDist = PlayerBox_WallTest(p, worldX, worldY, probeLayer, -8, NULL);
     res = scanDist;
     if (res <= 0) {
         scanDist = Q(res);
@@ -12121,13 +9008,8 @@ void Player_FlightCollideRightward(PlayerActor *p)
     s32 worldX, worldY;
     s32 worldX2;
     u32 mask;
-#ifndef NON_MATCHING
-    register s32 scanDist asm("r0");
-    register s32 res asm("r2");
-#else
     s32 scanDist;
     s32 res;
-#endif
 
     pLayer = &p->layer;
     worldX = I(p->qWorldX) + 2;
@@ -12137,7 +9019,7 @@ void Player_FlightCollideRightward(PlayerActor *p)
     if (p->qSpeedAirY < Q(3)) {
         probeLayer |= 0x80;
     }
-    scanDist = Terrain_ScanSurfaceDistance(worldX2, worldY, probeLayer, +8, NULL, Terrain_ProbeTileAngleAlongX);
+    scanDist = PlayerBox_WallTest(p, worldX2, worldY, probeLayer, +8, NULL);
     res = scanDist;
     if (res <= 0) {
         scanDist = Q(res);
@@ -12193,22 +9075,27 @@ void Player_RestoreStandingFromAir(PlayerActor *p)
 {
     s32 worldY;
 
+    if (p->moveState & MOVE_FLAG_IN_AIR) {
+        Player_LandEvent(p);
+    }
+
     if (!(MOVE_FLAG_SPINNING & p->moveState)) {
-        p->spriteOffsetX = 6;
-        p->spriteOffsetY = 14;
+        Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_CENTRE);
     } else {
+        /* uncurling: the feet stay where they were, by the character's own standing height */
+        s32 oldHalfH = p->spriteOffsetY;
         p->moveState &= ~MOVE_FLAG_SPINNING;
         p->identityBits.animState = PAS_IDLE;
-        worldY = p->spriteOffsetY - 14;
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            worldY = -worldY;
+        if (Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_CENTRE)) {
+            worldY = oldHalfH - p->spriteOffsetY;
+            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                worldY = -worldY;
+            }
+            if ((s8)(p->rotation + 0x40) <= 0) {
+                worldY = -worldY;
+            }
+            p->qWorldY += Q(worldY);
         }
-        if ((s8)(p->rotation + 0x40) <= 0) {
-            worldY = -worldY;
-        }
-        p->spriteOffsetX = 6;
-        p->spriteOffsetY = 14;
-        p->qWorldY += Q(worldY);
     }
     p->moveState &= ~(MOVE_FLAG_PUSHING | MOVE_FLAG_IN_AIR | MOVE_FLAG_SPINNING);
     p->identityBits.airActionPhase = 0;
@@ -12218,7 +9105,7 @@ void Player_RestoreStandingFromAir(PlayerActor *p)
     }
 }
 
-void Player_AirLandOnFloor(PlayerActor *p)
+PlayerPhysEvent PlayerPhys_LandFloor(PlayerActor *p)
 {
     u8 surfaceAngle;
     u32 otherSensorDist;
@@ -12226,8 +9113,8 @@ void Player_AirLandOnFloor(PlayerActor *p)
     s32 floorProbe;
     s32 isUpright;
     s32 floorDist;
-    s8 *unusedAnglePtr;
     u32 curMoveState;
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
 
     pSp4 = &otherSensorDist;
     isUpright = 1;
@@ -12235,9 +9122,9 @@ void Player_AirLandOnFloor(PlayerActor *p)
         isUpright = 0;
     }
     if (isUpright == 0) {
-        floorProbe = Player_ProbeTerrain(2, p, &surfaceAngle, pSp4);
+        floorProbe = PlayerPhys_Sensor(2, p, &surfaceAngle, pSp4, &ev);
     } else {
-        floorProbe = Player_ProbeTerrain(3, p, &surfaceAngle, pSp4);
+        floorProbe = PlayerPhys_Sensor(3, p, &surfaceAngle, pSp4, &ev);
     }
     floorDist = floorProbe;
     if (floorDist <= 0) {
@@ -12246,42 +9133,41 @@ void Player_AirLandOnFloor(PlayerActor *p)
         }
         p->qWorldY += floorDist << 8;
         p->rotation = surfaceAngle;
-        if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            PlayerState_AssignHandler(p, Player_EnterTagChargedGround);
-        } else {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
+        ev = (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) ? PLAYER_PHYS_EV_LAND_TAG_CHARGED : PLAYER_PHYS_EV_LAND;
         curMoveState = p->moveState;
+        if (MOVE_FLAG_IN_AIR & curMoveState) {
+            Player_LandEvent(p);
+        }
         if (MOVE_FLAG_SPINNING & curMoveState) {
             p->moveState = curMoveState & ~MOVE_FLAG_SPINNING;
-            Player_ShiftForHalfHeightChange(p, 0xE);
+            Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_FEET);
+        } else {
+            Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_CENTRE);
         }
-        p->spriteOffsetX = 6;
-        p->spriteOffsetY = 14;
         p->moveState &= ~(MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAG_IN_AIR);
         p->qSpeedAirY = 0;
         p->qSpeedGround = (s16)(u16)p->qSpeedAirX;
     }
+    return ev;
 }
 
-void Player_AirLandOnCeiling(PlayerActor *p)
+void Player_AirLandOnFloor(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_LandFloor(p)); }
+
+PlayerPhysEvent PlayerPhys_LandCeiling(PlayerActor *p)
 {
     s8 surfaceAngle;
     u32 otherSensorDist;
-    s16 unusedSpeed;
     s32 ceilingProbe;
     s32 ceilingDist;
-    s8 *unusedAnglePtr;
-    u32 unusedFlags;
     u32 curMoveState;
-    u32 unusedSpeedBits;
     u32 *pSp4 = &otherSensorDist;
-    u8 state0_other;
+    u8 stateMode;
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
 
     if (!(p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) {
-        ceilingProbe = Player_ProbeTerrain(2, p, (u8 *)&surfaceAngle, pSp4);
+        ceilingProbe = PlayerPhys_Sensor(2, p, (u8 *)&surfaceAngle, pSp4, &ev);
     } else {
-        ceilingProbe = Player_ProbeTerrain(3, p, (u8 *)&surfaceAngle, pSp4);
+        ceilingProbe = PlayerPhys_Sensor(3, p, (u8 *)&surfaceAngle, pSp4, &ev);
     }
     ceilingDist = ceilingProbe;
     if (ceilingDist <= 0) {
@@ -12290,26 +9176,25 @@ void Player_AirLandOnCeiling(PlayerActor *p)
         }
         p->qWorldY -= ceilingDist << 8;
         p->rotation = surfaceAngle;
-        if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-            PlayerState_AssignHandler(p, Player_EnterTagChargedGround);
-        } else {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
+        ev = (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) ? PLAYER_PHYS_EV_LAND_TAG_CHARGED : PLAYER_PHYS_EV_LAND;
         curMoveState = p->moveState;
+        if (MOVE_FLAG_IN_AIR & curMoveState) {
+            Player_LandEvent(p);
+        }
         if (MOVE_FLAG_SPINNING & curMoveState) {
             p->moveState = curMoveState & ~MOVE_FLAG_SPINNING;
-            Player_ShiftForHalfHeightChange(p, 0xE);
+            Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_FEET);
+        } else {
+            Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_CENTRE);
         }
-        p->spriteOffsetX = 6;
-        p->spriteOffsetY = 14;
         p->moveState &= ~(MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAG_IN_AIR);
         p->qSpeedGround = ABS(p->qSpeedAirY);
         if (surfaceAngle >= 0) {
             p->qSpeedGround = -p->qSpeedGround;
         }
 
-        state0_other = p->identityBits.stateMode;
-        switch (state0_other) {
+        stateMode = p->identityBits.stateMode;
+        switch (stateMode) {
             case 0:
                 break;
             case 1:
@@ -12327,7 +9212,10 @@ void Player_AirLandOnCeiling(PlayerActor *p)
             p->qSpeedGround = 0 - (u16)p->qSpeedGround;
         }
     }
+    return ev;
 }
+
+void Player_AirLandOnCeiling(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_LandCeiling(p)); }
 
 s32 Player_ProbeFloorOrCeiling(s32 probeFloor, PlayerActor *p, u8 *outAngle, u32 *outOtherDist)
 {
@@ -12384,84 +9272,409 @@ s32 Player_ProbeTerrainTowardAngle(u8 angle, PlayerActor *p)
 
 s16 Player_FollowGroundChecked(PlayerActor *p) { return Player_FollowGround(p); }
 
-void Player_KeepGroundedOrFall(PlayerActor *p)
+PlayerPhysEvent PlayerPhys_CollideGround(PlayerActor *p)
 {
-    if ((Player_TryRunOnWater(p) << 0x10) == 0) {
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
+    if ((PlayerPhys_CheckWaterSurface(p, &ev) << 0x10) == 0) {
         if ((Player_FollowGround(p) << 0x10) != 0) {
             p->moveState |= MOVE_FLAG_IN_AIR;
-            PlayerState_AssignHandler(p, Player_EnterFall);
-            return;
+            return PLAYER_PHYS_EV_LEFT_GROUND;
         }
         p->identityBits.launchedIntoAir = 0;
         p->moveState &= ~MOVE_FLAG_IN_AIR;
     }
+    return ev;
 }
+
+void Player_KeepGroundedOrFall(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_CollideGround(p)); }
 
 void Player_ForceFollowGroundUnchecked(PlayerActor *p) { Player_ForceFollowGround(p); }
 
-void Player_EnterGroundState(PlayerActor *p)
+PlayerPhysEvent PlayerPhys_LandFromAir(PlayerActor *p)
 {
-    if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
-        PlayerState_AssignHandler(p, Player_EnterTagChargedGround);
-    } else {
-        PlayerState_AssignHandler(p, Player_EnterIdle);
+    PlayerPhysEvent ev;
+    if (p->moveState & MOVE_FLAG_IN_AIR) {
+        Player_LandEvent(p);
     }
+    ev = (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) ? PLAYER_PHYS_EV_LAND_TAG_CHARGED : PLAYER_PHYS_EV_LAND;
 
     if (MOVE_FLAG_SPINNING & p->moveState) {
         p->moveState &= ~MOVE_FLAG_SPINNING;
-        Player_ShiftForHalfHeightChange(p, 0xE);
+        Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_FEET);
+    } else {
+        Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_CENTRE);
     }
-    p->spriteOffsetX = 6;
-    p->spriteOffsetY = 14;
     p->moveState &= ~(MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAG_IN_AIR);
+    return ev;
 }
 
-void Player_ResizeHitbox(PlayerActor *p, s32 spriteOffsetX, s32 spriteOffsetY)
+void Player_EnterGroundState(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_LandFromAir(p)); }
+
+/* ---------- The collision box (Step 3C2 item 4) ----------
+ * PlayerActor.spriteOffsetX/Y are the half sizes of the box in force; PlayerActor.box says what it is. A move asks for
+ * a shape by name from the player's own character (never a size; nothing in C holds a character's size);
+ * a pose whose animation step gives a box (SpriteStore_PoseCollision) overrides the move's shape while it
+ * shows. The game's own moves (the shape functions below, until Step 3C4 makes them Lua) change the box at
+ * once, as the original does, so the five characters collide exactly as before; a box asked for by Lua
+ * (Player_SetShape / Player_SetBoxSize) or by a pose waits while terrain would be inside it. */
+
+/* The floor quadrant Player_ShiftForHalfHeightChange resizes along: 0 floor below, 1 floor at the left, 2 floor above, 3 at the right. */
+static s32 Player_BoxQuadrant(const PlayerActor *p)
 {
-    Player_ShiftForHalfHeightChange(p, spriteOffsetY);
-    p->spriteOffsetX = spriteOffsetX;
-    p->spriteOffsetY = spriteOffsetY;
+    s32 var_r0;
+    u8 var_r2 = p->rotation;
+    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+        var_r2 += 0x40;
+        var_r2 = -var_r2;
+        var_r2 = var_r2 - 0x40;
+    }
+    var_r0 = var_r2 + 0x20;
+    if (var_r0 > 0) {
+        if (var_r2 != 0) {
+            var_r0 -= 1;
+            var_r2 = (u8)var_r0;
+        } else {
+            var_r2 = 0x20;
+        }
+    } else if (var_r2 != 0) {
+        var_r2 = var_r0;
+    } else {
+        var_r2 = 0x1F;
+    }
+    return var_r2 >> 6;
 }
 
-void Player_SetHitboxSize(PlayerActor *p, s8 spriteOffsetX, s8 spriteOffsetY)
+/* Puts a w x h box in force now. FEET keeps the feet where they are (Player_ShiftForHalfHeightChange, along the floor normal of
+ * any gravity direction and slope quadrant); CENTRE keeps the position; RULE is FEET on the ground and
+ * CENTRE in the air. */
+static void Player_PutBox(PlayerActor *p, u16 w, u16 h, int anchor)
 {
-    p->spriteOffsetX = spriteOffsetX;
-    p->spriteOffsetY = spriteOffsetY;
+    s32 hw = CLAMP((w + 1) / 2, MOD_CHAR_SHAPE_SIZE_MIN / 2, MOD_CHAR_SHAPE_SIZE_MAX / 2);
+    s32 hh = CLAMP((h + 1) / 2, MOD_CHAR_SHAPE_SIZE_MIN / 2, MOD_CHAR_SHAPE_SIZE_MAX / 2);
+    if (anchor == PLAYER_BOX_ANCHOR_RULE) {
+        anchor = (p->moveState & MOVE_FLAG_IN_AIR) ? PLAYER_BOX_ANCHOR_CENTRE : PLAYER_BOX_ANCHOR_FEET;
+    }
+    if (anchor == PLAYER_BOX_ANCHOR_FEET) {
+        Player_ShiftForHalfHeightChange(p, hh);
+    }
+    p->spriteOffsetX = hw;
+    p->spriteOffsetY = hh;
 }
 
-void Player_ResizeToStandingHitbox(PlayerActor *p)
+/* The box's edges in world pixels; quadrants 1 and 3 turn it (the floor tests on walls do, Player_SnapToSurface). */
+typedef struct {
+    s32 l, t, r, b;
+} PlayerBoxEdges;
+static void Player_BoxEdges(const PlayerActor *p, s32 q, PlayerBoxEdges *e)
 {
-    s32 offsetX = 6;
-    s32 offsetY = 14;
-    Player_ShiftForHalfHeightChange(p, offsetY);
-    p->spriteOffsetX = offsetX;
-    p->spriteOffsetY = offsetY;
+    s32 x = I(p->qWorldX), y = I(p->qWorldY);
+    s32 ex = (q & 1) ? p->spriteOffsetY : p->spriteOffsetX;
+    s32 ey = (q & 1) ? p->spriteOffsetX : p->spriteOffsetY;
+    e->l = x - ex;
+    e->r = x + ex;
+    e->t = y - ey;
+    e->b = y + ey;
 }
 
-void Player_ResizeToCurledHitbox(PlayerActor *p)
+/* No terrain between a side's old place `from` and its new place `to` (scanY: a top or bottom side, moving
+ * in y), tested at points from a to b along it no more than PLAYER_TEST_GAP apart. */
+static bool32 Player_SideClear(bool32 scanY, s32 from, s32 to, s32 a, s32 b, u32 layer)
 {
-    s32 offsetX = 6;
-    s32 offsetY = 9;
-    Player_ShiftForHalfHeightChange(p, offsetY);
-    p->spriteOffsetX = offsetX;
-    p->spriteOffsetY = offsetY;
+    s32 dir = (to > from) ? 1 : -1;
+    s32 len = ABS(to - from);
+    s32 n = MAX(1, (ABS(b - a) + PLAYER_TEST_GAP - 1) / PLAYER_TEST_GAP);
+    TerrainTileAngleProbeFn fn = scanY ? Terrain_ProbeTileAngleAlongY : Terrain_ProbeTileAngleAlongX;
+    for (s32 i = 0; i <= n; i++) {
+        s32 along = a + (b - a) * i / n;
+        for (s32 done = 0; done < len; done += PLAYER_TEST_GAP) {
+            s32 d = Terrain_ScanSurfaceDistance(from + dir * done, along, layer, dir * 8, NULL, fn);
+            if (d < MIN(PLAYER_TEST_GAP, len - done)) {
+                return FALSE;
+            }
+        }
+    }
+    return TRUE;
 }
 
-void Player_SetStandingHitbox(PlayerActor *p)
+/* Would the w x h box (put in force with anchor) have terrain inside it where the box in force has none?
+ * Each side that moves out is tested between its old and new place; the sides along the floor stop
+ * PlayerBox_StepDepth short of the feet (a slope under a corner is floor, not something in the way). */
+static bool32 Player_BoxFits(PlayerActor *p, u16 w, u16 h, int anchor)
 {
-    s32 offsetX = 6;
-    s32 offsetY = 14;
-    p->spriteOffsetX = offsetX;
-    p->spriteOffsetY = offsetY;
+    PlayerBoxEdges o, n;
+    s32 q = (p->moveState & MOVE_FLAG_IN_AIR) ? ((p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) ? 2 : 0) : Player_BoxQuadrant(p);
+    s32 saveX = p->qWorldX, saveY = p->qWorldY, saveHW = p->spriteOffsetX, saveHH = p->spriteOffsetY;
+    s32 depth;
+    u32 layer = p->layer;
+    bool32 fits = TRUE;
+
+    Player_BoxEdges(p, q, &o);
+    Player_PutBox(p, w, h, anchor);
+    Player_BoxEdges(p, q, &n);
+    depth = PlayerBox_StepDepth(p);
+    p->qWorldX = saveX;
+    p->qWorldY = saveY;
+    p->spriteOffsetX = saveHW;
+    p->spriteOffsetY = saveHH;
+
+    /* the sides across the floor are tested whole; the two that rise from it stop short of the feet */
+    {
+        s32 a = n.l, b = n.r; /* along the top and bottom */
+        if (q == 1) {
+            a = MIN(n.r, n.l + depth);
+        } else if (q == 3) {
+            b = MAX(n.l, n.r - depth);
+        }
+        if (fits && n.t < o.t) {
+            fits = Player_SideClear(TRUE, o.t, n.t, a, b, layer);
+        }
+        if (fits && n.b > o.b) {
+            fits = Player_SideClear(TRUE, o.b, n.b, a, b, layer);
+        }
+    }
+    {
+        s32 a = n.t, b = n.b; /* along the left and right */
+        if (q == 0) {
+            b = MAX(n.t, n.b - depth);
+        } else if (q == 2) {
+            a = MIN(n.b, n.t + depth);
+        }
+        if (fits && n.l < o.l) {
+            fits = Player_SideClear(FALSE, o.l, n.l, a, b, layer);
+        }
+        if (fits && n.r > o.r) {
+            fits = Player_SideClear(FALSE, o.r, n.r, a, b, layer);
+        }
+    }
+    return fits;
 }
 
-void Player_SetCurledHitbox(PlayerActor *p)
+/* Puts the box in force, or, when it would have terrain inside, keeps the old one and lets it wait. */
+static bool32 Player_TryBox(PlayerActor *p, u16 w, u16 h, s32 shape, u8 from, int anchor)
 {
-    s32 offsetX = 6;
-    s32 offsetY = 9;
-    p->spriteOffsetX = offsetX;
-    p->spriteOffsetY = offsetY;
+    if (!Player_BoxFits(p, w, h, anchor)) {
+        p->box.waiting = TRUE;
+        p->box.waitShape = shape;
+        p->box.waitFrom = from;
+        p->box.waitAnchor = (u8)anchor;
+        p->box.waitW = w;
+        p->box.waitH = h;
+        return FALSE;
+    }
+    Player_PutBox(p, w, h, anchor);
+    p->box.shape = shape;
+    p->box.from = from;
+    p->box.waiting = FALSE;
+    return TRUE;
 }
+
+/* The box the shown pose gives (its animation step's, or the animation's), resolved against the player's own
+ * character when it names a shape; FALSE when the pose gives none (the game's poses never do). */
+static bool32 Player_PoseBox(const PlayerActor *p, u16 *w, u16 *h, s32 *shape)
+{
+    const char *name = NULL;
+    const SpriteInstanceHb2 *s;
+    if (p->bodyDraw == NULL) {
+        return FALSE;
+    }
+    s = &p->bodyDraw->s;
+    if (!SpriteStore_PoseCollision(s->animId, s->variant, s->scriptPos, w, h, &name)) {
+        return FALSE;
+    }
+    *shape = -1;
+    if (name != NULL) {
+        const ModCharDef *def = ModChar_GetForPlayer(p);
+        int idx = (def != NULL) ? ModChar_FindShape(def, name) : -1;
+        if (idx < 0) {
+            /* the character showing it has no such shape: no pose box (the move's stays), said once */
+            static s32 sLogged[MULTI_ROSTER_SIZE] = { -1, -1, -1, -1 };
+            s32 pi = (s32)(p - gPlayers);
+            if (pi >= 0 && pi < MULTI_ROSTER_SIZE && sLogged[pi] != (s32)s->animId) {
+                sLogged[pi] = (s32)s->animId;
+                ModLua_Log((def != NULL) ? def->ownerMod : -1, "collision: %s shows %s, whose pose names the shape \"%s\", which %s has not",
+                           (def != NULL) ? def->id : "?", SpriteStore_AnimName(s->animId), name, (def != NULL) ? def->id : "it");
+            }
+            return FALSE;
+        }
+        *w = def->shapes[idx].w;
+        *h = def->shapes[idx].h;
+        *shape = (s32)idx;
+    }
+    return TRUE;
+}
+
+/* The move asks for a box (shape -1: a plain size). From the game's own moves (now = TRUE) it is put in force
+ * at once, as in the original; else it waits for room. A pose with its own box keeps that box in force.
+ * TRUE when the box in force is now the move's. */
+static bool32 Player_MoveBox(PlayerActor *p, s32 shape, u16 w, u16 h, int anchor, bool32 now)
+{
+    u16 pw, ph;
+    s32 ps;
+    p->box.setIn = now ? NULL : ModPlayerState_ActiveName(p);
+    p->box.moveShape = shape;
+    p->box.moveW = w;
+    p->box.moveH = h;
+    if (Player_PoseBox(p, &pw, &ph, &ps)) {
+        return FALSE;
+    }
+    if (now) {
+        Player_PutBox(p, w, h, anchor);
+        p->box.shape = shape;
+        p->box.from = PLAYER_BOX_FROM_MOVE;
+        p->box.waiting = FALSE;
+        return TRUE;
+    }
+    return Player_TryBox(p, w, h, shape, PLAYER_BOX_FROM_MOVE, anchor);
+}
+
+/* A game move asks for one of the built-in shapes (MOD_SHAPE_*) of the player's own character. FALSE (the box
+ * stays) when the character has no such shape or a pose's own box is in force. */
+static bool32 Player_MoveShape(PlayerActor *p, int builtinShape, int anchor)
+{
+    const ModCharDef *def = ModChar_GetForPlayer(p);
+    int idx = (def != NULL) ? ModChar_FindShape(def, ModChar_ShapeName(builtinShape)) : -1;
+    if (idx < 0) {
+        return FALSE;
+    }
+    return Player_MoveBox(p, (s32)idx, def->shapes[idx].w, def->shapes[idx].h, anchor, TRUE);
+}
+
+bool32 PlayerPhys_MoveShape(PlayerActor *p, const char *shapeName, int anchor)
+{
+    const ModCharDef *def = ModChar_GetForPlayer(p);
+    int idx = (def != NULL && shapeName != NULL) ? ModChar_FindShape(def, shapeName) : -1;
+    if (idx < 0) {
+        return FALSE;
+    }
+    return Player_MoveBox(p, (s32)idx, def->shapes[idx].w, def->shapes[idx].h, anchor, TRUE);
+}
+
+/* Every frame after the pose is shown: the pose's own box, else the move's, is put in force when it fits. */
+static void Player_UpdateBoxInForce(PlayerActor *p)
+{
+    u16 w, h;
+    s32 shape;
+    u8 from = PLAYER_BOX_FROM_POSE;
+    int anchor = PLAYER_BOX_ANCHOR_RULE;
+
+    if (p->box.setIn != NULL && p->box.setIn != ModPlayerState_ActiveName(p)) {
+        /* the Lua move that set the box has ended: the standing shape again (it waits for room like any box
+         * Lua asked for; the game's own moves set theirs as they always did) */
+        const ModCharDef *def = ModChar_GetForPlayer(p);
+        int idx = (def != NULL) ? ModChar_FindShape(def, ModChar_ShapeName(MOD_SHAPE_STANDING)) : -1;
+        p->box.setIn = NULL;
+        if (idx >= 0) {
+            p->box.moveShape = (s32)idx;
+            p->box.moveW = def->shapes[idx].w;
+            p->box.moveH = def->shapes[idx].h;
+            if (p->box.from == PLAYER_BOX_FROM_MOVE) {
+                p->box.waiting = TRUE; /* not in force yet: put in force below when it fits */
+                p->box.waitFrom = PLAYER_BOX_FROM_MOVE;
+                p->box.waitShape = (s32)idx;
+                p->box.waitW = p->box.moveW;
+                p->box.waitH = p->box.moveH;
+                p->box.waitAnchor = PLAYER_BOX_ANCHOR_RULE;
+            }
+        }
+    }
+    if (!Player_PoseBox(p, &w, &h, &shape)) {
+        if (p->box.from == PLAYER_BOX_FROM_MOVE && !p->box.waiting) {
+            return; /* the move's box is in force (the game's five, always) */
+        }
+        from = PLAYER_BOX_FROM_MOVE;
+        w = p->box.moveW;
+        h = p->box.moveH;
+        shape = p->box.moveShape;
+        if (w == 0 || h == 0) {
+            return;
+        }
+    }
+    if (w == 2 * p->spriteOffsetX && h == 2 * p->spriteOffsetY) {
+        p->box.shape = shape;
+        p->box.from = from;
+        p->box.waiting = FALSE;
+        return;
+    }
+    if (p->box.waiting && p->box.waitFrom == from && p->box.waitW == w && p->box.waitH == h) {
+        anchor = p->box.waitAnchor;
+    }
+    Player_TryBox(p, w, h, shape, from, anchor);
+}
+
+bool32 Player_SetShape(PlayerActor *p, const char *shape, int anchor)
+{
+    const ModCharDef *def = ModChar_GetForPlayer(p);
+    int idx = (def != NULL && shape != NULL) ? ModChar_FindShape(def, shape) : -1;
+    if (idx < 0) {
+        return FALSE;
+    }
+    Player_MoveBox(p, (s32)idx, def->shapes[idx].w, def->shapes[idx].h, anchor, FALSE);
+    return TRUE;
+}
+
+bool32 Player_SetBoxSize(PlayerActor *p, u16 w, u16 h, int anchor)
+{
+    if (w < MOD_CHAR_SHAPE_SIZE_MIN || w > MOD_CHAR_SHAPE_SIZE_MAX || h < MOD_CHAR_SHAPE_SIZE_MIN || h > MOD_CHAR_SHAPE_SIZE_MAX) {
+        return FALSE;
+    }
+    w = (u16)((w + 1) & ~1);
+    h = (u16)((h + 1) & ~1);
+    Player_MoveBox(p, -1, w, h, anchor, FALSE);
+    return TRUE;
+}
+
+void Player_GetBox(const PlayerActor *p, u16 *w, u16 *h, int *shapeIdx, int *from, bool32 *waiting, u16 *ww, u16 *wh)
+{
+    if (w != NULL) {
+        *w = (u16)(2 * p->spriteOffsetX);
+    }
+    if (h != NULL) {
+        *h = (u16)(2 * p->spriteOffsetY);
+    }
+    if (shapeIdx != NULL) {
+        *shapeIdx = p->box.shape;
+    }
+    if (from != NULL) {
+        *from = p->box.from;
+    }
+    if (waiting != NULL) {
+        *waiting = p->box.waiting;
+    }
+    if (ww != NULL) {
+        *ww = p->box.waiting ? p->box.waitW : 0;
+    }
+    if (wh != NULL) {
+        *wh = p->box.waiting ? p->box.waitH : 0;
+    }
+}
+
+/* At the start of a stage: the character's standing shape, the move's box, nothing waiting. */
+static void Player_ResetBox(PlayerActor *p)
+{
+    const ModCharDef *def = ModChar_GetForPlayer(p);
+    int idx = (def != NULL) ? ModChar_FindShape(def, ModChar_ShapeName(MOD_SHAPE_STANDING)) : -1;
+    memset(&p->box, 0, sizeof(p->box));
+    p->box.moveShape = -1;
+    p->box.shape = -1;
+    p->box.waitShape = -1;
+    p->box.from = PLAYER_BOX_FROM_MOVE;
+    if (idx >= 0) {
+        p->box.moveShape = (s32)idx;
+        p->box.shape = (s32)idx;
+        p->box.moveW = def->shapes[idx].w;
+        p->box.moveH = def->shapes[idx].h;
+        Player_PutBox(p, p->box.moveW, p->box.moveH, PLAYER_BOX_ANCHOR_CENTRE);
+    }
+}
+
+/* The shape functions the game's moves call (feet kept / centre kept). */
+void Player_ResizeToStandingHitbox(PlayerActor *p) { Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_FEET); }
+
+void Player_ResizeToCurledHitbox(PlayerActor *p) { Player_MoveShape(p, MOD_SHAPE_CURLED, PLAYER_BOX_ANCHOR_FEET); }
+
+void Player_SetStandingHitbox(PlayerActor *p) { Player_MoveShape(p, MOD_SHAPE_STANDING, PLAYER_BOX_ANCHOR_CENTRE); }
+
+void Player_SetCurledHitbox(PlayerActor *p) { Player_MoveShape(p, MOD_SHAPE_CURLED, PLAYER_BOX_ANCHOR_CENTRE); }
 
 void Player_FollowGroundNoResult(PlayerActor *p) { Player_FollowGround(p); }
 
@@ -12478,27 +9691,20 @@ void PlayerAnim_InitBodySprite(s16 playerId)
 
     if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
         if (playerId == 0) {
-            playerSprite->s.tiles = (u8 *)OBJ_VRAM0;
         } else {
-            playerSprite->s.tiles = (u8 *)(OBJ_VRAM0 + 0x800);
         }
     } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
         switch (playerId) {
             case 0:
-                playerSprite->s.tiles = OBJ_VRAM0;
                 break;
             case 1:
-                playerSprite->s.tiles = (OBJ_VRAM0 + 0x800);
                 break;
             case 2:
-                playerSprite->s.tiles = (OBJ_VRAM0 + 0x1000);
                 break;
             case 3:
-                playerSprite->s.tiles = (OBJ_VRAM0 + 0x1800);
                 break;
         }
     } else {
-        playerSprite->s.tiles = OBJ_VRAM0 + (playerId << 0xB);
     }
 
     s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
@@ -12519,7 +9725,6 @@ void PlayerAnim_InitBodySprite(s16 playerId)
     s->variant = p->identityBits.animPattern;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = playerId;
     s->hitboxSlots[0].index = -1;
     s->hitboxSlots[1].index = -1;
     playerSprite->tf.rotation = 0;
@@ -12527,73 +9732,131 @@ void PlayerAnim_InitBodySprite(s16 playerId)
     playerSprite->tf.qScaleY = Q(1);
     playerSprite->tf.x = 0;
     playerSprite->tf.y = 0;
+    /* the character's look and underwater colours (its Lua definition's looks / colors) */
+    s->look = ModChar_Look(p->identityBits.character, MOD_CHAR_LOOK_NORMAL);
+    s->underwaterColors = COLORS_NONE;
+    s->underwaterLook = ModChar_Look(p->identityBits.character, MOD_CHAR_LOOK_UNDERWATER);
+}
+
+/* Safe OAM affine matrix slot for a player's limb (Step 3G).
+ * Slots 0..3 are player bodies; slot 10 is marun.c. Preserve vanilla slots 4 (Cream) and 5 (Tails)
+ * for the first instance so TOUR OAM hashes remain byte-identical. */
+static u8 Player_LimbAffineSlot(s16 playerIndex, u16 limbIdx)
+{
+    static const u8 kSafeSlots[] = {
+        4,  5,  6,  7,  8,  9,  11, 12, 13, 14, 15, 16, 17, 18,
+        19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+    };
+    if (limbIdx == 0 && playerIndex >= 0 && playerIndex < MULTI_ROSTER_SIZE) {
+        const PlayerActor *p = &gPlayers[playerIndex];
+        if (p->identityBits.character == CHARACTER_CREAM && (playerIndex == 0 || gPlayers[0].identityBits.character != CHARACTER_CREAM)) {
+            return 4;
+        }
+        if (p->identityBits.character == CHARACTER_TAILS && (playerIndex == 0 || gPlayers[0].identityBits.character != CHARACTER_TAILS)) {
+            return 5;
+        }
+    }
+    {
+        u32 idx = 2u + (u32)(playerIndex & 3) * 6u + (u32)limbIdx;
+        return kSafeSlots[idx % ARRAY_COUNT(kSafeSlots)];
+    }
+}
+
+static void Player_EnsureLimbSprites(s32 pid)
+{
+    PlayerActor *p;
+    if (pid < 0 || pid >= MULTI_ROSTER_SIZE) {
+        return;
+    }
+    p = &gPlayers[pid];
+    free(sPlayerLimbs[pid]);
+    sPlayerLimbs[pid] = NULL;
+    p->limbsDraw = NULL;
+    p->limbCount = 0;
+
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+        const ModCharDef *def = ModChar_GetForPlayer(p);
+        if (def != NULL && def->limbCount > 0 && def->limbs != NULL) {
+            u32 count = def->limbCount;
+            if (count > 0xFFFFu) {
+                count = 0xFFFFu;
+            }
+            sPlayerLimbs[pid] = (PlayerDrawBlock *)calloc(count, sizeof(PlayerDrawBlock));
+            if (sPlayerLimbs[pid] != NULL) {
+                p->limbsDraw = sPlayerLimbs[pid];
+                p->limbCount = (u16)count;
+            }
+        }
+    }
 }
 
 void PlayerAnim_InitLimbsSprite(s16 playerIndex)
 {
-    PlayerActor *p;
-    s32 unusedValueA;
-    s32 unusedValueB;
-    void *unusedPtr;
-    PlayerDrawBlock *limbs;
-    u8 prio;
-    SpriteInstanceHb2 *s;
-    u8 *tiles;
+    PlayerActor *p = &gPlayers[playerIndex];
+    const ModCharDef *def;
+    u8 basePrio;
+    u16 i;
 
-    p = &gPlayers[playerIndex];
-    limbs = p->limbsDraw;
-    s = &limbs->s;
-
-    switch (p->identityBits.character) {
-        case CHARACTER_CREAM:
-            if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-                s->tiles = OBJ_VRAM0 + 0x1800;
-            } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-                s->tiles = OBJ_VRAM0 + 0x3000;
-            }
-
-            s->animId = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, SPIN_NEUTRAL);
-            s->variant = 1;
-            s->frameFlags = FRAME_BIT_FIELD(ROT_SCALE, 2);
-            break;
-        case CHARACTER_TAILS:
-            if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-                s->tiles = OBJ_VRAM0 + 0x1000;
-            } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-                s->tiles = OBJ_VRAM0 + 0x2800;
-            }
-            s->animId = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, SPIN_NEUTRAL);
-            s->variant = 1;
-            s->frameFlags = FRAME_BIT_FIELD(ROT_SCALE, 3);
-            break;
-        default:
-            return;
+    Player_EnsureLimbSprites(playerIndex);
+    if (p->limbsDraw == NULL || p->limbCount == 0) {
+        return; /* this character has no limb sprites */
     }
-    s->frameFlags |= MOVE_FLAG_ON_WATER_SURFACE;
-    s->frameFlags |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_ON_ENTITY);
-    s->x = I(p->qWorldX);
-    s->y = I(p->qWorldY);
+    def = ModChar_GetForPlayer(p);
+    if (def == NULL || def->limbs == NULL) {
+        return;
+    }
+
     if (gStageData.playerIndex == playerIndex) {
-        prio = 16;
+        basePrio = 16;
     } else {
-        prio = 17 + playerIndex;
+        basePrio = (u8)(17 + playerIndex);
     }
-    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(prio);
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = (s8)playerIndex;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
 
-    limbs->tf.rotation = 0;
-    limbs->tf.qScaleX = Q(1);
-    limbs->tf.qScaleY = Q(1);
-    limbs->tf.x = 0;
-    limbs->tf.y = 0;
+    for (i = 0; i < p->limbCount && i < def->limbCount; i++) {
+        PlayerDrawBlock *psi = &p->limbsDraw[i];
+        SpriteInstanceHb2 *s = &psi->s;
+        const ModCharLimbDef *limb = &def->limbs[i];
+        s32 prio = (s32)basePrio + (s32)limb->oamOrderOffset;
+        if (prio < 0) {
+            prio = 0;
+        } else if (prio > 31) {
+            prio = 31;
+        }
+
+        s->animId = (limb->anim.anim >= 0) ? (AnimIndex)limb->anim.anim : 0;
+        s->variant = (u8)limb->anim.variant;
+        s->frameFlags = FRAME_BIT_FIELD(ROT_SCALE, Player_LimbAffineSlot(playerIndex, i))
+                        | MOVE_FLAG_ON_WATER_SURFACE | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_ON_ENTITY;
+        s->x = I(p->qWorldX);
+        s->y = I(p->qWorldY);
+        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(prio);
+        s->look = ModChar_Look(p->identityBits.character, MOD_CHAR_LOOK_NORMAL);
+        s->underwaterColors = COLORS_NONE;
+        s->underwaterLook = ModChar_Look(p->identityBits.character, MOD_CHAR_LOOK_UNDERWATER);
+        s->qFrameTimer = 0;
+        s->lastAnimId = 0xFFFF;
+        s->lastVariantId = -1;
+        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
+        s->hitboxSlots[0].index = -1;
+        s->hitboxSlots[1].index = -1;
+
+        psi->tf.rotation = 0;
+        psi->tf.qScaleX = Q(1);
+        psi->tf.qScaleY = Q(1);
+        psi->tf.x = 0;
+        psi->tf.y = 0;
+    }
 }
 
-extern const u16 kPlayerStateAnims[][2];
+/* Shows a slot of the player's own character (anim2 only; the caller sets state1). An unfilled slot
+ * keeps what is shown. */
+static void Player_ShowSlot(PlayerActor *p, int slot)
+{
+    s16 anim;
+    if (ModChar_PlayerSlot(p, slot, &anim, NULL)) {
+        p->identityBits.animIndex = anim;
+    }
+}
 
 void PlayerAnim_UpdateBodyAnim(PlayerActor *p, PlayerDrawBlock *spriteInfoBody)
 {
@@ -12602,79 +9865,103 @@ void PlayerAnim_UpdateBodyAnim(PlayerActor *p, PlayerDrawBlock *spriteInfoBody)
     s32 attachMode;
     u16 unusedAnim;
     u32 unusedValue;
+    s16 slotAnim;
+    u16 slotVariant;
 
     s = &spriteInfoBody->s;
     if (p->identityBits.animState != PAS_RESET) {
+        /* the animation state shows a slot of the player's own character (Step 3C3);
+         * during the stage intro (Player_EnterSpawnWait / PlayerState_SpawnWait / stageState in {1,2,8}), keep the character's base pose until gameplay starts */
+        int animSlot = ModChar_StateSlot(p->identityBits.animState);
+        /* Defer partner idle/run overrides by 1 frame until shared.ground / shared.run execute their
+         * on_update into shared.stand_idle / shared.run_update (matching GBA's deferred callback). */
+        bool32 deferPairSlot = ((animSlot == MOD_SLOT_IDLE) && ModPlayerState_IsActive(p, "shared.ground"))
+                               || ((animSlot == MOD_SLOT_RUN) && ModPlayerState_IsActive(p, "shared.run"));
+        bool32 usePairSlot = (p->stateFn != PlayerState_SpawnWait) && (p->stateFn != Player_EnterSpawnWait)
+                             && (gStageData.stageState != STAGE_STATE_INTRO) && (gStageData.stageState != STAGE_STATE_WAIT_START) && (gStageData.stageState != STAGE_STATE_WARPING)
+                             && !deferPairSlot;
+        bool32 filled = usePairSlot
+                            ? ModChar_PlayerSlot(p, animSlot, &slotAnim, &slotVariant)
+                            : ModChar_SlotAnim(ModChar_GetPlayerChar(p), animSlot, &slotAnim, &slotVariant);
         if (p->identityBits.animState != p->identityBits.prevAnimState) {
-            AnimIndex anim = kPlayerStateAnims[p->identityBits.animState][0];
-            s16 pattern = kPlayerStateAnims[p->identityBits.animState][1];
-            if (pattern != -1) {
-                p->identityBits.animIndex = anim;
-                p->identityBits.animPattern = pattern;
+            if (filled && !ModChar_StateCodeSetsAnim(p->identityBits.animState)) {
+                p->identityBits.animIndex = slotAnim;
+                p->identityBits.animPattern = slotVariant;
             }
             s->playbackRate = 0x10;
         }
 
-#ifndef NON_MATCHING
-        switch (p->identityBits.animState) {
-#else
         switch ((u32)p->identityBits.animState) {
-#endif
             case PAS_RUN:
-                p->identityBits.animIndex = kPlayerCharAnimBases[p->identityBits.character] + 8;
-                p->identityBits.animPattern = p->identityBits.stateStep;
-                PlayerAnim_ScaleRunAnimSpeed(p, s);
-                break;
             case PAS_AMY_RUN_WITH_SONIC:
-                p->identityBits.animIndex = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, RUN_2);
-                p->identityBits.animPattern = MIN(4, p->identityBits.stateStep);
-                PlayerAnim_ScaleRunAnimSpeed(p, s);
-                break;
             case PAS_TAG_ACTION_RUN:
-                p->identityBits.animIndex = kPlayerCharAnimBases[p->identityBits.character] + 9;
-                p->identityBits.animPattern = MIN(3, p->identityBits.stateStep);
+                if (filled) {
+                    p->identityBits.animIndex = slotAnim;
+                }
+                p->identityBits.animPattern = (p->identityBits.animState == PAS_RUN && !ModChar_IsSlotAnim(p, MOD_SLOT_RUN_2, p->identityBits.animIndex))
+                                          ? p->identityBits.stateStep
+                                          : MIN(((p->identityBits.animState == PAS_AMY_RUN_WITH_SONIC) || ModChar_IsSlotAnim(p, MOD_SLOT_RUN_2, p->identityBits.animIndex))
+                                                    ? 4
+                                                    : 3,
+                                                p->identityBits.stateStep);
                 PlayerAnim_ScaleRunAnimSpeed(p, s);
                 break;
             default:
-                if ((p->identityBits.animState < PAS_SHARED_TOTAL) && (p->identityBits.animState != PAS_RESET)) {
-                    p->identityBits.animIndex = kPlayerStateAnims[p->identityBits.animState][0] + kPlayerCharAnimBases[p->identityBits.character];
+                if ((p->identityBits.animState < PAS_SHARED_TOTAL) && (p->identityBits.animState != PAS_RESET) && filled) {
+                    p->identityBits.animIndex = slotAnim;
                 }
                 break;
         }
     }
     if (p->identityBits.inputSource == 3) {
-        if ((p->identityBits.animIndex == kPlayerCharAnimBases[p->identityBits.character] + 8)
-            || (p->identityBits.animIndex == kPlayerCharAnimBases[p->identityBits.character] + 9)) {
+        if (ModChar_IsSlotAnim(p, MOD_SLOT_RUN, p->identityBits.animIndex)
+            || ModChar_IsSlotAnim(p, MOD_SLOT_RUN_2, p->identityBits.animIndex)
+            || ModChar_IsSlotAnim(p, MOD_SLOT_TAG_ACTION_RUN, p->identityBits.animIndex)) {
             PlayerAnim_ScaleRunAnimSpeed(p, s);
         } else {
             s->playbackRate = 0x10;
         }
     }
-    if ((p->identityBits.forceAnimRestart) || (s->animId != p->identityBits.animIndex) || (s->variant != p->identityBits.animPattern)) {
+    {
+        /* What the sprite shows: the state machine's choice, unless player:play or a mod overrides it.
+         * The player's own animation state (anim2 / state1) is left alone, so gameplay is unaffected. */
+        AnimIndex showAnim = p->identityBits.animIndex;
+        u16 showVariant = (u8)p->identityBits.animPattern;
+        ModChar_ApplyPlay(p, s, &showAnim, &showVariant);
+        {
+            /* the override's variant is 8-bit (mod_events.h); it replaces the choice only when active */
+            u8 overrideVariant = (u8)showVariant;
+            AnimIndex before = showAnim;
+            ModPlayer_AnimOverride(p, &showAnim, &overrideVariant);
+            if (showAnim != before || overrideVariant != (u8)showVariant) {
+                showVariant = overrideVariant;
+            }
+        }
+    if ((p->identityBits.forceAnimRestart) || (s->animId != showAnim) || (s->variant != showVariant)) {
         p->identityBits.forceAnimRestart = 0;
-        s->animId = p->identityBits.animIndex;
-        s->variant = (u8)p->identityBits.animPattern;
+        s->animId = showAnim;
+        s->variant = showVariant;
         s->lastVariantId = -1;
         s->hitboxSlots[0].index = -1;
         s->hitboxSlots[1].index = -1;
+    }
     }
     PlayerAnim_StopLoopSfxOnAnimExit(p);
     attachMode = 0;
     partner = &gPlayers[p->identityBits.partnerIndex];
     if (partner->identityBits.inputSource != 5) {
-        if (((s->animId == kPlayerCharAnimBases[p->identityBits.character] + CHAR_ANIM_ENTRY(SA3, HANGING))
-             || (s->animId == kPlayerCharAnimBases[p->identityBits.character] + CHAR_ANIM_ENTRY(SA3, HANGING_TURN)))
-            && (((partner->identityBits.animIndex == ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, FLY)))
-                || (partner->identityBits.animIndex == ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, FLY_TURN))
-                || (partner->identityBits.animIndex == ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, FLY_EXHAUSTED)))) {
+        /* hanging from a flying partner, riding a gliding one: each side's own slots */
+        if ((ModChar_IsSlotAnim(p, MOD_SLOT_HANGING, s->animId) || ModChar_IsSlotAnim(p, MOD_SLOT_HANGING_TURN, s->animId))
+            && (ModChar_IsSlotAnim(partner, MOD_SLOT_FLY, partner->identityBits.animIndex)
+                || ModChar_IsSlotAnim(partner, MOD_SLOT_FLY_TURN, partner->identityBits.animIndex)
+                || ModChar_IsSlotAnim(partner, MOD_SLOT_FLY_EXHAUSTED, partner->identityBits.animIndex))) {
             attachMode = 1;
         }
-        if ((s->animId == (kPlayerCharAnimBases[p->identityBits.character] + CHAR_ANIM_ENTRY(SA3, GLIDING_ATOP)))
-            && (partner->identityBits.animIndex == ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, GLIDE))) {
+        if (ModChar_IsSlotAnim(p, MOD_SLOT_GLIDING_ATOP, s->animId) && ModChar_IsSlotAnim(partner, MOD_SLOT_GLIDE, partner->identityBits.animIndex)) {
             attachMode = 1;
         }
-        if ((s->animId == (kPlayerCharAnimBases[p->identityBits.character] + CHAR_ANIM_ENTRY(SA3, GLIDING_ATOP_TURN)))
-            && (partner->identityBits.animIndex == ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, GLIDE_TURN))) {
+        if (ModChar_IsSlotAnim(p, MOD_SLOT_GLIDING_ATOP_TURN, s->animId)
+            && ModChar_IsSlotAnim(partner, MOD_SLOT_GLIDE_TURN, partner->identityBits.animIndex)) {
             attachMode = 2;
         }
 
@@ -12716,9 +10003,8 @@ void PlayerAnim_UpdateJumpPhase(PlayerActor *p)
     animState = p->identityBits.animState;
     anim2 = p->identityBits.animIndex;
     variant = p->identityBits.animPattern;
-    anim2 -= kPlayerCharAnimBases[p->identityBits.character];
     if (p->identityBits.animState == PAS_SPIN_JUMP_SLOW || p->identityBits.animState == PAS_SPIN_JUMP_FAST) {
-        if ((variant == 0) && (s->frameFlags & 0x4000) && (anim2 == 19 || anim2 == 20)) {
+        if ((variant == 0) && (s->frameFlags & 0x4000) && (ModChar_IsSlotAnim(p, MOD_SLOT_SPIN_JUMP_A, anim2) || ModChar_IsSlotAnim(p, MOD_SLOT_SPIN_JUMP_B, anim2))) {
             p->identityBits.animPattern = 1;
             p->moveState |= MOVE_FLAG_SPINNING;
             Player_SetCurledHitbox(p);
@@ -12730,7 +10016,7 @@ void PlayerAnim_UpdateJumpPhase(PlayerActor *p)
         if (variant != 1) {
             return;
         }
-        if (anim2 == 19 || anim2 == 20) {
+        if (ModChar_IsSlotAnim(p, MOD_SLOT_SPIN_JUMP_A, anim2) || ModChar_IsSlotAnim(p, MOD_SLOT_SPIN_JUMP_B, anim2)) {
             gravityFlipped = p->moveState & MOVE_FLAG_GRAVITY_FLIPPED;
             if (gravityFlipped != 0) {
                 spinGroundDist
@@ -12750,17 +10036,17 @@ void PlayerAnim_UpdateJumpPhase(PlayerActor *p)
         } else {
             tagGroundDist = Terrain_ScanSurfaceDistanceFar(I(p->qWorldY) + p->spriteOffsetY, I(p->qWorldX), p->layer, +8, NULL, Terrain_ProbeTileAngleAlongY);
         }
-        if ((anim2 == 0x15) && (variant == 0)) {
+        if (ModChar_IsSlotAnim(p, MOD_SLOT_JUMP_TAG_ACTION, anim2) && (variant == 0)) {
             p->identityBits.animPattern = 1;
             return;
         }
-        if ((p->identityBits.animPattern == 1) && (anim2 == 0x15) && (s->frameFlags & 0x4000)) {
+        if ((p->identityBits.animPattern == 1) && ModChar_IsSlotAnim(p, MOD_SLOT_JUMP_TAG_ACTION, anim2) && (s->frameFlags & 0x4000)) {
             p->identityBits.animPattern = 2;
             return;
         }
         if (tagGroundDist <= 0x20) {
             if (!(p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
-                p->identityBits.animIndex = 0x17 + kPlayerCharAnimBases[p->identityBits.character];
+                Player_ShowSlot(p, MOD_SLOT_LANDING_TAG_ACTION);
                 p->identityBits.animPattern = 0;
             }
         }
@@ -12796,16 +10082,17 @@ void PlayerAnim_RenderBody(s16 playerId)
         }
     }
     if (p->identityBits.inputSource == 3) {
-        u16 anim = p->identityBits.animIndex;
-        u16 state = p->identityBits.animPattern;
-        if (anim - kPlayerCharAnimBases[p->identityBits.character] <= 0xA4) {
-            anim -= kPlayerCharAnimBases[p->identityBits.character];
-        }
-        if ((anim != 8) && (anim != 0x6F) && (anim != 0x8C) && (anim != 0x8D) && (anim != 0x2BD) && (anim != 0x73) && (anim != 0x2BD)) {
-            if ((anim == 0x519) && (state == 0)) {
-                transform = TRUE;
-            }
-        } else {
+        /* a linked player: the same slots as the states below (run, grinding, hanging_2, idle_3, run_2,
+         * grinding_2, super_sonic_move_3) */
+        s16 anim = p->identityBits.animIndex;
+        s16 superAnim;
+        u16 superVariant;
+        if (ModChar_IsSlotAnim(p, MOD_SLOT_RUN, anim) || ModChar_IsSlotAnim(p, MOD_SLOT_GRINDING_NEUTRAL, anim)
+            || ModChar_IsSlotAnim(p, MOD_SLOT_HANGING_2, anim) || ModChar_IsSlotAnim(p, MOD_SLOT_IDLE_3, anim)
+            || ModChar_IsSlotAnim(p, MOD_SLOT_RUN_2, anim) || ModChar_IsSlotAnim(p, MOD_SLOT_GRINDING_2, anim)) {
+            transform = TRUE;
+        } else if (ModChar_PlayerSlot(p, MOD_SLOT_SUPER_SONIC_MOVE_3, &superAnim, &superVariant) && (anim == superAnim)
+                   && (p->identityBits.animPattern == superVariant)) {
             transform = TRUE;
         }
     } else if ((p->identityBits.animState == PAS_RUN) || (p->identityBits.animState == PAS_GRIND) || (p->identityBits.animState == PAS_FERRIS_WHEEL_HANG) || (p->identityBits.animState == PAS_CART_RIDE)
@@ -12848,6 +10135,8 @@ void PlayerAnim_RenderBody(s16 playerId)
             FRAME_BIT_ASSIGN(s, PRIORITY, 1);
         }
         SpriteAnim_Step(s);
+        /* borrowed hurt/attack boxes and poses follow the collision box (Step 3C2 item 7; nothing for the five) */
+        SpriteStore_FollowCollision(p);
         SpriteXform_Apply(s, tf);
     } else {
         tf->rotation = 0;
@@ -12867,11 +10156,12 @@ void PlayerAnim_RenderBody(s16 playerId)
 
         if (p->identityBits.animState == PAS_DEATH) {
             FRAME_BIT_LOWER(s, PRIORITY);
-        } else if ((p->identityBits.animIndex - kPlayerCharAnimBases[p->identityBits.character]) != 0x8E) {
+        } else if (!ModChar_IsSlotAnim(p, MOD_SLOT_BARREL_HANG, p->identityBits.animIndex)) {
             FRAME_BIT_LOWER(s, PRIORITY);
             FRAME_BIT_ASSIGN(s, PRIORITY, 1);
         }
         SpriteAnim_Step(s);
+        SpriteStore_FollowCollision(p);
     }
     display = TRUE;
     playerDead = p->moveState & MOVE_FLAG_DEAD;
@@ -12913,21 +10203,18 @@ void PlayerAnim_RenderBody(s16 playerId)
 
 void PlayerAnim_RenderLimbs(s16 playerID)
 {
-    PlayerActor *p;
-    SpriteInstance *s;
-    u16 state;
+    PlayerActor *p = &gPlayers[playerID];
+    const ModCharDef *def;
     s16 camX, camY;
-    SpriteAffineParams *tf;
     u16 anim2;
-    s32 state1;
-    u8 theta;
+    u16 state;
+    u16 i;
 
-    p = &gPlayers[playerID];
-    s = (SpriteInstance *)&p->limbsDraw->s;
-    tf = &p->limbsDraw->tf;
-    camX = gCameraState.x;
-    camY = gCameraState.y;
-    if (!(p->identityBits.character == CHARACTER_CREAM || p->identityBits.character == CHARACTER_TAILS)) {
+    if (p->limbsDraw == NULL || p->limbCount == 0) {
+        return; /* this character has no limb sprites */
+    }
+    def = ModChar_GetForPlayer(p);
+    if (def == NULL || def->limbs == NULL) {
         return;
     }
     if (p->moveState & MOVE_FLAG_TAG_SUMMONED) {
@@ -12937,118 +10224,128 @@ void PlayerAnim_RenderLimbs(s16 playerID)
         p->identityBits.hideLimbsOnce = 0;
         return;
     }
-    tf->x = I(p->qWorldX) - camX;
-    tf->y = I(p->qWorldY) - camY;
-    s->playbackRate = 0x10;
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        s->playbackRate = 8;
-    }
+
+    camX = gCameraState.x;
+    camY = gCameraState.y;
     anim2 = p->identityBits.animIndex;
     state = p->identityBits.animPattern;
-    anim2 -= kPlayerCharAnimBases[p->identityBits.character];
-    if ((!(anim2 == 19 || anim2 == 20) || (state != 1)) && ((anim2 != 11) || (state != 0))) {
-        if (anim2 != 0x83) {
-            return;
-        }
-        if (state != 0) {
-            return;
-        }
-    }
 
-    if (p->identityBits.character == CHARACTER_CREAM) { // Cream => two ears
-        s32 qScaleX, qScaleY;
-        theta = p->rotation;
-        p->moveScratch2.scratchBytes[0] = theta;
-        tf->rotation = theta * 4;
+    for (i = 0; i < p->limbCount && i < def->limbCount; i++) {
+        const ModCharLimbDef *limb = &def->limbs[i];
+        PlayerDrawBlock *psi = &p->limbsDraw[i];
+        SpriteInstance *s = (SpriteInstance *)&psi->s;
+        SpriteAffineParams *tf = &psi->tf;
+        bool32 visible = limb->showAlways;
+        s16 offX, offY;
 
-        FRAME_BIT_LOWER(s, ROT_SCALE);
-        s->frameFlags |= FRAME_BIT_FIELD(ROT_SCALE, 4) | FRAME_BIT_MASK_ROT_SCALE_ENABLE;
-
-        if (!(p->moveState & MOVE_FLAG_FACING_LEFT)) {
-            tf->qScaleX = Q(-1);
-        } else {
-            tf->qScaleX = Q(+1);
+        if (limb->anim.anim < 0) {
+            continue;
         }
-
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            tf->qScaleX = -tf->qScaleX;
-        }
-        if (tf->qScaleX < Q(0)) {
-            tf->x--;
-        }
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            tf->qScaleY = Q(1);
-            tf->rotation = (-(tf->rotation + DEGREES_TO_TRIG_IDX(90)) - DEGREES_TO_TRIG_IDX(90));
-            tf->rotation = TRIG_WRAP_ANGLE(tf->rotation);
-        } else {
-            tf->qScaleY = Q(1);
-        }
-        qScaleX = FIXED_MUL_8(tf->qScaleX, p->qSpriteScaleX);
-        qScaleY = FIXED_MUL_8(tf->qScaleY, p->qSpriteScaleY);
-        tf->qScaleX = qScaleX;
-        tf->qScaleY = qScaleY;
-        SpriteAnim_Step(s);
-        SpriteXform_Apply(s, tf);
-
-        if (!(p->moveState & MOVE_FLAG_DEAD)) {
-            if (p->moveState & MOVE_FLAG_INVISIBLE) {
-                return;
-            }
-            if ((p->hurtGraceFrames != 0) && (gStageData.timer & 2)) {
-                return;
+        if (!visible && limb->showOn != NULL) {
+            u32 c;
+            for (c = 0; c < limb->showOnCount; c++) {
+                if (ModChar_IsSlotAnim(p, limb->showOn[c].slot, anim2)
+                    && (limb->showOn[c].state < 0 || (s32)state == (s32)limb->showOn[c].state)) {
+                    visible = TRUE;
+                    break;
+                }
             }
         }
-        SpriteDraw_Emit(s);
-    } else if (p->identityBits.character == CHARACTER_TAILS) { // Tails => two tails
-        s32 qScaleX, qScaleY;
-        s32 qSpeedAirX, qSpeedAirY;
-        qSpeedAirX = p->qSpeedAirX;
-        qSpeedAirY = p->qSpeedAirY;
-        if ((qSpeedAirX != 0) || (qSpeedAirY != 0)) {
-            theta = (ArcTan2(qSpeedAirX, qSpeedAirY) >> 8) + (DEGREES_TO_TRIG_IDX(90) / 4);
-        } else {
+        if (!visible) {
+            continue;
+        }
+
+        offX = limb->offsetX;
+        offY = limb->offsetY;
+        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
+            offX = (s16)-offX;
+        }
+        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+            offY = (s16)-offY;
+        }
+
+        tf->x = (s16)(I(p->qWorldX) - camX + offX);
+        tf->y = (s16)(I(p->qWorldY) - camY + offY);
+        s->playbackRate = (p->moveState & MOVE_FLAG_UNDERWATER) ? 8 : 0x10;
+
+        if (limb->follow == MOD_LIMB_FOLLOW_FIXED && p->qSpriteScaleX == Q(1) && p->qSpriteScaleY == Q(1)) {
+            tf->rotation = 0;
+            FRAME_BIT_LOWER(s, ROT_SCALE);
+            s->frameFlags &= ~FRAME_BIT_MASK_ROT_SCALE_ENABLE;
             if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-                theta = DEGREES_TO_TRIG_IDX(-90) / 4;
+                s->frameFlags |= FRAME_BIT_MASK_X_FLIP;
             } else {
-                theta = DEGREES_TO_TRIG_IDX(+90) / 4;
+                s->frameFlags &= ~FRAME_BIT_MASK_X_FLIP;
             }
-        }
-        p->moveScratch.scratchBytes[1] = theta;
-        tf->rotation = theta * 4;
-        FRAME_BIT_LOWER(s, ROT_SCALE);
-        s->frameFlags |= FRAME_BIT_FIELD(ROT_SCALE, 5) | FRAME_BIT_MASK_ROT_SCALE_ENABLE;
-        if (!(p->moveState & MOVE_FLAG_FACING_LEFT)) {
-            tf->qScaleX = Q(-1);
+            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                s->frameFlags |= FRAME_BIT_MASK_Y_FLIP;
+            } else {
+                s->frameFlags &= ~FRAME_BIT_MASK_Y_FLIP;
+            }
+            s->x = tf->x;
+            s->y = tf->y;
+            SpriteAnim_Step(s);
         } else {
-            tf->qScaleX = Q(+1);
-        }
+            s32 qScaleX, qScaleY;
+            u8 affineSlot = Player_LimbAffineSlot(playerID, i);
 
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            tf->qScaleX = -tf->qScaleX;
+            if (limb->follow == MOD_LIMB_FOLLOW_GROUND_ANGLE) {
+                u8 theta = p->rotation;
+                p->moveScratch2.scratchBytes[0] = theta;
+                tf->rotation = theta * 4;
+            } else if (limb->follow == MOD_LIMB_FOLLOW_VELOCITY) {
+                u8 theta;
+                s32 qSpeedAirX = p->qSpeedAirX;
+                s32 qSpeedAirY = p->qSpeedAirY;
+                if ((qSpeedAirX != 0) || (qSpeedAirY != 0)) {
+                    theta = (u8)((ArcTan2(qSpeedAirX, qSpeedAirY) >> 8) + (DEGREES_TO_TRIG_IDX(90) / 4));
+                } else if (p->moveState & MOVE_FLAG_FACING_LEFT) {
+                    theta = (u8)(DEGREES_TO_TRIG_IDX(-90) / 4);
+                } else {
+                    theta = (u8)(DEGREES_TO_TRIG_IDX(+90) / 4);
+                }
+                p->moveScratch.scratchBytes[1] = theta;
+                tf->rotation = theta * 4;
+            } else {
+                tf->rotation = 0;
+            }
+
+            FRAME_BIT_LOWER(s, ROT_SCALE);
+            s->frameFlags |= FRAME_BIT_FIELD(ROT_SCALE, affineSlot) | FRAME_BIT_MASK_ROT_SCALE_ENABLE;
+
+            if (!(p->moveState & MOVE_FLAG_FACING_LEFT)) {
+                tf->qScaleX = Q(-1);
+            } else {
+                tf->qScaleX = Q(+1);
+            }
+
+            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                tf->qScaleX = -tf->qScaleX;
+            }
+            if (tf->qScaleX < Q(0)) {
+                tf->x--;
+            }
+            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                tf->qScaleY = Q(1);
+                tf->rotation = (-(tf->rotation + DEGREES_TO_TRIG_IDX(90)) - DEGREES_TO_TRIG_IDX(90));
+                tf->rotation = TRIG_WRAP_ANGLE(tf->rotation);
+            } else {
+                tf->qScaleY = Q(1);
+            }
+            qScaleX = FIXED_MUL_8(tf->qScaleX, p->qSpriteScaleX);
+            qScaleY = FIXED_MUL_8(tf->qScaleY, p->qSpriteScaleY);
+            tf->qScaleX = qScaleX;
+            tf->qScaleY = qScaleY;
+            SpriteAnim_Step(s);
+            SpriteXform_Apply(s, tf);
         }
-        if (tf->qScaleX < Q(0)) {
-            tf->x--;
-        }
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            tf->qScaleY = Q(1);
-            tf->rotation = (-(tf->rotation + DEGREES_TO_TRIG_IDX(90)) - DEGREES_TO_TRIG_IDX(90));
-            tf->rotation = TRIG_WRAP_ANGLE(tf->rotation);
-        } else {
-            tf->qScaleY = Q(1);
-        }
-        qScaleX = FIXED_MUL_8(tf->qScaleX, p->qSpriteScaleX);
-        qScaleY = FIXED_MUL_8(tf->qScaleY, p->qSpriteScaleY);
-        tf->qScaleX = qScaleX;
-        tf->qScaleY = qScaleY;
-        SpriteAnim_Step(s);
-        SpriteXform_Apply(s, tf);
 
         if (!(p->moveState & MOVE_FLAG_DEAD)) {
             if (p->moveState & MOVE_FLAG_INVISIBLE) {
-                return;
+                continue;
             }
             if ((p->hurtGraceFrames != 0) && (gStageData.timer & 2)) {
-                return;
+                continue;
             }
         }
         SpriteDraw_Emit(s);
@@ -13096,21 +10393,7 @@ void PlayerSpawn_ApplyStartPoint(s32 levelIndex, s32 pid)
     p->qWorldX = -1;
     p->qWorldY = -1;
     p->bodyDraw = &gPlayerBodyDrawBlocks[pid];
-    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-        switch (p->identityBits.character) {
-            case CHARACTER_TAILS:
-                p->limbsDraw = &gPlayerTailsDrawBlock;
-                break;
-            case CHARACTER_CREAM:
-                p->limbsDraw = &gPlayerCreamDrawBlock;
-                break;
-            default:
-                p->limbsDraw = NULL;
-                break;
-        }
-    } else {
-        p->limbsDraw = NULL;
-    }
+    Player_EnsureLimbSprites(pid);
 }
 
 void Player_ResetForSpawn(PlayerActor *p)
@@ -13139,8 +10422,7 @@ void Player_ResetForSpawn(PlayerActor *p)
         p->moveState |= MOVE_FLAG_FACING_LEFT;
     }
 
-    p->spriteOffsetX = 6;
-    p->spriteOffsetY = 0xE;
+    Player_ResetBox(p); /* a player starts in its character's standing shape */
     p->layer = PLAYER_LAYER_ID_BACK;
     p->qMaxSpeed = Q(9.5);
     p->qTopSpeed = Q(7.5);
@@ -13176,16 +10458,7 @@ void Player_ResetForSpawn(PlayerActor *p)
         Player_UpdateRingSpeedFactor(p);
     }
 
-#ifndef NON_MATCHING
-    cursor = (s32 *)&p->rollJumpDelay[0];
-    wordsLeft = sizeof(p->rollJumpDelay) / sizeof(*cursor);
-    while (wordsLeft-- != 0) {
-        *cursor = 0;
-        cursor++;
-    }
-#else
     memset(p->rollJumpDelay, 0, sizeof(p->rollJumpDelay));
-#endif
     p->rollJumpDelay[0] = 0x7F;
 }
 
@@ -13218,7 +10491,7 @@ void PlayerAnim_StopLoopSfxOnAnimExit(PlayerActor *p)
             curAnimFlyA = (s16)curAnimFlyABits;
             if (curAnimFlyA != 0xD1) {
                 if ((curAnimFlyA != 0xD2) && (curAnimFlyA != 0xD5) && (curAnimFlyA != 0xD4)) {
-                    PlayerSfx_Stop(p, SFX_TAILS_FLYING);
+                    Player_StopEvent(p, MOD_SND_FLY, SFX_TAILS_FLYING);
                 }
             }
         }
@@ -13244,59 +10517,13 @@ void PlayerAnim_StopLoopSfxOnAnimExit(PlayerActor *p)
         }
     }
     if (((u32)(u16)((u16)p->identityBits.prevAnimState - PAS_CREAM_FLY) <= 1U) && ((u32)(u16)((u16)p->identityBits.animState - PAS_CREAM_FLY) > 1U)) {
-        PlayerSfx_Stop(p, SFX_CREAM_FLYING);
+        Player_StopEvent(p, MOD_SND_FLY, SFX_CREAM_FLYING);
     }
     if ((p->identityBits.prevAnimState == PAS_AMY_SPIN_DASH) && (p->identityBits.animState != PAS_AMY_SPIN_DASH)) {
         PlayerSfx_Stop(p, SFX_AMY_SPINDASH_CHARGE);
     }
 }
 
-void Player_InitTeamAbilityFlags(PlayerActor *p, u8 charIndexPlayer, u8 charIndexPartner)
-{
-    s32 sp[PLAYABLE_COUNT][PLAYABLE_COUNT] = {
-        [CHARACTER_SONIC] = {
-             [CHARACTER_SONIC] = 0,   
-             [CHARACTER_CREAM] = 0x40343,   
-             [CHARACTER_TAILS] = 0x800043,    
-             [CHARACTER_KNUCKLES] = 0x3804b,     
-             [CHARACTER_AMY] = 0x601b,
-        },
-        [CHARACTER_CREAM] = {
-            [CHARACTER_SONIC] = 0x8814b,          
-            [CHARACTER_CREAM] = 0,     
-            [CHARACTER_TAILS] = 0x40c2,     
-            [CHARACTER_KNUCKLES] = 0xc1d2,   
-            [CHARACTER_AMY] = 0x82611au
-        },
-        [CHARACTER_TAILS] = {
-            [CHARACTER_SONIC] = 0xa00043,   
-            [CHARACTER_CREAM] = 0x200342,          
-            [CHARACTER_TAILS] = 0,   
-            [CHARACTER_KNUCKLES] = 0x4080ca,   
-            [CHARACTER_AMY] = 0x20619a,
-        },
-        [CHARACTER_KNUCKLES] = {
-            [CHARACTER_SONIC] = 0x100943,   
-            [CHARACTER_CREAM] = 0x100cc2,   
-            [CHARACTER_TAILS] = 0x1009ca,          
-            [CHARACTER_KNUCKLES] = 0,   
-            [CHARACTER_AMY] = 0x12709a,
-        },
-        [CHARACTER_AMY] =  {
-            [CHARACTER_SONIC] = 0x2615b,   
-            [CHARACTER_CREAM] = 0x80619c,     
-            [CHARACTER_TAILS] = 0xa19c,    
-            [CHARACTER_KNUCKLES] = 0x26026,          
-            [CHARACTER_AMY] = 0,
-        }
-    };
-
-    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-        p->teamAbilities = sp[charIndexPlayer][charIndexPartner];
-    } else {
-        p->teamAbilities = 0x42;
-    }
-}
 
 // TODO: const data order
 const s16 kPlayerMpSinglePakSpawnPoints[4][2] = {
@@ -13366,9 +10593,7 @@ void Player_UpdateSpeedLimits(PlayerActor *p)
         if (p->speedShoesFrames != 0) {
             p->qAcceleration *= 2;
             p->qBrakeDeceleration *= 2;
-            return;
-        }
-        if ((ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) && (p->slowItemFrames != 0)) {
+        } else if ((ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) && (p->slowItemFrames != 0)) {
             p->qTopSpeed >>= 2;
             p->qMaxSpeed >>= 2;
             p->qAcceleration >>= 1;
@@ -13380,6 +10605,8 @@ void Player_UpdateSpeedLimits(PlayerActor *p)
         p->qAcceleration = 0xC;
         p->qBrakeDeceleration = 0x40;
     }
+    ModChar_ApplyPhysics(p);
+    ModLoader_ApplySpeedPatch(p);
 }
 
 void Player_UpdateBoostMode(PlayerActor *p)
@@ -13438,6 +10665,9 @@ void Player_TakeDamage(PlayerActor *p)
     u16 rings;
 
     if (!(gStageData.stageState == STAGE_STATE_FINISHED || gStageData.stageState == STAGE_STATE_RESULTS) && ((p->hurtGraceFrames <= 0)) && (p->starPowerFrames <= 0)) {
+        if (!ModEvent_PlayerHurt(p)) {
+            return; /* a mod cancelled the hit */
+        }
         if (p->moveState & MOVE_FLAG_GRINDING) {
             p->layer = PLAYER_LAYER_ID_BACK;
             PlayerSfx_Stop(p, SFX_GRINDING);
@@ -13454,12 +10684,13 @@ void Player_TakeDamage(PlayerActor *p)
                 if (0x30 & p->shieldFlags) {
                     p->shieldFlags &= 0xCF;
                 } else if (gStageData.ringCount == 0) {
-                    PlayerDeath_ApplyDeathState(p);
+                    Player_EnterStateNow(p, "shared.death");
                     return;
                 } else if (p->identityBits.inputSource == 1) {
                     rings = gStageData.ringCount;
                     gStageData.ringCount = 0;
                     RingBurst_ScatterFromPlayer(p, rings);
+                    ModEvent_RingLoss(p, rings);
                     if ((PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) && (p->identityBits.inputSource == 1)) {
                         MpSync_QueueRingScatterEvent(rings, gStageData.ringCount);
                     }
@@ -13469,7 +10700,7 @@ void Player_TakeDamage(PlayerActor *p)
 
         p->moveState &= ~MOVE_FLAG_ON_ENTITY;
         p->touchedSprite = NULL;
-        PlayerState_AssignHandler(p, Player_StartHurtKnockback);
+        ModPlayerState_Enter(p, "shared.hurt_knockback");
         p->hurtGraceFrames = 120;
     }
 }
@@ -13585,29 +10816,28 @@ s16 Player_TryJump(PlayerActor *p)
                         if (rampContact != 0) {
                             p->qWorldY -= Q(2);
                         }
-                        callback = Player_EnterTagChargedJump;
+                        ModPlayerState_Enter(p, "tag.hold_jump");
                     } else {
                         abilityFlags = p->teamAbilities;
                         if (0x40 & abilityFlags) {
                             if (rampContact != 0) {
                                 p->qWorldY -= Q(2);
                             }
-                            callback = Player_EnterSpinJump;
+                            ModPlayerState_Enter(p, "shared.jump");
                         } else if (((abilityFlags & 6) == 4) && (DPAD_DOWN & p->heldKeys)) {
-                            callback = PlayerAmy_StartCrouchLeap;
+                            ModPlayerState_Enter(p, "amy.leap");
                         } else {
                             if (rampContact != 0) {
                                 p->qWorldY -= Q(2);
                             }
-                            callback = Player_EnterUncurledJump;
+                            ModPlayerState_Enter(p, "shared.jump_no_spin");
                         }
                     }
-                    PlayerState_AssignHandler(p, callback);
                 } else {
                     if (rampContact != 0) {
                         p->qWorldY -= Q(2);
                     }
-                    PlayerState_AssignHandler(p, Player_EnterSpinJump);
+                    ModPlayerState_Enter(p, "shared.jump");
                 }
 
                 if (MOVE_FLAG_ON_ENTITY & p->moveState) {
@@ -13629,7 +10859,8 @@ void Player_ApplyAirSteering(PlayerActor *p)
     s32 topSpeed;
     s16 qSpeed;
 
-    forMatching = p->qAcceleration * 2;
+
+    ModChar_ApplyAirAccel(p, &forMatching);
     airAccel = forMatching;
 
     topSpeed = p->qTopSpeed;
@@ -13665,7 +10896,7 @@ void Player_ApplyAirSteering(PlayerActor *p)
     }
 }
 
-void Player_AirCollideTerrain(PlayerActor *p)
+PlayerPhysEvent PlayerPhys_CollideAir(PlayerActor *p)
 {
     s16 qSpeedX;
     s16 qSpeedY;
@@ -13680,33 +10911,32 @@ void Player_AirCollideTerrain(PlayerActor *p)
     heading = ((heading - 0x20) & ~0x3F);
     switch (heading >> 6) {
         case 0:
-            Player_AirCollideMovingDown(p);
-            break;
+            return PlayerPhys_AirDown(p);
         case 2:
-            Player_AirCollideMovingUp(p);
-            break;
+            return PlayerPhys_AirUp(p);
         case 1:
-            Player_AirCollideMovingLeft(p);
-            break;
+            return PlayerPhys_AirLeft(p);
         case 3:
-            Player_AirCollideMovingRight(p);
-            break;
+            return PlayerPhys_AirRight(p);
     }
+    return PLAYER_PHYS_EV_NONE;
 }
+
+void Player_AirCollideTerrain(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_CollideAir(p)); }
 
 bool16 Player_TryCrouchOrRoll(PlayerActor *p)
 {
     if ((DPAD_ANY & p->heldKeys) == DPAD_DOWN) {
         if ((p->qSpeedGround == 0) && !((p->rotation + 0x20) & 0xC0) && !(p->moveState & (MOVE_FLAG_GRINDING | MOVE_FLAGS_JUMPING))) {
-            PlayerState_AssignHandler(p, Player_EnterCrouch);
+            ModPlayerState_Enter(p, "shared.crouch");
             return TRUE;
         }
 
         if (p->qSpeedGround <= -Q(0.5) || p->qSpeedGround >= +Q(0.5)) {
             if (!((MOVE_FLAG_GRINDING | MOVE_FLAGS_JUMPING) & p->moveState) && ((p->teamAbilities & 6) == 2)
                 && !(p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
-                PlayerState_AssignHandler(p, Player_EnterRoll);
-                PlayerSfx_Start(p, SFX_SPIN_ATTACK);
+                ModPlayerState_Enter(p, "shared.spin_roll");
+                Player_PlayEvent(p, MOD_SND_SPIN, SFX_SPIN_ATTACK);
 
                 return TRUE;
             }
@@ -13716,37 +10946,6 @@ bool16 Player_TryCrouchOrRoll(PlayerActor *p)
     return FALSE;
 }
 
-bool32 PlayerAnim_TriggerIdleWait(PlayerActor *p)
-{
-    PlayerTaskData *unkC4 = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-
-    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-        if ((p->qSpeedGround == 0) && !((p->rotation + 0x20) & 0xC0) && !(p->heldKeys & gStageData.padLayout.keyTrick)
-            && !(p->moveState
-                 & (MOVE_FLAG_IGNORE_INPUT | MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_GRINDING | MOVE_FLAG_PUSHING | MOVE_FLAGS_JUMPING))) {
-            u16 newAnim;
-            if (p->idleLookTimer > 0) {
-                p->idleLookTimer--;
-            } else {
-                if (unkC4->playerId == 0) {
-                    p->identityBits.animState = PAS_IDLE_WAIT;
-                } else if ((PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) && (p->identityBits.character == CHARACTER_AMY)
-                           && (partner->identityBits.character == CHARACTER_SONIC)) {
-                    p->identityBits.animState = PAS_AMY_IDLE_WAIT_WITH_SONIC;
-                } else {
-                    p->identityBits.animState = PAS_IDLE_WAIT_PARTNER;
-                }
-
-                return TRUE;
-            }
-        } else {
-            p->idleLookTimer = DURATION_FRAMES(0, 6);
-        }
-    }
-
-    return FALSE;
-}
 
 s16 PlayerTag_HandleChargeInput(PlayerActor *p)
 {
@@ -13769,22 +10968,22 @@ s16 PlayerTag_HandleChargeInput(PlayerActor *p)
             p->tagInputElapsed++;
         } else {
             if (!(p->moveState & MOVE_FLAG_TAG_ACTION_CHARGING)) {
-                PlayerSfx_Start(p, SFX_TAG_ACTION_CHARGING);
+                Player_PlayEvent(p, MOD_SND_TAG_CHARGING, SFX_TAG_ACTION_CHARGING);
             }
             p->moveState |= MOVE_FLAG_TAG_ACTION_CHARGING;
 
             if (p->tagChargeElapsed == TAG_ACTION_CHARGE_DURATION) {
                 PlayerBoost_Cancel(p);
-                PlayerTag_FinishChargeFx(p);
+                ModTagEffect_Advance(p);
 
                 if ((p->moveState & (MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR)) == MOVE_FLAG_IN_AIR) {
-                    PlayerState_AssignHandler(p, Player_EnterTagChargedAirborne);
+                    ModPlayerState_Enter(p, "tag.jump_hold");
                 } else {
-                    PlayerState_AssignHandler(p, Player_EnterTagChargedGround);
+                    ModPlayerState_Enter(p, "tag.hold_walk");
                 }
 
-                PlayerSfx_Stop(p, SFX_TAG_ACTION_CHARGING);
-                PlayerSfx_Start(p, SFX_TAG_ACTION_CHARGED);
+                Player_StopEvent(p, MOD_SND_TAG_CHARGING, SFX_TAG_ACTION_CHARGING);
+                Player_PlayEvent(p, MOD_SND_TAG_CHARGED, SFX_TAG_ACTION_CHARGED);
                 p->moveState &= ~(MOVE_FLAG_TAG_ACTION_CHARGING | MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAG_SPINNING);
                 p->moveState |= MOVE_FLAG_TAG_ACTION_CHARGED;
                 p->tagChargeElapsed = 0;
@@ -13802,16 +11001,16 @@ s16 PlayerTag_HandleChargeInput(PlayerActor *p)
 
             if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) {
                 PlayerActor *partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-                PlayerTag_ExecuteTagAction(p);
+                Player_InvokeTagAction(p);
                 partner->moveState &= ~(MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_TAG_SUMMONED);
                 p->moveState &= ~(MOVE_FLAG_TAG_ACTION_CHARGED | MOVE_FLAG_TAG_SUMMONED);
-                PlayerTag_DestroyChargeFx(p);
-                PlayerSfx_Stop(p, SFX_TAG_ACTION_CHARGING);
+                ModTagEffect_Clear(p);
+                Player_StopEvent(p, MOD_SND_TAG_CHARGING, SFX_TAG_ACTION_CHARGING);
             } else {
                 if (p->tagChargeElapsed != 0) {
-                    PlayerSfx_Stop(p, SFX_TAG_ACTION_CHARGING);
+                    Player_StopEvent(p, MOD_SND_TAG_CHARGING, SFX_TAG_ACTION_CHARGING);
                 }
-                PlayerTag_FinishChargeFx(p);
+                ModTagEffect_Advance(p);
                 p->moveState &= ~MOVE_FLAG_TAG_ACTION_CHARGING;
             }
             p->tagChargeElapsed = 0;
@@ -13826,25 +11025,21 @@ bool16 PlayerTag_CancelChargeOnSlope(PlayerActor *p)
     PlayerActor *partner;
 
     if ((p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED) && ((p->rotation + 0x20) & 0xC0)) {
-#ifndef NON_MATCHING
-        switch (p->identityBits.animState) {
-#else
         switch ((u32)p->identityBits.animState) {
-#endif
             case PAS_RUN:
             case PAS_TAG_ACTION_RUN:
                 p->identityBits.animState = PAS_RUN;
-                PlayerState_AssignHandler(p, Player_EnterIdle);
+                ModPlayerState_Enter(p, "shared.ground");
                 break;
             case PAS_TAG_ACTION_BRAKE:
                 p->identityBits.animState = PAS_BRAKE;
-                PlayerState_AssignHandler(p, Player_EnterIdle);
+                ModPlayerState_Enter(p, "shared.ground");
                 break;
             case PAS_IDLE:
             case PAS_TAG_ACTION_IDLE:
             case PAS_TAG_ACTION_TURN:
                 p->identityBits.animState = PAS_IDLE;
-                PlayerState_AssignHandler(p, Player_EnterIdle);
+                ModPlayerState_Enter(p, "shared.ground");
                 break;
             case PAS_TAG_ACTION_JUMP:
                 if (p->teamAbilities & 0x40) {
@@ -13853,7 +11048,7 @@ bool16 PlayerTag_CancelChargeOnSlope(PlayerActor *p)
                     p->identityBits.animState = PAS_JUMP;
                 }
 
-                PlayerState_AssignHandler(p, Player_EnterFall);
+                ModPlayerState_Enter(p, "shared.airborne_keep_anim");
                 break;
         }
         partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
@@ -14014,6 +11209,7 @@ s16 Player_EnforceStageBounds(PlayerActor *p)
     s32 qWorldY;
     s32 camUnk10, camUnk14;
     s32 prevX, prevY;
+    s32 leftBound;
     struct CameraState *cam = &gCameraState;
 
     qWorldX = p->qWorldX;
@@ -14037,7 +11233,7 @@ s16 Player_EnforceStageBounds(PlayerActor *p)
         } else {
             qWorldY = Q(cam->limitBottom) - 1;
         }
-        PlayerDeath_ApplyDeathState(p);
+        Player_EnterStateNow(p, "shared.death");
         result = 1;
     }
 
@@ -14046,7 +11242,8 @@ s16 Player_EnforceStageBounds(PlayerActor *p)
     prevX = qWorldX;
     prevY = qWorldY;
 
-    qWorldX = CLAMP_TO_S32(qWorldX, Q(cam->limitLeft + 12), Q(cam->maxX) - Q(11) - 1);
+    leftBound = (gCameraPlayerMinX > cam->limitLeft) ? gCameraPlayerMinX : cam->limitLeft;
+    qWorldX = CLAMP_TO_S32(qWorldX, Q(leftBound + 12), Q(cam->maxX) - Q(11) - 1);
     qWorldY = CLAMP_TO_S32(qWorldY, Q(camUnk10), Q(camUnk14) - 1);
 
     if (qWorldX != prevX) {
@@ -14069,10 +11266,12 @@ void Player_ApplySlopeGravity(PlayerActor *p)
     s32 shiftedAngle;
     s32 qSpeed;
 
+
     shiftedAngle = (p->rotation + 0x60) & 0xFF;
     if (shiftedAngle < (u8)-0x40) {
         if (!(p->moveState & MOVE_FLAG_SPINNING)) {
             qSpeed = (SIN_AS_Q8(p->rotation * 4) * 3) >> 5;
+            qSpeed = ModChar_ScaleSlopeFactor(p, qSpeed);
             if (p->qSpeedGround != 0) {
                 p->qSpeedGround += qSpeed;
             }
@@ -14089,6 +11288,7 @@ void Player_ApplySlopeGravity(PlayerActor *p)
                     qSpeed = I(sinValue) >> 2;
                 }
 
+                qSpeed = ModChar_ScaleSlopeFactor(p, qSpeed);
                 p->qSpeedGround += qSpeed;
             }
         }
@@ -14165,15 +11365,15 @@ void Player_CheckLedgeBalance(PlayerActor *p)
     }
     if ((leftFloorDist > 8) && (rightFloorDist == 0) && ((rightFloorAngle == 0xFF) || (rightFloorAngle == 1) || (rightFloorAngle == 0x7F) || (rightFloorAngle == 0x81))) {
         if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            PlayerState_AssignHandler(p, Player_EnterEdgeBalanceForward);
+            ModPlayerState_Enter(p, "shared.edge_balance_forward");
         } else {
-            PlayerState_AssignHandler(p, Player_EnterEdgeBalanceBackward);
+            ModPlayerState_Enter(p, "shared.edge_balance_backward");
         }
     } else if ((leftFloorDist == 0) && (rightFloorDist > 8) && ((leftFloorAngle == 0xFF) || (leftFloorAngle == 1) || (leftFloorAngle == 0x7F) || (leftFloorAngle == 0x81))) {
         if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            PlayerState_AssignHandler(p, Player_EnterEdgeBalanceBackward);
+            ModPlayerState_Enter(p, "shared.edge_balance_backward");
         } else {
-            PlayerState_AssignHandler(p, Player_EnterEdgeBalanceForward);
+            ModPlayerState_Enter(p, "shared.edge_balance_forward");
         }
     }
 }
@@ -14272,318 +11472,33 @@ s32 Player_UpdateSurfaceFloat(PlayerActor *p)
 
 bool32 Player_TryGroundAttack(PlayerActor *p)
 {
-    PlayerActor *partner;
-    s16 unusedTimerCopy;
-    s16 *unusedTimerPtr;
-    u32 unusedFlagsA;
-    u32 unusedFlagsB;
-    u32 unusedFlagsC;
-    u32 unusedFlagsD;
-    u32 unusedFlagsE;
-    u32 unusedFlagsF;
-    u32 unusedFlagsG;
-    u32 unusedFlagsH;
-    void (*unusedCallback)(PlayerActor *);
+    const char *mv;
 
     if (ACTIVE_PLAY_MODE == PLAY_MODE_MP_ONE_CART) {
         return 0;
     }
-    if ((s32)((p->rotation + 0x40) << 0x18) <= 0) {
+    /* original: (s32)((p->rotation + 0x40) << 0x18) <= 0, i.e. no ground attack on walls/ceilings */
+    if ((s8)(p->rotation + 0x40) <= 0) {
         return 0;
     }
     if (!(p->newKeys & gStageData.padLayout.attack)) {
         return 0;
     }
 
-    switch (p->identityBits.character) { /* irregular */
-        case CHARACTER_SONIC: {
-            PlayerTag_CancelChargeBeforeAction(p);
-
-            if (p->cheeseLendTimer != 0) {
-                PlayerState_AssignHandler(p, PlayerTag_StartSharedCheeseAttack);
-                Cheese_RequestAction(0xD, p);
-                return 1;
-            }
-
-            switch (p->teamAbilities & 0x18) {
-                case 0:
-                    PlayerState_AssignHandler(p, PlayerSonic_StartSomersault);
-                    return 1;
-                case 8:
-                    PlayerState_AssignHandler(p, PlayerSonic_StartFireSomersault);
-                    return 1;
-                case 0x18:
-                    PlayerState_AssignHandler(p, Player_StartHammerAttack);
-                    return 1;
-            }
-        } break;
-
-        case CHARACTER_CREAM: {
-            PlayerTag_CancelChargeBeforeAction(p);
-
-            switch (p->teamAbilities & 0x18) {
-                case 0:
-                    PlayerState_AssignHandler(p, PlayerCream_StartCheeseAttack);
-                    return 1;
-                case 8:
-                    PlayerState_AssignHandler(p, PlayerCream_StartCheeseAttackWithSonic);
-                    return 1;
-                case 0x10:
-                    PlayerState_AssignHandler(p, PlayerCream_StartCheeseAttackWithKnuckles);
-                    return 1;
-                case 0x18:
-                    PlayerState_AssignHandler(p, Player_StartHammerAttack);
-                    return 1;
-            }
-        } break;
-
-        case CHARACTER_TAILS: {
-            PlayerTag_CancelChargeBeforeAction(p);
-
-            if (p->cheeseLendTimer != 0) {
-                PlayerState_AssignHandler(p, PlayerTag_StartSharedCheeseAttack);
-                Cheese_RequestAction(0xD, p);
-                return 1;
-            }
-
-            switch (p->teamAbilities & 0x18) {
-                case 0:
-                    PlayerState_AssignHandler(p, PlayerTails_StartTailAttack);
-                    return 1;
-                case 8:
-                    PlayerState_AssignHandler(p, PlayerTails_StartTailSpin);
-                    return 1;
-                case 0x18:
-                    PlayerState_AssignHandler(p, Player_StartHammerAttack);
-                    return 1;
-            }
-        } break;
-
-        case CHARACTER_KNUCKLES: {
-            PlayerTag_CancelChargeBeforeAction(p);
-
-            if (p->cheeseLendTimer == 0) {
-                switch (p->teamAbilities & 0x18) {
-                    case 0:
-                        PlayerState_AssignHandler(p, PlayerKnuckles_StartPunchCombo);
-                        return 1;
-                    case 8:
-                        PlayerState_AssignHandler(p, PlayerKnuckles_StartUppercut);
-                        return 1;
-                    case 0x18:
-                        PlayerState_AssignHandler(p, Player_StartHammerAttack);
-                        return 1;
-                }
-            } else {
-                PlayerState_AssignHandler(p, PlayerTag_StartSharedCheeseAttack);
-                Cheese_RequestAction(0xD, p);
-                return 1;
-            }
-        } break;
-
-        case CHARACTER_AMY: {
-            unusedTimerPtr = &p->cheeseLendTimer;
-            unusedTimerCopy = p->cheeseLendTimer;
-            if (p->cheeseLendTimer != 0) {
-                PlayerTag_CancelChargeBeforeAction(p);
-
-                PlayerState_AssignHandler(p, PlayerTag_StartSharedCheeseAttack);
-                Cheese_RequestAction(0xD, p);
-                return 1;
-            } else if (((DPAD_ANY & p->heldKeys) == DPAD_DOWN) && (p->teamAbilities & 0x20)) {
-                PlayerTag_CancelChargeBeforeAction(p);
-
-                PlayerState_AssignHandler(p, PlayerAmy_StartHammerJump);
-                return 1;
-            } else {
-                PlayerTag_CancelChargeBeforeAction(p);
-
-                switch (p->teamAbilities & 0x18) {
-                    case 0:
-                        PlayerState_AssignHandler(p, PlayerAmy_StartGroundSlam);
-                        return 1;
-                    case 0x18:
-                        PlayerState_AssignHandler(p, Player_StartHammerAttack);
-                        return 1;
-                }
-            }
-        } break;
+    mv = ModChar_SelectGroundAttack(p);
+    if (mv == NULL) {
+        return 0;
     }
-
-    return 0;
+    PlayerTag_CancelChargeBeforeAction(p);
+    if (!ModPlayerState_Enter(p, mv)) {
+        return 0;
+    }
+    if (strcmp(mv, "shared.cheese_lent_ground") == 0) {
+        Cheese_RequestAction(0xD, p);
+    }
+    return 1;
 }
 
-#ifndef NON_MATCHING // TODO: Fake-match
-void PlayerMp_CollideWithPlayers(PlayerActor *p)
-{
-    s16 dx;
-    s16 dy;
-    register s32 i asm("sb");
-    register s32 iShift asm("r8");
-    s32 param2;
-
-    register PlayerActor *partner asm("sl") = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    if ((p->identityBits.inputSource == 2) || (p->identityBits.inputSource == 5)) {
-        return;
-    }
-    if (gStageData.stageState != STAGE_STATE_PLAYING) {
-        return;
-    }
-    if (p->hurtGraceFrames != 0) {
-        return;
-    }
-    if (p->moveState & MOVE_FLAG_TAG_SUMMONED) {
-        return;
-    }
-
-    i = 0;
-loop_top:
-    {
-        register s32 iLo asm("r3");
-        register s32 iShifted asm("r0");
-        s32 idx;
-        PlayerActor *playerLoop;
-        asm("mov %0, %1" : "=l"(iLo) : "r"(i));
-        iShifted = iLo << 16;
-        idx = iShifted >> 16;
-        playerLoop = &gPlayers[idx];
-        iShift = iShifted;
-        if (playerLoop == p) {
-            goto loop_next;
-        }
-        if (playerLoop->identityBits.inputSource == 5) {
-            goto loop_next;
-        }
-        if (playerLoop->identityBits.inputSource == 2) {
-            goto loop_next;
-        }
-        if (MOVE_FLAG_TAG_SUMMONED & playerLoop->moveState) {
-            goto loop_next;
-        }
-        if (p->moveState & MOVE_FLAG_NO_PLAYER_BUMP) {
-            goto loop_next;
-        }
-        if (playerLoop->moveState & MOVE_FLAG_NO_PLAYER_BUMP) {
-            goto loop_next;
-        }
-        dx = I(p->qWorldX - playerLoop->qWorldX);
-        dy = I(p->qWorldY - playerLoop->qWorldY);
-        if (ABS(dx) > 0x40) {
-            goto loop_next;
-        }
-        if (ABS(dy) > 0x40) {
-            goto loop_next;
-        }
-        asm("" ::: "r6");
-        if ((param2 = Player_CalcPlayerContact(playerLoop, 1, p, 1))) {
-            register StageSession *sd1 asm("r6") = &gStageData;
-            if (sd1->playMode != PLAY_MODE_MP_ONE_CART) {
-                PlayerMp_BounceOffPlayer(p, param2);
-                return;
-            } else if (p->identityBits.animState != PAS_SPIN_DASH) {
-                register s32 off30 asm("r3");
-                register s32 anim0 asm("r0");
-                asm("mov %0, #0x30" : "=l"(off30));
-                asm("ldrsh %0, [%1, %2]" : "=l"(anim0) : "l"(playerLoop), "l"(off30));
-                if (anim0 == 0xA) {
-                    register StageSession *sd2 asm("r2");
-                    u8 gm;
-                    PlayerMp_BounceOffPlayer(p, param2);
-                    {
-                        register s16 *fi asm("r0") = &playerLoop->hurtGraceFrames;
-                        *fi = 120;
-                    }
-                    sd2 = &gStageData;
-                    gm = sd2->playMode;
-                    asm("cmp %0, #7\n\tbeq 1f\n\tb .Lsub_8015A44_ret\n1:" :: "l"(gm), "r"(sd2) : "cc");
-                    goto line158;
-                } else {
-                    PlayerMp_BounceOffPlayer(p, param2);
-                    return;
-                }
-            } else if (playerLoop->identityBits.animState != PAS_SPIN_DASH) {
-                Player_TakeDamage(p);
-                {
-                    u8 opp = sd1->vsRivalIndex;
-                    if ((opp != idx) && (opp != sd1->playerIndex)) {
-                        return;
-                    }
-                    {
-                        register s32 tmpI asm("r3");
-                        asm("mov %0, %1" : "=l"(tmpI) : "r"(i));
-                        asm("lsl r0, %0, #24\n\tb .Lsub_8015A44_bb40" :: "l"(tmpI) : "r0");
-                    }
-                }
-            line158:
-                {
-                    register StageSession *sd2 asm("r2");
-                    register u8 opp asm("r1");
-                    register s32 sh asm("r3");
-                    register s32 idx30 asm("r0");
-                    asm("" : "=r"(sd2));
-                    opp = sd2->vsRivalIndex;
-                    asm("mov %0, %1" : "=l"(sh) : "r"(iShift));
-                    idx30 = sh >> 16;
-                    if ((opp == idx30) || (opp == sd2->playerIndex)) {
-                        MpSync_QueueOpponentChoiceEvent(sd2->playerIndex);
-                        SinglePakChao_AttachToPlayer(p);
-                    }
-                }
-                return;
-            } else {
-                PlayerMp_BounceOffPlayer(p, param2);
-                return;
-            }
-        } else if ((param2 = Player_CalcPlayerContact(playerLoop, 1, p, 0))) {
-            if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-                if (playerLoop != partner) {
-                    Player_TakeDamage(p);
-                } else {
-                    PlayerMp_BounceOffPlayer(p, param2);
-                }
-            } else {
-                Player_TakeDamage(p);
-                if ((gStageData.vsRivalIndex == idx) || (gStageData.vsRivalIndex == gStageData.playerIndex)) {
-                    register s32 tmpI asm("r1");
-                    asm("mov %0, %1" : "=l"(tmpI) : "r"(i));
-                    asm("lsl r0, %0, #24\n.Lsub_8015A44_bb40:\n\tlsr r0, r0, #24\n\tbl MpSync_QueueOpponentChoiceEvent"
-                        :: "l"(tmpI)
-                        : "r0", "r1", "r2", "r3", "ip", "lr", "cc", "memory");
-                    SinglePakChao_AttachToPlayer(playerLoop);
-                }
-            }
-            return;
-        } else if ((param2 = Player_CalcPlayerContact(playerLoop, 0, p, 1))) {
-            PlayerMp_BounceOffPlayer(p, param2);
-            {
-                register s16 *fi asm("r0") = &playerLoop->hurtGraceFrames;
-                *fi = 120;
-            }
-            if (ACTIVE_PLAY_MODE == PLAY_MODE_MP_ONE_CART) {
-                if ((gStageData.vsRivalIndex == idx) || (gStageData.vsRivalIndex == gStageData.playerIndex)) {
-                    MpSync_QueueOpponentChoiceEvent(gStageData.playerIndex);
-                    SinglePakChao_AttachToPlayer(p);
-                }
-            }
-            return;
-        } else if ((param2 = Player_CalcPlayerContact(playerLoop, 0, p, 0))) {
-            PlayerMp_BounceOffPlayer(p, param2);
-            return;
-        }
-    }
-loop_next:
-    {
-        s32 nextSh = iShift + 0x10000;
-        register s32 nextI asm("r3");
-        asm("lsr %0, %1, #16" : "=l"(nextI) : "l"(nextSh));
-        i = nextI;
-        if ((nextSh >> 16) <= 3) {
-            goto loop_top;
-        }
-    }
-    asm(".Lsub_8015A44_ret:");
-}
-#else
 void PlayerMp_CollideWithPlayers(PlayerActor *p)
 {
     s16 dx;
@@ -14699,12 +11614,6 @@ void PlayerMp_CollideWithPlayers(PlayerActor *p)
         }
     }
 }
-#endif
-
-const s16 kPlayerMpBounceSpeeds[PLAYABLE_COUNT][2] = {
-    [CHARACTER_SONIC] = { 0x0160, 0x02C0 },    [CHARACTER_CREAM] = { 0x01C0, 0x0380 }, [CHARACTER_TAILS] = { 0x01A0, 0x0340 },
-    [CHARACTER_KNUCKLES] = { 0x0140, 0x0280 }, [CHARACTER_AMY] = { 0x0180, 0x0300 },
-};
 
 void PlayerMp_BounceOffPlayer(PlayerActor *p, u32 hitFlags)
 {
@@ -14713,14 +11622,15 @@ void PlayerMp_BounceOffPlayer(PlayerActor *p, u32 hitFlags)
     unusedInvulnPtr = &p->hurtGraceFrames;
     p->hurtGraceFrames = 4;
     if (0xC0000 & hitFlags) {
+        s16 kbX = ModChar_KnockbackX(p->identityBits.character);
         if (0x40000 & hitFlags) {
-            p->qSpeedAirX = +kPlayerMpBounceSpeeds[p->identityBits.character][0];
+            p->qSpeedAirX = +kbX;
         } else {
-            p->qSpeedAirX = -kPlayerMpBounceSpeeds[p->identityBits.character][0];
+            p->qSpeedAirX = -kbX;
         }
     }
     if (!(0x20000 & hitFlags)) {
-        p->qSpeedAirY = -kPlayerMpBounceSpeeds[p->identityBits.character][1];
+        p->qSpeedAirY = -ModChar_KnockbackY(p->identityBits.character);
     } else {
         p->qSpeedAirY = 0;
     }
@@ -14730,37 +11640,13 @@ void PlayerMp_BounceOffPlayer(PlayerActor *p, u32 hitFlags)
         p->moveState &= ~MOVE_FLAG_GRINDING;
     }
 
-    if (p->identityBits.character == CHARACTER_KNUCKLES) {
-#ifndef NON_MATCHING
-        switch (p->identityBits.animState) {
-#else
-        switch ((u32)p->identityBits.animState) {
-#endif
-            case PAS_KNUCKLES_WATER_FLOAT:
-            case PAS_KNUCKLES_WATER_FLOAT_TURN:
-            case PAS_KNUCKLES_WATER_FLOAT_LOOK_UP:
-                p->identityBits.animState = PAS_FALL;
-                goto done;
-        }
-    } else if (p->identityBits.character == CHARACTER_CREAM) {
-#ifndef NON_MATCHING
-        switch (p->identityBits.animState) {
-#else
-        switch ((u32)p->identityBits.animState) {
-#endif
-            case PAS_CREAM_WATER_FLOAT:
-            case PAS_CREAM_WATER_FLOAT_TURN:
-            case PAS_CREAM_WATER_FLOAT_LOOK_UP:
-            case PAS_CREAM_WATER_FLOAT_MOVE:
-                p->identityBits.animState = PAS_FALL;
-                goto done;
-        }
-    }
-    if (p->identityBits.animState == PAS_POLE_SLIDE) {
+    if (ModChar_LandResets(p, p->identityBits.animState)) {
+        p->identityBits.animState = PAS_FALL;
+    } else if (p->identityBits.animState == PAS_POLE_SLIDE) {
         p->identityBits.animState = PAS_FALL;
     }
 done:
-    PlayerState_AssignHandler(p, Player_EnterFall);
+    ModPlayerState_Enter(p, "shared.airborne_keep_anim");
 }
 
 s32 PlayerMp_IsInFreeState(PlayerActor *p)
@@ -14783,10 +11669,7 @@ s32 PlayerMp_IsInFreeState(PlayerActor *p)
                                        PlayerState_GoalRunOffRight,
                                        PlayerGimmick_GrabLiftHandle,
                                        PlayerState_Halted,
-                                       PlayerDeath_ApplyDeathState,
-                                       PlayerState_DeadAwaitRespawn,
                                        Player_StartDeathWithLeader,
-                                       PlayerState_DeadWithLeader,
                                        PlayerGimmick_EnterWaterCannon,
                                        PlayerGimmick_StateWaterCannonLoad,
                                        PlayerGimmick_EnterSuctionDashUp,
@@ -14828,6 +11711,10 @@ s32 PlayerMp_IsInFreeState(PlayerActor *p)
                                        PlayerGimmick_StateMinecart,
                                        NULL };
 
+        if (ModPlayerState_IsActive(p, "shared.death") || ModPlayerState_IsActive(p, "shared.death_update")
+            || ModPlayerState_IsActive(p, "shared.partner_death_update")) {
+            return FALSE;
+        }
         for (i = 0; callbacks[i] != NULL; i++) {
             if (p->stateFn == callbacks[i]) {
                 return FALSE;
@@ -14840,151 +11727,19 @@ s32 PlayerMp_IsInFreeState(PlayerActor *p)
 
 bool32 Player_TryAirAttack(PlayerActor *p)
 {
-    PlayerActor *partner;
-
     if (p->newKeys & gStageData.padLayout.attack) {
-        switch (p->identityBits.character) {
-            case CHARACTER_SONIC: {
-                if (p->cheeseLendTimer != 0) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-                    PlayerState_AssignHandler(p, PlayerTag_StartSharedCheeseAirAttack);
-                    Cheese_RequestAction(0xD, p);
-                    return 1;
-                }
-
-                switch (DPAD_ANY & p->heldKeys) {
-                    case DPAD_UP:
-                        if (0x10000 & p->teamAbilities) {
-                            PlayerTag_CancelChargeBeforeAction(p);
-                            PlayerState_AssignHandler(p, PlayerSonic_EnterUpwardDash);
-                            return 1;
-                        }
-                        break;
-                    case DPAD_DOWN:
-                        if (0x20000 & p->teamAbilities) {
-                            PlayerTag_CancelChargeBeforeAction(p);
-                            PlayerState_AssignHandler(p, PlayerSonic_EnterBoundAttack);
-                            return 1;
-                        }
-                        break;
-                }
-
-                switch (0xC000 & p->teamAbilities) {
-                    case 0x4000:
-                        if (!(p->moveState & MOVE_FLAG_SPINNING)) {
-                            PlayerTag_CancelChargeBeforeAction(p);
-                            PlayerState_AssignHandler(p, Player_StartAirCurl);
-                            return 1;
-                        } else {
-                            return 0;
-                        }
-                    case 0x8000:
-                        PlayerTag_CancelChargeBeforeAction(p);
-                        PlayerState_AssignHandler(p, PlayerSonic_StartAirAttack);
-                        return 1;
-                }
-
-            } break;
-
-            case CHARACTER_CREAM: {
-                if (((DPAD_ANY & p->heldKeys) == DPAD_DOWN) && (0x20000 & p->teamAbilities)) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-                    PlayerState_AssignHandler(p, Player_StartTrickDownCreamTails);
-                    return 1;
-                }
-
-                switch (p->teamAbilities & 0xC000) {
-                    case 0x4000:
-                        PlayerTag_CancelChargeBeforeAction(p);
-                        PlayerState_AssignHandler(p, PlayerCream_StartAirCheeseAttackVariant0);
-                        return 1;
-                    case 0x8000:
-                        PlayerTag_CancelChargeBeforeAction(p);
-                        PlayerState_AssignHandler(p, PlayerCream_StartAirCheeseAttackVariant1);
-                        return 1;
-                    case 0xC000:
-                        PlayerTag_CancelChargeBeforeAction(p);
-                        PlayerState_AssignHandler(p, PlayerCream_StartAirCheeseAttackVariant2);
-                        return 1;
-                }
-            } break;
-
-            case CHARACTER_TAILS: {
-                if (p->cheeseLendTimer != 0) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-                    PlayerState_AssignHandler(p, PlayerTag_StartSharedCheeseAirAttack);
-                    Cheese_RequestAction(0xD, p);
-                    return 1;
-                }
-
-                switch (p->teamAbilities & 0xC000) {
-                    case 0x4000:
-                        if (p->moveState & MOVE_FLAG_SPINNING) {
-                            return 0;
-                        }
-                        PlayerTag_CancelChargeBeforeAction(p);
-                        PlayerState_AssignHandler(p, Player_StartAirCurl);
-                        return 1;
-                    case 0x8000:
-                        PlayerTag_CancelChargeBeforeAction(p);
-                        PlayerState_AssignHandler(p, PlayerTails_StartAirTailAttack);
-                        return 1;
-                }
-            } break;
-
-            case CHARACTER_KNUCKLES: {
-                if (p->cheeseLendTimer != 0) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-
-                    PlayerState_AssignHandler(p, PlayerTag_StartSharedCheeseAirAttack);
-                    Cheese_RequestAction(0xD, p);
-                    return 1;
-                }
-                if (((DPAD_ANY & p->heldKeys) == DPAD_DOWN) && (0x20000 & p->teamAbilities)) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-                    PlayerState_AssignHandler(p, PlayerKnuckles_StartDrillClaw);
-                    return 1;
-                }
-                if ((0xC000 & p->teamAbilities) != 0x4000) {
-                    return 0;
-                }
-
-                if (!(p->moveState & MOVE_FLAG_SPINNING)) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-                    PlayerState_AssignHandler(p, Player_StartAirCurl);
-                    return 1;
-                } else {
-                    return 0;
-                }
-            } break;
-
-            case CHARACTER_AMY: {
-                if (p->cheeseLendTimer != 0) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-
-                    PlayerState_AssignHandler(p, PlayerTag_StartSharedCheeseAirAttack);
-                    Cheese_RequestAction(0xD, p);
-                    return 1;
-                }
-
-                if (((DPAD_ANY & p->heldKeys) == DPAD_DOWN) && (0x20000 & p->teamAbilities)) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-                    PlayerState_AssignHandler(p, PlayerAmy_StartHammerDrop);
-                    return 1;
-                }
-
-                switch (0xC000 & p->teamAbilities) {
-                    case 0x4000:
-                        PlayerTag_CancelChargeBeforeAction(p);
-                        PlayerState_AssignHandler(p, PlayerAmy_StartAirHammer);
-                        return 1;
-                    case 0x8000:
-                        PlayerTag_CancelChargeBeforeAction(p);
-                        PlayerState_AssignHandler(p, PlayerAmy_StartAirHammerHop);
-                        return 1;
-                }
-            } break;
+        const char *mv = ModChar_SelectAirAttack(p);
+        if (mv == NULL) {
+            return 0;
         }
+        PlayerTag_CancelChargeBeforeAction(p);
+        if (!ModPlayerState_Enter(p, mv)) {
+            return 0;
+        }
+        if (strcmp(mv, "shared.cheese_lent_air") == 0) {
+            Cheese_RequestAction(0xD, p);
+        }
+        return 1;
     }
 
     return 0;
@@ -14992,128 +11747,25 @@ bool32 Player_TryAirAttack(PlayerActor *p)
 
 bool32 Player_TryAirJumpAbility(PlayerActor *p)
 {
-    PlayerActor *partner;
+    const char *mv;
 
     if (!(p->newKeys & gStageData.padLayout.keyJump)) {
         return 0;
     }
-    switch (p->identityBits.character) {
-        case CHARACTER_SONIC: {
-            if ((p->teamAbilities & 0x180) != 0x100) {
-                return 0;
-            }
+    mv = ModChar_SelectAirJump(p);
+    if (mv == NULL) {
+        /* Cream, Knuckles and Amy drop a tag-action charge on any air jump press,
+         * even when their current variant has no air action */
+        if (ModChar_JumpAirCancelsTagCharge(p)) {
             PlayerTag_CancelChargeBeforeAction(p);
-
-            if (p->homingTargetDistSq != -1U) {
-                PlayerState_AssignHandler(p, Player_StartHomingAttack);
-                Player_StartHomingAttack(p);
-            } else {
-                PlayerState_AssignHandler(p, PlayerSonic_StartJumpDash);
-                PlayerSonic_StartJumpDash(p);
-            }
-
-            return 1;
-        } break;
-
-        case CHARACTER_CREAM: {
-            PlayerTag_CancelChargeBeforeAction(p);
-
-            switch (p->teamAbilities & 0x180) { /* switch 1; irregular */
-                case 0x80:
-                    PlayerState_AssignHandler(p, PlayerCream_StartUmbrellaGlide);
-                    return 1;
-                case 0x100:
-                    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-                        return 0;
-                    }
-                    PlayerState_AssignHandler(p, PlayerCream_StartFlying);
-                    return 1;
-                case 0x180:
-                    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-                        return 0;
-                    }
-                    PlayerState_AssignHandler(p, PlayerCream_StartFlying);
-                    return 1;
-            }
-        } break;
-
-        case CHARACTER_TAILS: {
-            if (p->moveState & MOVE_FLAG_UNDERWATER) {
-                if (0x200000 & p->teamAbilities) {
-                    PlayerTag_CancelChargeBeforeAction(p);
-
-                    PlayerState_AssignHandler(p, PlayerTails_StartSwimming);
-                    return 1;
-                } else if (!(p->teamAbilities & 0x400000)) {
-                    return 0;
-                }
-                PlayerTag_CancelChargeBeforeAction(p);
-                PlayerState_AssignHandler(p, PlayerTails_StartDashSwim);
-                return 1;
-            } else {
-                PlayerTag_CancelChargeBeforeAction(p);
-
-                switch (p->teamAbilities & 0x180) {
-                    case 0x0:
-                        PlayerState_AssignHandler(p, PlayerTails_StartFlying);
-                        return 1;
-                    case 0x80:
-                        PlayerState_AssignHandler(p, PlayerTails_StartGlide);
-                        return 1;
-                    case 0x100:
-                        if (p->homingTargetDistSq != -1U) {
-                            PlayerState_AssignHandler(p, Player_StartHomingAttack);
-                            Player_StartHomingAttack(p);
-                        } else {
-                            PlayerState_AssignHandler(p, PlayerTails_StartVerticalFlight);
-                            PlayerTails_StartVerticalFlight(p);
-                        }
-                        return 1;
-                    case 0x180:
-                        PlayerState_AssignHandler(p, PlayerTails_StartAttackFlight);
-                        return 1;
-                }
-            }
-        } break;
-
-        case CHARACTER_KNUCKLES: {
-            PlayerTag_CancelChargeBeforeAction(p);
-            if (p->moveState & MOVE_FLAG_UNDERWATER) {
-                PlayerState_AssignHandler(p, PlayerKnuckles_StartSwimGlide);
-                return 1;
-            }
-
-            switch (p->teamAbilities & 0x180) { /* switch 3; irregular */
-                case 0x80:
-                    PlayerState_AssignHandler(p, PlayerKnuckles_StartGlide);
-                    return 1;
-                case 0x100:
-                    PlayerState_AssignHandler(p, PlayerKnuckles_StartKnuckleheadDash);
-                    return 1;
-                case 0x180:
-                    PlayerState_AssignHandler(p, PlayerKnuckles_StartAirPunch);
-                    return 1;
-            }
-        } break;
-
-        case CHARACTER_AMY: {
-            PlayerTag_CancelChargeBeforeAction(p);
-
-            switch (p->teamAbilities & 0x180) { /* switch 4; irregular */
-                case 0x80:
-                    PlayerState_AssignHandler(p, PlayerAmy_StartAirPause);
-                    return 1;
-                case 0x100:
-                    PlayerState_AssignHandler(p, PlayerAmy_StartAirDash);
-                    return 1;
-                case 0x180:
-                    PlayerState_AssignHandler(p, PlayerAmy_StartFloat);
-                    return 1;
-            }
-        } break;
+        }
+        return 0;
     }
-
-    return 0;
+    PlayerTag_CancelChargeBeforeAction(p);
+    if (!ModPlayerState_Enter(p, mv)) {
+        return 0;
+    }
+    return 1;
 }
 
 void Player_InhaleAirBubble(PlayerActor *p)
@@ -15153,19 +11805,19 @@ bool16 Player_TryCrouchJumpMove(PlayerActor *p)
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
         switch (p->teamAbilities & 6) {
             case 2:
-                PlayerState_AssignHandler(p, Player_EnterSpindash);
+                ModPlayerState_Enter(p, "shared.spin_dash_charge");
                 break;
             case 4:
-                PlayerState_AssignHandler(p, PlayerAmy_StartCrouchLeap);
+                ModPlayerState_Enter(p, "amy.leap");
                 break;
             case 6:
-                PlayerState_AssignHandler(p, PlayerAmy_StartSpindash);
+                ModPlayerState_Enter(p, "amy.spin_dash_charge");
                 break;
             default:
                 return FALSE;
         }
     } else {
-        PlayerState_AssignHandler(p, Player_EnterSpindash);
+        ModPlayerState_Enter(p, "shared.spin_dash_charge");
     }
 
     return TRUE;
@@ -15177,7 +11829,7 @@ void Player_SlipOnSteepSlope(PlayerActor *p)
         p->controlLockTimer--;
     } else if ((p->rotation + 0x20) & 0xC0) {
         if (ABS(p->qSpeedGround) < Q(1.875)) {
-            PlayerState_AssignHandler(p, Player_EnterFall);
+            ModPlayerState_Enter(p, "shared.airborne_keep_anim");
             p->controlLockTimer = 30;
         }
     }
@@ -15185,27 +11837,27 @@ void Player_SlipOnSteepSlope(PlayerActor *p)
 
 void Player_ApplyGravity(PlayerActor *p)
 {
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        p->qSpeedAirY += Q(0.046875);
-    } else {
-        p->qSpeedAirY += Q(0.1640625);
-    }
+    ModChar_ApplyGravity(p);
 }
 
-void Player_AirCollideFloorAndCeiling(PlayerActor *p)
+static PlayerPhysEvent PlayerPhys_Air0x80000(PlayerActor *arg0)
 {
-    if (p->qSpeedAirY >= 0) {
-        Player_AirLandOnFloor(p);
-        Player_AirLandOnCeiling(p);
+    PlayerPhysEvent ev1, ev2;
+    if (arg0->qSpeedAirY >= 0) {
+        ev1 = PlayerPhys_LandFloor(arg0);
+        ev2 = PlayerPhys_LandCeiling(arg0);
     } else {
-        Player_AirLandOnCeiling(p);
-        Player_AirLandOnFloor(p);
+        ev1 = PlayerPhys_LandCeiling(arg0);
+        ev2 = PlayerPhys_LandFloor(arg0);
     }
 
-    if (!(MOVE_FLAG_IN_AIR & p->moveState)) {
-        p->moveState = p->moveState & ((u32)~MOVE_FLAG_NO_WALL_COLLISION);
+    if (!(MOVE_FLAG_IN_AIR & arg0->moveState)) {
+        arg0->moveState = arg0->moveState & ((u32)~MOVE_FLAG_NO_WALL_COLLISION);
     }
+    return (ev2 != PLAYER_PHYS_EV_NONE) ? ev2 : ev1;
 }
+
+void Player_AirCollideFloorAndCeiling(PlayerActor *p) { PlayerPhys_ApplyEvent(p, PlayerPhys_Air0x80000(p)); }
 
 void Player_LevelAirRotation(PlayerActor *p)
 {
@@ -15230,7 +11882,7 @@ bool16 Player_TryLookUp(PlayerActor *p)
 {
     if ((DPAD_ANY & p->heldKeys) == DPAD_UP) {
         if ((p->qSpeedGround == 0) && !((p->rotation + 0x20) & 0xC0) && !(p->moveState & (MOVE_FLAG_GRINDING | MOVE_FLAGS_JUMPING))) {
-            PlayerState_AssignHandler(p, Player_EnterLookUp);
+            ModPlayerState_Enter(p, "shared.look_up");
             return 1;
         }
     }
@@ -15245,8 +11897,8 @@ void PlayerTag_AbortCharge(PlayerActor *p)
     u32 curMoveState;
 
     partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    PlayerTag_FinishChargeFx(p);
-    PlayerSfx_Stop(p, SFX_TAG_ACTION_CHARGING);
+    ModTagEffect_Advance(p);
+    Player_StopEvent(p, MOD_SND_TAG_CHARGING, SFX_TAG_ACTION_CHARGING);
     if (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGING) {
         p->tagChargeElapsed = 0;
         p->moveState &= ~MOVE_FLAG_TAG_ACTION_CHARGING;
@@ -15283,10 +11935,11 @@ u32 Player_HasFallenIntoPit(PlayerActor *p)
 void Player_LandOnObjectIfStanding(PlayerActor *p)
 {
     if (((MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR) & p->moveState) == MOVE_FLAG_ON_ENTITY) {
+        Player_LandEvent(p); /* landed on an object, from an air state */
         if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) && (p->moveState & MOVE_FLAG_TAG_ACTION_CHARGED)) {
-            PlayerState_AssignHandler(p, Player_EnterTagChargedGround);
+            ModPlayerState_Enter(p, "tag.hold_walk");
         } else {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
+            ModPlayerState_Enter(p, "shared.ground");
         }
         p->qSpeedGround = p->qSpeedAirX;
         p->rotation = 0;
@@ -15312,7 +11965,6 @@ void PlayerFx_SpawnSpindashDust(PlayerActor *p)
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxSpindashDust_Task, sizeof(PlayerFxOwnedSpriteParam), 0x3100U, 0U, PlayerFxSpindashDust_OnDestroy));
     strc->p = p;
     s = &strc->s;
-    s->tiles = VramHeap_Acquire(0x14);
     s->frameFlags = 0x1000;
     if (!(p->moveState & MOVE_FLAG_FACING_LEFT)) {
         s->frameFlags |= 0x400;
@@ -15330,7 +11982,6 @@ void PlayerFx_SpawnSpindashDust(PlayerActor *p)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 }
 
@@ -15342,7 +11993,6 @@ void PlayerFx_SpawnBrakeDust(PlayerActor *p)
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxWorldSprite_Task, sizeof(PlayerFxWorldSprite), 0x3100U, 0U, PlayerFxBrakeDust_OnDestroy));
     s = &strc->s;
-    s->tiles = VramHeap_Acquire(4);
     s->frameFlags = 0x1000;
     s->animId = 0x534;
     s->x = 0;
@@ -15353,14 +12003,14 @@ void PlayerFx_SpawnBrakeDust(PlayerActor *p)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 
+    /* at the feet of the box in force (Step 3C2) */
     strc->worldX = I(p->qWorldX);
     if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        strc->worldY = I(p->qWorldY) - 14;
+        strc->worldY = I(p->qWorldY) - p->spriteOffsetY;
     } else {
-        strc->worldY = I(p->qWorldY) + 14;
+        strc->worldY = I(p->qWorldY) + p->spriteOffsetY;
     }
 }
 
@@ -15372,7 +12022,6 @@ void PlayerFx_SpawnGrindSparks(PlayerActor *p)
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxWorldSprite_Task, sizeof(PlayerFxWorldSprite), 0x3100U, 0U, PlayerFxGrindSparks_OnDestroy));
     s = &strc->s;
-    s->tiles = VramHeap_Acquire(20);
     s->frameFlags = p->bodyDraw->s.frameFlags & 0x3000;
     if (p->qSpeedGround > 0) {
         s->frameFlags |= 0x400;
@@ -15386,11 +12035,11 @@ void PlayerFx_SpawnGrindSparks(PlayerActor *p)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 
+    /* at the feet of the box in force (Step 3C2) */
     strc->worldX = I(p->qWorldX);
-    strc->worldY = I(p->qWorldY) + 14;
+    strc->worldY = I(p->qWorldY) + p->spriteOffsetY;
 }
 
 void PlayerFx_SpawnGrindSparksAlt(PlayerActor *p)
@@ -15401,7 +12050,6 @@ void PlayerFx_SpawnGrindSparksAlt(PlayerActor *p)
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxWorldSprite_Task, sizeof(PlayerFxWorldSprite), 0x3100U, 0U, PlayerFxGrindSparks_OnDestroy));
     s = &strc->s;
-    s->tiles = VramHeap_Acquire(25);
     s->frameFlags = p->bodyDraw->s.frameFlags & 0x3000;
     if (p->qSpeedGround > 0) {
         s->frameFlags |= 0x400;
@@ -15415,11 +12063,11 @@ void PlayerFx_SpawnGrindSparksAlt(PlayerActor *p)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 
+    /* at the feet of the box in force (Step 3C2) */
     strc->worldX = I(p->qWorldX);
-    strc->worldY = I(p->qWorldY) + 14;
+    strc->worldY = I(p->qWorldY) + p->spriteOffsetY;
 }
 
 void PlayerFx_SpawnWaterSplash(PlayerActor *p, s16 newY)
@@ -15430,7 +12078,6 @@ void PlayerFx_SpawnWaterSplash(PlayerActor *p, s16 newY)
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxWaterSplash_Task, sizeof(PlayerFxWorldSprite), 0x3100U, 0U, PlayerFxWaterSplash_OnDestroy));
     s = &strc->s;
-    s->tiles = VramHeap_Acquire(12);
     s->frameFlags = 0x0000;
     s->animId = 0x3CB;
     s->x = 0;
@@ -15441,7 +12088,6 @@ void PlayerFx_SpawnWaterSplash(PlayerActor *p, s16 newY)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 
     strc->worldX = I(p->qWorldX);
@@ -15459,7 +12105,6 @@ void PlayerFx_StartWaterRunSpray(PlayerActor *p)
         strc->p = p;
         strc->effectParam = I(p->qWorldY);
         s = &strc->s;
-        s->tiles = VramHeap_Acquire(12);
         s->frameFlags = 0x1000;
         if (!(p->moveState & MOVE_FLAG_FACING_LEFT)) {
             s->frameFlags |= 0x400;
@@ -15474,7 +12119,6 @@ void PlayerFx_StartWaterRunSpray(PlayerActor *p)
         s->variant = 0;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
     }
 }
@@ -15489,16 +12133,12 @@ void PlayerFx_SpawnWarpRingBurst(PlayerActor *p)
     u16 unusedU16;
     PlayerFxSparkleBurst *strc;
     u16 theta;
-    void *vram;
     void **unusedVramPtr;
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxSparkleBurst_Task, sizeof(PlayerFxSparkleBurst), 0x3100U, 0U, PlayerFxSpindashDust_OnDestroy));
-    vram = VramHeap_Acquire(0xD);
-    strc->vram = vram;
     strc->originWorldX = I(p->qWorldX);
     strc->originWorldY = I(p->qWorldY);
     s = &strc->sprLeadSparkle;
-    s->tiles = vram;
     s->frameFlags = 0x1000;
     s->animId = ANIMATION_FACTORY_RING;
     s->x = 0;
@@ -15509,7 +12149,6 @@ void PlayerFx_SpawnWarpRingBurst(PlayerActor *p)
     s->variant = 1;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);
     strc->particleOffsets[0][0] = 0;
@@ -15517,7 +12156,6 @@ void PlayerFx_SpawnWarpRingBurst(PlayerActor *p)
     strc->particleVelocities[0][0] = 0;
     strc->particleVelocities[0][1] = 0;
     s = &strc->sprSmallSparkle;
-    s->tiles = (vram + 0x120);
     s->frameFlags = 0x1000;
     s->animId = ANIMATION_FACTORY_RING;
     s->x = 0;
@@ -15528,7 +12166,6 @@ void PlayerFx_SpawnWarpRingBurst(PlayerActor *p)
     s->variant = 2;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);
     theta = Sprite_CalcVectorAngle(p->qSpeedAirY >> 6, p->qSpeedAirX >> 6);
@@ -15537,8 +12174,18 @@ void PlayerFx_SpawnWarpRingBurst(PlayerActor *p)
         particle = particle;
         strc->particleOffsets[particle][0] = 0;
         strc->particleOffsets[particle][1] = 0;
-        strc->particleVelocities[particle][0] = COS(theta) >> ((particle >> 2) + 8);
-        strc->particleVelocities[particle][1] = SIN(theta) >> ((particle >> 2) + 8);
+        if (theta > 0x3FF) {
+            /* Sprite_CalcVectorAngle gives -1 for a zero speed (always, for the two warp-ring states that call this): the GBA then
+             * reads ROM past kTrigSineSamples, COS 2818 at 0x082D4AB2 and SIN 0 at 0x082D48B2. The port uses those values
+             * without the read, so the piece moves as on the GBA. */
+#define WARP_SPARKLE_NO_DIRECTION_COS 2818
+#define WARP_SPARKLE_NO_DIRECTION_SIN 0
+            strc->particleVelocities[particle][0] = WARP_SPARKLE_NO_DIRECTION_COS >> ((particle >> 2) + 8);
+            strc->particleVelocities[particle][1] = WARP_SPARKLE_NO_DIRECTION_SIN >> ((particle >> 2) + 8);
+        } else {
+            strc->particleVelocities[particle][0] = COS(theta) >> ((particle >> 2) + 8);
+            strc->particleVelocities[particle][1] = SIN(theta) >> ((particle >> 2) + 8);
+        }
         theta = (theta + 0xE0) % 1024u & 0x3FF; // NOTE/TODO: Match without double "% 1024u & 0x3FF" expr.
     }
 }
@@ -15549,9 +12196,7 @@ void PlayerShield_SetupSprite(PlayerActor *p)
 
     if ((gStageData.act != 7) && (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE))) {
         if (p == gPlayers) {
-            p->sprShield.tiles = OBJ_VRAM0 + 0x2800;
         } else {
-            p->sprShield.tiles = OBJ_VRAM0 + 0x3000;
         }
 
         s = &p->sprShield;
@@ -15565,7 +12210,6 @@ void PlayerShield_SetupSprite(PlayerActor *p)
         s->variant = kPlayerShieldTileLoads[0].variant;
         s->lastVariantId = -1;
         s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
 
         p->shieldFlags = 0;
@@ -15624,9 +12268,6 @@ void PlayerFx_UpdateShieldOverlay(PlayerActor *p)
             case 0x40:
                 s->animId = kPlayerShieldTileLoads[2].animId;
                 s->variant = kPlayerShieldTileLoads[2].variant;
-#ifndef NON_MATCHING
-                goto lbl;
-#endif
                 s->lastAnimId = -1;
                 s->lastVariantId = -1;
                 p->displayedShield = overlayKind;
@@ -15634,9 +12275,6 @@ void PlayerFx_UpdateShieldOverlay(PlayerActor *p)
             case 0x20:
                 s->animId = kPlayerShieldTileLoads[1].animId;
                 s->variant = kPlayerShieldTileLoads[1].variant;
-#ifndef NON_MATCHING
-                goto lbl_10;
-#endif
                 PlayerSfx_Start(p, SFX_SHIELD_ACTIVATE);
                 s->lastAnimId = -1;
                 s->lastVariantId = -1;
@@ -15645,13 +12283,7 @@ void PlayerFx_UpdateShieldOverlay(PlayerActor *p)
             case 0x10:
                 s->animId = kPlayerShieldTileLoads[0].animId;
                 s->variant = kPlayerShieldTileLoads[0].variant;
-#ifndef NON_MATCHING
-            lbl_10:
-#endif
                 PlayerSfx_Start(p, SFX_SHIELD_ACTIVATE);
-#ifndef NON_MATCHING
-                goto lbl;
-#endif
                 s->lastAnimId = -1;
                 s->lastVariantId = -1;
                 p->displayedShield = overlayKind;
@@ -15660,9 +12292,6 @@ void PlayerFx_UpdateShieldOverlay(PlayerActor *p)
                 s->animId = kPlayerShieldTileLoads[3].animId;
                 s->variant = kPlayerShieldTileLoads[3].variant;
                 PlayerSfx_Start(p, SFX_SHIELD_ACTIVATE);
-#ifndef NON_MATCHING
-            lbl:
-#endif
                 s->lastAnimId = -1;
                 s->lastVariantId = -1;
                 p->displayedShield = overlayKind;
@@ -15691,7 +12320,7 @@ void PlayerFx_UpdateShieldOverlay(PlayerActor *p)
             } else {
                 s->frameFlags &= ~0x80;
             }
-            if (!(INTRO_OBJ_HIDDEN & gStageData.introObjFlags)) {
+            if (!(MOVE_FLAG_SPINNING & gStageData.introObjFlags)) {
                 goto shouldRenderCheck;
             } else {
                 return;
@@ -15720,7 +12349,6 @@ void PlayerFx_SpawnDrownCountdown(PlayerActor *p, s16 secondsLeft)
         strc->p = p;
         strc->elapsedFrames = 0;
         s = &strc->s;
-        s->tiles = VramHeap_Acquire(kPlayerFxDrownCountdownSprites[secondsLeft][2]);
         s->frameFlags = 0;
         s->animId = kPlayerFxDrownCountdownSprites[secondsLeft][0];
         s->variant = kPlayerFxDrownCountdownSprites[secondsLeft][1];
@@ -15731,7 +12359,6 @@ void PlayerFx_SpawnDrownCountdown(PlayerActor *p, s16 secondsLeft)
         s->lastAnimId = -1;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
         SpriteAnim_Step(s);
     }
@@ -15747,11 +12374,9 @@ void PlayerFx_SpawnSlideSpray(PlayerActor *p)
     fx->p = p;
     s = &fx->s;
     if (gStageData.zone == 6) {
-        s->tiles = VramHeap_Acquire(0xF);
         s->animId = 0x3E8;
         s->variant = 0;
     } else {
-        s->tiles = VramHeap_Acquire(0xF);
         s->animId = 0x3CA;
         s->variant = 0;
     }
@@ -15767,7 +12392,6 @@ void PlayerFx_SpawnSlideSpray(PlayerActor *p)
     s->lastAnimId = -1;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
     PlayerSfx_Start(p, SFX_SLIDE_SPRAY);
 }
@@ -15785,7 +12409,6 @@ void PlayerFx_ShowMpItemStatusIcon(PlayerActor *p)
             fx = TASK_PAYLOAD(p->taskItemStatusFx);
             fx->p = p;
             s = &fx->s;
-            s->tiles = VramHeap_Acquire(8);
             s->frameFlags = 0x1000;
             if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                 s->frameFlags |= 0x800;
@@ -15800,7 +12423,6 @@ void PlayerFx_ShowMpItemStatusIcon(PlayerActor *p)
             s->variant = 0;
             s->lastVariantId = -1;
             s->playbackRate = 0x10;
-            s->paletteSlot = 0;
             s->hitboxSlots[0].index = -1;
         }
     }
@@ -15817,9 +12439,7 @@ void PlayerFx_SpawnRingGainEffect(PlayerActor *p)
         strc->effectParam = 30;
         s = &strc->s;
         if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-            s->tiles = OBJ_VRAM0 + 0x4180;
         } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-            s->tiles = OBJ_VRAM0 + 0x41A0;
         }
         s->oamOrderBits = 0x280;
         s->animId = ANIMATION_RING;
@@ -15829,7 +12449,6 @@ void PlayerFx_SpawnRingGainEffect(PlayerActor *p)
         s->lastAnimId = -1;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0xC1200;
         s->hitboxSlots[0].index = -1;
     }
@@ -15843,7 +12462,6 @@ void PlayerFx_SpawnSlideDust(PlayerActor *p)
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxWorldSprite_Task, sizeof(PlayerFxWorldSprite), 0x3100U, 0U, PlayerFxSlideDust_OnDestroy));
     s = &strc->s;
-    s->tiles = VramHeap_Acquire(4);
     s->frameFlags = 0x1000;
     s->animId = ANIMATION_SMALL_DUST_PARTICLE;
     s->x = 0;
@@ -15854,14 +12472,14 @@ void PlayerFx_SpawnSlideDust(PlayerActor *p)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = SPRITE_PLAYBACK_RATE(0.5);
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 
+    /* at the feet of the box in force (Step 3C2) */
     strc->worldX = I(p->qWorldX);
     if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        strc->worldY = I(p->qWorldY) - 14;
+        strc->worldY = I(p->qWorldY) - p->spriteOffsetY;
     } else {
-        strc->worldY = I(p->qWorldY) + 14;
+        strc->worldY = I(p->qWorldY) + p->spriteOffsetY;
     }
 }
 
@@ -15874,24 +12492,29 @@ void PlayerFx_SpawnSonicAirAttackOverlay(PlayerActor *p)
     PlayerFxOwnedSprite *strc;
     SpriteInstance *s;
 
+    s16 effectAnim;
+    u16 effectVariant;
+
+    /* the character's "air_attack" effect (Sonic's) */
+    if (!ModChar_EffectAnim(ModChar_GetPlayerChar(p), MOD_CHAR_EFFECT_AIR_ATTACK, &effectAnim, &effectVariant)) {
+        return;
+    }
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxSonicAirAttack_Task, sizeof(PlayerFxOwnedSprite), 0x3100U, 0U, PlayerFxSonicAirAttack_OnDestroy));
     strc->p = p;
     s = &strc->s;
-    s->tiles = VramHeap_Acquire(16);
     s->frameFlags = 0x1000;
     if (!(p->moveState & MOVE_FLAG_FACING_LEFT)) {
         s->frameFlags |= 0x400;
     }
-    s->animId = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_AIR);
+    s->animId = effectAnim;
     s->x = 0;
     s->y = 0;
     s->oamOrderBits = 0;
     s->qFrameTimer = 0;
     s->lastAnimId = -1;
-    s->variant = 1;
+    s->variant = effectVariant;
     s->lastVariantId = -1;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 }
 
@@ -15902,21 +12525,26 @@ void PlayerSonic_SpawnBoundEcho(PlayerActor *p)
     SpriteInstance *s;
     s16 i;
 
+    s16 effectAnim;
+    u16 effectVariant;
+
+    /* the character's "bound_attack" effect (Sonic's trail) */
+    if (!ModChar_EffectAnim(ModChar_GetPlayerChar(p), MOD_CHAR_EFFECT_BOUND_ATTACK, &effectAnim, &effectVariant)) {
+        return;
+    }
     t = Tasks_Spawn(PlayerFxBoundEcho_Task, sizeof(PlayerSonicBoundEchoFx), 0x3100U, 0U, PlayerFxBoundEcho_OnDestroy);
     strc = TASK_PAYLOAD(t);
     strc->p = p;
-    strc->s.tiles = VramHeap_Acquire(16);
     strc->s.frameFlags = 0x1000;
-    strc->s.animId = CHAR_ANIM_DIVE_STRIKE_ALT;
+    strc->s.animId = effectAnim;
     strc->s.x = 0;
     strc->s.y = 0;
     strc->s.oamOrderBits = 0x600;
     strc->s.qFrameTimer = 0;
     strc->s.lastAnimId = 0xFFFF;
-    strc->s.variant = 3;
+    strc->s.variant = effectVariant;
     strc->s.lastVariantId = -1;
     strc->s.playbackRate = 0x10;
-    strc->s.paletteSlot = 0;
     strc->s.hitboxSlots[0].index = -1;
     strc->echoPhase = 0;
     strc->historyIndex = 0;
@@ -15936,7 +12564,6 @@ void PlayerKnuckles_SpawnWaterFloatFx(PlayerActor *p)
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerFxKnucklesFloat_Task, sizeof(PlayerFxOwnedSprite), 0x3100U, 0U, PlayerFxKnucklesFloat_OnDestroy));
     strc->p = p;
     s = &strc->s;
-    s->tiles = VramHeap_Acquire(8);
     s->frameFlags = 0x1000;
     s->animId = ANIMATION_KNUCKLES_WATER_FLOAT_FX;
     s->x = 0;
@@ -15947,253 +12574,247 @@ void PlayerKnuckles_SpawnWaterFloatFx(PlayerActor *p)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 }
 
-void PlayerAmy_SpawnHammerHearts(PlayerActor *p)
+void PlayerAmy_SpawnHammerHearts(PlayerActor *p) { Player_8017D18From(p, p); }
+
+/* hearts at p, in the "hearts" effect of the player swinging the hammer (p itself, or the partner
+ * launching p with the tag action) */
+static void Player_8017D18From(PlayerActor *p, const PlayerActor *hammer)
 {
     PlayerAmyHeartsFx *strc;
-    void *tiles;
     SpriteInstance *s;
     s16 i;
+    s16 heartAnim;
+    u16 heartVariant;
+
+    /* the hammer swinger's "hearts" effect (Amy's); a character without one scatters none */
+    if (!ModChar_EffectAnim(ModChar_GetPlayerChar(hammer), MOD_CHAR_EFFECT_HEARTS, &heartAnim, &heartVariant)) {
+        return;
+    }
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerAmyHearts_TaskHammer, sizeof(PlayerAmyHeartsFx), 0x3100U, 0U, PlayerAmyHearts_OnDestroy));
     strc->p = p;
     strc->frameCounter = 0;
 
-    strc->vram = VramHeap_Acquire(0x10);
-    tiles = strc->vram;
 
     for (i = 0; i < 4; i++) {
         strc->sprites[i].active = 0;
 
         s = &strc->sprites[i].s;
-        s->tiles = tiles;
         s->frameFlags = 0x1000;
-        s->animId = ANIMATION_HEART;
+        s->animId = heartAnim;
         s->x = 0;
         s->y = 0;
         s->oamOrderBits = 0x500;
         s->qFrameTimer = 0;
         s->lastAnimId = 0xFFFF;
-        s->variant = 0;
+        s->variant = heartVariant;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
-        tiles += 0x80;
     }
 }
 
-void PlayerAmy_SpawnTagAirHearts(PlayerActor *p)
+void PlayerAmy_SpawnTagAirHearts(PlayerActor *p) { PlayerAmy_SpawnHeartsFrom(p, p); }
+
+/* hearts at p, in the "hearts" effect of the player swinging the hammer (p itself, or the partner
+ * launching p with the tag action) */
+static void PlayerAmy_SpawnHeartsFrom(PlayerActor *p, const PlayerActor *hammer)
 {
     PlayerAmyHeartsFx *strc;
-    void *tiles;
     SpriteInstance *s;
     s16 i;
+    s16 heartAnim;
+    u16 heartVariant;
+
+    /* the hammer swinger's "hearts" effect (Amy's); a character without one scatters none */
+    if (!ModChar_EffectAnim(ModChar_GetPlayerChar(hammer), MOD_CHAR_EFFECT_HEARTS, &heartAnim, &heartVariant)) {
+        return;
+    }
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerAmyHearts_TaskTagAir, sizeof(PlayerAmyHeartsFx), 0x3100U, 0U, PlayerAmyHeartsTagAir_OnDestroy));
     strc->p = p;
     strc->frameCounter = 0;
 
-    strc->vram = VramHeap_Acquire(0x10);
-    tiles = strc->vram;
 
     for (i = 0; i < 4; i++) {
         strc->sprites[i].active = 0;
 
         s = &strc->sprites[i].s;
-        s->tiles = tiles;
         s->frameFlags = 0x1000;
-        s->animId = ANIMATION_HEART;
+        s->animId = heartAnim;
         s->x = 0;
         s->y = 0;
         s->oamOrderBits = 0x500;
         s->qFrameTimer = 0;
         s->lastAnimId = 0xFFFF;
-        s->variant = 0;
+        s->variant = heartVariant;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
-        tiles += 0x80;
     }
 }
 
 void PlayerAmy_SpawnAirAttackHearts(PlayerActor *p)
 {
     PlayerAmyHeartsFx *strc;
-    void *tiles;
     SpriteInstance *s;
     s16 i;
+    s16 heartAnim;
+    u16 heartVariant;
+
+    /* the character's "hearts" effect (Amy's); a character without one scatters none */
+    if (!ModChar_EffectAnim(ModChar_GetPlayerChar(p), MOD_CHAR_EFFECT_HEARTS, &heartAnim, &heartVariant)) {
+        return;
+    }
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerAmyHearts_TaskAirAttack, sizeof(PlayerAmyHeartsFx), 0x3100U, 0U, PlayerAmyHeartsAirAttack_OnDestroy));
     strc->p = p;
     strc->frameCounter = 0;
     strc->startFacingLeft = p->moveState & 1;
 
-    strc->vram = VramHeap_Acquire(0x10);
-    tiles = strc->vram;
 
     for (i = 0; i < 4; i++) {
         strc->sprites[i].active = 0;
 
         s = &strc->sprites[i].s;
-        s->tiles = tiles;
         s->frameFlags = 0x1000;
-        s->animId = ANIMATION_HEART;
+        s->animId = heartAnim;
         s->x = 0;
         s->y = 0;
         s->oamOrderBits = 0x500;
         s->qFrameTimer = 0;
         s->lastAnimId = 0xFFFF;
-        s->variant = 0;
+        s->variant = heartVariant;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
-        tiles += 0x80;
     }
 }
 
 void PlayerAmy_SpawnAirPikoHearts(PlayerActor *p)
 {
     PlayerAmyHeartsFx *strc;
-    void *tiles;
     SpriteInstance *s;
     s16 i;
+    s16 heartAnim;
+    u16 heartVariant;
+
+    /* the character's "hearts" effect (Amy's); a character without one scatters none */
+    if (!ModChar_EffectAnim(ModChar_GetPlayerChar(p), MOD_CHAR_EFFECT_HEARTS, &heartAnim, &heartVariant)) {
+        return;
+    }
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerAmyHearts_TaskAirPiko, sizeof(PlayerAmyHeartsFx), 0x3100U, 0U, PlayerAmyHeartsAirPiko_OnDestroy));
     strc->p = p;
     strc->frameCounter = 0;
     strc->startFacingLeft = p->moveState & 1;
 
-    strc->vram = VramHeap_Acquire(0x10);
-    tiles = strc->vram;
 
     for (i = 0; i < 4; i++) {
         strc->sprites[i].active = 0;
 
         s = &strc->sprites[i].s;
-        s->tiles = tiles;
         s->frameFlags = 0x1000;
-        s->animId = ANIMATION_HEART;
+        s->animId = heartAnim;
         s->x = 0;
         s->y = 0;
         s->oamOrderBits = 0x500;
         s->qFrameTimer = 0;
         s->lastAnimId = 0xFFFF;
-        s->variant = 0;
+        s->variant = heartVariant;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
-        tiles += 0x80;
     }
 }
 
 void PlayerAmy_SpawnDownAttackHearts(PlayerActor *p)
 {
     PlayerAmyHeartsFx *strc;
-    void *tiles;
     SpriteInstance *s;
     s16 i;
+    s16 heartAnim;
+    u16 heartVariant;
+
+    /* the character's "hearts" effect (Amy's); a character without one scatters none */
+    if (!ModChar_EffectAnim(ModChar_GetPlayerChar(p), MOD_CHAR_EFFECT_HEARTS, &heartAnim, &heartVariant)) {
+        return;
+    }
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerAmyHearts_TaskDownAttack, sizeof(PlayerAmyHeartsFx), 0x3100U, 0U, PlayerAmyHearts_OnDestroy));
     strc->p = p;
     strc->frameCounter = 0;
 
-    strc->vram = VramHeap_Acquire(0x10);
-    tiles = strc->vram;
 
     for (i = 0; i < 4; i++) {
         strc->sprites[i].active = 0;
 
         s = &strc->sprites[i].s;
-        s->tiles = tiles;
         s->frameFlags = 0x1000;
-        s->animId = ANIMATION_HEART;
+        s->animId = heartAnim;
         s->x = 0;
         s->y = 0;
         s->oamOrderBits = 0x500;
         s->qFrameTimer = 0;
         s->lastAnimId = 0xFFFF;
-        s->variant = 0;
+        s->variant = heartVariant;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
-        tiles += 0x80;
     }
 }
 
 void PlayerAmy_SpawnTrickHearts(PlayerActor *p)
 {
     PlayerAmyHeartsFx *strc;
-    void *tiles;
     SpriteInstance *s;
     s16 i;
+    s16 heartAnim;
+    u16 heartVariant;
+
+    /* the character's "hearts" effect (Amy's); a character without one scatters none */
+    if (!ModChar_EffectAnim(ModChar_GetPlayerChar(p), MOD_CHAR_EFFECT_HEARTS, &heartAnim, &heartVariant)) {
+        return;
+    }
 
     strc = TASK_PAYLOAD(Tasks_Spawn(PlayerAmyHearts_TaskTrick, sizeof(PlayerAmyHeartsFx), 0x3100U, 0U, PlayerAmyHeartsAirPiko_OnDestroy));
     strc->p = p;
     strc->frameCounter = 0;
     strc->startFacingLeft = p->moveState & 1;
 
-    strc->vram = VramHeap_Acquire(0x10);
-    tiles = strc->vram;
 
     for (i = 0; i < 4; i++) {
         strc->sprites[i].active = 0;
 
         s = &strc->sprites[i].s;
-        s->tiles = tiles;
         s->frameFlags = 0x1000;
-        s->animId = ANIMATION_HEART;
+        s->animId = heartAnim;
         s->x = 0;
         s->y = 0;
         s->oamOrderBits = 0x500;
         s->qFrameTimer = 0;
         s->lastAnimId = 0xFFFF;
-        s->variant = 0;
+        s->variant = heartVariant;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
-        tiles += 0x80;
     }
 }
 
-void PlayerFxTagCharge_SpawnTask(PlayerActor *p)
+
+static void TaskDestructor_8019628(struct TaskNode *t);
+
+static void TagAura_ApplyFrame(PlayerActor *p, SpriteInstance *s)
 {
-    TaskNode *unusedTask;
-    s32 unusedValue;
-    PlayerFxOwnedSpriteParam *strc;
-    SpriteInstance *s;
-
-    if (p->tagChargeTask == NULL) {
-        p->tagChargeTask = Tasks_Spawn(PlayerFxTagCharge_TaskTrackOwner, sizeof(PlayerFxOwnedSpriteParam), 0x3100U, 0U, PlayerFxTagCharge_OnDestroy);
-        strc = TASK_PAYLOAD(p->tagChargeTask);
-        strc->p = p;
-        s = &strc->s;
-        if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-            s->tiles = OBJ_VRAM0 + 0x4580;
-        } else {
-            s->tiles = OBJ_VRAM0 + 0x45A0;
+    if (s->animId != (AnimIndex)-1) {
+        SpriteAnim_Step(s);
+        if (p->bodyDraw != NULL) {
+            p->bodyDraw->s.colors = s->animColors;
         }
-
-        s->frameFlags = 0x1000;
-        s->animId = ANIMATION_TAG_ACTION_CHARGE;
-        s->x = 0;
-        s->y = 0;
-        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(15);
-        s->qFrameTimer = 0;
-        s->lastAnimId = -1;
-        s->variant = 0;
-        s->lastVariantId = -1;
-        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-        s->paletteSlot = 0;
-        s->hitboxSlots[0].index = -1;
+        SpriteDraw_Emit(s);
     }
 }
 
@@ -16210,25 +12831,33 @@ void PlayerTag_StartPartnerPaletteFx(PlayerActor *p)
             }
         }
 
-        p->taskTagGatheredFx = Tasks_Spawn(PlayerFxTagCharge_TaskTrackOwner, sizeof(PlayerFxOwnedSpriteParam), 0x3100U, 0U, NULL);
+        /* Run between PlayerControl_TaskUpdate (0x3000+id) and PlayerAnim_TaskDisplay (0x3010+id) so s->animColors
+         * updates p->spriteInfoBody->s.colors before PlayerAnim_RenderBody calls SpriteDraw_Emit. */
+        p->taskTagGatheredFx = Tasks_Spawn(PlayerFxTagPartnerPalette_Task, sizeof(PlayerFxOwnedSpriteParam), 0x3008U, 0U, TaskDestructor_8019628);
         strc = TASK_PAYLOAD(p->taskTagGatheredFx);
         s = &strc->s;
         strc->p = p;
-        s->tiles = NULL;
+        /* the character's "tag" effect; without one the task runs and shows nothing */
+        s16 tagAnim = -1;
+        u16 tagVar = 0;
+        ModChar_EffectAnim(ModChar_GetPlayerChar(p), MOD_CHAR_EFFECT_TAG, &tagAnim, &tagVar);
         s->frameFlags = 0x80000;
-        s->animId = kPlayerTagPartnerAnimByCharacter[p->identityBits.character][0];
+        s->animId = tagAnim;
         s->x = 0;
         s->y = 0;
         s->oamOrderBits = 0;
         s->qFrameTimer = 0;
         s->lastAnimId = -1;
-        s->variant = kPlayerTagPartnerAnimByCharacter[p->identityBits.character][1];
+        s->variant = tagVar;
         s->lastVariantId = -1;
         s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-        s->paletteSlot = i;
         s->hitboxSlots[0].index = -1;
 
         p->taskTagGatheredFx->entryFn = PlayerFxTagPartnerPalette_Task;
+        if (gRunningTask != NULL && (gTaskIterNext == NULL || gTaskIterNext->priority > 0x3008U) && !(MOVE_FLAG_DEAD & p->moveState)
+            && (MOVE_FLAG_TAG_SUMMONED & p->moveState)) {
+            TagAura_ApplyFrame(p, s);
+        }
     }
 }
 
@@ -16335,6 +12964,28 @@ void PlayerFxSparkleBurst_Task(void)
     SpriteDraw_EmitAtOffsets(s, strc->extraScreenPos, ARRAY_COUNT(strc->extraScreenPos));
 }
 
+/* For check RINGS (sdl2.c): the speeds and offsets of the one warp-ring sparkle burst running now.
+ * FALSE when none, or more than one, is running. */
+bool32 Test_GetWarpSparkle(s16 speeds[12][2], s16 offsets[12][2])
+{
+    PlayerFxSparkleBurst *found = NULL;
+    for (int i = 0; i < TASK_SLOT_LIMIT; i++) {
+        struct TaskNode *t = &gTaskSlots[i];
+        if (t->entryFn == PlayerFxSparkleBurst_Task && t->prevSibling != NULL && t->nextLink != NULL && t->data != NULL) {
+            if (found != NULL) {
+                return FALSE;
+            }
+            found = TASK_PAYLOAD(t);
+        }
+    }
+    if (found == NULL) {
+        return FALSE;
+    }
+    memcpy(speeds, found->particleVelocities, sizeof(found->particleVelocities));
+    memcpy(offsets, found->particleOffsets, sizeof(found->particleOffsets));
+    return TRUE;
+}
+
 void PlayerFxDrownCountdown_Task(void)
 {
     PlayerFxDrownCountdown *strc = TASK_PAYLOAD(gRunningTask);
@@ -16389,8 +13040,8 @@ void PlayerFxKnucklesFloat_Task(void)
     SpriteInstance *s = &strc->s;
     PlayerActor *p = strc->p;
 
-    if (p->identityBits.animState != PAS_KNUCKLES_WATER_FLOAT && p->identityBits.animState != PAS_KNUCKLES_WATER_FLOAT_TURN
-        && p->identityBits.animState != PAS_KNUCKLES_WATER_FLOAT_LOOK_UP && p->identityBits.animState != PAS_KNUCKLES_SWIM) {
+    if (p->identityBits.animState != (ANIMATION_CREAM_IDLE + 77) && p->identityBits.animState != (ANIMATION_CREAM_IDLE + 78)
+        && p->identityBits.animState != (ANIMATION_CREAM_IDLE + 79) && p->identityBits.animState != (ANIMATION_CREAM_IDLE + 80)) {
         Tasks_Kill(gRunningTask);
         return;
     }
@@ -16796,107 +13447,8 @@ void PlayerAmyHearts_TaskTrick()
     }
 }
 
-void PlayerFxTagCharge_TaskTrackOwner(void)
-{
-    s16 partnerChar;
-    u32 moveState;
-    u32 mask;
-    PlayerFxOwnedSpriteParam *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->s;
-    PlayerActor *p = strc->p;
 
-    moveState = p->moveState;
-    mask = MOVE_FLAG_DEAD;
-    mask &= moveState;
 
-    if (mask) {
-        PlayerFxTagCharge_BeginFinish(p);
-        return;
-    }
-
-    if (0x4000 & s->frameFlags) {
-        PlayerActor *partner;
-        gRunningTask->entryFn = PlayerFxTagCharge_TaskOnPartner;
-        partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-        partnerChar = partner->identityBits.character;
-        if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-            s->tiles = OBJ_VRAM0 + 0x4580;
-        } else {
-            s->tiles = OBJ_VRAM0 + 0x45A0;
-        }
-
-        s->frameFlags = 0x1000;
-        s->x = 0;
-        s->y = 0;
-        s->oamOrderBits = 0x600;
-        s->qFrameTimer = 0;
-        s->lastAnimId = -1;
-        s->lastVariantId = -1;
-        s->playbackRate = 0x10;
-        s->paletteSlot = 0;
-        s->hitboxSlots[0].index = -1;
-
-        if ((partnerChar == CHARACTER_SONIC) || (partnerChar == CHARACTER_KNUCKLES) || (partnerChar == CHARACTER_AMY)) {
-            s->animId = 0x53D;
-            s->variant = 0;
-        } else {
-            s->animId = 0x53D;
-            s->variant = 1;
-        }
-    } else {
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            s->frameFlags &= ~0x400;
-        } else {
-            s->frameFlags |= 0x400;
-        }
-
-        s->x = I(p->qWorldX) - gCameraState.x;
-        s->y = I(p->qWorldY) - gCameraState.y;
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
-    }
-}
-
-void PlayerFxTagCharge_TaskOnPartner(void)
-{
-    void *unusedPtr;
-    PlayerFxOwnedSpriteParam *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->s;
-    PlayerActor *p = strc->p;
-    PlayerActor *partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-
-    if (p->moveState & MOVE_FLAG_DEAD) {
-        PlayerFxTagCharge_BeginFinish(p);
-    } else {
-        s->x = I(partner->qWorldX) - gCameraState.x;
-        s->y = I(partner->qWorldY) - gCameraState.y;
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
-    }
-}
-
-void PlayerFxTagCharge_TaskFinish(void)
-{
-    PlayerFxOwnedSpriteParam *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->s;
-    PlayerActor *p = strc->p;
-
-    if (0x4000 & s->frameFlags) {
-        Tasks_Kill(p->tagChargeTask);
-        p->tagChargeTask = NULL;
-        return;
-    }
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        FRAME_BIT_LOWER(s, X_FLIP);
-    } else {
-        FRAME_BIT_RAISE(s, X_FLIP);
-    }
-
-    s->x = I(p->qWorldX) - gCameraState.x;
-    s->y = I(p->qWorldY) - gCameraState.y;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
 
 void PlayerFxDebuffIndicator_Task(void)
 {
@@ -16964,151 +13516,119 @@ void PlayerFxRingCollect_Task(void)
 void PlayerFxSpindashDust_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxBrakeDust_OnDestroy(TaskNode *t)
 {
     PlayerFxWorldSprite *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->s.tiles);
 }
 
 void PlayerFxGrindSparks_OnDestroy(TaskNode *t)
 {
     PlayerFxWorldSprite *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->s.tiles);
 }
 
 void PlayerFxWaterSplash_OnDestroy(TaskNode *t)
 {
     PlayerFxWorldSprite *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->s.tiles);
 }
 
 void PlayerFxWaterRun_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxOrphanA_OnDestroy(TaskNode *t)
 {
     PlayerFxOwnedSpriteParam *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->s.tiles);
 }
 
 void PlayerFxDebuffIndicator_OnDestroy(TaskNode *t)
 {
     PlayerFxOwnedSpriteParam *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->s.tiles);
 }
 
-void PlayerTag_FinishChargeFx(PlayerActor *p) { PlayerFxTagCharge_BeginFinish(p); }
 
-void PlayerTag_DestroyChargeFx(PlayerActor *p)
-{
-    if (p->tagChargeTask != NULL) {
-        Tasks_Kill(p->tagChargeTask);
-        p->tagChargeTask = NULL;
-    }
-}
 
-void PlayerFxTagCharge_OnDestroy(TaskNode *t) { }
 
 void PlayerFxDrownCountdown_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxForcedSlide_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxOrphanB_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxSlideDust_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxOrphanC_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxOrphanD_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxSonicAirAttack_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxOrphanE_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxBoundEcho_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxKnucklesFloat_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerAmyHearts_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerAmyHeartsAirAttack_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerAmyHeartsAirPiko_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxOrphanF_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerAmyHeartsTagAir_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxOrphanG_OnDestroy(TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
 void PlayerFxWorldSprite_Task(void)
@@ -17157,6 +13677,21 @@ void PlayerFxSonicAirAttack_Task(void)
     SpriteDraw_Emit(s);
 }
 
+static void TaskDestructor_8019628(struct TaskNode *t)
+{
+    PlayerFxOwnedSpriteParam *strc = TASK_PAYLOAD(t);
+    PlayerActor *p = strc->p;
+
+    if (p != NULL) {
+        if (p->bodyDraw != NULL) {
+            p->bodyDraw->s.colors = COLORS_NONE;
+        }
+        if (p->taskTagGatheredFx == t) {
+            p->taskTagGatheredFx = NULL;
+        }
+    }
+}
+
 void PlayerFxTagPartnerPalette_Task(void)
 {
     PlayerFxOwnedSpriteParam *strc = TASK_PAYLOAD(gRunningTask);
@@ -17164,15 +13699,17 @@ void PlayerFxTagPartnerPalette_Task(void)
     PlayerActor *p = strc->p;
 
     if (MOVE_FLAG_DEAD & p->moveState) {
-        PlayerFxTagCharge_BeginFinish(p);
+        ModTagEffect_Advance(p);
     } else {
         if (!(MOVE_FLAG_TAG_SUMMONED & p->moveState)) {
+            if (p->bodyDraw != NULL) {
+                p->bodyDraw->s.colors = COLORS_NONE;
+            }
             Tasks_Kill(p->taskTagGatheredFx);
             p->taskTagGatheredFx = NULL;
             return;
         }
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
+        TagAura_ApplyFrame(p, s);
     }
 }
 
@@ -17198,339 +13735,8 @@ void PlayerFxForcedSlide_Task(void)
 void PlayerFxOrphanH_OnDestroy(struct TaskNode *t)
 {
     PlayerFxSparkleBurst *strc = TASK_PAYLOAD(t);
-    VramHeap_Release(strc->vram);
 }
 
-// TODO: const data order
-const s16 kPlayerCharAnimBases[PLAYABLE_COUNT] = {
-    [CHARACTER_SONIC] = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, IDLE), [CHARACTER_CREAM] = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, IDLE),
-    [CHARACTER_TAILS] = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, IDLE), [CHARACTER_KNUCKLES] = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, IDLE),
-    [CHARACTER_AMY] = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, IDLE),
-};
-const u16 kPlayerStateAnims[][2] = {
-    // TODO(Jace): Use ANIM_SET_ID_AND_PATTERN() / ANIM__ID_PATTERN() macros for ALL entries in here?
-    // Shared anims/states
-    [PAS_IDLE] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, IDLE), 0 },
-    [PAS_LOOK_UP] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, LOOK_UP), 0 },
-    [PAS_LOOK_DOWN] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, LOOK_DOWN), 0 },
-    [3] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TAG_ACTION_HOLD), 0 },
-    [4] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TAG_ACTION_HOLD_LOOK_UP), 0 },
-    [5] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TAG_ACTION_HOLD_LOOK_DOWN), 0 },
-    [6] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, AWAIT_INPUT_A), 0 },
-    [7] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, AWAIT_INPUT_B), 0 },
-    [8] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, RUN), 0 },
-    [9] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TAG_ACTION_RUN), 0 },
-    [10] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SPIN_DASH), 0 },
-    [11] = { ANIM_SET_ID_AND_PATTERN(SA3, CHARACTERS, CHARACTER_SONIC, SPIN_NEUTRAL, BALL) },
-    [12] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TURN), 0 },
-    [13] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, PLY_013), 0 },
-    [14] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, PLY_014), 0 },
-    [15] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, PLY_015), 0 },
-    [16] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BRAKE), 0 },
-    [17] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BRAKE_SLIDING), 0 },
-    [18] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BRAKE_TAG_ACTION), 0 },
-    [19] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SPIN_JUMP_A), 0 },
-    [20] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SPIN_JUMP_B), 0 },
-    [21] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, JUMP_TAG_ACTION), 0 },
-    [22] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, LANDING), 0 },
-    [23] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, LANDING_TAG_ACTION), 0 },
-    [24] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, FALL), 0 },
-    [25] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, JUMP_DASH), 0 },
-    [26] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED__FLY_EXHAUSTED), 0 },
-    [27] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED__FLY_CANCEL), 0 },
-    [28] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_28), 0 },
-    [29] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNNAMED_29), 0 },
-    [30] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_30), 0 },
-    [31] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_31), 0 },
-    [32] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_32), 0 },
-    [PAS_PUSH] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, PUSH), 0 },
-    [PAS_EDGE_FORWARD] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, EDGE_FORWARD), 0 },
-    [PAS_EDGE_BACKWARD] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, EDGE_BACKWARD), 0 },
-    [36] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BREATHE), 0 },
-    [37] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_NEUTRAL_A), 0 },
-    [38] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_NEUTRAL_B), 0 },
-    [39] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_39), 0 },
-    [40] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_40), 0 },
-    [41] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_41), 0 },
-    [42] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_PIKO_PIKO), 0 },
-    [43] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_AIR), 0 },
-    [44] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_PIKO_PIKO_AIR), 0 },
-    [45] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_45), 0 },
-    [46] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_46), 0 },
-    [47] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_AIR_2), 0 },
-    [48] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, AWAIT_INPUT_AMY_HEARTS), 0 },
-    [49] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, RUN_2), 0 },
-    [50] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, IDLE_2), 0 },
-    [51] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_51), 0 },
-    [52] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED__LEAP), 0 },
-    [53] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, CURL), 0 },
-    [54] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, WALL_SPIN_DASH), 0 },
-    [55] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, EDGE_HOLD), 0 },
-    [56] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SPIN_ATTACK_2), 0 },
-    [57] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SPIN_ATTACK_2), 0 },
-    [58] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_58), 0 },
-    [59] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_59), 0 },
-    [60] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_60), 0 },
-    [61] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_61), 0 },
-    [62] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_62), 0 },
-    [63] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_63), 0 },
-    [64] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_64), 0 },
-    [65] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_65), 0 },
-    [66] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_66), 0 },
-    [67] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SWIM), 0 },
-    [68] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, FLY_CHANGE_DIR), 0 },
-    [69] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, FLY_EXHAUSTED_2), 0 },
-    [70] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SWIM_DASH), 0 },
-    [71] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SWIM_TURN), 0 },
-    [72] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_72), 0 },
-    [73] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TRIP_DASH), 0 },
-    [74] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_74), 0 },
-    [75] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SWIM_FLOAT), 0 },
-    [76] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SWIM_FLOAT_TURN), 0 },
-    [77] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SWIM_FLOAT_LOOK_UP), 0 },
-    [78] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SWIM_FLOAT_MOVE), 0 },
-    [79] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_79), 0 },
-    [80] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UPPER_DASH), 0 },
-    [81] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BOUNCE_ATTACK), 0 },
-    [82] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_82), 0 },
-    [83] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_83), 0 },
-    [84] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_84), 0 },
-    [85] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_85), 0 },
-    [86] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_86), 0 },
-    [87] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_87), 0 },
-    [88] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_88), 0 },
-    [89] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, AIR_DASH), 0 },
-    [90] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_90), 0 },
-    [91] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, PIGGY_BACK), 0 },
-    [92] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, HANGING), 0 },
-    [93] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, HANGING_TURN), 0 },
-    [94] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GLIDING_ATOP), 0 },
-    [95] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GLIDING_ATOP_TURN), 0 },
-    [96] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, THROW), 0 },
-    [97] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_97), 0 },
-    [98] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, COMMAND_CHEESE), 0 },
-    [99] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, COMMAND_CHEESE_AIR), 0 },
-    [100] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, COMMAND_CHEESE_AIR_2), 0 },
-    [101] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UPPER_SPIN), 0 },
-    [102] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, HIT), 0 },
-    [103] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, DIED), 0 },
-    [104] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TRICK_UP), 0 },
-    [105] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TRICK_SIDE), 0 },
-    [106] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TRICK_NEUTRAL), 0 },
-    [107] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TRICK_DOWN), 0 },
-    [108] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, JUMP), 0 },
-    [109] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, CORKSCREW_RUN), 0 },
-    [110] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, AIR_DASH), 0 },
-    [111] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GRINDING_NEUTRAL), 0 },
-    [112] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, CORKSCREW_RUN), 0 },
-    [113] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GRINDING_BAIL_JUMP), 0 },
-    [114] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_114), 0 },
-    [115] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GRINDING_2), 0 },
-    [116] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GRINDING_2_DASH), 0 },
-    [117] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GRINDING_2_SPIN), 0 },
-    [118] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, NULL_118), 0 },
-    [119] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, AIR_STREAM), 0 },
-    [120] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ROTATING_HANDLE_A), 0 },
-    [121] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ROTATING_HANDLE_B), 0 },
-    [122] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, HANDLE_HANGING), 0 },
-    [123] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED_123), 0 },
-    [124] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED_124), 0 },
-    [125] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, HANDLE_GROUND), 0 },
-    [126] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED_126), 0 },
-    [127] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BOUNCE_CAPSULE_TOP), 0 },
-    [128] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED_128), 0 },
-    [129] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, CORKSCREW_RUN_2), 0 },
-    [130] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, CORKSCREW_RUN_Y_AXIS), 0 },
-    [131] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SPIN_ATTACK_3), 0 },
-    [132] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED_132), 0 },
-    [133] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, POLE_DANCE), 0 },
-    [134] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED_134), 0 },
-    [135] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNUSED_135), 0 },
-    [136] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ICE_SLIDE), 0 },
-    [137] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNKNOWN_137), 0 },
-    [138] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, FALL_GRIP), 0 },
-    [139] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, HIT_2), 0 },
-    [140] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, HANGING_2), 0 },
-    [141] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, IDLE_3), 0 },
-    [142] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BARREL_HANG), 0 },
-    [143] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, FROZEN), 0 },
-    [144] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_PILOT), 0 },
-    [145] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNKNOWN_145), 0 },
-    [146] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_IDLE), 0 },
-    [147] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_TRIPPING), 0 },
-    [148] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_WALK), 0 },
-    [149] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_JUMP), 0 },
-    [150] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_TRIPPING_2), 0 },
-    [151] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_LAP_1_SUCCESS), 0 },
-    [152] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNKNOWN_152), 0 },
-    [153] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_LAP_2_SUCCESS), 0 },
-    [154] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_CHAOS_EMERALD), 0 },
-    [155] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNKNOWN_155), 0 },
-    [156] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SP_STAGE_FAILURE), 0 },
-    [157] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, STAGE_CLEAR_NEUTRAL), 0 },
-    [158] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, STAGE_CLEAR_GOLD), 0 },
-    [159] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNKNOWN_159), 0 },
-    [160] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UNKNOWN_160), 0 },
-    [161] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BOSS_CLEAR), 0 },
-    [162] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, SNAP), 0 },
-    [PAS_SHARED_OMOCHAO_PICK_PICK_UP] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, OMOCHAO_PICK_UP), 0 },
-    [PAS_SHARED_OMOCHAO_PICK_SQUAT] = { CHAR_ANIM_ENTRY(SA3, OMOCHAO_PICK_UP), 1 },
-
-    // CHARACTER_SONIC
-    [PAS_SONIC_SOMERSAULT] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_NEUTRAL_A), 0 },
-    [166] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_NEUTRAL_B), 0 },
-    [167] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_AIR), 0 },
-    [168] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, ATK_PIKO_PIKO), 0 },
-    [169] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TRICK_SIDE), 0 },
-    [170] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TRICK_DOWN), 0 },
-    [171] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, JUMP_DASH), 0 },
-    [172] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, UPPER_DASH), 0 },
-    [173] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, TRICK_UP), 0 },
-    [174] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, THROW), 0 },
-    [175] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GLIDING_ATOP), 0 },
-    [176] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GLIDING_ATOP_TURN), -1 },
-    [177] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GRINDING_2), 0 },
-    [178] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GRINDING_2), 1 },
-    [179] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, GRINDING_2_SPIN), 0 },
-
-    // CHARACTER_CREAM
-    [180] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, ATK_NEUTRAL_A), 0 },
-    [181] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, ATK_NEUTRAL_B), 0 },
-    [182] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, NULL_40), 0 },
-    [183] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, NULL_41), 0 },
-    [184] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, ATK_PIKO_PIKO), 0 },
-    [185] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, ATK_AIR), 0 },
-    [186] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, ATK_AIR_2), 0 },
-    [187] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, GROUND_POUND), 0 },
-    [188] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, FLY), 0 },
-    [189] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, FLY), 1 },
-    [190] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, FLY_EXHAUSTED), 0 },
-    [191] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, FLY_CANCEL), 0 },
-    [192] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, UMBRELLA_GLIDE), 0 },
-    [193] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, SWIM_FLOAT), 0 },
-    [194] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, SWIM_FLOAT_TURN), 0 },
-    [195] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, SWIM_FLOAT_LOOK_UP), 0 },
-    [196] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, SWIM_FLOAT_MOVE), 0 },
-    [197] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, TRICK_UP), 0 },
-    [198] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, TRICK_SIDE), 0 },
-    [199] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, THROW), 0 },
-    [200] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, GLIDING_ATOP), 0 },
-    [201] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, GLIDING_ATOP_TURN), -1 },
-
-    // CHARACTER_TAILS
-    [202] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, ATK_NEUTRAL_A), 0 },
-    [203] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, ATK_NEUTRAL_B), 0 },
-    [204] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, ATK_PIKO_PIKO), 0 },
-    [205] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, ATK_AIR), 0 },
-    [206] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, FLY), 0 },
-    [207] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, FLY_TURN), 0 },
-    [208] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, FLY_EXHAUSTED), 0 },
-    [209] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, UNNAMED_29), 0 },
-    [210] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, UNNAMED_29), 1 },
-    [211] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, NULL_30), 0 },
-    [212] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, NULL_31), 0 },
-    [213] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, NULL_32), 0 },
-    [214] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, SWIM), 0 },
-    [215] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, FLY_CHANGE_DIR), 0 },
-    [216] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, FLY_EXHAUSTED_2), 0 },
-    [217] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, SWIM_DASH), 0 },
-    [218] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, SWIM_TURN), 0 },
-    [219] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, TRICK_UP), 0 },
-    [220] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, TRICK_SIDE), 0 },
-    [221] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, TRICK_DOWN), 0 },
-    [222] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, NULL_85), 0 },
-    [223] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, THROW), 0 },
-    [224] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, GLIDING_ATOP), 0 },
-    [225] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, GLIDING_ATOP_TURN), -1 },
-
-    // CHARACTER_KNUCKLES
-    [226] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, ATK_NEUTRAL_A), 0 },
-    [227] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, ATK_NEUTRAL_B), 0 },
-    [228] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, SPIRAL_UPPER), 0 },
-    [229] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, DRILL_CLAW), 0 },
-    [230] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, ATK_PIKO_PIKO), 0 },
-    [231] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, GLIDE), 0 },
-    [232] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, GLIDE_TURN), -1 },
-    [233] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, GLIDE_LAND), 0 },
-    [234] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, GLIDE_GROUND_SLIDE), 0 },
-    [235] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, ATK_AIR_PUNCH), 1 },
-    [236] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, ATK_AIR_PUNCH), 0 },
-    [237] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, KNUCKLEHEAD), 0 },
-    [238] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, WALL_ATTACH), 0 },
-    [239] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, WALL_CLIMB), 2 },
-    [240] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, SWIM_FLOAT), 0 },
-    [241] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, SWIM_FLOAT_TURN), 0 },
-    [242] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, SWIM_FLOAT_LOOK_UP), 0 },
-    [243] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, SWIM_MOVE), 0 },
-    [244] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, WALL_SPIN_DASH), 0 },
-    [245] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, WALL_CLIMB), 3 },
-    [246] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, OUTLIER_SPIN), 0 },
-
-    // CHARACTER_AMY
-    [247] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, SPIN_DASH_CHARGE), 0 },
-    [248] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, LEAP), 0 },
-    [249] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, AWAIT_INPUT_AMY_HEARTS), 0 },
-    [250] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, RUN_2), 0 },
-    [251] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, IDLE_2), 0 },
-    [252] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, JUMP), 0 },
-    [253] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, AIR_DASH), 0 },
-    [254] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, ATK_PIKO_PIKO), 0 },
-    [255] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, BIG_HAMMER_ATTACK), 0 },
-    [256] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, TRICK_DOWN), 0 },
-    [257] = { 725, 0 },
-    [258] = { 726, 0 },
-    [259] = { 695, 0 },
-    [260] = { 696, 0 },
-    [261] = { 681, 0 },
-    [262] = { 683, 0 },
-    [263] = { 756, 0 },
-    [264] = { 757, 0 },
-    [265] = { 748, 0 },
-    [266] = { 746, 0 },
-    [267] = { 747, -1 },
-    [268] = { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, ATK_PIKO_PIKO), 0 },
-    [269] = { 738, 0 },
-
-    // Super Sonic
-    [PAS_SUPER_SONIC_MOVE_0] = { ANIMATION_SUPER_SONIC_MOVES, 2 },
-    [PAS_SUPER_SONIC_MOVE_1] = { ANIMATION_SUPER_SONIC_MOVES, 1 },
-    [PAS_SUPER_SONIC_MOVE_2] = { ANIMATION_SUPER_SONIC_MOVES, 3 },
-    [PAS_SUPER_SONIC_MOVE_3] = { ANIMATION_SUPER_SONIC_MOVES, 0 },
-    [PAS_SUPER_SONIC_DASH_RIGHT] = { ANIMATION_SUPER_SONIC_MOVES, 6 },
-    [PAS_SUPER_SONIC_DASH_LEFT] = { ANIMATION_SUPER_SONIC_MOVES, 14 },
-    [PAS_SUPER_SONIC_DASH_UP] = { ANIMATION_SUPER_SONIC_MOVES, 18 },
-    [PAS_SUPER_SONIC_DASH_DOWN] = { ANIMATION_SUPER_SONIC_MOVES, 10 },
-    [PAS_SUPER_SONIC_DASH_UP_RIGHT] = { ANIMATION_SUPER_SONIC_MOVES, 4 },
-    [PAS_SUPER_SONIC_DASH_DOWN_RIGHT] = { ANIMATION_SUPER_SONIC_MOVES, 8 },
-    [PAS_SUPER_SONIC_DASH_UP_LEFT] = { ANIMATION_SUPER_SONIC_MOVES, 16 },
-    [PAS_SUPER_SONIC_DASH_DOWN_LEFT] = { ANIMATION_SUPER_SONIC_MOVES, 12 },
-    [PAS_SUPER_SONIC_DASH_END_RIGHT] = { ANIMATION_SUPER_SONIC_MOVES, 7 },
-    [PAS_SUPER_SONIC_DASH_END_LEFT] = { ANIMATION_SUPER_SONIC_MOVES, 15 },
-    [PAS_SUPER_SONIC_DASH_END_UP] = { ANIMATION_SUPER_SONIC_MOVES, 19 },
-    [PAS_SUPER_SONIC_DASH_END_DOWN] = { ANIMATION_SUPER_SONIC_MOVES, 11 },
-    [PAS_SUPER_SONIC_DASH_END_UP_RIGHT] = { ANIMATION_SUPER_SONIC_MOVES, 5 },
-    [PAS_SUPER_SONIC_DASH_END_DOWN_RIGHT] = { ANIMATION_SUPER_SONIC_MOVES, 9 },
-    [PAS_SUPER_SONIC_DASH_END_UP_LEFT] = { ANIMATION_SUPER_SONIC_MOVES, 17 },
-    [PAS_SUPER_SONIC_DASH_END_DOWN_LEFT] = { ANIMATION_SUPER_SONIC_MOVES, 13 },
-    [PAS_SUPER_SONIC_TAG_ACTION_0] = { ANIMATION_SUPER_SONIC_TAG_ACTION_HOLD, 0 },
-    [PAS_SUPER_SONIC_TAG_ACTION_1] = { ANIMATION_SUPER_SONIC_TAG_ACTION_HOLD, 1 },
-    [PAS_SUPER_SONIC_PARALYSED] = { ANIMATION_SUPER_SONIC_PARALYSED, 0 },
-    [PAS_SUPER_SONIC_TRANSFORMATION_0] = { ANIMATION_SONIC_TO_SUPER_SONIC, 0 },
-    [PAS_SUPER_SONIC_TRANSFORMATION_1] = { ANIMATION_SONIC_TO_SUPER_SONIC, 1 },
-    [PAS_SUPER_SONIC_TRANSFORMATION_2] = { ANIMATION_SONIC_TO_SUPER_SONIC, 2 },
-    [PAS_SUPER_SONIC_TRANSFORMATION_3] = { ANIMATION_SONIC_TO_SUPER_SONIC, 3 },
-    [PAS_SUPER_SONIC_TRANSFORMATION_4] = { ANIMATION_SONIC_TO_SUPER_SONIC, 4 },
-    [PAS_SUPER_SONIC_TRANSFORMATION_5] = { ANIMATION_SONIC_TO_SUPER_SONIC, 5 },
-    [PAS_SUPER_SONIC_TRANSFORMATION_6] = { ANIMATION_SONIC_TO_SUPER_SONIC, 6 },
-    [PAS_NEO_EGGMOBILE_A] = { ANIMATION_NEO_EGGMOBILE, 0 },
-    [PAS_NEO_EGGMOBILE_B] = { ANIMATION_NEO_EGGMOBILE, 2 },
-    [PAS_NEO_EGGMOBILE_C] = { ANIMATION_NEO_EGGMOBILE, 3 },
-    [PAS_NEO_EGGMOBILE_D] = { ANIMATION_NEO_EGGMOBILE, 1 },
-    [PAS_NEO_EGGMOBILE_E] = { ANIMATION_NEO_EGGMOBILE, 4 },
-    [PAS_NEO_EGGMOBILE_F] = { ANIMATION_NEO_EGGMOBILE, 0 },
-    [PAS_NEO_EGGMOBILE_G] = { ANIMATION_NEO_EGGMOBILE, 5 },
-    [PAS_NEO_EGGMOBILE_H] = { ANIMATION_NEO_EGGMOBILE, 0 },
-};
 const s16 kPlayerRingSpeedAccel[RING_TIER_TOTAL][2] = {
     { 8, Q(0.25) }, { 12, Q(0.25) }, { 14, Q(0.25) }, { 16, Q(0.25) }, { 18, Q(0.25) },
 };
@@ -17554,12 +13760,10 @@ void PlayerFxAfterImages_SpawnTrail(PlayerActor *p)
                 strc = TASK_PAYLOAD(gStageData.afterImageTask);
                 s = &strc->s;
                 if ((PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE))) {
-                    s->tiles = OBJ_VRAM0 + 0x2000;
                 } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-                    s->tiles = OBJ_VRAM0 + 0x2000;
                 }
                 s->frameFlags = 0x2000;
-                s->animId = ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, IDLE); // probably gets overwritten
+                s->animId = p->identityBits.animIndex; /* each afterimage frame sets its own (PlayerFxAfterImages_TaskFollow) */
                 s->x = 0;
                 s->y = 0;
                 s->oamOrderBits = 0x480;
@@ -17568,7 +13772,6 @@ void PlayerFxAfterImages_SpawnTrail(PlayerActor *p)
                 s->variant = 0;
                 s->lastVariantId = -1;
                 s->playbackRate = 0x10;
-                s->paletteSlot = 2;
                 s->hitboxSlots[0].index = -1;
                 s->hitboxSlots[1].index = -1;
                 tf = &strc->tf;
@@ -17580,10 +13783,19 @@ void PlayerFxAfterImages_SpawnTrail(PlayerActor *p)
                 strc->historyLag = 2;
 
                 if (gStageData.zone != ZONE_INDEX_EXTRA) {
-                    SpriteAnim_UploadFirstPalette((u16)(kPlayerStateAnims[PAS_AFTER_IMAGE_PALETTE][0] + kPlayerCharAnimBases[p->identityBits.character]),
-                                                    0x10);
+                    /* the character's own palette (its idle slot's); the afterimage look is set below */
+                    s16 paletteAnim = 0;
+                    ModChar_PlayerSlot(p, MOD_SLOT_IDLE, &paletteAnim, NULL);
+                    s->colors = SpriteAnim_UploadFirstPalette((u16)paletteAnim);
                 } else {
-                    SpriteAnim_UploadFirstPalette(ANIMATION_PALETTE_SUPER_SONIC_AFTER_IMAGE, 0x10);
+                    s->colors = SpriteAnim_UploadFirstPalette(ANIMATION_PALETTE_SUPER_SONIC_AFTER_IMAGE);
+                }
+                {
+                    /* a mod's poses of the character are not in this list: they take its afterimage look */
+                    const ModCharDef *c = ModChar_Get(p->identityBits.character);
+                    if (c != NULL) {
+                        Colors_SetState(s->colors, c->colors.gameNormal, c->colors.looks[MOD_CHAR_LOOK_AFTERIMAGE]);
+                    }
                 }
 
                 gPlayerAfterImageHistory.owner = p;
@@ -17718,856 +13930,50 @@ void PlayerFxAfterImages_ClearPoses(void)
     }
 }
 
-#ifndef NON_MATCHING
-void SpriteAnim_UploadFirstPalette(u16 animId, u16 insertOffset)
+/* The colour list an animation starts in (its first "colors" step; COLORS_NONE: its pictures' own). */
+u16 SpriteAnim_UploadFirstPalette(u16 animId)
 {
-    s32 palId;
-    u16 destOffset;
-    u32 numColors;
-    const s32 *cmd;
-    u32 cmdId;
-#ifndef NON_MATCHING
-    // NOTE: This #ifdef is a bit unnecessary,
-    //       since other platforms use the AnimOpRecord implementation, but we'll keep it for now.
-    register u32 flags asm("r3");
-#else
-    u32 flags;
-#endif
-
-    cmd = (s32 *)*kAnimCmdLists[animId];
-    cmdId = *cmd, cmd++;
-    if (cmdId == ANIMATION_CMD_PALETTE) {
-        palId = *cmd, cmd++;
-        numColors = *cmd;
-        destOffset = (numColors >> 16);
-        destOffset += insertOffset;
-        numColors &= 0xFF;
-        flags = gCoreFlags;
-        if (FLAGS_PALETTE_FILTER_OBJ & flags) {
-            PaletteFilter_UploadObjThroughMap(&gSpriteTableBase->palettes[palId * 16], destOffset, numColors);
-            return;
-        }
-
-        DmaCopy16(3, &gSpriteTableBase->palettes[palId * 16], &gObjPaletteShadow[destOffset], numColors << 1);
-
-        flags |= SYS_FLAG_OBJ_PAL_DIRTY;
-        gCoreFlags = flags;
+    SpriteStoreAnim a;
+    if (!SpriteStore_GetAnim(animId, &a)) {
+        return COLORS_NONE;
     }
-}
-#else
-// This should be kept for Big Endian platforms...
-void SpriteAnim_UploadFirstPalette(u16 animId, u16 insertOffset)
-{
-    s32 palId;
-    u16 destOffset;
-    u32 numColors;
-    const AnimOpRecord *cmd;
-    u32 cmdId;
-
-    cmd = *kAnimCmdLists[animId];
-    if (cmd->loadPalette.opcode == ANIMATION_CMD_PALETTE) {
-        palId = cmd->loadPalette.paletteIndex;
-        numColors = cmd->loadPalette.numColors;
-        destOffset = cmd->loadPalette.destColorOffset + insertOffset;
-        if (FLAGS_PALETTE_FILTER_OBJ & gCoreFlags) {
-            PaletteFilter_UploadObjThroughMap(&gSpriteTableBase->palettes[palId * 16], destOffset, numColors);
-            return;
-        }
-
-        DmaCopy16(3, &gSpriteTableBase->palettes[palId * 16], &gObjPaletteShadow[destOffset], numColors << 1);
-
-        gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
-    }
-}
-#endif
-
-void PlayerSonic_StartJumpDash(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    p->moveState |= (MOVE_FLAG_IN_AIR | MOVE_FLAG_SPINNING);
-    Player_SetCurledHitbox(p);
-    p->identityBits.animState = PAS_SONIC_AIR_DASH;
-    p->identityBits.animPattern = 0;
-    p->rotation = 0;
-
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        if (p->qSpeedAirX > -Q(4)) {
-            p->qSpeedAirX -= Q(4);
-            if (p->qSpeedAirX < -Q(6)) {
-                p->qSpeedAirX = -Q(6);
-            } else if (p->qSpeedAirX > -Q(4)) {
-                p->qSpeedAirX = -Q(4);
-            }
-        }
-    } else if (p->qSpeedAirX < +Q(4)) {
-        p->qSpeedAirX += Q(4);
-
-        if (p->qSpeedAirX > +Q(6)) {
-            p->qSpeedAirX = +Q(6);
-        } else if (p->qSpeedAirX < +Q(4)) {
-            p->qSpeedAirX = +Q(4);
-        }
-    }
-    p->qSpeedAirY = -Q(1.5);
-    p->idleLookTimer = 4;
-    PlayerSfx_Start(p, SFX_AIR_DASH);
-    PlayerState_AssignHandler(p, PlayerSonic_StateJumpDash);
-    PlayerSonic_StateJumpDash(p);
+    return a.colors;
 }
 
-void Player_StartTrickSideSonicAmy(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_SetStandingHitbox(p);
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        if (p->qSpeedAirX > -Q(3)) {
-            p->qSpeedAirX -= Q(3);
-            if (p->qSpeedAirX < -Q(5)) {
-                p->qSpeedAirX = -Q(5);
-            }
-        }
-    } else {
-        if (p->qSpeedAirX < Q(3)) {
-            p->qSpeedAirX += Q(3);
-            if (p->qSpeedAirX > +Q(5)) {
-                p->qSpeedAirX = +Q(5);
-            }
-        }
-    }
-    p->qSpeedAirY = -Q(1);
-    p->moveState |= (MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_IN_AIR);
-
-    switch (p->identityBits.character) {
-        case CHARACTER_SONIC:
-            p->identityBits.animState = PAS_SONIC_TRICK_SIDE;
-            break;
-        case CHARACTER_AMY:
-            p->identityBits.animState = PAS_AMY_TRICK_SIDE;
-            PlayerAmy_SpawnTrickHearts(p);
-            break;
-    }
-
-    PlayerState_AssignHandler(p, PlayerState_TrickSideSonicAmy);
-    PlayerState_TrickSideSonicAmy(p);
-}
-
-void PlayerSonic_StateJumpDash(PlayerActor *p)
-{
-    if (p->identityBits.animPattern != 0) {
-        if (p->identityBits.animPattern == 1) {
-            if (--p->idleLookTimer == 0) {
-                p->identityBits.animPattern += 1;
-                Player_SetStandingHitbox(p);
-                p->moveState &= ~MOVE_FLAG_SPINNING;
-                p->bodyDraw->s.frameFlags &= ~0x4000;
-                PlayerState_AssignHandler(p, Player_EnterFall);
-                return;
-            }
-        }
-    } else {
-        if (--p->idleLookTimer == 0) {
-            p->identityBits.animPattern += 1;
-            p->idleLookTimer = 20;
-        }
-    }
-
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
-    }
-}
-
-void PlayerSonic_StateSomersault(PlayerActor *p)
-{
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedGround += 14;
-        if (p->qSpeedGround > 0) {
-            p->qSpeedGround = 0;
-        }
-    } else {
-        p->qSpeedGround -= 14;
-        if (p->qSpeedGround < 0) {
-            p->qSpeedGround = 0;
-        }
-    }
-
-    if ((p->bodyDraw->s.frameFlags & 0x4000) || ((s16)p->qSpeedGround == 0)) {
-        p->identityBits.animPattern = 1;
-        p->identityBits.forceAnimRestart = 1;
-        PlayerState_AssignHandler(p, PlayerSonic_StateSomersaultSlide);
-
-        if ((s8)p->dustSpawnCounter == -1) {
-            PlayerSfx_Start(p, SFX_SONIC_SOMERSAULT);
-            p->idleLookTimer = 64;
-        } else {
-            PlayerSfx_Start(p, SFX_GROUND_SLIDE);
-            p->idleLookTimer = 32;
-        }
-    }
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-
-        if (p->moveState & MOVE_FLAG_IN_AIR) {
-            PlayerState_AssignHandler(p, Player_EnterSpinFall);
-            PlayerSfx_Stop(p, SFX_SONIC_SOMERSAULT);
-            PlayerSfx_Stop(p, SFX_GROUND_SLIDE);
-        }
-    }
-}
-
-void PlayerSonic_StateSomersaultSlide(PlayerActor *p)
-{
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedGround += 14;
-        if (p->qSpeedGround > 0) {
-            p->qSpeedGround = 0;
-        }
-    } else {
-        p->qSpeedGround -= 14;
-        if (p->qSpeedGround < 0) {
-            p->qSpeedGround = 0;
-        }
-    }
-
-    if (p->idleLookTimer-- == 0) {
-        p->identityBits.animPattern = 2;
-        p->identityBits.forceAnimRestart = 1;
-        p->qSpeedGround = 0;
-        PlayerState_AssignHandler(p, PlayerSonic_StateSomersaultRecover);
-    }
-
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-        if (p->moveState & MOVE_FLAG_IN_AIR) {
-            PlayerState_AssignHandler(p, Player_EnterSpinFall);
-            PlayerSfx_Stop(p, SFX_SONIC_SOMERSAULT);
-            PlayerSfx_Stop(p, SFX_GROUND_SLIDE);
-        }
-
-        if (((s8)p->dustSpawnCounter != -1) && !(p->teamAbilities & 0x18)) {
-            p->dustSpawnCounter = (p->dustSpawnCounter + 1) & 0xF;
-            if ((p->dustSpawnCounter & 0x7) == 7) {
-                PlayerFx_SpawnSlideDust(p);
-            }
-        }
-    }
-}
-
-void PlayerSonic_StateTrickUp(PlayerActor *p)
-{
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        if (p->identityBits.animPattern == 0) {
-            p->identityBits.animPattern++;
-        }
-    }
-
-    PlayerAnim_UpdateJumpPhase(p);
-
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (p->qSpeedAirY > 0) {
-            p->identityBits.animPattern = 2;
-            p->moveState &= ((u32)~(MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_SPINNING));
-            PlayerState_AssignHandler(p, Player_EnterFall);
-        }
-    }
-}
-
-void PlayerSonic_StartSomersault(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSpriteInfo;
-    s16 unusedValue;
-    u32 unusedFlags;
-
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_SONIC_SOMERSAULT;
-
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedGround = -Q(3);
-    } else {
-        p->qSpeedGround = +Q(3);
-    }
-    p->dustSpawnCounter = 0;
-    PlayerState_AssignHandler(p, PlayerSonic_StateSomersault);
-    PlayerSonic_StateSomersault(p);
-}
-
-void PlayerSonic_StartFireSomersault(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_SONIC_SOMERSAULT_FAST;
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedGround = -Q(5);
-    } else {
-        p->qSpeedGround = +Q(5);
-    }
-    p->dustSpawnCounter = -1;
-    PlayerState_AssignHandler(p, PlayerSonic_StateSomersault);
-    PlayerSonic_StateSomersault(p);
-}
-
-void PlayerSonic_StartAirAttack(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToCurledHitbox(p);
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION | MOVE_FLAGS_JUMPING;
-    p->identityBits.animState = PAS_SONIC_AIR_ATTACK;
-    p->idleLookTimer = 0x10;
-    PlayerSfx_Start(p, SFX_AIR_ATTACK);
-    PlayerFx_SpawnSonicAirAttackOverlay(p);
-    PlayerState_AssignHandler(p, PlayerSonic_StateAirAttack);
-    PlayerSonic_StateAirAttack(p);
-}
-
-void PlayerSonic_EnterUpwardDash(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSpriteInfo;
-
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToCurledHitbox(p);
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION | MOVE_FLAGS_JUMPING;
-    p->identityBits.animState = PAS_SONIC_UPWARD_DASH;
-    p->qSpeedAirX = +Q(0);
-    p->qSpeedAirY = -Q(5);
-    PlayerSfx_Start(p, SFX_AIR_DASH);
-    PlayerState_AssignHandler(p, PlayerSonic_StateTrickUp);
-    PlayerSonic_StateTrickUp(p);
-}
-
-void PlayerSonic_EnterBoundAttack(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToCurledHitbox(p);
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_IN_AIR;
-    p->identityBits.animState = PAS_SONIC_TRICK_DOWN;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    PlayerSonic_SpawnBoundEcho(p);
-    PlayerState_AssignHandler(p, PlayerSonic_StateBoundAttackWindup);
-    PlayerSonic_StateBoundAttackWindup(p);
-}
-
-void PlayerSonic_StateSomersaultRecover(PlayerActor *p)
-{
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        PlayerState_AssignHandler(p, Player_EnterIdle);
-    }
-
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerState_TrickSideSonicAmy(PlayerActor *p)
-{
-    if ((p->bodyDraw->s.frameFlags & 0x4000) && (p->identityBits.animPattern == 0)) {
-        p->identityBits.animPattern = 1;
-    }
-    PlayerAnim_UpdateJumpPhase(p);
-    Player_ApplyAirSteering(p);
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerSonic_StateAirAttack(PlayerActor *p)
-{
-    PlayerAnim_UpdateJumpPhase(p);
-    Player_ApplyAirSteering(p);
-
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-
-        if (--p->idleLookTimer == 0) {
-            PlayerState_AssignHandler(p, PlayerState_Airborne);
-        }
-    }
-}
-
-void PlayerSonic_StateBoundAttackWindup(PlayerActor *p)
-{
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-
-        if (p->bodyDraw->s.frameFlags & 0x4000) {
-            if (p->identityBits.animPattern == 0) {
-                p->identityBits.animPattern++;
-                p->qSpeedAirX = Q(0);
-                p->qSpeedAirY = Q(3);
-                PlayerState_AssignHandler(p, PlayerSonic_StateBoundAttackDive);
-            }
-        }
-    }
-}
-
-void PlayerSonic_StateBoundAttackDive(PlayerActor *p)
-{
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-            p->qSpeedAirX = +Q(0);
-            p->qSpeedAirY = -Q(4.5);
-            PlayerState_AssignHandler(p, PlayerSonic_StateBoundAttackRebound);
-            PlayerSfx_Start(p, SFX_GROUND_POUND_REBOUND);
-        }
-    }
-}
-
-void PlayerSonic_StateBoundAttackRebound(PlayerActor *p)
-{
-    if (Player_EnforceStageBounds(p) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-
-        if (p->qSpeedAirY > 0) {
-            p->identityBits.animPattern = 2;
-            Player_SetStandingHitbox(p);
-            PlayerState_AssignHandler(p, Player_EnterFall);
-        }
-    }
-}
-
-void Player_StartTrickUpCreamTails(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-
-    if (MOVE_FLAG_SPINNING & p->moveState) {
-        p->moveState &= ~MOVE_FLAG_SPINNING;
-        Player_ResizeToStandingHitbox(p);
-    }
-    PlayerTag_AbortCharge(p);
-    switch (p->identityBits.character) {
-        case CHARACTER_CREAM:
-            p->identityBits.animState = PAS_CREAM_TRICK_UP;
-            break;
-        case CHARACTER_TAILS:
-            p->identityBits.animState = PAS_TAILS_TRICK_UP;
-    }
-    p->identityBits.animPattern = 0;
-    p->identityBits.airActionPhase = 1;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    PlayerBoost_Cancel(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    p->moveState |= MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR;
-    PlayerState_AssignHandler(p, PlayerState_TrickUpCreamTails);
-    PlayerState_TrickUpCreamTails(p);
-}
-
-void Player_StartTrickDownCreamTails(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-
-    if (MOVE_FLAG_SPINNING & p->moveState) {
-        p->moveState &= ~MOVE_FLAG_SPINNING;
-        Player_ResizeToStandingHitbox(p);
-    }
-    PlayerTag_AbortCharge(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-
-    switch (p->identityBits.character) {
-        case CHARACTER_CREAM:
-            p->identityBits.animState = PAS_CREAM_TRICK_DOWN;
-            PlayerSfx_Start(p, SFX_AIR_TRICK_SA2);
-            break;
-        case CHARACTER_TAILS:
-            p->identityBits.animState = PAS_TAILS_TRICK_DOWN;
-            break;
-    }
-
-    p->identityBits.airActionPhase = 1;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    PlayerBoost_Cancel(p);
-    p->moveState |= MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR;
-    PlayerState_AssignHandler(p, PlayerCream_StateGroundPoundWindup);
-    PlayerCream_StateGroundPoundWindup(p);
-}
-
-void PlayerCream_StartWaterFloat(PlayerActor *p)
-{
-    s16 sp;
-    p->moveState &= ~MOVE_FLAG_SPINNING;
-    Player_ResizeToStandingHitbox(p);
-    PlayerTag_AbortCharge(p);
-    p->moveState &= ~MOVE_FLAG_IN_AIR;
-    p->moveState |= MOVE_FLAG_SPECIAL_LOCOMOTION;
-    Water_ContainsPoint(I(p->qWorldX), I(p->qWorldY), &sp);
-    p->identityBits.animState = PAS_CREAM_WATER_FLOAT;
-    if (p->qSpeedAirY < Q(1)) {
-        p->qSpeedAirY = Q(1);
-    }
-    p->qWorldY = Q(sp) + p->qSpeedAirY;
-    p->qSpeedAirY >>= 2;
-    p->qSpeedGround = 0;
-    p->rotation = 0;
-    p->identityBits.grindRailId = 0;
-    PlayerState_AssignHandler(p, PlayerCream_StateWaterFloat);
-    PlayerCream_StateWaterFloat(p);
-}
-
-void PlayerCream_StateUmbrellaGlide(PlayerActor *p)
-{
-    if (!(p->heldKeys & gStageData.padLayout.keyJump)) {
-        p->identityBits.animPattern = 2;
-        p->identityBits.forceAnimRestart = 1;
-        PlayerState_AssignHandler(p, PlayerCream_StateUmbrellaGlideEnd);
-        return;
-    }
-    if ((p->identityBits.animPattern == 0) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-        p->identityBits.animPattern = 1;
-        p->identityBits.forceAnimRestart = 1;
-    }
-    Player_ApplyAirSteering(p);
-    p->qSpeedAirX = (p->qSpeedAirX * 15) >> 4;
-    if (p->qSpeedAirY < Q(0.5)) {
-        p->qSpeedAirY += Q(16. / 256.);
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerState_TrickUpCreamTails(PlayerActor *p)
-{
-    s32 jumpSpeed;
-    u16 unusedValue;
-
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        jumpSpeed = 0x2A0;
-    } else {
-        jumpSpeed = 0x4E0;
-    }
-    if ((p->identityBits.animPattern == 0) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-        p->identityBits.animPattern = 1;
-        p->qSpeedAirY = ((-jumpSpeed * 5) >> 2);
-    }
-
-    if ((p->identityBits.animPattern == 1) && (p->qSpeedAirY >= 0)) {
-        p->identityBits.animPattern = 2;
-        PlayerState_AssignHandler(p, PlayerState_Airborne);
-        return;
-    }
-
-    if (p->identityBits.animPattern != 0) {
-        Player_ApplyAirSteering(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
-
-void PlayerCream_StateFlying(PlayerActor *p)
-{
-    if (p->moveScratch.scratchHalves[0] != 0) {
-        p->moveScratch.scratchHalves[0]--;
-
-        if (p->heldKeys & gStageData.padLayout.attack) {
-            p->identityBits.animState = PAS_CREAM_FLY_CANCEL;
-            PlayerState_AssignHandler(p, Player_EnterFall);
-            PlayerSfx_Stop(p, SFX_CREAM_FLYING);
-            return;
-        }
-    }
-    if ((u8)p->identityBits.airActionPhase != 1) {
-        if (p->qSpeedAirY >= -Q(0.75)) {
-            p->qSpeedAirY = p->qSpeedAirY - 24;
-
-            if ((u8)++p->identityBits.airActionPhase == 0x20)
-                p->identityBits.airActionPhase = 1U;
-        } else {
-            p->identityBits.airActionPhase = 1U;
-        }
-
-    } else {
-        if ((p->newKeys & gStageData.padLayout.keyJump) && ((s32)p->qSpeedAirY >= -0xC0) && (p->moveScratch.scratchHalves[0] != 0)) {
-            p->identityBits.airActionPhase = 2U;
-        }
-        p->qSpeedAirY = (u16)p->qSpeedAirY + 8;
-    }
-    PlayerCream_UpdateFlyingAnim(p);
-
-    if (ABS(p->qSpeedAirX) > Q(8)) {
-        if (p->qSpeedAirX > 0) {
-            p->qSpeedAirX -= (p->qAcceleration * 2);
-        } else {
-            p->qSpeedAirX += (p->qAcceleration * 2);
-        }
-    }
-    Player_ApplyFlightPhysics(p);
-    if (!Player_EnforceStageBounds(p) && !(p->moveState & MOVE_FLAG_IN_AIR)) {
-        PlayerSfx_Stop(p, SFX_CREAM_FLYING);
-        PlayerState_AssignHandler(p, Player_EnterIdle);
-    }
-}
-
-void PlayerCream_UpdateFlyingAnim(PlayerActor *p)
-{
-    if (p->moveScratch.scratchHalves[0] == 0) {
-        p->identityBits.animState = PAS_CREAM_FLY_TIRED;
-        PlayerSfx_Stop(p, SFX_CREAM_FLYING);
-        Cheese_RequestAction(5, p);
-        return;
-    }
-
-    if (((DPAD_LEFT & p->heldKeys) && !(p->moveState & MOVE_FLAG_FACING_LEFT)) || ((DPAD_RIGHT & p->heldKeys) && (p->moveState & MOVE_FLAG_FACING_LEFT))) {
-        p->identityBits.animState = PAS_CREAM_FLY_TURN;
-    } else if ((p->identityBits.animState != PAS_CREAM_FLY_TURN) || (p->bodyDraw->s.frameFlags & 0x4000)) {
-        p->identityBits.animState = PAS_CREAM_FLY;
-    }
-    PlayerSfx_StartOrKeep(p, SFX_CREAM_FLYING);
-}
-
-void PlayerCream_StateWaterFloat(PlayerActor *p)
-{
-    s16 floatAction;
-    s16 action;
-
-    if ((Player_TryJump(p) << 0x10) != 0) {
-        p->qLookShiftY = 0;
-        return;
-    }
-    floatAction = Player_UpdateSurfaceFloat(p);
-    p->qWorldX += p->qSpeedAirX;
-    p->qWorldY += p->qSpeedAirY;
-    action = floatAction;
-    switch (action) {
-        case 0:
-            p->identityBits.animState = PAS_CREAM_WATER_FLOAT;
-            goto def;
-            break;
-        case 1:
-            p->identityBits.animState = PAS_CREAM_WATER_FLOAT_MOVE;
-            goto def;
-            break;
-        case 2:
-            PlayerCream_StartWaterFloatLookUp(p);
-            break;
-        case 3:
-            p->identityBits.animState = PAS_CREAM_WATER_FLOAT_TURN;
-            goto def;
-            break;
-        case 4:
-            p->moveState |= MOVE_FLAG_IN_AIR;
-            p->moveState &= ((u32)~MOVE_FLAG_SPECIAL_LOCOMOTION);
-            p->qSpeedGround = 0;
-            p->qSpeedAirX = 0;
-            p->qSpeedAirY = 0;
-            p->identityBits.animState = PAS_FALL;
-            Player_EnterFall(p);
-            break;
-        default:
-        def:
-            if (!Player_EnforceStageBounds(p)) {
-                Player_LandOnObjectIfStanding(p);
-            }
-            break;
-    }
-}
-
-void PlayerCream_StateWaterFloatLookUp(PlayerActor *p)
-{
-
-    if (Player_TryJump(p)) {
-        p->qLookShiftY = 0;
-        return;
-    } else {
-        s16 res = Player_UpdateSurfaceFloat(p);
-        p->qWorldX += p->qSpeedAirX;
-        p->qWorldY += p->qSpeedAirY;
-        if (res != 2) {
-            PlayerState_AssignHandler(p, PlayerCream_StateWaterFloat);
-            PlayerCream_StateWaterFloat(p);
-            p->qLookShiftY = 0;
-        } else {
-            if (p->idleLookTimer > 0) {
-                p->idleLookTimer--;
-            } else {
-                if (p->qLookShiftY > -1104) {
-                    p->qLookShiftY -= Q(32. / 256.);
-                }
-            }
-
-            if ((p->identityBits.animPattern == 0) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-                p->identityBits.animPattern++;
-            }
-            if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-                Player_LandOnObjectIfStanding(p);
-            }
-        }
-    }
-}
-
-void PlayerCream_StartUmbrellaGlide(PlayerActor *p)
-{
-    PlayerDrawBlock *spriteInfo;
-
-    Player_ClearTransientState(p);
-    spriteInfo = p->bodyDraw;
-    spriteInfo->s.frameFlags &= ~0x4000;
-    PlayerTag_AbortCharge(p);
-    Player_ResizeToStandingHitbox(p);
-    p->qSpeedAirY = -0x1D4;
-    p->identityBits.animState = PAS_CREAM_SLOW_FALL;
-    p->identityBits.airActionPhase = 1;
-    PlayerBoost_Cancel(p);
-    p->moveState |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR);
-    PlayerState_AssignHandler(p, PlayerCream_StateUmbrellaGlide);
-    PlayerCream_StateUmbrellaGlide(p);
-}
-
-void PlayerCream_StartCheeseAttack(PlayerActor *p)
-{
-    if (p->cheeseLendTimer == 0) {
-        Cheese_RequestAction(9, p);
-    }
-    PlayerCream_EnterGroundCheeseAttack(p, 0);
-}
-
-void PlayerState_CheeseCommandGround(PlayerActor *p)
-{
-    Player_ApplyGroundFriction(p);
-    Player_ApplySlopeGravity(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-        if (p->bodyDraw->s.frameFlags & 0x4000) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
-        if (p->moveState & MOVE_FLAG_IN_AIR) {
-            PlayerState_AssignHandler(p, Player_EnterSpinFall);
-        }
-    }
-}
-
-void PlayerCream_StartCheeseAttackWithSonic(PlayerActor *p)
-{
-    if (p->cheeseLendTimer == 0) {
-        Cheese_RequestAction(0xA, p);
-    }
-    PlayerCream_EnterGroundCheeseAttack(p, 1);
-}
-
-void PlayerCream_StartCheeseAttackWithKnuckles(PlayerActor *p)
-{
-    if (p->cheeseLendTimer == 0) {
-        Cheese_RequestAction(9, p);
-    }
-    PlayerCream_EnterGroundCheeseAttack(p, 2);
-}
-
-void PlayerCream_StartAirCheeseAttackVariant0(PlayerActor *p)
-{
-    if (p->cheeseLendTimer == 0) {
-        Cheese_RequestAction(9, p);
-    }
-    PlayerCream_EnterAirCheeseAttack(p, 0);
-}
-
-void PlayerCream_StartAirCheeseAttackVariant1(PlayerActor *p)
-{
-    if (p->cheeseLendTimer == 0) {
-        Cheese_RequestAction(0xA, p);
-    }
-    PlayerCream_EnterAirCheeseAttack(p, 1);
-}
-
-void PlayerCream_StartAirCheeseAttackVariant2(PlayerActor *p)
-{
-    if (p->cheeseLendTimer == 0) {
-        Cheese_RequestAction(9, p);
-    }
-    PlayerCream_EnterAirCheeseAttack(p, 2);
-}
-
-void PlayerCream_StartFlying(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    if (MOVE_FLAG_SPINNING & p->moveState) {
-        p->moveState = p->moveState & ~MOVE_FLAG_SPINNING;
-        Player_ResizeToStandingHitbox(p);
-    }
-    p->moveScratch.scratchHalves[0] = 0xF0;
-    p->identityBits.airActionPhase = 1;
-    PlayerTag_AbortCharge(p);
-    PlayerBoost_Cancel(p);
-    p->moveState |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR);
-    PlayerState_AssignHandler(p, PlayerCream_StateFlying);
-    PlayerCream_StateFlying(p);
-}
-
-void PlayerCream_StateUmbrellaGlideEnd(PlayerActor *p)
-{
-    Player_ApplyAirSteering(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (p->bodyDraw->s.frameFlags & 0x4000) {
-            p->identityBits.animState = PAS_CREAM_FLY_CANCEL;
-            PlayerState_AssignHandler(p, Player_EnterFall);
-        }
-    }
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 void PlayerCream_EnterGroundCheeseAttack(PlayerActor *p, u16 variant)
 {
@@ -18591,8 +13997,7 @@ void PlayerCream_EnterGroundCheeseAttack(PlayerActor *p, u16 variant)
         p->identityBits.animState = PAS_CREAM_CHEESE_ATTACK_MOVING;
     }
 
-    PlayerState_AssignHandler(p, PlayerState_CheeseCommandGround);
-    PlayerState_CheeseCommandGround(p);
+    Player_EnterStateNow(p, "shared.standing_attack_update");
 }
 
 void PlayerCream_EnterAirCheeseAttack(PlayerActor *p, u16 variant)
@@ -18608,42 +14013,10 @@ void PlayerCream_EnterAirCheeseAttack(PlayerActor *p, u16 variant)
         p->identityBits.animState = PAS_CREAM_CHEESE_ATTACK_AIR;
     }
 
-    PlayerState_AssignHandler(p, Player_EnterFall);
-    Player_EnterFall(p);
+    Player_EnterStateNow(p, "shared.airborne_keep_anim");
 }
 
-void PlayerCream_StateGroundPoundWindup(PlayerActor *p)
-{
-    u16 unusedValue;
 
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if ((p->identityBits.animPattern == 0) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-            p->identityBits.animPattern++;
-            p->qSpeedAirX = Q(0);
-            p->qSpeedAirY = Q(1);
-            PlayerState_AssignHandler(p, PlayerCream_StateGroundPoundFall);
-        }
-    }
-}
-
-void PlayerCream_StateGroundPoundFall(PlayerActor *p)
-{
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (p->qSpeedAirY < -Q(0.5)) {
-            p->qSpeedAirY -= Q(8. / 256.);
-        }
-        if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
-    }
-}
 
 void PlayerCream_StartWaterFloatLookUp(PlayerActor *p)
 {
@@ -18651,608 +14024,26 @@ void PlayerCream_StartWaterFloatLookUp(PlayerActor *p)
     p->qSpeedGround = 0;
     p->qLookShiftY = 0;
     p->idleLookTimer = 0x28;
-    PlayerState_AssignHandler(p, PlayerCream_StateWaterFloatLookUp);
-    PlayerCream_StateWaterFloatLookUp(p);
+    Player_EnterStateNow(p, "cream.water_float_look_up");
 }
 
-void PlayerTails_StartGlide(PlayerActor *p)
-{
-    s16 unusedSpeed;
-    u32 unusedMoveState;
 
-    Player_ClearTransientState(p);
 
-    if (MOVE_FLAG_SPINNING & p->moveState) {
-        p->moveState = p->moveState & ~MOVE_FLAG_SPINNING;
-        Player_SetStandingHitbox(p);
-    }
-    p->moveScratch2.scratchHalves[0] = 120;
-    p->identityBits.airActionPhase = 1;
-    PlayerBoost_Cancel(p);
 
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedAirX = -Q(1);
-    } else {
-        p->qSpeedAirX = +Q(1);
-    }
-    p->qSpeedAirY = -Q(0.5);
 
-    p->moveState |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR);
-    PlayerState_AssignHandler(p, PlayerTails_StateGlide);
-    PlayerTails_StateGlide(p);
-}
 
-void PlayerTails_StartDashSwim(PlayerActor *p)
-{
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    u32 curMoveState;
-    u32 unusedMoveState;
-    u8 *unusedPtr;
 
-    Player_ClearTransientState(p);
-    curMoveState = p->moveState;
-    if (MOVE_FLAG_SPINNING & curMoveState) {
-        p->moveState = curMoveState & ~MOVE_FLAG_SPINNING;
-        Player_SetStandingHitbox(p);
-    }
-    p->qSpeedAirY += Q(1.5);
-    if (p->qSpeedAirY < 0) {
-        p->qSpeedAirY = 0;
-    }
-    p->qSpeedGround = Q(1);
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        p->qSpeedGround = Q(0.5);
-    }
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedAirX = p->qSpeedGround = -p->qSpeedGround;
-        p->moveScratch.scratchBytes[0] = 0x80;
-    } else {
-        p->qSpeedAirX = p->qSpeedGround;
-        p->moveScratch.scratchBytes[0] = 0;
-    }
-    p->moveScratch2.scratchHalves[0] = 0xF0;
-    p->identityBits.airActionPhase = 1;
-    p->identityBits.animState = PAS_TAILS_SWIM_DASH;
-    PlayerBoost_Cancel(p);
-    p->rotation = 0;
-    p->moveScratch.scratchBytes[2] = 0;
-    p->moveScratch.scratchBytes[3] = 0;
-    PlayerBoost_Cancel(p);
-    p->moveScratch.scratchBytes[2] |= 4;
-    p->moveState = (p->moveState | (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR)) & ~MOVE_FLAG_NO_AIR_CONTROL;
-    PlayerState_AssignHandler(p, PlayerTails_StateDashSwim);
-    PlayerTails_StateDashSwim(p);
-}
 
-void PlayerTails_StateTailAttack(PlayerActor *p)
-{
-    bool32 speedIsNegative;
-    s16 qSpeed;
 
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        PlayerState_AssignHandler(p, Player_EnterIdle);
-    }
 
-    speedIsNegative = (p->qSpeedGround < 0) ? 1 : 0;
-    qSpeed = ABS(p->qSpeedGround);
-    qSpeed -= Q(32. / 256.);
-    if (qSpeed < 0) {
-        p->qSpeedGround = Q(0);
-    } else {
-        if (speedIsNegative) {
-            p->qSpeedGround = -qSpeed;
-        } else {
-            p->qSpeedGround = +qSpeed;
-        }
-    }
-    Player_ApplySlopeGravity(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
 
-        if (p->moveState & MOVE_FLAG_IN_AIR) {
-            PlayerState_AssignHandler(p, Player_EnterSpinFall);
-        }
-    }
-}
 
-void PlayerTails_StateTailSpin(PlayerActor *p)
-{
-    s16 qSpeed;
-    bool32 speedIsNegative;
 
-    p->moveScratch2.scratchHalves[1] -= 1;
-    p->moveScratch2.scratchHalves[0]++;
-    if (p->moveScratch2.scratchHalves[1] == 0) {
-        p->identityBits.animPattern = 2;
-        p->identityBits.forceAnimRestart = 1;
-        PlayerState_AssignHandler(p, PlayerTails_StateTailSpinEnd);
-        p->moveScratch2.scratchHalves[0] = 0;
-        PlayerSfx_Stop(p, SFX_TAIL_SPIN_LOOP);
-        return;
-    }
-    if (p->moveScratch2.scratchHalves[0] > 0xB3) {
-        p->identityBits.animPattern = 1;
-        p->identityBits.forceAnimRestart = 1;
-        PlayerSfx_Stop(p, SFX_TAIL_SPIN_LOOP);
-        PlayerState_AssignHandler(p, PlayerTails_StateTailSpinRecovery);
-        p->moveScratch2.scratchHalves[1] = 120;
-        return;
-    }
-    if (p->newKeys & gStageData.padLayout.attack) {
-        p->moveScratch2.scratchHalves[1] = 0x1E;
-    }
 
-    speedIsNegative = (p->qSpeedGround < 0) ? 1 : 0;
-    qSpeed = ABS(p->qSpeedGround);
 
-    if (qSpeed < Q(4)) {
-        qSpeed -= Q(16. / 256.);
-    } else {
-        qSpeed -= Q(64. / 256.);
-    }
 
-    if (qSpeed < Q(0)) {
-        p->qSpeedGround = Q(0);
-    } else {
-        if (speedIsNegative) {
-            p->qSpeedGround = -qSpeed;
-        } else {
-            p->qSpeedGround = +qSpeed;
-        }
-    }
 
-    if (DPAD_SIDEWAYS & p->heldKeys) {
-        if (DPAD_LEFT & p->heldKeys) {
-            p->qSpeedGround -= Q(16. / 256.);
-        } else {
-            p->qSpeedGround += Q(16. / 256.);
-        }
-    }
-    Player_ApplySlopeGravity(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
 
-void PlayerTails_StateTailSpinEnd(PlayerActor *p)
-{
-    s16 qSpeed;
-    bool32 speedIsNegative;
-
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        PlayerState_AssignHandler(p, Player_EnterIdle);
-    }
-
-    speedIsNegative = (p->qSpeedGround < 0) ? 1 : 0;
-    qSpeed = ABS(p->qSpeedGround);
-
-    if (qSpeed < Q(4)) {
-        qSpeed -= Q(32. / 256.);
-    } else {
-        qSpeed -= Q(128. / 256.);
-    }
-
-    if (qSpeed < Q(0)) {
-        p->qSpeedGround = Q(0);
-    } else {
-        if (speedIsNegative) {
-            p->qSpeedGround = -qSpeed;
-        } else {
-            p->qSpeedGround = +qSpeed;
-        }
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerTails_StateTailSpinRecovery(PlayerActor *p)
-{
-    s16 qSpeed;
-    bool32 speedIsNegative;
-
-    if (--p->moveScratch2.scratchHalves[1] == 0) {
-        p->identityBits.animPattern = 3;
-        p->identityBits.forceAnimRestart = 1;
-        PlayerState_AssignHandler(p, PlayerTails_StateTailSpinEnd);
-        return;
-    }
-
-    speedIsNegative = (p->qSpeedGround < 0) ? 1 : 0;
-    qSpeed = ABS(p->qSpeedGround);
-
-    if (qSpeed < Q(4)) {
-        qSpeed -= Q(32. / 256.);
-    } else {
-        qSpeed -= Q(128. / 256.);
-    }
-
-    if (qSpeed < Q(0)) {
-        p->qSpeedGround = Q(0);
-    } else {
-        if (speedIsNegative) {
-            p->qSpeedGround = -qSpeed;
-        } else {
-            p->qSpeedGround = +qSpeed;
-        }
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerTails_StateAirTailAttack(PlayerActor *p)
-{
-    Player_ApplyAirSteering(p);
-
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (0x4000 & p->bodyDraw->s.frameFlags) {
-            p->bodyDraw->s.frameFlags &= ~0x4000;
-            p->identityBits.animState = PAS_SPIN_JUMP_FAST;
-            p->identityBits.animIndex = kPlayerCharAnimBases[p->identityBits.character] + 0x13;
-            p->identityBits.animPattern = 1;
-            Player_ResizeToCurledHitbox(p);
-            PlayerState_AssignHandler(p, PlayerState_AirborneNoTagCharge);
-        }
-    }
-}
-
-void PlayerTails_StateFlying(PlayerActor *p)
-{
-    PlayerActor *partner;
-    s32 dropPartner;
-    u16 partnerAnim;
-    u32 curMoveState;
-    u32 unusedMoveState;
-    u8 unusedByteA;
-    u8 unusedByteB;
-
-    dropPartner = 0;
-    if (p->moveScratch2.scratchHalves[0] != 0) {
-        p->moveScratch2.scratchHalves[0]--;
-    }
-    if ((u8)p->identityBits.airActionPhase != 1) {
-        if ((p->qSpeedAirY < -Q(0.75)) || (p->qSpeedAirY -= 0x18, (u8)++p->identityBits.airActionPhase == 0x20)) {
-            p->identityBits.airActionPhase = 1U;
-        }
-    } else {
-        if ((p->newKeys & gStageData.padLayout.keyJump) && (p->qSpeedAirY >= -Q(0.75)) && (p->moveScratch2.scratchHalves[0] != 0)) {
-            p->identityBits.airActionPhase = 2U;
-        }
-        p->qSpeedAirY += 8;
-    }
-    if ((!Player_EnforceStageBounds(p)) && (PlayerTails_UpdateFlyingAnim(p), Player_ApplyFlightPhysics(p), curMoveState = p->moveState, ((MOVE_FLAG_DEAD & curMoveState) == 0))) {
-        if (!(MOVE_FLAG_IN_AIR & curMoveState)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-            PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-            return;
-        }
-        if (curMoveState & MOVE_FLAG_TAG_PAIRED) {
-            partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-            if ((PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) || ((p->identityBits.inputSource) == 2)
-                || ((partner->identityBits.inputSource) == 2)) {
-                if ((partner->identityBits.animState != PAS_HANG_FROM_PARTNER) && (partner->identityBits.animState != PAS_HANG_FROM_PARTNER_TURN)) {
-                    dropPartner = 1;
-                }
-            } else {
-                partnerAnim = partner->identityBits.animIndex;
-                if ((partner->identityBits.animIndex != (kPlayerCharAnimBases[partner->identityBits.character] + 0x5C))
-                    && (partner->identityBits.animIndex != (kPlayerCharAnimBases[partner->identityBits.character] + 0x5D))) {
-                    dropPartner = 1;
-                }
-            }
-        block_24:
-            if (dropPartner != 0) {
-            block_25:
-#ifndef NON_MATCHING
-                // TODO: Make the jump without this assembly hack
-                asm("" ::"r"(dropPartner));
-#endif
-                p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_SPECIAL_LOCOMOTION));
-                Player_SetStandingHitbox(p);
-                p->identityBits.animState = PAS_FALL;
-                Player_EnterFall(p);
-            }
-        } else {
-            PlayerTails_SwitchToSwimInWater(p);
-        }
-    }
-}
-
-void PlayerTails_UpdateFlyingAnim(PlayerActor *p)
-{
-    s16 unusedSpeed;
-    u16 unusedValue;
-
-    if (p->moveScratch2.scratchHalves[0] == 0) {
-        p->identityBits.animState = PAS_TAILS_FLY_TIRED;
-        PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-        return;
-    }
-
-    if (((DPAD_LEFT & p->heldKeys) && !(p->moveState & MOVE_FLAG_FACING_LEFT)) || ((DPAD_RIGHT & p->heldKeys) && (p->moveState & MOVE_FLAG_FACING_LEFT))) {
-        p->identityBits.animState = PAS_TAILS_FLY_TURN;
-    } else if ((p->identityBits.animState != PAS_TAILS_FLY_TURN) || (p->bodyDraw->s.frameFlags & 0x4000)) {
-        p->identityBits.animState = PAS_TAILS_FLY;
-    }
-    PlayerSfx_StartOrKeep(p, SFX_TAILS_FLYING);
-}
-
-void PlayerTails_StateVerticalFlight(PlayerActor *p)
-{
-    u8 unusedByte;
-
-    if ((s16)p->moveScratch2.scratchHalves[0] != 0) {
-        p->moveScratch2.scratchHalves[0] = (u16)(p->moveScratch2.scratchHalves[0] - 1);
-    }
-    if (p->identityBits.airActionPhase != 1) {
-        if ((p->qSpeedAirY < -Q(1.5)) || (p->qSpeedAirY -= 0x30, ++p->identityBits.airActionPhase == 0x20)) {
-            p->identityBits.airActionPhase = 1U;
-        }
-    } else {
-        if ((p->newKeys & gStageData.padLayout.keyJump) && (p->qSpeedAirY >= -Q(1.5)) && (p->moveScratch2.scratchHalves[0] != 0)) {
-            p->identityBits.airActionPhase = 2U;
-        }
-        p->qSpeedAirY += 8;
-    }
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        PlayerTails_UpdateVerticalFlightAnim(p);
-        PlayerTails_ApplyDampedAirControl(p);
-        if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-            PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-            return;
-        }
-        PlayerTails_SwitchToSwimInWater(p);
-    }
-}
-
-void PlayerTails_UpdateVerticalFlightAnim(PlayerActor *p)
-{
-    if (p->moveScratch2.scratchHalves[0] == 0) {
-        p->identityBits.animState = PAS_TAILS_FLY_TIRED;
-        p->qSpeedAirY += Q(16. / 256.);
-        PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-        return;
-    }
-
-    if (((DPAD_LEFT & p->heldKeys) && !(p->moveState & MOVE_FLAG_FACING_LEFT)) || ((DPAD_RIGHT & p->heldKeys) && (p->moveState & MOVE_FLAG_FACING_LEFT))) {
-        p->identityBits.animState = PAS_TAILS_POWER_FLY_TURN;
-    } else if ((p->identityBits.animState != PAS_TAILS_FLY_TURN) || (p->bodyDraw->s.frameFlags & 0x4000)) {
-        p->identityBits.animState = PAS_TAILS_POWER_FLY;
-    }
-    PlayerSfx_StartOrKeep(p, SFX_TAILS_FLYING);
-}
-
-void PlayerTails_StateGlide(PlayerActor *p)
-{
-    s16 unusedSpeed;
-    u32 unusedFlags;
-    void (*unusedCallback)(PlayerActor *);
-
-    if (!(p->heldKeys & gStageData.padLayout.keyJump)) {
-        p->identityBits.animState = PAS_TAILS_GLIDE_END;
-        PlayerState_AssignHandler(p, PlayerTails_StateGlideFall);
-        PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-        return;
-    } else {
-        p->qSpeedAirY += 8;
-        PlayerTails_UpdateGlideAnim(p);
-        Player_ApplyAirSteering(p);
-
-        if (p->qSpeedAirX < 0) {
-            p->moveState |= MOVE_FLAG_FACING_LEFT;
-        } else if (p->qSpeedAirX > 0) {
-            p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-        }
-        if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-            if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-                PlayerState_AssignHandler(p, Player_EnterIdle);
-                PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-                return;
-            }
-            PlayerTails_SwitchToSwimInWater(p);
-        }
-    }
-}
-
-void PlayerTails_UpdateGlideAnim(PlayerActor *p)
-{
-    if (p->moveScratch2.scratchHalves[0] == 0) {
-        p->identityBits.animState = PAS_TAILS_FLY_TIRED;
-        PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-        return;
-    }
-
-    if (((DPAD_LEFT & p->heldKeys) && !(p->moveState & MOVE_FLAG_FACING_LEFT)) || ((DPAD_RIGHT & p->heldKeys) && (p->moveState & MOVE_FLAG_FACING_LEFT))
-        || (p->identityBits.animState != PAS_TAILS_GLIDE)) {
-        p->identityBits.animState = PAS_TAILS_GLIDE;
-    } else if (p->bodyDraw->s.frameFlags & 0x4000) {
-        p->identityBits.animState = PAS_TAILS_GLIDE;
-    }
-    PlayerSfx_StartOrKeep(p, SFX_TAILS_FLYING);
-}
-
-void PlayerTails_StateAttackFlight(PlayerActor *p)
-{
-    u32 curMoveState;
-    u8 unusedByte;
-    u8 *unusedPtr;
-    void (*nextCallback)(PlayerActor *);
-
-    if (p->moveScratch2.scratchHalves[0] != 0) {
-        p->moveScratch2.scratchHalves[0]--;
-    }
-    if (p->identityBits.airActionPhase != 1) {
-        if (((s32)p->qSpeedAirY < -Q(1.5)) || (p->qSpeedAirY -= 0x30, ++p->identityBits.airActionPhase == 0x20)) {
-            p->identityBits.airActionPhase = 1U;
-        }
-    } else {
-        if ((p->newKeys & gStageData.padLayout.keyJump) && ((s32)p->qSpeedAirY >= -Q(1.5)) && (p->moveScratch2.scratchHalves[0] != 0)) {
-            p->identityBits.airActionPhase = 2U;
-        }
-        p->qSpeedAirY = (u16)p->qSpeedAirY + 8;
-    }
-    if ((p->identityBits.animState != PAS_TAILS_FLY_TIRED) && (p->moveScratch2.scratchHalves[0] <= 0xEE) && (p->newKeys & gStageData.padLayout.attack)) {
-        p->identityBits.animPattern = 1;
-        p->identityBits.forceAnimRestart = 1;
-        nextCallback = PlayerTails_StateFlightTailAttack;
-        goto block_19;
-    }
-    if (((Player_EnforceStageBounds(p) << 0x10) == 0) && (PlayerTails_UpdateAttackFlightAnim(p), Player_ApplyFlightPhysics(p), curMoveState = p->moveState, ((MOVE_FLAG_DEAD & curMoveState) == 0))) {
-        if (!(curMoveState & MOVE_FLAG_IN_AIR)) {
-            PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-            nextCallback = Player_EnterIdle;
-        block_19:
-            PlayerState_AssignHandler(p, nextCallback);
-            return;
-        }
-        PlayerTails_SwitchToSwimInWater(p);
-    }
-}
-
-void PlayerTails_StateFlightTailAttack(PlayerActor *p)
-{
-    u32 unusedMoveState;
-    u8 unusedByte;
-    u8 *unusedPtr;
-
-    if (p->moveScratch2.scratchHalves[0] != 0) {
-        p->moveScratch2.scratchHalves[0]--;
-    }
-    if (p->identityBits.airActionPhase != 1) {
-        if (((s32)p->qSpeedAirY < -Q(1.5)) || (p->qSpeedAirY = (u16)p->qSpeedAirY - 0x30, ++p->identityBits.airActionPhase == 0x20)) {
-            p->identityBits.airActionPhase = 1U;
-        }
-    } else {
-        p->qSpeedAirY += 8;
-    }
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        p->identityBits.animPattern = 0;
-        PlayerState_AssignHandler(p, PlayerTails_StateAttackFlight);
-        return;
-    }
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_ApplyFlightPhysics(p);
-
-        if (!(MOVE_FLAG_DEAD & p->moveState)) {
-            if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-                PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-                PlayerState_AssignHandler(p, Player_EnterIdle);
-            }
-        }
-    }
-}
-
-void PlayerTails_StateSwimming(PlayerActor *p)
-{
-    u32 curMoveState;
-    u8 unusedByte;
-
-    if ((s16)p->moveScratch2.scratchHalves[0] != 0) {
-        p->moveScratch2.scratchHalves[0] = (u16)(p->moveScratch2.scratchHalves[0] - 1);
-    }
-    if (p->identityBits.airActionPhase != 1) {
-        if ((p->qSpeedAirY < -Q(0.75)) || (p->qSpeedAirY -= 0x18, ++p->identityBits.airActionPhase == 0x20)) {
-            p->identityBits.airActionPhase = 1U;
-        }
-    } else {
-        if ((p->newKeys & gStageData.padLayout.keyJump) && ((s32)(s16)p->qSpeedAirY >= -0xC0) && ((s16)p->moveScratch2.scratchHalves[0] != 0)) {
-            p->identityBits.airActionPhase = 2U;
-        }
-        p->qSpeedAirY += 8;
-    }
-    if (((Player_EnforceStageBounds(p) << 0x10) == 0) && (PlayerTails_UpdateSwimmingAnim(p), Player_ApplyFlightPhysics(p), curMoveState = p->moveState, ((MOVE_FLAG_DEAD & curMoveState) == 0))) {
-        if (!(curMoveState & MOVE_FLAG_IN_AIR)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-            return;
-        }
-        PlayerSfx_StartOrKeep(p, SFX_TAILS_SWIM_LOOP);
-        PlayerTails_SwitchToFlightOutOfWater(p);
-    }
-}
-
-void PlayerTails_UpdateSwimmingAnim(PlayerActor *p)
-{
-    if (p->moveScratch2.scratchHalves[0] == 0) {
-        p->identityBits.animState = PAS_TAILS_SWIM_TIRED;
-        PlayerSfx_Stop(p, SFX_TAILS_SWIM_LOOP);
-        return;
-    }
-
-    if (((DPAD_LEFT & p->heldKeys) && !(p->moveState & MOVE_FLAG_FACING_LEFT)) || ((DPAD_RIGHT & p->heldKeys) && (p->moveState & MOVE_FLAG_FACING_LEFT))) {
-        p->identityBits.animState = PAS_TAILS_SWIM_TURN;
-        return;
-    }
-    if (p->identityBits.animState != PAS_TAILS_FLY_TURN) {
-        p->identityBits.animState = PAS_TAILS_SWIM;
-        return;
-    }
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        p->identityBits.animState = PAS_TAILS_SWIM;
-        PlayerSfx_StartOrKeep(p, SFX_TAILS_SWIM_LOOP);
-    }
-}
-
-void PlayerTails_StateDashSwim(PlayerActor *p)
-{
-    u8 dashFramesLeft = p->moveScratch.scratchBytes[3];
-
-    if (dashFramesLeft == 0) {
-        PlayerTails_UpdateDashSwimControl(p);
-    } else {
-        if (--p->moveScratch.scratchBytes[3] == 0) {
-            p->identityBits.animPattern = 0;
-        }
-    }
-    if (p->moveScratch2.scratchHalves[0] != 0) {
-        p->moveScratch2.scratchHalves[0]--;
-    }
-    if ((u8)p->identityBits.airActionPhase != 1) {
-        if ((p->qSpeedAirY < -Q(1)) || (p->qSpeedAirY -= Q(32. / 256.), ++p->identityBits.airActionPhase == 0x20)) {
-            p->identityBits.airActionPhase = 1U;
-        }
-    } else {
-        if ((p->newKeys & gStageData.padLayout.keyJump) && (p->qSpeedAirY >= -Q(1)) && (p->moveScratch2.scratchHalves[0] != 0)) {
-            p->identityBits.airActionPhase = 2U;
-        }
-        p->qSpeedAirY += Q(8. / 256.);
-    }
-    PlayerTails_UpdateDashSwimAnim(p);
-
-    if (!Player_EnforceStageBounds(p)) {
-        Player_MoveByVelocity(p);
-        PlayerTails_UpdateDashSwimCollision(p);
-        PlayerTails_SwitchToFlightOutOfWater(p);
-    }
-}
 
 void PlayerTails_UpdateDashSwimControl(PlayerActor *p)
 {
@@ -19296,7 +14087,7 @@ void PlayerTails_UpdateDashSwimControl(PlayerActor *p)
     if ((p->moveScratch2.scratchHalves[0] != 0) && (p->newKeys & gStageData.padLayout.attack)) {
         p->moveScratch.scratchBytes[3] = 0x3C;
         p->identityBits.animState = PAS_TAILS_SWIM_DASH;
-        p->identityBits.animIndex = 0x18C;
+        Player_ShowSlot(p, MOD_SLOT_SWIM_DASH);
         p->identityBits.animPattern = 1;
         PlayerSfx_Start(p, SFX_TAILS_SWIM_LOOP);
         if (p->moveState & MOVE_FLAG_FACING_LEFT) {
@@ -19315,98 +14106,10 @@ void PlayerTails_UpdateDashSwimControl(PlayerActor *p)
     }
 }
 
-void PlayerTails_UpdateDashSwimAnim(PlayerActor *p)
-{
-    u16 unusedValue;
 
-    if (p->moveScratch2.scratchHalves[0] == 0) {
-        p->identityBits.animState = PAS_TAILS_SWIM_TIRED;
-        PlayerSfx_Stop(p, SFX_TAILS_SWIM_LOOP);
 
-        if (DPAD_LEFT & p->heldKeys) {
-            p->moveState |= MOVE_FLAG_FACING_LEFT;
-        } else if (DPAD_RIGHT & p->heldKeys) {
-            p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-        }
-    } else {
-        if (p->moveScratch.scratchBytes[3] != 0) {
-            p->identityBits.animState = PAS_TAILS_SWIM_DASH;
-            p->identityBits.animIndex = 0x18C;
-            p->identityBits.animPattern = 1;
-            if ((s32)p->qSpeedAirX < 0) {
-                p->moveState |= MOVE_FLAG_FACING_LEFT;
-                return;
-            } else {
-                p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-            }
-        } else {
-            PlayerSfx_StartOrKeep(p, 0x21A);
-        }
-    }
-}
 
-void PlayerTails_StartTailAttack(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
 
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_TAILS_TAIL_ATTACK;
-    PlayerSfx_Start(p, SFX_TAILS_TAIL_HIT);
-    PlayerState_AssignHandler(p, PlayerTails_StateTailAttack);
-    PlayerTails_StateTailAttack(p);
-}
-
-void PlayerTails_StartTailSpin(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_TAILS_TAIL_SPIN;
-    p->moveScratch2.scratchHalves[0] = 0;
-    p->moveScratch2.scratchHalves[1] = 30;
-    PlayerSfx_Start(p, SFX_TAIL_SPIN_LOOP);
-    PlayerState_AssignHandler(p, PlayerTails_StateTailSpin);
-    PlayerTails_StateTailSpin(p);
-}
-
-void PlayerTails_StartAirTailAttack(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
-
-    Player_ClearTransientState(p);
-    p->moveState |= (MOVE_FLAG_ATTACK_ACTION | MOVE_FLAGS_JUMPING);
-    Player_ResizeToCurledHitbox(p);
-    p->identityBits.animState = PAS_TAILS_AIR_ATTACK;
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    PlayerSfx_Start(p, SFX_AIR_ATTACK);
-    PlayerState_AssignHandler(p, PlayerTails_StateAirTailAttack);
-    PlayerTails_StateAirTailAttack(p);
-}
-
-void PlayerTails_StartFlying(PlayerActor *p)
-{
-    u32 curMoveState;
-
-    curMoveState = p->moveState;
-    if (MOVE_FLAG_SPINNING & curMoveState) {
-        p->moveState = curMoveState & ~MOVE_FLAG_SPINNING;
-        Player_SetStandingHitbox(p);
-    }
-    p->moveScratch2.scratchHalves[0] = 0xF0;
-    p->identityBits.airActionPhase = 1;
-    p->qSpeedAirY = 0;
-    p->identityBits.animState = PAS_TAILS_FLY;
-    PlayerBoost_Cancel(p);
-    p->moveState = (p->moveState | (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR)) & ~MOVE_FLAG_NO_AIR_CONTROL;
-    PlayerState_AssignHandler(p, PlayerTails_StateFlying);
-    PlayerTails_StateFlying(p);
-}
 
 void PlayerTag_StartTailsCarryFlight(PlayerActor *p)
 {
@@ -19423,1154 +14126,29 @@ void PlayerTag_StartTailsCarryFlight(PlayerActor *p)
     p->identityBits.animState = PAS_TAILS_FLY;
     PlayerBoost_Cancel(p);
     p->moveState = (p->moveState | (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR)) & ~MOVE_FLAG_NO_AIR_CONTROL;
-    PlayerState_AssignHandler(p, PlayerTails_StateFlying);
+    ModPlayerState_Enter(p, "tails.fly_update");
 }
 
-void PlayerTails_StartVerticalFlight(PlayerActor *p)
+
+
+
+
+/* Dead Knuckles/Tails C movement callbacks moved to Lua; PlayerPhys_GlideCheck kept for Lua bridge. */
+PlayerPhysEvent PlayerPhys_GlideCheck(PlayerActor *p)
 {
-    u32 curMoveState;
-
-    Player_ClearTransientState(p);
-    curMoveState = p->moveState;
-    if (MOVE_FLAG_SPINNING & curMoveState) {
-        p->moveState = curMoveState & ~MOVE_FLAG_SPINNING;
-        Player_SetStandingHitbox(p);
-    }
-    p->moveScratch2.scratchHalves[0] = 0x78;
-    p->identityBits.airActionPhase = 1;
-    p->qSpeedAirY = -0x200;
-    p->qSpeedAirX = 0;
-    PlayerBoost_Cancel(p);
-    p->moveState |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR);
-    PlayerState_AssignHandler(p, PlayerTails_StateVerticalFlight);
-    PlayerTails_StateVerticalFlight(p);
-}
-
-void PlayerTails_StartAttackFlight(PlayerActor *p)
-{
-    u32 curMoveState;
-
-    Player_ClearTransientState(p);
-    curMoveState = p->moveState;
-    if (MOVE_FLAG_SPINNING & curMoveState) {
-        p->moveState = curMoveState & ~MOVE_FLAG_SPINNING;
-        Player_SetStandingHitbox(p);
-    }
-    p->moveScratch2.scratchHalves[0] = 0xF0;
-    p->identityBits.airActionPhase = 1;
-    p->identityBits.animState = PAS_TAILS_ATTACK_FLY;
-    PlayerBoost_Cancel(p);
-    p->moveState |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR);
-    PlayerState_AssignHandler(p, PlayerTails_StateAttackFlight);
-    PlayerTails_StateAttackFlight(p);
-}
-
-void PlayerTails_StartSwimming(PlayerActor *p)
-{
-    u32 curMoveState;
-
-    Player_ClearTransientState(p);
-    curMoveState = p->moveState;
-    if (MOVE_FLAG_SPINNING & curMoveState) {
-        p->moveState = curMoveState & ~MOVE_FLAG_SPINNING;
-        Player_SetStandingHitbox(p);
-    }
-    p->moveScratch2.scratchHalves[0] = 0xF0;
-    p->identityBits.airActionPhase = 1;
-    p->identityBits.animState = PAS_TAILS_SWIM;
-    PlayerBoost_Cancel(p);
-    p->moveState = (p->moveState | (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR)) & ~MOVE_FLAG_NO_AIR_CONTROL;
-    PlayerState_AssignHandler(p, PlayerTails_StateSwimming);
-    PlayerTails_StateSwimming(p);
-}
-
-void PlayerTails_StateGlideFall(PlayerActor *p)
-{
-    p->qSpeedAirY += 0x2A;
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        PlayerTails_ApplyDampedAirControl(p);
-        if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
-    }
-}
-
-void PlayerTails_ApplyDampedAirControl(PlayerActor *p)
-{
-    s16 qSpeedX;
-    s16 qClampedSpeedX;
-
-    p->qAcceleration = (s32)p->qAcceleration >> 1;
-    Player_ApplyAirSteering(p);
-    qSpeedX = p->qSpeedAirX;
-    if ((s32)qSpeedX < -0x80) {
-        qClampedSpeedX = -0x80;
-        goto block_4;
-    }
-    if ((s32)qSpeedX > 0x80) {
-        qClampedSpeedX = 0x80;
-    block_4:
-        p->qSpeedAirX = qClampedSpeedX;
-    }
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerTails_UpdateAttackFlightAnim(PlayerActor *p)
-{
-    if (p->moveScratch2.scratchHalves[0] == 0) {
-        p->identityBits.animState = PAS_TAILS_FLY_TIRED;
-        PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-        return;
-    }
-    p->identityBits.animState = PAS_TAILS_ATTACK_FLY;
-    PlayerSfx_StartOrKeep(p, 0x78);
-}
-
-void PlayerTails_UpdateDashSwimCollision(PlayerActor *p)
-{
-    u32 unusedFlagsA;
-    u32 unusedFlagsB;
-
-    Player_FlightCollideTerrain(p);
-    if (!(4 & p->moveScratch.scratchBytes[2])) {
-        if (p->qSpeedAirX <= 0) {
-            p->moveState |= MOVE_FLAG_FACING_LEFT;
-        } else {
-            p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-        }
-
-        if ((s32)((p->moveScratch.scratchBytes[0] + 0x40) << 0x18) <= 0) {
-            p->moveState |= MOVE_FLAG_FACING_LEFT;
-        } else {
-            p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-        }
-
-        p->qSpeedAirY = 0;
-        PlayerState_AssignHandler(p, Player_EnterIdle);
-        PlayerSfx_Stop(p, SFX_TAILS_SWIM_LOOP);
-    }
-}
-
-void PlayerTails_StopRiseAtWaterSurface(PlayerActor *p)
-{
-    s16 waterSurfaceY;
-    s16 worldX = I(p->qWorldX);
-    s16 worldY = I(p->qWorldY);
-    Water_ContainsPoint(worldX, worldY, &waterSurfaceY);
-    if ((p->qWorldY + p->qSpeedAirY) <= Q(waterSurfaceY + 4)) {
-        p->qSpeedAirY = 0;
-    }
-}
-
-void PlayerTails_SwitchToFlightOutOfWater(PlayerActor *p)
-{
-    if (!(p->moveState & MOVE_FLAG_UNDERWATER) && (p->moveScratch2.scratchHalves[0] != 0)) {
-        switch (p->teamAbilities & 0x180) { /* irregular */
-            case 0x0:
-                PlayerState_AssignHandler(p, PlayerTails_StateFlying);
-                break;
-            case 0x80:
-                PlayerState_AssignHandler(p, PlayerTails_StateGlide);
-                break;
-            case 0x100:
-                PlayerState_AssignHandler(p, PlayerTails_StateVerticalFlight);
-                break;
-            case 0x180:
-                PlayerState_AssignHandler(p, PlayerTails_StateAttackFlight);
-                break;
-        }
-        PlayerSfx_Stop(p, SFX_TAILS_SWIM_LOOP);
-        PlayerSfx_StartOrKeep(p, SFX_TAILS_FLYING);
-    }
-}
-
-void PlayerTails_SwitchToSwimInWater(PlayerActor *p)
-{
-    s16 unusedSpeed;
-    u32 abilityFlags;
-
-    if ((p->moveState & MOVE_FLAG_UNDERWATER) && (p->moveScratch2.scratchHalves[0] != 0)) {
-        abilityFlags = p->teamAbilities;
-        if (0x200000 & abilityFlags) {
-            PlayerState_AssignHandler(p, PlayerTails_StateSwimming);
-            p->identityBits.animState = PAS_TAILS_SWIM;
-        } else if (abilityFlags & MOVE_FLAG_TAG_ACTION_CHARGING) {
-            PlayerState_AssignHandler(p, PlayerTails_StateDashSwim);
-            p->identityBits.animState = PAS_TAILS_SWIM_DASH;
-        }
-        PlayerSfx_Stop(p, SFX_TAILS_FLYING);
-    }
-}
-
-void PlayerKnuckles_StartWaterFloat(PlayerActor *p)
-{
-    s16 waterSurfaceY;
-    p->moveState &= ~MOVE_FLAG_SPINNING;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState = (p->moveState & ~MOVE_FLAG_IN_AIR) | MOVE_FLAG_SPECIAL_LOCOMOTION;
-    Water_ContainsPoint(I(p->qWorldX), I(p->qWorldY), &waterSurfaceY);
-    p->identityBits.animState = PAS_KNUCKLES_WATER_FLOAT;
-    if ((s32)p->qSpeedAirY <= 0xFF) {
-        p->qSpeedAirY = 0x100;
-    }
-    p->qWorldY = Q(waterSurfaceY) + p->qSpeedAirY;
-    p->qSpeedAirY >>= 2;
-    p->qSpeedGround = 0;
-    p->rotation = 0;
-    PlayerTag_AbortCharge(p);
-    PlayerKnuckles_SpawnWaterFloatFx(p);
-    p->identityBits.grindRailId = 0;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateWaterFloat);
-    PlayerKnuckles_StateWaterFloat(p);
-}
-
-void PlayerKnuckles_StartAirPunch(PlayerActor *p)
-{
-    u8 *unusedPtr;
-
-    p->moveState &= ~MOVE_FLAG_SPINNING;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = -Q(3);
-    p->identityBits.animState = PAS_KNUCKLES_RISING_PUNCH;
-    p->rotation = 0;
-    p->moveScratch.scratchBytes[2] = 0;
-    p->idleLookTimer = 0xF;
-    PlayerBoost_Cancel(p);
-    p->moveScratch.scratchBytes[2] |= 4;
-    p->moveState |= MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR;
-    PlayerSfx_Start(p, SFX_JUMP);
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateAirPunchRise);
-    PlayerKnuckles_StateAirPunchRise(p);
-}
-
-void PlayerKnuckles_StartKnuckleheadDash(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    s16 unusedSpeedC;
-    s16 unusedSpeedD;
-    s16 unusedSpeedE;
-
-    Player_ClearTransientState(p);
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->moveState |= MOVE_FLAGS_JUMPING;
-    Player_SetCurledHitbox(p);
-    p->identityBits.animState = PAS_KNUCKLES_AIR_DASH;
-    p->identityBits.animPattern = 0;
-    p->rotation = 0;
-
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        if (p->qSpeedAirX > -Q(4)) {
-            p->qSpeedAirX -= Q(4);
-            if (p->qSpeedAirX < -Q(6)) {
-                p->qSpeedAirX = -Q(6);
-            } else if (p->qSpeedAirX > -Q(4)) {
-                p->qSpeedAirX = -Q(4);
-            }
-        }
-    } else {
-        if (p->qSpeedAirX < +Q(4)) {
-            p->qSpeedAirX += Q(4);
-            if (p->qSpeedAirX > +Q(6)) {
-                p->qSpeedAirX = +Q(6);
-            } else if (p->qSpeedAirX < +Q(4)) {
-                p->qSpeedAirX = +Q(4);
-            }
-        }
-    }
-
-    p->qSpeedAirY = 0;
-    p->idleLookTimer = 0x10;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateKnuckleheadDash);
-    PlayerKnuckles_StateKnuckleheadDash(p);
-}
-
-void PlayerKnuckles_StateUppercutWindup(PlayerActor *p)
-{
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            p->qWorldY += Q(3);
-        } else {
-            p->qWorldY -= Q(3);
-        }
-        p->qSpeedAirY = -Q(3);
-        p->identityBits.animPattern += 1;
-        PlayerSfx_Start(p, SFX_KNUCKLES_UPPERCUT_WINDUP);
-        p->touchedSprite = NULL;
-        p->moveState = (p->moveState & ~MOVE_FLAG_ON_ENTITY);
-        p->moveState |= MOVE_FLAG_IN_AIR;
-        PlayerState_AssignHandler(p, PlayerKnuckles_StateUppercutRise);
-        return;
-    }
-
-    if (!Player_EnforceStageBounds(p)) {
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-// TODO: Fix gotos.
-void PlayerKnuckles_UpdateWallClimb(PlayerActor *p)
-{
-    u8 surfaceAngle;
-    s32 unusedZero;
-    s32 newMoveState;
-    s32 qNewWorldY;
-    s32 surfaceDist;
-    s32 unusedOffset;
-    s32 qHeightOffset;
-
-    if ((s8)p->moveScratch.scratchBytes[1] >= 0) {
-        if (MOVE_FLAG_ON_ENTITY & p->moveState) {
-            goto block_52;
-        }
-        p->qSpeedGround = 0;
-        p->qSpeedAirX = 0;
-        p->qSpeedAirY = 0;
-        if (p->identityBits.animState != PAS_KNUCKLES_WALL_GRAB) {
-            p->identityBits.animState = PAS_KNUCKLES_WALL_CLIMB;
-        }
-
-        if ((DPAD_UP & p->heldKeys) && (p->identityBits.animIndex == 0x23C)) {
-            p->moveState = p->moveState & ~MOVE_FLAG_NO_PLAYER_BUMP;
-            p->sfxTimer = (p->sfxTimer + 1) & 0xF;
-            qHeightOffset = (s8)(u8)p->spriteOffsetY << 8;
-            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                qHeightOffset = -qHeightOffset;
-            }
-            p->qWorldY -= qHeightOffset;
-            unusedZero = (s32)0;
-            surfaceDist = PlayerKnuckles_ProbeClimbWall(p);
-            p->qWorldY += qHeightOffset;
-            if (surfaceDist > 2) {
-                PlayerKnuckles_StartClimbOverLedge(p);
-                return;
-            }
-            if (surfaceDist > 0) {
-                p->rotation = surfaceAngle;
-                p->qSpeedGround = 0;
-                p->qSpeedAirX = 0;
-                p->qSpeedAirY = 0;
-                p->identityBits.animState = PAS_KNUCKLES_GLIDE_DROP;
-                Player_SetStandingHitbox(p);
-                p->qWorldY += 0xFFFFFB00;
-                newMoveState = p->moveState | MOVE_FLAG_IN_AIR;
-                p->moveState = newMoveState & ~MOVE_FLAG_NO_PLAYER_BUMP;
-                PlayerState_AssignHandler(p, PlayerKnuckles_StateDropFall);
-                PlayerKnuckles_StateDropFall(p);
-                return;
-            }
-            p->identityBits.animState = PAS_KNUCKLES_WALL_CLIMB;
-            p->identityBits.animPattern = (u16)0;
-            if (p->sfxTimer == 1) {
-                PlayerSfx_Stop(p, SFX_KNUCKLES_WALL_CLIMBING);
-                PlayerSfx_Start(p, SFX_KNUCKLES_WALL_CLIMBING);
-            }
-            if (surfaceDist < 0) {
-                return;
-            }
-            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                p->qWorldY += Q(9);
-                surfaceDist = Player_ProbeTerrain(3, p, &surfaceAngle, NULL);
-                p->qWorldY -= Q(9);
-            } else {
-                p->qWorldY -= Q(9);
-                surfaceDist = Player_ProbeTerrain(2, p, &surfaceAngle, NULL);
-                p->qWorldY += Q(9);
-            }
-            if (surfaceDist < 0) {
-                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                    p->qWorldY += (surfaceDist + 1) << 8;
-                } else {
-                    p->qWorldY -= (surfaceDist + 1) << 8;
-                }
-                surfaceDist = 0;
-            } else {
-                s32 qSpeedAirY;
-                if (p->moveState & MOVE_FLAG_UNDERWATER) {
-                    qSpeedAirY = Q(0.50);
-                } else {
-                    qSpeedAirY = Q(0.75);
-                }
-                p->qSpeedAirY = -qSpeedAirY;
-                surfaceDist = 0;
-            }
-        } else if ((p->heldKeys & DPAD_DOWN) && (p->identityBits.animIndex == 0x23C)) {
-            p->moveState = p->moveState & ~MOVE_FLAG_NO_PLAYER_BUMP;
-            p->sfxTimer = (p->sfxTimer + 1) & 0xF;
-            qHeightOffset = Q(p->spriteOffsetY);
-            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                qHeightOffset = -qHeightOffset;
-            }
-            p->qWorldY += qHeightOffset;
-            surfaceDist = PlayerKnuckles_ProbeClimbWall(p);
-            p->qWorldY -= qHeightOffset;
-            if (surfaceDist > 0) {
-                p->identityBits.animState = PAS_KNUCKLES_GLIDE_DROP;
-                Player_SetStandingHitbox(p);
-                p->qWorldY -= Q(5);
-                p->moveState |= MOVE_FLAG_IN_AIR;
-
-                p->moveState &= ~MOVE_FLAG_NO_PLAYER_BUMP;
-                PlayerState_AssignHandler(p, PlayerKnuckles_StateDropFall);
-                PlayerKnuckles_StateDropFall(p);
-                return;
-            } else {
-                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                    surfaceDist = Player_ProbeTerrain(2, p, &surfaceAngle, NULL);
-                } else {
-                    surfaceDist = Player_ProbeTerrain(3, p, &surfaceAngle, NULL);
-                }
-
-                if (surfaceDist < 0) {
-                    if (!(p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) {
-                        goto block_50;
-                    } else {
-                        qNewWorldY = p->qWorldY - Q(surfaceDist);
-                        goto block_51;
-                    }
-                } else {
-                    p->identityBits.animState = PAS_KNUCKLES_WALL_CLIMB;
-                    p->identityBits.animPattern = 1;
-                    {
-                        s32 qSpeedAirY;
-                        if (p->moveState & MOVE_FLAG_UNDERWATER) {
-                            qSpeedAirY = Q(0.50);
-                        } else {
-                            qSpeedAirY = Q(0.75);
-                        }
-                        p->qSpeedAirY = +qSpeedAirY;
-
-                        if (p->sfxTimer == 1) {
-                            PlayerSfx_Stop(p, SFX_KNUCKLES_WALL_CLIMBING);
-                            PlayerSfx_Start(p, SFX_KNUCKLES_WALL_CLIMBING);
-                        }
-                        goto block_47;
-                    }
-                }
-            }
-            surfaceDist = 1;
-        } else {
-            p->sfxTimer = 0;
-            surfaceDist = PlayerKnuckles_ProbeClimbWall(p);
-        }
-
-        if (surfaceDist <= 0) {
-        block_47:
-            if (!(p->heldKeys & DPAD_VERTICAL) || (p->identityBits.animIndex == 0x23B)) {
-                surfaceDist = Player_ProbeTerrain(3, p, &surfaceAngle, NULL);
-                if (surfaceDist < 0) {
-                block_50:
-                    qNewWorldY = p->qWorldY + (surfaceDist << 8);
-                block_51:
-                    p->qWorldY = qNewWorldY;
-                    p->rotation = surfaceAngle;
-                    p->qSpeedGround = 0;
-                    p->qSpeedAirX = 0;
-                    p->qSpeedAirY = 0;
-                block_52:
-                    p->identityBits.animState = PAS_KNUCKLES_GLIDE_DROP;
-                    Player_SetStandingHitbox(p);
-                    p->qWorldY += 0xFFFFFB00;
-                    newMoveState = p->moveState | MOVE_FLAG_IN_AIR;
-
-                    p->moveState = newMoveState & ~MOVE_FLAG_NO_PLAYER_BUMP;
-                    PlayerState_AssignHandler(p, PlayerKnuckles_StateDropFall);
-                    PlayerKnuckles_StateDropFall(p);
-                    return;
-                }
-                if ((p->identityBits.animIndex != 0x23B) || (p->bodyDraw->s.frameFlags & 0x4000)) {
-                    p->identityBits.animState = PAS_KNUCKLES_WALL_CLIMB;
-                    p->identityBits.prevAnimState = PAS_RESET;
-                }
-            }
-        } else {
-            goto block_52;
-        }
-
-        if (p->newKeys & gStageData.padLayout.keyJump) {
-            if ((p->teamAbilities & 0x1800) == 0x1000) {
-                if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-                    if (DPAD_LEFT & p->heldKeys) {
-                        PlayerState_AssignHandler(p, PlayerKnuckles_StartWallSpindash);
-                    } else {
-                        PlayerState_AssignHandler(p, PlayerKnuckles_StartClimbJumpOff);
-                    }
-                } else if (DPAD_RIGHT & p->heldKeys) {
-                    PlayerState_AssignHandler(p, PlayerKnuckles_StartWallSpindash);
-                } else {
-                    PlayerState_AssignHandler(p, PlayerKnuckles_StartClimbJumpOff);
-                }
-            } else {
-                PlayerState_AssignHandler(p, PlayerKnuckles_StartClimbJumpOff);
-            }
-        }
-    } else {
-        p->identityBits.animState = PAS_KNUCKLES_GLIDE_DROP;
-        Player_SetStandingHitbox(p);
-        p->qWorldY += 0xFFFFFB00;
-        p->moveState = (p->moveState | MOVE_FLAG_IN_AIR) & ~MOVE_FLAG_NO_PLAYER_BUMP;
-        PlayerState_AssignHandler(p, PlayerKnuckles_StateDropFall);
-        PlayerKnuckles_StateDropFall(p);
-    }
-}
-
-s32 PlayerKnuckles_ProbeClimbWall(PlayerActor *p)
-{
-    u8 rotation;
-    s32 res;
-
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        s32 qWorldX = I(p->qWorldX) - 2;
-        res = Terrain_ScanSurfaceDistance(qWorldX - p->spriteOffsetX, I(p->qWorldY), p->layer, -8, &rotation, Terrain_ProbeTileAngleAlongX);
-        if (1 & rotation) {
-            p->rotation = +0x40;
-        } else {
-            p->rotation = rotation;
-        }
-    } else {
-        s32 qWorldX = I(p->qWorldX) + 2;
-        res = Terrain_ScanSurfaceDistance(qWorldX + p->spriteOffsetX, I(p->qWorldY), p->layer, +8, &rotation, Terrain_ProbeTileAngleAlongX);
-        if (!(1 & rotation)) {
-            p->rotation = rotation;
-        } else {
-            p->rotation = -0x40;
-        }
-    }
-    return res;
-}
-
-void PlayerKnuckles_StateClimbOverLedge(PlayerActor *p)
-{
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        p->rotation = 0;
-
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            p->qWorldY = p->qWorldY + Q(p->spriteOffsetY);
-        } else {
-            p->qWorldY = p->qWorldY - Q(p->spriteOffsetY);
-        }
-
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            p->qWorldX += -Q(16);
-        } else {
-            p->qWorldX += +Q(16);
-        }
-
-        Player_EnterIdle(p);
-    } else if (p->moveState & MOVE_FLAG_ON_ENTITY) {
-        p->identityBits.animState = PAS_KNUCKLES_GLIDE_DROP;
-        Player_SetStandingHitbox(p);
-        p->qWorldY -= Q(5);
-        p->moveState = (p->moveState | MOVE_FLAG_IN_AIR) & ~MOVE_FLAG_NO_PLAYER_BUMP;
-        PlayerState_AssignHandler(p, PlayerKnuckles_StateDropFall);
-        PlayerKnuckles_StateDropFall(p);
-    } else if (!Player_EnforceStageBounds(p)) {
-        Player_MoveByVelocity(p);
-    }
-}
-
-// TODO: Fake-match!
-void PlayerKnuckles_StateWallSpinDash(PlayerActor *p)
-{
-    s16 qChargeTemp;
-    s32 qSpeedGround;
-    s16 *unusedPtr;
-    s32 unusedValueA;
-    s32 unusedValueB;
-    s32 unusedValueC;
-    u16 unusedValueD;
-    s16 charge;
-    u32 unusedValueE;
-    u32 unusedValueF;
-    u32 unusedValueG;
-    u32 unusedValueH;
-
-#ifndef NON_MATCHING
-    register s32 holdingTowardWall asm("r3") = 0;
-#else
-    s32 holdingTowardWall = 0;
-#endif
-
-    if (p->moveState & MOVE_FLAG_ON_ENTITY) {
-        p->identityBits.animState = PAS_KNUCKLES_GLIDE_DROP;
-        Player_SetStandingHitbox(p);
-        p->qWorldY += 0xFFFFFB00;
-        p->moveState = (p->moveState | MOVE_FLAG_IN_AIR) & ~MOVE_FLAG_NO_PLAYER_BUMP;
-        PlayerState_AssignHandler(p, PlayerKnuckles_StateDropFall);
-        PlayerKnuckles_StateDropFall(p);
-        return;
-    } else {
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            if (DPAD_LEFT & p->heldKeys) {
-                holdingTowardWall = 1;
-            }
-        } else {
-            if (DPAD_RIGHT & p->heldKeys) {
-                holdingTowardWall = 1;
-            }
-        }
-
-        if (holdingTowardWall == 0) {
-            p->moveState &= ~MOVE_FLAG_SPINDASH_CHARGING;
-
-            charge = I(p->qSpinRevSpeed);
-            if (charge > 8) {
-                charge = 8;
-            }
-            qSpeedGround = kPlayerSpindashLaunchSpeeds[charge];
-            if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-                qSpeedGround = -qSpeedGround;
-            }
-            if (MOVE_FLAG_GRAVITY_FLIPPED & p->moveState) {
-                if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-                    p->moveState = p->moveState & ~MOVE_FLAG_FACING_LEFT;
-                } else {
-                    p->moveState = p->moveState | MOVE_FLAG_FACING_LEFT;
-                }
-            }
-            p->qSpeedGround = qSpeedGround;
-            Player_EnterRoll(p);
-            PlayerSfx_Start(p, SFX_SPIN_RELEASE);
-            return;
-        } else {
-#ifndef NON_MATCHING
-            asm("" ::"r"(holdingTowardWall));
-#endif
-            charge = p->qSpinRevSpeed;
-            qChargeTemp = charge;
-            if (qChargeTemp != 0) {
-                charge = qChargeTemp - (p->qSpinRevSpeed >> 5);
-                if (charge <= 0) {
-                    charge = 0;
-                }
-            }
-            if (p->newKeys & gStageData.padLayout.keyJump) {
-                s32 q8;
-                charge += 0x0200;
-
-#ifndef NON_MATCHING
-                asm("mov %0, %1" : "=r"(qChargeTemp) : "r"(charge));
-#else
-                qChargeTemp = charge;
-#endif
-                if (charge < (q8 = Q(8))) {
-                    qChargeTemp = q8;
-                }
-#ifndef NON_MATCHING
-                asm("mov %0, %1" : "=r"(charge) : "r"(qChargeTemp));
-#else
-                charge = qChargeTemp;
-#endif
-                PlayerSfx_Start(p, SFX_SPIN_ATTACK);
-            }
-            p->qSpinRevSpeed = (s16)charge;
-            if (!Player_EnforceStageBounds(p)) {
-                Player_KeepGroundedOrFall(p);
-                if ((p->moveState & (MOVE_FLAG_DEAD | MOVE_FLAG_IN_AIR)) == MOVE_FLAG_IN_AIR) {
-                    Player_SetStandingHitbox(p);
-                    p->identityBits.animState = PAS_FALL;
-                    Player_EnterFall(p);
-                }
-            }
-        }
-    }
-}
-
-// TODO: Fix gotos!
-void PlayerKnuckles_StateWaterFloat(PlayerActor *p)
-{
-    s16 floatInput;
-    s16 floatInputCopy;
-
-    if ((Player_TryJump(p) << 0x10) != 0) {
-        p->qLookShiftY = 0;
-        return;
-    }
-    floatInput = Player_UpdateSurfaceFloat(p);
-    p->qWorldX += p->qSpeedAirX;
-    p->qWorldY += p->qSpeedAirY;
-    floatInputCopy = floatInput;
-    switch (floatInputCopy) {
-        case 0:
-        case 1:
-            p->identityBits.animState = PAS_KNUCKLES_WATER_FLOAT;
-
-            break;
-        case 2:
-            PlayerKnuckles_StartWaterLookUp(p);
-            return;
-        case 3:
-            p->identityBits.animState = PAS_KNUCKLES_WATER_FLOAT_TURN;
-            break;
-        case 4:
-            p->moveState = (p->moveState | MOVE_FLAG_IN_AIR) & ((u32)~MOVE_FLAG_SPECIAL_LOCOMOTION);
-            p->qSpeedGround = 0;
-            p->qSpeedAirX = 0;
-            p->qSpeedAirY = 0;
-            p->identityBits.animState = PAS_FALL;
-            Player_EnterFall(p);
-            return;
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerKnuckles_StateWaterFloatLookUp(PlayerActor *p)
-{
-    s16 floatInput;
-    s32 jumped;
-    s16 *unusedPtrA;
-    s16 *unusedPtrB;
-
-    jumped = Player_TryJump(p);
-    if (jumped != 0) {
-        p->qLookShiftY = 0;
-        return;
-    }
-    floatInput = Player_UpdateSurfaceFloat(p);
-    p->qWorldX += p->qSpeedAirX;
-    p->qWorldY += p->qSpeedAirY;
-    if (floatInput != 2) {
-        PlayerState_AssignHandler(p, PlayerKnuckles_StateWaterFloat);
-        PlayerKnuckles_StateWaterFloat(p);
-        p->qLookShiftY = jumped;
-        return;
-    }
-
-    if (p->idleLookTimer > 0) {
-        p->idleLookTimer--;
-    } else {
-        if (p->qLookShiftY > -1104) {
-            p->qLookShiftY -= 0x20;
-        }
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerKnuckles_InitGlideMotion(PlayerActor *p)
-{
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    u32 curMoveState;
-    u8 *unusedPtr;
-
-    p->moveState &= ~MOVE_FLAG_SPINNING;
-    Player_SetHitboxSize(p, 6, 6);
-    p->qSpeedAirY += Q(1.5);
-    if (p->qSpeedAirY < 0) {
-        p->qSpeedAirY = 0;
-    }
-    p->qSpeedGround = 0x300;
-    curMoveState = p->moveState;
-    if (curMoveState & MOVE_FLAG_UNDERWATER) {
-        p->qSpeedGround >>= 1;
-    }
-    if (curMoveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedAirX = p->qSpeedGround = -p->qSpeedGround;
-        p->moveScratch.scratchBytes[0] = 0x80;
-    } else {
-        p->qSpeedAirX = (s16)(u16)p->qSpeedGround;
-        p->moveScratch.scratchBytes[0] = 0;
-    }
-    p->rotation = 0;
-    p->moveScratch.scratchBytes[2] = 0;
-    PlayerBoost_Cancel(p);
-    p->moveScratch.scratchBytes[2] |= 4;
-    p->moveState |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR);
-}
-
-// TODO: Fake-match!
-void PlayerKnuckles_StateGlide(PlayerActor *p)
-{
-    s32 dropRider = 0;
-    u16 riderAnimStates[PLAYABLE_COUNT][2] = {
-        [CHARACTER_SONIC] = { 0x00AF, 0x00B0 },    [CHARACTER_CREAM] = { 0x00C8, 0x00C9 }, [CHARACTER_TAILS] = { 0x00E0, 0x00E1 },
-        [CHARACTER_KNUCKLES] = { 0x0000, 0x0000 }, [CHARACTER_AMY] = { 0x010A, 0x010B },
-    };
-    u16 riderAnimIds[PLAYABLE_COUNT][2] = {
-        [CHARACTER_SONIC] = { 0x005E, 0x005F },    [CHARACTER_CREAM] = { 0x0101, 0x0102 }, [CHARACTER_TAILS] = { 0x01A4, 0x01A5 },
-        [CHARACTER_KNUCKLES] = { 0x0000, 0x0000 }, [CHARACTER_AMY] = { 0x02EA, 0x02EB },
-    };
-    PlayerActor *partner;
-
-    PlayerKnuckles_UpdateGlideMotion(p);
-    if (!PlayerKnuckles_UpdateGlideCollision(p)) {
-        PlayerKnuckles_HandleGlideInput(p);
-    }
-
-    if (MOVE_FLAG_TAG_PAIRED & p->moveState) {
-        partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-        if ((PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) || ((p->identityBits.inputSource) == 2) || ((partner->identityBits.inputSource) == 2)) {
-            if ((partner->identityBits.animState != riderAnimStates[partner->identityBits.character][0])
-                && (partner->identityBits.animState != riderAnimStates[partner->identityBits.character][1])) {
-                dropRider = 1;
-            }
-        } else {
-            if ((partner->identityBits.animIndex != riderAnimIds[partner->identityBits.character][0])
-                && (partner->identityBits.animIndex != riderAnimIds[partner->identityBits.character][1])) {
-                dropRider = 1;
-            }
-        }
-
-        if (dropRider != 0) {
-#ifndef NON_MATCHING
-            asm("" ::"r"(dropRider));
-#endif
-
-            p->moveState &= ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED | MOVE_FLAG_SPECIAL_LOCOMOTION));
-            Player_SetStandingHitbox(p);
-            p->identityBits.animState = PAS_FALL;
-            Player_EnterFall(p);
-            return;
-        }
-    } else if ((p->teamAbilities & 0x400) && (p->homingTargetDistSq != -1U) && (p->heldKeys & gStageData.padLayout.attack)) {
-        Player_StartHomingAttack(p);
-        return;
-    }
-block_18:
-    Player_MoveByVelocity(p);
-    Player_EnforceStageBounds(p);
-}
-
-void PlayerKnuckles_HandleGlideInput(PlayerActor *p)
-{
-    PlayerActor *partner;
-    u32 unusedFlags;
-    u32 endGlide;
-
-    partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-    endGlide = 0;
-    if (p->newKeys & gStageData.padLayout.keyJump) {
-        endGlide = (u32)(0 - (p->moveState & MOVE_FLAG_TAG_PAIRED)) >> 0x1F;
-    }
-    if (!(p->heldKeys & gStageData.padLayout.keyJump) && !(p->moveState & MOVE_FLAG_TAG_PAIRED)) {
-        endGlide = 1;
-    }
-    if (endGlide != 0) {
-        if (p->qSpeedAirX <= 0) {
-            p->moveState = p->moveState | MOVE_FLAG_FACING_LEFT;
-        } else {
-            p->moveState = p->moveState & ~MOVE_FLAG_FACING_LEFT;
-        }
-
-        p->qSpeedAirX >>= 2;
-        PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
-        return;
-    }
-    PlayerKnuckles_UpdateGlideAnim(p);
-    if (p->moveState & MOVE_FLAG_TAG_PAIRED) {
-        partner->qWorldX = p->qWorldX + p->qSpeedAirX;
-        partner->qWorldY = p->qWorldY + p->qSpeedAirY;
-    }
-}
-
-void PlayerKnuckles_UpdateGlideAnim(PlayerActor *p)
-{
-    s8 signedHeading;
-    u32 newMoveState;
-    u8 heading;
-
-    heading = p->moveScratch.scratchBytes[0];
-    newMoveState = p->moveState & ~(MOVE_FLAG_PUSHING | MOVE_FLAG_FACING_LEFT);
-    p->moveState = newMoveState;
-    signedHeading = (s8)heading;
-    if (!(signedHeading & 0x7F)) {
-        p->identityBits.animState = PAS_KNUCKLES_GLIDE;
-        if ((u8)signedHeading == 0x80) {
-            p->moveState = newMoveState | MOVE_FLAG_FACING_LEFT;
-        }
-    } else {
-        if ((s32)signedHeading < 0) {
-            heading = 0 - signedHeading;
-        }
-        p->identityBits.animState = PAS_KNUCKLES_GLIDE_TURN;
-        p->identityBits.animIndex = 0x203;
-        p->identityBits.animPattern = (u16)((u32)(heading & 0x7F) >> 5);
-    }
-}
-
-void PlayerKnuckles_UpdateSwimGlideAnim(PlayerActor *p)
-{
-    s32 unusedValue;
-    s8 unusedHeading;
-    s8 heading;
-
-    heading = p->moveScratch.scratchBytes[0];
-    p->moveState &= ~(MOVE_FLAG_PUSHING | MOVE_FLAG_FACING_LEFT);
-    if (!(heading & 0x7F)) {
-        p->identityBits.animState = PAS_KNUCKLES_SWIM;
-
-        if ((u8)heading == 0x80) {
-            p->moveState |= MOVE_FLAG_FACING_LEFT;
-        }
-    } else {
-        if (heading < 0) {
-            heading = -heading;
-        }
-        p->identityBits.animState = PAS_KNUCKLES_GLIDE_TURN;
-        p->identityBits.animIndex = 0x203;
-        p->identityBits.animPattern = (s16)((u32)(heading & 0x7F) >> 5);
-    }
-}
-
-void PlayerKnuckles_StateAirPunchRise(PlayerActor *p)
-{
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    s16 unusedSpeedC;
-    s16 unusedSpeedD;
-    s16 *unusedPtrA;
-    s8 *unusedPtrB;
-    u32 curMoveState;
-    u8 *unusedPtrC;
-
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (!(p->moveState & MOVE_FLAG_DEAD)) {
-            if (--p->idleLookTimer == 0) {
-                p->idleLookTimer = 0xE;
-                p->moveState &= ~MOVE_FLAG_SPINNING;
-                p->spriteOffsetX = 6;
-                p->spriteOffsetY = 6;
-                p->qSpeedAirY += Q(1.5);
-                if (p->qSpeedAirY < 0) {
-                    p->qSpeedAirY = 0;
-                }
-                p->qSpeedGround = Q(3);
-                curMoveState = p->moveState;
-                if (curMoveState & MOVE_FLAG_UNDERWATER) {
-                    p->qSpeedGround >>= 1;
-                }
-                if (curMoveState & MOVE_FLAG_FACING_LEFT) {
-                    p->qSpeedAirX = p->qSpeedGround = -p->qSpeedGround;
-                    p->moveScratch.scratchBytes[0] = 0x80;
-                } else {
-                    p->qSpeedAirX = p->qSpeedGround;
-                    p->moveScratch.scratchBytes[0] = 0;
-                }
-                p->identityBits.animState = PAS_KNUCKLES_AIR_PUNCH;
-                p->rotation = 0;
-                p->moveScratch.scratchBytes[2] = 0;
-                PlayerBoost_Cancel(p);
-                p->moveScratch.scratchBytes[2] |= 4;
-                p->moveState |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR);
-                PlayerState_AssignHandler(p, PlayerKnuckles_StateAirPunchHold);
-            }
-        }
-    }
-}
-
-void PlayerKnuckles_HandleAirPunchGlideInput(PlayerActor *p)
-{
-    u32 endGlide;
-
-    endGlide = 0;
-    if (p->newKeys & gStageData.padLayout.keyJump) {
-        endGlide = (u32)(0 - (p->moveState & MOVE_FLAG_TAG_PAIRED)) >> 0x1F;
-    }
-
-    if (!(p->heldKeys & gStageData.padLayout.keyJump) && !(MOVE_FLAG_TAG_PAIRED & p->moveState)) {
-        endGlide = 1;
-    }
-    if (MOVE_FLAG_UNDERWATER & p->moveState) {
-        endGlide = 1;
-    }
-    if (endGlide != 0) {
-        if (p->qSpeedAirX <= 0) {
-            p->moveState = p->moveState | MOVE_FLAG_FACING_LEFT;
-        } else {
-            p->moveState = p->moveState & ~MOVE_FLAG_FACING_LEFT;
-        }
-        p->qSpeedAirX >>= 2;
-        PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
-        return;
-    }
-    PlayerKnuckles_UpdateAirPunchGlideAnim(p);
-}
-
-void PlayerKnuckles_UpdateAirPunchGlideAnim(PlayerActor *p)
-{
-    u32 unusedFlags;
-    s8 heading;
-
-    heading = p->moveScratch.scratchBytes[0];
-    p->moveState &= ~(MOVE_FLAG_PUSHING | MOVE_FLAG_FACING_LEFT);
-    if (!(heading & 0x7F)) {
-        p->identityBits.animState = PAS_KNUCKLES_AIR_PUNCH;
-
-        if ((u8)heading == 0x80) {
-            p->moveState |= MOVE_FLAG_FACING_LEFT;
-        }
-    } else {
-        if (heading < 0) {
-            heading = 0 - heading;
-        }
-        p->identityBits.animState = PAS_KNUCKLES_GLIDE_TURN;
-        p->identityBits.animIndex = 0x203;
-        p->identityBits.animPattern = (u16)((u32)(heading & 0x7F) >> 5);
-        PlayerState_AssignHandler(p, PlayerKnuckles_StateGlide);
-    }
-}
-
-// TODO: Fake-match
-void PlayerKnuckles_UpdateGlideMotion(PlayerActor *p)
-{
-    u32 cosIndex;
-    s8 heading;
-    s32 max;
-    s32 qHeadingCos;
-#ifndef NON_MATCHING
-    register s32 qSpeedGround asm("r3");
-#else
-    s32 qSpeedGround;
-#endif
-
-    qSpeedGround = ABS(p->qSpeedGround);
-
-    heading = p->moveScratch.scratchBytes[0];
-    if (qSpeedGround < Q(3)) {
-        qSpeedGround += 6;
-    } else if ((qSpeedGround < Q(15)) && !(0x7F & heading)) {
-        qSpeedGround += 3;
-    }
-
-    if (p->moveState & MOVE_FLAG_UNDERWATER) {
-        max = Q(3);
-        if (qSpeedGround > max) {
-            qSpeedGround -= 9;
-            if (qSpeedGround < max) {
-                qSpeedGround = max;
-            }
-        }
-    }
-    if (((p->moveScratch.scratchBytes[0] + 0x40) << 0x18) <= 0) {
-        p->qSpeedGround = -qSpeedGround;
-    } else {
-        p->qSpeedGround = +qSpeedGround;
-    }
-
-    if (DPAD_LEFT & p->heldKeys) {
-        if ((u8)heading != 0x80) {
-            if (heading < 0) {
-                heading = -heading;
-            }
-            heading += 2;
-        }
-    } else if (DPAD_RIGHT & p->heldKeys) {
-        if (heading != 0) {
-            if (heading > 0) {
-                heading = -heading;
-            }
-            heading += 2;
-        }
-    } else {
-        if (0x7F & heading) {
-            heading += 2;
-        }
-    }
-    p->moveScratch.scratchBytes[0] = heading;
-
-#ifndef NON_MATCHING
-    {
-        register const s16 *tbl asm("r1") = kTrigSineSamples;
-        register u32 r2_tmp asm("r2") = (u8)heading;
-        register u32 r0_tmp asm("r0");
-        asm("" : "=r"(r2_tmp) : "0"(r2_tmp));
-        r0_tmp = r2_tmp << 24;
-        cosIndex = (r0_tmp >> 21) + 512;
-        qHeadingCos = FIXED_2_14_RESCALE_24_8(*(const s16 *)(cosIndex + (uintptr_t)tbl));
-    }
-#else
-    cosIndex = (u8)heading;
-    qHeadingCos = COS_AS_Q8((cosIndex)*4);
-#endif
-    p->qSpeedAirX = FIXED_MUL_8(qHeadingCos, qSpeedGround);
-
-    if (p->qSpeedAirY < Q(0.5)) {
-        p->qSpeedAirY += 24;
-    } else {
-        p->qSpeedAirY -= 24;
-    }
-
-    if (gCameraState.targetBiasY > 0) {
-        gCameraState.targetBiasY -= 2;
-    } else if (gCameraState.targetBiasY < 0) {
-        gCameraState.targetBiasY += 4;
-    }
-}
-
-bool16 PlayerKnuckles_UpdateGlideCollision(PlayerActor *p)
-{
-    Player_FlightCollideTerrain(p);
-    if (!(4 & p->moveScratch.scratchBytes[2])) {
-        if (p->qSpeedAirX <= 0) {
-            p->moveState |= MOVE_FLAG_FACING_LEFT;
-        } else {
-            p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-        }
-        if ((((u8)((p->rotation + 0x20) & (~0x3F)))) != 0) {
-            if (((s8)(p->moveScratch.scratchBytes[0] + 0x40)) <= 0) {
-                p->moveState |= MOVE_FLAG_FACING_LEFT;
-            } else {
-                p->moveState &= ~MOVE_FLAG_FACING_LEFT;
-            }
-            p->qSpeedAirY = 0;
-            Player_RestoreStandingFromAir(p);
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        } else {
-            PlayerState_AssignHandler(p, PlayerKnuckles_StateGlideSlide);
-            p->identityBits.animState = PAS_KNUCKLES_GLIDE_SLIDE;
-            p->moveState &= ~MOVE_FLAG_IN_AIR;
-            Player_ResizeHitbox(p, 6, 6);
-            PlayerSfx_Start(p, SFX_GROUND_SLIDE);
-        }
-
-        return TRUE;
-    } else if (0x40 & p->moveScratch.scratchBytes[2]) {
-        if (((s8)p->moveScratch.scratchBytes[1]) >= 0) {
-            PlayerKnuckles_SnapGlideToWall(p);
-            p->qSpeedGround = 0;
-            p->qSpeedAirX = 0;
-            p->qSpeedAirY = 0;
-            PlayerState_AssignHandler(p, PlayerKnuckles_StartWallClimb);
-        }
-        return TRUE;
-    }
-    return FALSE;
-}
-
-void PlayerKnuckles_SnapGlideToWall(PlayerActor *p)
-{
-    u32 secondSensorDist;
-    s32 wallDist;
-    s32 unusedDistA;
-    s32 unusedDistB;
-    s32 unusedDistC;
-    s32 unusedDistD;
+    u32 sp8;
+    s32 temp_r0;
     s32 qWorldX, qWorldY;
+    PlayerPhysEvent ev = PLAYER_PHYS_EV_NONE;
 
     if ((s32)((p->moveScratch.scratchBytes[0] + 0x40) << 0x18) <= 0) {
         p->moveState |= MOVE_FLAG_FACING_LEFT;
-        wallDist = Player_ProbeTerrain(0, p, NULL, &secondSensorDist);
-        if (wallDist != secondSensorDist) {
-            PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
-            return;
+        temp_r0 = PlayerPhys_Sensor(0, p, NULL, &sp8, &ev);
+        if (temp_r0 != (s32)sp8) {
+            return PLAYER_PHYS_EV_GLIDE_DROP;
         }
-        if (wallDist == 0) {
-            return;
+        if (temp_r0 == 0) {
+            return ev;
         }
 
         if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
@@ -20582,2488 +14160,166 @@ void PlayerKnuckles_SnapGlideToWall(PlayerActor *p)
             qWorldX -= p->spriteOffsetX;
             if (Terrain_ScanSurfaceDistance(qWorldY, qWorldX, p->layer, -8, NULL, Terrain_ProbeTileAngleAlongY) >= 0) {
                 goto blk0;
-                // p->qWorldX -= Q(temp_r0);
             } else {
                 goto blk;
-                // PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
             }
         } else {
-            s32 qWorldX, qWorldY;
-            qWorldY = I(p->qWorldY);
-            qWorldY += 1;
-            qWorldY += p->spriteOffsetY;
-            qWorldX = I(p->qWorldX);
-            qWorldX -= 1;
-            qWorldX -= p->spriteOffsetX;
-            if (Terrain_ScanSurfaceDistance(qWorldY, qWorldX, p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY) >= 0) {
+            s32 qWorldX2, qWorldY2;
+            qWorldY2 = I(p->qWorldY);
+            qWorldY2 += 1;
+            qWorldY2 += p->spriteOffsetY;
+            qWorldX2 = I(p->qWorldX);
+            qWorldX2 -= 1;
+            qWorldX2 -= p->spriteOffsetX;
+            if (Terrain_ScanSurfaceDistance(qWorldY2, qWorldX2, p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY) >= 0) {
             blk0:
-                p->qWorldX -= Q(wallDist);
+                p->qWorldX -= Q(temp_r0);
             } else {
                 goto blk;
-                // PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
             }
         }
     } else {
         p->moveState &= ~MOVE_FLAG_FACING_LEFT;
 
-        wallDist = Player_ProbeTerrain(1, p, NULL, &secondSensorDist);
-        if (wallDist == secondSensorDist) {
-            if (wallDist != 0) {
+        temp_r0 = PlayerPhys_Sensor(1, p, NULL, &sp8, &ev);
+        if (temp_r0 == (s32)sp8) {
+            if (temp_r0 != 0) {
                 if (!(p->moveState & MOVE_FLAG_GRAVITY_FLIPPED)) {
-                    s32 qWorldX, qWorldY;
-                    qWorldY = I(p->qWorldY);
-                    qWorldY += 1;
-                    qWorldY += p->spriteOffsetY;
-                    qWorldX = I(p->qWorldX);
-                    qWorldX += 1;
-                    qWorldX += p->spriteOffsetX;
-                    if (Terrain_ScanSurfaceDistance(qWorldY, qWorldX, p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY) < 0) {
+                    s32 qWorldX2, qWorldY2;
+                    qWorldY2 = I(p->qWorldY);
+                    qWorldY2 += 1;
+                    qWorldY2 += p->spriteOffsetY;
+                    qWorldX2 = I(p->qWorldX);
+                    qWorldX2 += 1;
+                    qWorldX2 += p->spriteOffsetX;
+                    if (Terrain_ScanSurfaceDistance(qWorldY2, qWorldX2, p->layer, 8, NULL, Terrain_ProbeTileAngleAlongY) < 0) {
                     blk:
-                        PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
+                        return PLAYER_PHYS_EV_GLIDE_DROP;
                     } else {
-                        p->qWorldX += Q(wallDist);
+                        p->qWorldX += Q(temp_r0);
                     }
                 } else {
-                    p->qWorldX += Q(wallDist);
+                    p->qWorldX += Q(temp_r0);
                 }
             }
         } else {
             goto blk;
-            // PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
         }
     }
+    return ev;
 }
 
-void PlayerKnuckles_UpdateGlideSlide(PlayerActor *p)
-{
-    s16 unusedSpeed;
-    u16 unusedValueA;
-    u16 unusedValueB;
-    u16 prevSpeedX;
 
-    prevSpeedX = p->qSpeedAirX;
-    if ((s32)(s16)p->qSpeedAirX <= 0) {
-        p->qSpeedAirX += 24;
-        if (p->qSpeedAirX < 0) {
-            PlayerKnuckles_GlideSlideFollowFloor(p);
-            return;
-        }
-    } else {
-        p->qSpeedAirX -= 24;
-        if (p->qSpeedAirX > 0) {
-            PlayerKnuckles_GlideSlideFollowFloor(p);
-            return;
-        }
-    }
 
-    if (p->moveState & MOVE_FLAG_IN_AIR) {
-        PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
-    } else {
-        p->qSpeedGround = 0;
-        p->qSpeedAirX = 0;
-        p->qSpeedAirY = 0;
-        Player_RestoreStandingFromAir(p);
-        p->controlLockTimer = 0xF;
-        Player_EnterIdle(p);
-        Player_FollowGroundChecked(p);
-        PlayerState_AssignHandler(p, Player_EnterIdle);
-    }
-}
 
-void PlayerKnuckles_StateKnuckleheadDash(PlayerActor *p)
-{
-    u16 unusedValue;
-    u32 unusedFlagsA;
-    u32 unusedFlagsB;
 
-    if ((s16)p->idleLookTimer != 0) {
-        if (--p->idleLookTimer == 0) {
-            p->qSpeedAirY = -Q(1.5);
-            PlayerSfx_Start(p, SFX_AIR_DASH);
-        }
-        Player_LandOnObjectIfStanding(p);
-        if (((MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR) & p->moveState) != 4) {
-            p->moveState = p->moveState | MOVE_FLAG_SPINNING;
-            Player_ResizeToCurledHitbox(p);
-            p->identityBits.animPattern = 1;
-            PlayerState_AssignHandler(p, PlayerKnuckles_StateKnuckleheadLandingRoll);
-        }
-    } else if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
 
-        if (!(MOVE_FLAG_DEAD & p->moveState) && (((MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR) & p->moveState) != 4)) {
-            p->moveState = p->moveState | MOVE_FLAG_SPINNING;
-            Player_ResizeToCurledHitbox(p);
-            p->identityBits.animPattern = 1;
-            PlayerState_AssignHandler(p, PlayerKnuckles_StateKnuckleheadLandingRoll);
-        }
-    }
-}
 
-void PlayerKnuckles_StateKnuckleheadLandingRoll(PlayerActor *p)
-{
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    u16 unusedValue;
 
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        PlayerState_AssignHandler(p, Player_EnterRoll);
-        return;
-    }
 
-    if (p->qSpeedGround > 0) {
-        p->qSpeedGround -= 8;
-    } else if (p->qSpeedGround < 0) {
-        p->qSpeedGround += 8;
-    }
-    if ((u32)(u16)((u16)p->qSpeedGround + 0x7F) <= 0xFEU) {
-        p->qSpeedGround = 0;
-    }
-    if (p->qSpeedGround == 0) {
-        Player_EnterIdle(p);
-        Player_FollowGroundChecked(p);
-        return;
-    }
-    Player_ApplySlopeGravity(p);
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        if ((Player_TryJump(p) << 0x10) == 0) {
-            Player_KeepGroundedOrFall(p);
-            Player_SlipOnSteepSlope(p);
-            if (p->moveState & MOVE_FLAG_IN_AIR) {
-                PlayerState_AssignHandler(p, Player_EnterSpinFall);
-            }
-        }
-    }
-}
 
-void PlayerTag_StateKnucklesSpinCharge(PlayerActor *p)
-{
-    if (--p->idleLookTimer == 0) {
-        PlayerActor *partner = PLAYER_FROM_SLOT_B(PLAYER_SLOT_B);
-        if (partner->moveState & MOVE_FLAG_FACING_LEFT) {
-            p->qSpeedAirX = -Q(7);
-        } else {
-            p->qSpeedAirX = +Q(7);
-        }
 
-        p->qSpeedAirY = -0x200;
-        p->moveState |= MOVE_FLAG_IN_AIR;
-        p->identityBits.animState = PAS_SPIN_JUMP_FAST;
-        p->identityBits.animIndex = 0x1FC;
-        p->identityBits.animPattern = 1;
-        PlayerState_AssignHandler(p, PlayerTag_StateKnucklesLaunched);
-    }
-}
 
-void PlayerKnuckles_StartPunchCombo(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
 
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_KNUCKLES_PUNCH;
-    PlayerSfx_Start(p, SFX_KNUCKLES_PUNCH);
-    p->qSpeedGround = 0;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StatePunchComboFirst);
-    PlayerKnuckles_StatePunchComboFirst(p);
-}
 
-void PlayerKnuckles_StartUppercut(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
 
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_KNUCKLES_UPPERCUT;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateUppercutWindup);
-    PlayerKnuckles_StateUppercutWindup(p);
-}
 
-void PlayerKnuckles_StartDrillClaw(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedSprite;
 
-    Player_ClearTransientState(p);
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState |= (MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_IN_AIR);
-    p->identityBits.animState = PAS_KNUCKLES_DRILL_CLAW;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0x100;
-    PlayerSfx_Start(p, SFX_KNUCKLES_DRILL_CLAW);
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateDrillClawWindup);
-    PlayerKnuckles_StateDrillClawWindup(p);
-}
 
-void PlayerKnuckles_StartGlide(PlayerActor *p)
-{
-    PlayerKnuckles_InitGlideMotion(p);
-    p->identityBits.animState = PAS_KNUCKLES_GLIDE;
 
-    if (p->qSpeedAirY > +Q(3)) {
-        p->qSpeedAirY = +Q(3);
-    } else if (p->qSpeedAirY < -Q(3)) {
-        p->qSpeedAirY = -Q(3);
-    }
 
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateGlide);
-    PlayerKnuckles_StateGlide(p);
-}
 
-void PlayerKnuckles_StartWallClimb(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
 
-    p->moveScratch.scratchBytes[0] = 3;
-    p->identityBits.animState = PAS_KNUCKLES_WALL_GRAB;
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    p->moveState = (p->moveState & ~(MOVE_FLAG_NO_AIR_CONTROL | MOVE_FLAGS_JUMPING)) | MOVE_FLAG_SPECIAL_LOCOMOTION;
-    Player_SetHitboxSize(p, 6, 0xA);
-    p->identityBits.grindRailId = 0;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateWallClimb);
-    PlayerKnuckles_StateWallClimb(p);
-}
 
-void PlayerKnuckles_StartSwimGlide(PlayerActor *p)
-{
-    PlayerKnuckles_InitGlideMotion(p);
-    p->identityBits.animState = PAS_KNUCKLES_SWIM;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateSwimGlide);
-    PlayerKnuckles_StateSwimGlide(p);
-}
 
-void PlayerTag_StartKnucklesSpinCharge(PlayerActor *p)
-{
-    PlayerDrawBlock *bodySprite;
 
-    Player_ClearTransientState(p);
-    bodySprite = p->bodyDraw;
-    bodySprite->s.frameFlags &= ~0x4000;
-    Player_ResizeToCurledHitbox(p);
-    p->moveState |= (MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_IN_AIR);
-    p->identityBits.animState = PAS_KNUCKLES_THROWN;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->idleLookTimer = 0x14;
-    PlayerState_AssignHandler(p, PlayerTag_StateKnucklesSpinCharge);
-    PlayerTag_StateKnucklesSpinCharge(p);
-}
 
-void PlayerKnuckles_StateDropFall(PlayerActor *p)
-{
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
 
-void PlayerKnuckles_StatePunchComboFirst(PlayerActor *p)
-{
-    Player_ApplySlopeGravity(p);
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-        if (!(p->moveState & MOVE_FLAG_DEAD) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-            PlayerSfx_Start(p, SFX_KNUCKLES_PUNCH);
-            p->identityBits.animPattern += 1;
-            PlayerState_AssignHandler(p, PlayerKnuckles_StatePunchComboSecond);
-        }
-    }
-}
 
-void PlayerKnuckles_StatePunchComboSecond(PlayerActor *p)
-{
-    Player_ApplySlopeGravity(p);
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-        if (!(p->moveState & MOVE_FLAG_DEAD) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
-    }
-}
 
-void PlayerKnuckles_StateUppercutRise(PlayerActor *p)
-{
-    if ((s32)p->qSpeedAirY > 0) {
-        PlayerState_AssignHandler(p, Player_EnterFall);
-        return;
-    }
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerKnuckles_StateDrillClawWindup(PlayerActor *p)
-{
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (!(p->moveState & MOVE_FLAG_DEAD) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-            p->identityBits.animPattern += 1;
-            PlayerState_AssignHandler(p, PlayerKnuckles_StateDrillClawFall);
-        }
-    }
-}
-
-void PlayerKnuckles_StateDrillClawFall(PlayerActor *p)
-{
-    void (*unusedCallback)(PlayerActor *);
-
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (!(p->moveState & MOVE_FLAG_DEAD)) {
-            if ((p->stateFn == Player_EnterIdle) || (p->stateFn == Player_EnterTagChargedGround)) {
-                p->identityBits.animPattern += 1;
-                PlayerState_AssignHandler(p, PlayerKnuckles_StateDrillClawLanding);
-            }
-        }
-    }
-}
-
-void PlayerKnuckles_StateDrillClawLanding(PlayerActor *p)
-{
-    Player_ApplySlopeGravity(p);
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_GroundSpeedToVelocity(p);
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_KeepGroundedOrFall(p);
-        Player_SlipOnSteepSlope(p);
-        if (!(p->moveState & MOVE_FLAG_DEAD) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
-    }
-}
-
-void PlayerKnuckles_StateSwimGlide(PlayerActor *p)
-{
-    PlayerKnuckles_UpdateGlideMotion(p);
-    if (!PlayerKnuckles_UpdateGlideCollision(p)) {
-        PlayerKnuckles_HandleSwimGlideInput(p);
-    }
-    Player_MoveByVelocity(p);
-    Player_EnforceStageBounds(p);
-}
-
-void PlayerKnuckles_HandleSwimGlideInput(PlayerActor *p)
-{
-    u32 unusedFlags;
-    u32 endGlide;
-
-    endGlide = 0;
-    if (p->newKeys & gStageData.padLayout.keyJump) {
-        endGlide = (u32)(0 - (p->moveState & MOVE_FLAG_TAG_PAIRED)) >> 0x1F;
-    }
-    if (!(p->heldKeys & gStageData.padLayout.keyJump) && !(p->moveState & MOVE_FLAG_TAG_PAIRED)) {
-        endGlide = 1;
-    }
-    if (endGlide != 0) {
-        if (p->qSpeedAirX <= 0) {
-            p->moveState = p->moveState | MOVE_FLAG_FACING_LEFT;
-        } else {
-            p->moveState = p->moveState & ~MOVE_FLAG_FACING_LEFT;
-        }
-
-        p->qSpeedAirX >>= 2;
-        PlayerState_AssignHandler(p, PlayerKnuckles_EnterDrop);
-        return;
-    }
-    PlayerKnuckles_UpdateSwimGlideAnim(p);
-}
-
-void PlayerKnuckles_StateAirPunchHold(PlayerActor *p)
-{
-    s16 unusedValue;
-    s16 *unusedPtr;
-
-    if (--p->idleLookTimer == 0) {
-        PlayerState_AssignHandler(p, PlayerKnuckles_StateAirPunchGlide);
-    }
-}
-
-void PlayerKnuckles_StateAirPunchGlide(PlayerActor *p)
-{
-    PlayerKnuckles_UpdateGlideMotion(p);
-    if (!PlayerKnuckles_UpdateGlideCollision(p)) {
-        PlayerKnuckles_HandleAirPunchGlideInput(p);
-    }
-    Player_MoveByVelocity(p);
-    Player_EnforceStageBounds(p);
-}
-
-void PlayerKnuckles_StateGlideSlide(PlayerActor *p)
-{
-    PlayerKnuckles_UpdateGlideSlide(p);
-    if (p->moveState & MOVE_FLAG_IN_AIR) {
-        Player_ApplyGravity(p);
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_MoveByVelocity(p);
-        Player_CollideGroundWalls(p);
-        Player_SlipOnSteepSlope(p);
-    }
-}
-
-void PlayerKnuckles_GlideSlideFollowFloor(PlayerActor *p)
-{
-    u8 floorAngle;
-    s32 floorDist;
-
-    Player_FlightCollideTerrain(p);
-    floorDist = Player_ProbeFloorOrCeiling(1, p, &floorAngle, NULL);
-    if (floorDist <= 0xB) {
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            floorDist = 0 - floorDist;
-        }
-        p->qWorldY += floorDist << 8;
-        p->rotation = floorAngle;
-        return;
-    }
-    if (!(p->moveState & MOVE_FLAG_ON_ENTITY)) {
-        p->identityBits.animState = PAS_KNUCKLES_GLIDE_DROP;
-        Player_SetStandingHitbox(p);
-        p->qWorldY += 0xFFFFFB00;
-        p->moveState = (p->moveState | MOVE_FLAG_IN_AIR) & ~MOVE_FLAG_NO_PLAYER_BUMP;
-        PlayerState_AssignHandler(p, PlayerKnuckles_StateDropFall);
-        PlayerKnuckles_StateDropFall(p);
-    }
-}
-
-void PlayerKnuckles_StateWallClimb(PlayerActor *p)
-{
-    PlayerKnuckles_UpdateWallClimb(p);
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_MoveByVelocity(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerKnuckles_StartClimbOverLedge(PlayerActor *p)
-{
-    PlayerDrawBlock *unusedPsi;
-    s32 unusedValue;
-    u32 newMoveState;
-
-    p->identityBits.animState = PAS_KNUCKLES_WALL_CLIMB_OVER;
-    newMoveState = p->moveState & ~MOVE_FLAG_NO_PLAYER_BUMP;
-    p->moveState = newMoveState;
-    if (newMoveState & 0x10000) {
-        p->qWorldY += Q(p->spriteOffsetY);
-    } else {
-        p->qWorldY -= Q(p->spriteOffsetY);
-    }
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    p->moveScratch.scratchBytes[0] = 0;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateClimbOverLedge);
-    PlayerKnuckles_StateClimbOverLedge(p);
-}
-
-void PlayerKnuckles_StartWallSpindash(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->moveState |= (MOVE_FLAG_SPINDASH_CHARGING | MOVE_FLAG_SPINNING);
-    p->identityBits.animState = PAS_KNUCKLES_WALL_SPIN_DASH;
-    Player_ResizeToCurledHitbox(p);
-    p->qSpinRevSpeed = 0x200;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->qSpeedGround = 0;
-    PlayerSfx_Start(p, SFX_SPIN_ATTACK);
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateWallSpinDash);
-    PlayerKnuckles_StateWallSpinDash(p);
-}
-
-void PlayerKnuckles_StartWaterLookUp(PlayerActor *p)
-{
-    p->identityBits.animState = PAS_KNUCKLES_WATER_FLOAT_LOOK_UP;
-    p->qSpeedGround = 0;
-    p->qLookShiftY = 0;
-    p->idleLookTimer = 0x28;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateWaterFloatLookUp);
-    PlayerKnuckles_StateWaterFloatLookUp(p);
-}
-
-void PlayerTag_StateKnucklesLaunched(PlayerActor *p)
-{
-    u32 moveFlags;
-
-    if ((Player_EnforceStageBounds(p) << 0x10) == 0) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (p->identityBits.animPattern != 1) {
-            p->identityBits.animPattern = 1;
-        }
-        moveFlags = p->moveState;
-        if (!(MOVE_FLAG_IN_AIR & moveFlags) || (p->stateFn != PlayerTag_StateKnucklesLaunched)) {
-            p->moveState = moveFlags & ((u32)~(MOVE_FLAG_NO_PLAYER_BUMP | MOVE_FLAG_TAG_PAIRED));
-            PlayerState_AssignHandler(p, Player_EnterRoll);
-        }
-    }
-}
-
-void PlayerKnuckles_EnterDrop(PlayerActor *p)
-{
-    p->identityBits.animState = PAS_KNUCKLES_GLIDE_DROP;
-    Player_SetStandingHitbox(p);
-    p->qWorldY -= Q(5);
-    p->moveState = (p->moveState | MOVE_FLAG_IN_AIR) & ~MOVE_FLAG_NO_PLAYER_BUMP;
-    PlayerState_AssignHandler(p, PlayerKnuckles_StateDropFall);
-    PlayerKnuckles_StateDropFall(p);
-}
-
-void PlayerAmy_StartCrouchLeap(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->moveState |= MOVE_FLAG_IN_AIR;
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->identityBits.animState = PAS_AMY_LEAP;
-
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedAirX = -Q(4);
-    } else {
-        p->qSpeedAirX = +Q(4);
-    }
-
-    p->qSpeedAirY = -0x200;
-    PlayerSfx_Start(p, SFX_AMY_CROUCH_LEAP);
-    PlayerTag_AbortCharge(p);
-    PlayerState_AssignHandler(p, PlayerAmy_StateCrouchLeap);
-    PlayerAmy_StateCrouchLeap(p);
-}
-
-void PlayerAmy_StartAirDash(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->moveState |= MOVE_FLAG_IN_AIR;
-    Player_ResizeToStandingHitbox(p);
-    p->identityBits.animState = PAS_AMY_AIR_DASH;
-    p->bodyDraw->s.frameFlags &= ~0x4000;
-
-    if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-        p->qSpeedAirX = -Q(3);
-    } else {
-        p->qSpeedAirX = +Q(3);
-    }
-
-    p->qSpeedAirY = 0;
-    p->moveScratch.scratchHalves[0] = 0x14;
-    PlayerSfx_Start(p, SFX_AIR_DASH);
-    PlayerState_AssignHandler(p, PlayerAmy_StateAirDash);
-    PlayerAmy_StateAirDash(p);
-}
-
-void PlayerAmy_StartSlideAttack(PlayerActor *p)
-{
-    s32 qDiff;
-    Player_ResizeToCurledHitbox(p);
-
-    qDiff = Q(4);
-    if (p->qSpeedAirX >= -Q(4) && p->qSpeedAirX <= +Q(4)) {
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            p->qSpeedAirX = -Q(4);
-        } else {
-            p->qSpeedAirX = +Q(4);
-        }
-    }
-
-    p->qSpeedAirY = 0;
-    p->qSpeedGround = 0;
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_AMY_SLIDE_ATTACK;
-    PlayerSfx_Start(p, SFX_GROUND_SLIDE);
-    PlayerTag_AbortCharge(p);
-    PlayerState_AssignHandler(p, PlayerAmy_StateSlideAttack);
-    PlayerAmy_StateSlideAttack(p);
-}
-
-void PlayerAmy_StateSpindash(PlayerActor *p)
-{
-    s16 chargeLevel;
-    s32 releaseSpeed;
-    s16 qSpindashVelocity;
-
-    if (!(DPAD_DOWN & p->heldKeys)) {
-        chargeLevel = I(p->qSpinRevSpeed);
-        qSpindashVelocity = chargeLevel;
-        if (chargeLevel > 8) {
-            qSpindashVelocity = 8;
-        }
-        releaseSpeed = kPlayerSpindashLaunchSpeeds[qSpindashVelocity];
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            releaseSpeed = -releaseSpeed;
-        }
-        p->qSpeedGround = releaseSpeed;
-        PlayerState_AssignHandler(p, Player_EnterIdle);
-        PlayerSfx_Start(p, SFX_SPIN_RELEASE);
-    } else {
-        qSpindashVelocity = p->qSpinRevSpeed;
-        if (p->qSpinRevSpeed != 0) {
-            qSpindashVelocity = qSpindashVelocity - (qSpindashVelocity >> 5);
-
-            if (qSpindashVelocity <= 0) {
-                qSpindashVelocity = 0;
-            }
-        }
-
-        if (p->newKeys & gStageData.padLayout.keyJump) {
-            qSpindashVelocity += Q(2);
-            qSpindashVelocity = MAX(qSpindashVelocity, Q(8));
-            p->identityBits.forceAnimRestart = 1;
-            PlayerSfx_Start(p, SFX_AMY_SPINDASH_CHARGE);
-        }
-        p->qSpinRevSpeed = qSpindashVelocity;
-    }
-    if (p->moveState & MOVE_FLAG_IN_AIR) {
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_CollideGroundWalls(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    } else {
-        Player_ApplySlopeGravity(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_GroundSpeedToVelocity(p);
-            Player_MoveByVelocity(p);
-            Player_CollideGroundWalls(p);
-            Player_KeepGroundedOrFall(p);
-            Player_SlipOnSteepSlope(p);
-        }
-    }
-}
-
-void PlayerAmy_StateHammerDropFall(PlayerActor *p)
-{
-    void (*unusedCallback)(PlayerActor *);
-
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if ((p->identityBits.animPattern == 0) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-            p->identityBits.animPattern = 1;
-        }
-
-        if ((p->stateFn == Player_EnterIdle) || (p->stateFn == Player_EnterTagChargedGround) || ((p->moveState & (MOVE_FLAG_ATTACK_REBOUND | MOVE_FLAG_ON_ENTITY | MOVE_FLAG_IN_AIR)) != 4)) {
-            p->qSpeedAirY = -0x400;
-            PlayerState_AssignHandler(p, PlayerAmy_StateHammerDropBounce);
-            if (!(p->moveState & MOVE_FLAG_ATTACK_REBOUND)) {
-                PlayerSfx_Start(p, SFX_GROUND_POUND_REBOUND);
-            }
-        }
-    }
-}
-
-void PlayerAmy_StateAirHammer(PlayerActor *p)
-{
-    if (--p->moveScratch.scratchHalves[0] == 0) {
-        p->moveState &= ~MOVE_FLAG_ATTACK_ACTION;
-        PlayerState_AssignHandler(p, Player_EnterFall);
-    }
-    if (p->sfxTimer != 0) {
-        if (--p->sfxTimer == 0) {
-            PlayerSfx_Start(p, SFX_AMY_PIKO_PIKO_NEUTRAL_AIR);
-        }
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerAmy_StateAirHammerHop(PlayerActor *p)
-{
-    u16 unusedTimer;
-    u8 unusedByteA;
-    u8 unusedByteB;
-    u8 *unusedPtr;
-
-    if (--p->moveScratch.scratchHalves[0] == 0) {
-        p->qSpeedAirY = -0x400;
-        p->moveState &= ~MOVE_FLAG_ATTACK_ACTION;
-        PlayerState_AssignHandler(p, Player_EnterFall);
-    } else {
-        if (p->sfxTimer != 0) {
-            if (--p->sfxTimer == 0) {
-                PlayerSfx_Start(p, SFX_AMY_PIKO_PIKO_NEUTRAL_AIR);
-            }
-        }
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
-
-void PlayerAmy_StateAirPause(PlayerActor *p)
-{
-    s16 unusedSpeed;
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    u16 unusedTimer;
-
-    if (--p->moveScratch.scratchHalves[0] == 0) {
-        if (p->moveState & MOVE_FLAG_UNDERWATER) {
-            p->qSpeedAirY = -504;
-        } else {
-            p->qSpeedAirY = -936;
-        }
-
-        if (p->qSpeedAirX < -Q(3)) {
-            p->qSpeedAirX = -0x300;
-        } else if (p->qSpeedAirX > 0x300) {
-            p->qSpeedAirX = 0x300;
-        }
-
-        PlayerState_AssignHandler(p, PlayerAmy_StateAirPauseLeap);
-        return;
-    }
-    Player_AirCollideTerrain(p);
-    Player_LandOnObjectIfStanding(p);
-}
-
-void PlayerAmy_StateHammerJump(PlayerActor *p)
-{
-    s16 unusedSpeed;
-    u16 unusedTimer;
-
-    if (--p->moveScratch.scratchHalves[0] == 1) {
-        PlayerSfx_Start(p, SFX_AMY_PIKO_PIKO_NEUTRAL);
-    }
-
-    if (p->moveScratch.scratchHalves[0] == 0) {
-        p->qSpeedAirY = -0x5B0;
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            p->qSpeedAirX = -0x200;
-        } else {
-            p->qSpeedAirX = 0x200;
-        }
-        PlayerState_AssignHandler(p, Player_EnterFall);
-    } else if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-    }
-}
-
-void PlayerAmy_StateSlideAttack(PlayerActor *p)
-{
-    PlayerDrawBlock *psiBody;
-    PlayerDrawBlock *psiBodyStopped;
-    s16 unusedSpeedA;
-    s16 unusedSpeedB;
-    s16 unusedSpeedC;
-    s16 unusedSpeedD;
-    u16 unusedTimer;
-    u32 unusedFlagsA;
-    u32 unusedFlagsB;
-    void (*nextCallback)(PlayerActor *);
-
-    if (p->qSpeedAirX < 0) {
-        p->qSpeedAirX += 0x10;
-        if (p->qSpeedAirX > 0) {
-            p->qSpeedAirX = 0;
-        }
-    } else if (p->qSpeedAirX > 0) {
-        p->qSpeedAirX -= 0x10;
-        if (p->qSpeedAirX < 0) {
-            p->qSpeedAirX = 0;
-        }
-    }
-    if (p->identityBits.animPattern == 0) {
-        psiBody = p->bodyDraw;
-        if (0x4000 & p->bodyDraw->s.frameFlags) {
-            psiBody->s.frameFlags &= ~0x4000;
-            p->identityBits.animPattern = 1;
-        }
-    }
-    if (p->qSpeedAirX == 0) {
-        if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-            p->qSpeedAirY = 0;
-            p->qSpeedAirX = 0;
-            p->qSpeedGround = 0;
-            psiBodyStopped = p->bodyDraw;
-            psiBodyStopped->s.frameFlags &= ~0x4000;
-            p->identityBits.animPattern = 2;
-            nextCallback = PlayerAmy_StateSlideAttackEnd;
-            goto block_16;
-        }
-        goto block_13;
-    }
-    if (p->moveState & MOVE_FLAG_IN_AIR) {
-    block_13:
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-            if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-                Player_SetCurledHitbox(p);
-                p->identityBits.animState = PAS_AMY_SLIDE_ATTACK;
-                nextCallback = PlayerAmy_StateSlideAttack;
-            block_16:
-                PlayerState_AssignHandler(p, nextCallback);
-            }
-        }
-    } else if (!Player_EnforceStageBounds(p)) {
-        Player_MoveByVelocity(p);
-        if ((Player_FollowGroundChecked(p) << 0x10) != 0) {
-            p->moveState = p->moveState | MOVE_FLAG_IN_AIR;
-        } else {
-            p->moveState = p->moveState & ~MOVE_FLAG_IN_AIR;
-        }
-
-        Player_SlipOnSteepSlope(p);
-        Player_CollideGroundWalls(p);
-    }
-}
-
-void PlayerAmy_StateFloat(PlayerActor *p)
-{
-    if (!(p->heldKeys & gStageData.padLayout.keyJump)) {
-        p->identityBits.animPattern = 1;
-        p->identityBits.forceAnimRestart = 1;
-        PlayerState_AssignHandler(p, Player_EnterFall);
-        return;
-    }
-    Player_ApplyAirSteering(p);
-    p->qSpeedAirX = (s16)((s32)(p->qSpeedAirX * 0xF) >> 4);
-    if ((s32)p->qSpeedAirY <= 0x7F) {
-        p->qSpeedAirY = (u16)p->qSpeedAirY + 0x10;
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerAmy_StartSpindash(PlayerActor *p)
-{
-    Player_ResizeToCurledHitbox(p);
-    p->identityBits.animState = PAS_AMY_SPIN_DASH;
-    PlayerTag_AbortCharge(p);
-    PlayerFx_SpawnSpindashDust(p);
-    PlayerSfx_Start(p, SFX_AMY_SPINDASH_CHARGE);
-    PlayerState_AssignHandler(p, PlayerAmy_StateSpindash);
-    PlayerAmy_StateSpindash(p);
-}
-
-void PlayerAmy_StartGroundSlam(PlayerActor *p)
-{
-    PlayerDrawBlock *psiBody;
-
-    Player_ClearTransientState(p);
-    psiBody = p->bodyDraw;
-    psiBody->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->qSpeedGround = 0;
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0;
-    p->sfxTimer = 0x1E;
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_AMY_BIG_HAMMER_ATTACK;
-    PlayerState_AssignHandler(p, PlayerAmy_StateGroundSlam);
-    PlayerAmy_StateGroundSlam(p);
-}
-
-void PlayerAmy_StartAirHammer(PlayerActor *p)
-{
-    PlayerDrawBlock *psiBody;
-
-    Player_ClearTransientState(p);
-    psiBody = p->bodyDraw;
-    psiBody->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState |= (MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_IN_AIR);
-    p->identityBits.animState = PAS_AMY_AIR_HAMMER_SWING;
-    p->moveScratch.scratchHalves[0] = 0x10;
-    p->sfxTimer = 0xA;
-    PlayerAmy_SpawnAirAttackHearts(p);
-    PlayerState_AssignHandler(p, PlayerAmy_StateAirHammer);
-    PlayerAmy_StateAirHammer(p);
-}
-
-void PlayerAmy_StartAirHammerHop(PlayerActor *p)
-{
-    PlayerDrawBlock *psiBody;
-
-    Player_ClearTransientState(p);
-    psiBody = p->bodyDraw;
-    psiBody->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->moveState |= (MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_IN_AIR);
-    p->identityBits.animState = PAS_AMY_AIR_HAMMER_BOUNCE;
-    p->moveScratch.scratchHalves[0] = 0x10;
-    p->sfxTimer = 0xA;
-    PlayerAmy_SpawnAirPikoHearts(p);
-    PlayerState_AssignHandler(p, PlayerAmy_StateAirHammerHop);
-    PlayerAmy_StateAirHammerHop(p);
-}
-
-void PlayerAmy_StartHammerDrop(PlayerActor *p)
-{
-    PlayerDrawBlock *psiBody;
-
-    Player_ClearTransientState(p);
-    p->moveState |= (MOVE_FLAG_ATTACK_ACTION | MOVE_FLAG_IN_AIR);
-    psiBody = p->bodyDraw;
-    psiBody->s.frameFlags &= ~0x4000;
-    Player_ResizeToStandingHitbox(p);
-    p->qSpeedAirX = 0;
-    p->qSpeedAirY = 0x100;
-    p->moveScratch.scratchHalves[0] = 0xA;
-    p->moveState |= MOVE_FLAG_ATTACK_ACTION;
-    p->identityBits.animState = PAS_AMY_TRICK_DOWN;
-    PlayerAmy_SpawnTrickHearts(p);
-    PlayerState_AssignHandler(p, PlayerAmy_StateHammerDrop);
-    PlayerAmy_StateHammerDrop(p);
-}
-
-void PlayerAmy_StartAirPause(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    Player_ResizeToStandingHitbox(p);
-    p->qSpeedAirY = 0;
-    p->qSpeedAirX = 0;
-    p->rotation = 0;
-    p->identityBits.animState = PAS_AMY_AIR_JUMP;
-    p->identityBits.airActionPhase = 1;
-    PlayerBoost_Cancel(p);
-    p->moveScratch.scratchHalves[0] = 0x14;
-    p->moveState |= MOVE_FLAG_IN_AIR;
-    PlayerState_AssignHandler(p, PlayerAmy_StateAirPause);
-    PlayerAmy_StateAirPause(p);
-}
-
-void PlayerAmy_StartHammerJump(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    p->moveState |= MOVE_FLAG_IN_AIR;
-    Player_ResizeToStandingHitbox(p);
-    p->qSpeedAirY = 0;
-    p->identityBits.animState = PAS_AMY_HAMMER_JUMP;
-    p->identityBits.airActionPhase = 1;
-    PlayerBoost_Cancel(p);
-    p->moveScratch.scratchHalves[0] = 4;
-    PlayerAmy_SpawnDownAttackHearts(p);
-    PlayerState_AssignHandler(p, PlayerAmy_StateHammerJump);
-    PlayerAmy_StateHammerJump(p);
-}
-
-void PlayerAmy_StartFloat(PlayerActor *p)
-{
-    Player_ClearTransientState(p);
-    Player_ResizeToStandingHitbox(p);
-    p->qSpeedAirY = 0;
-    p->identityBits.animState = PAS_AMY_SLOW_FALL;
-    p->identityBits.airActionPhase = 1;
-    PlayerBoost_Cancel(p);
-    p->moveState |= (MOVE_FLAG_SPECIAL_LOCOMOTION | MOVE_FLAG_IN_AIR);
-    PlayerState_AssignHandler(p, PlayerAmy_StateFloat);
-    PlayerAmy_StateFloat(p);
-}
-
-void PlayerAmy_StateCrouchLeap(PlayerActor *p)
-{
-    if (p->newKeys & gStageData.padLayout.attack) {
-        PlayerState_AssignHandler(p, PlayerAmy_StartSlideAttack);
-        return;
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerAmy_StateGroundSlam(PlayerActor *p)
-{
-    u8 unusedByteA;
-    u8 unusedByteB;
-    u8 *unusedPtr;
-
-    if (p->sfxTimer != 0) {
-        if (--p->sfxTimer == 0) {
-            PlayerSfx_Start(p, SFX_AMY_GROUND_SLAM);
-        }
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_CollideGroundWalls(p);
-        if (p->bodyDraw->s.frameFlags & 0x4000) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
-    }
-}
-
-void PlayerAmy_StateHammerDrop(PlayerActor *p)
-{
-    union _anonymous *unusedTimerSlot;
-
-    p->moveScratch.scratchHalves[0]--;
-    if (!Player_EnforceStageBounds(p)) {
-        Player_CollideGroundWalls(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if ((p->identityBits.animPattern == 0) && (p->bodyDraw->s.frameFlags & 0x4000)) {
-            p->identityBits.animPattern = 1;
-            PlayerState_AssignHandler(p, PlayerAmy_StateHammerDropFall);
-        }
-    }
-}
-
-void PlayerAmy_StateHammerDropBounce(PlayerActor *p)
-{
-    if ((s32)p->qSpeedAirY > 0) {
-        p->identityBits.animPattern = 2;
-        p->moveState &= ((u32)~MOVE_FLAG_ATTACK_ACTION);
-        PlayerState_AssignHandler(p, Player_EnterFall);
-        return;
-    }
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-    }
-}
-
-void PlayerAmy_StateAirPauseLeap(PlayerActor *p)
-{
-    if ((PlayerTag_HandleChargeInput(p) << 0x10) == 0) {
-        if ((p->identityBits.animPattern == 0) && ((s32)p->qSpeedAirY >= 0)) {
-            p->identityBits.animPattern = 1;
-        }
-        Player_ApplyAirSteering(p);
-        if (!Player_EnforceStageBounds(p)) {
-            Player_ApplyGravity(p);
-            Player_MoveByVelocity(p);
-            Player_LevelAirRotation(p);
-            Player_AirCollideTerrain(p);
-            Player_LandOnObjectIfStanding(p);
-        }
-    }
-}
-
-void PlayerAmy_StateAirDash(PlayerActor *p)
-{
-    p->moveScratch.scratchHalves[0] -= 1;
-    if (!Player_EnforceStageBounds(p)) {
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if ((s32)p->moveScratch.scratchHalves[0] <= 0) {
-            PlayerState_AssignHandler(p, PlayerAmy_StateAirDashFall);
-        }
-    }
-}
-
-void PlayerAmy_StateAirDashFall(PlayerActor *p)
-{
-    Player_ApplyAirSteering(p);
-    if (!Player_EnforceStageBounds(p)) {
-        Player_ApplyGravity(p);
-        Player_MoveByVelocity(p);
-        Player_LevelAirRotation(p);
-        Player_AirCollideTerrain(p);
-        Player_LandOnObjectIfStanding(p);
-        if (!(p->moveState & MOVE_FLAG_IN_AIR)) {
-            PlayerState_AssignHandler(p, Player_EnterIdle);
-        }
-    }
-}
-
-void PlayerAmy_StateSlideAttackEnd(PlayerActor *p)
-{
-    if (p->bodyDraw->s.frameFlags & 0x4000) {
-        PlayerState_AssignHandler(p, Player_EnterIdle);
-    }
-    Player_CollideGroundWalls(p);
-}
 
 void Cheese_RequestAction(s16 requestedAction, PlayerActor *p)
 {
-    CheeseFollower *unusedCheese;
-    s8 facingLeft;
-    CheeseFollower *cheese;
-
     if ((gStageData.cheeseTask != NULL) && (p != NULL)) {
-        cheese = TASK_PAYLOAD(gStageData.cheeseTask);
-        switch (requestedAction) {
-            case 6:
-                cheese->player = p;
-                cheese->lenderPlayer = 0;
-                Cheese_StartClearPose(p);
-                break;
-
-            case 7:
-                cheese->player = p;
-                cheese->lenderPlayer = 0;
-                Cheese_StartBestClearPose(p);
-                break;
-
-            default:
-                if (cheese->player != p) {
-                    Cheese_TransferToPlayer(p);
-                    return;
-                }
-
-                if ((cheese->action != requestedAction) && (cheese->action != 0xF)) {
-                    switch (requestedAction) {
-                        case 0:
-                        case 1:
-                        case 12:
-                            Cheese_StartIdle(p);
-                            break;
-                        case 9:
-                        case 10:
-                        case 13:
-                            Cheese_StartAttack(p);
-                            break;
-                        case 4:
-                            Cheese_StartHolderHurt(p);
-                            break;
-                        case 5:
-                            Cheese_StartAboveHolder(p);
-                            break;
-                    }
-                    cheese->player = p;
-                    cheese->action = requestedAction;
-                    facingLeft = p->moveState & MOVE_FLAG_FACING_LEFT;
-                    if (facingLeft != 0) {
-                        cheese->holderFacingLeft = 1;
-                    } else {
-                        cheese->holderFacingLeft = facingLeft;
-                    }
-                    cheese->holderRotation = (u8)p->rotation;
-                }
-                break;
-        }
+        ModCompanion_DispatchCommand(NULL, requestedAction, p);
     }
 }
 
-void Cheese_TransferToPlayer(PlayerActor *p)
+
+static void Task_CheeseLuaUpdate(void)
 {
-    PlayerActor *prevHolder;
-    TaskNode *t;
-    s32 unusedValueA;
-    s32 unusedValueB;
-    u8 i;
-    CheeseFollower *cheese;
-
-    t = gStageData.cheeseTask;
-    cheese = TASK_PAYLOAD(t);
-    prevHolder = cheese->player;
-    if ((prevHolder != p) && (p != NULL)) {
-        if (p->identityBits.character == 1) {
-            if (cheese->lenderPlayer != NULL) {
-                prevHolder->cheeseLendTimer = 0;
-            }
-            cheese->lenderPlayer = NULL;
-            cheese->player = p;
-        } else {
-            cheese->lenderPlayer = prevHolder;
-            cheese->player = p;
-        }
-
-        if ((cheese->lenderPlayer != NULL) && (cheese->lenderPlayer->identityBits.inputSource == 5)) {
-            PlayerActor *holder = cheese->player;
-            if (holder->moveState & MOVE_FLAG_FACING_LEFT) {
-                cheese->qWorldX = (cheese->player->qWorldX + Q(24));
-            } else {
-                cheese->qWorldX = (cheese->player->qWorldX - Q(24));
-            }
-
-            if (cheese->player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                cheese->qWorldY = cheese->player->qWorldY + Q(24);
-            } else {
-                cheese->qWorldY = cheese->player->qWorldY - Q(24);
-            }
-        }
-        cheese->action = 0xF;
-        if (p->moveState & MOVE_FLAG_FACING_LEFT) {
-            cheese->holderFacingLeft = 1;
-        } else {
-            cheese->holderFacingLeft = 0;
-        }
-        cheese->holderRotation = p->rotation;
-        if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
-            for (i = 0; i < 4; i++) {
-                if (&gPlayers[i] == p) {
-                    break;
-                }
-            }
-            if (i == gStageData.playerIndex) {
-                MpSync_QueueOpponentChoiceEvent(i);
-            }
-        }
-
-        t->entryFn = Cheese_TaskEnterHandOver;
-    }
+    ModCompanion_DispatchUpdate(NULL);
 }
 
-void Cheese_TaskInitFollower(void)
-{
-    CheeseFollower *cheese;
-    SpriteInstanceHb2 *s;
 
-    cheese = TASK_PAYLOAD(gRunningTask);
-    cheese->qTargetX = (s32)(cheese->qWorldX + Q(24));
-    cheese->qTargetY = (s32)(cheese->qWorldY - Q(24));
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->qMoveSpeed = 0x100;
-    cheese->moveState = 0;
-    cheese->stateTimer = 0x3C;
-    cheese->orbitPhase = 0;
-    cheese->animIndex = 0;
-    s = &cheese->s;
-    if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-        s->tiles = OBJ_VRAM_FIXED_CHEESE;
-    } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-        s->tiles = OBJ_VRAM_FIXED_CHEESE_GAME_MODE_6;
-    }
-    s->frameFlags = 0x1000;
-    s->animId = kCheeseSpriteAnimPairs[0][0];
-    s->x = I(cheese->player->qWorldX);
-    s->y = I(cheese->player->qWorldY);
-    s->oamOrderBits = 0x540;
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->variant = kCheeseSpriteAnimPairs[0][1];
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskSpawnFollow;
-}
 
-void Cheese_TaskEnterFollow(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    SpriteInstanceHb2 *s;
-    cheese->qTargetX = cheese->qWorldX;
-    cheese->qTargetY = cheese->qWorldY;
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->moveState = (u16)(0xFFF9 & cheese->moveState);
-    cheese->action = 0;
-    cheese->animIndex = 0;
-    cheese->stateTimer = 0;
 
-    s = &cheese->s;
-    s->animId = kCheeseSpriteAnimPairs[0][0];
-    s->variant = kCheeseSpriteAnimPairs[0][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskFollow;
-    Cheese_TaskFollow();
-}
 
-void Cheese_TaskFollow(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
 
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->qTargetX = (s32)(cheese->player->qWorldX + Q(24));
-    } else {
-        cheese->qTargetX = (s32)(cheese->player->qWorldX - Q(24));
-    }
 
-    if (cheese->player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        cheese->qTargetY = (s32)(cheese->player->qWorldY + Q(24));
-    } else {
-        cheese->qTargetY = (s32)(cheese->player->qWorldY - Q(24));
-    }
 
-    if (cheese->player->qWorldX < (s32)cheese->qWorldX) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
 
-    Cheese_MoveTowardTarget(1);
-    Cheese_UpdateSprite();
-}
 
-void Cheese_TaskEnterOrbit(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    SpriteInstanceHb2 *s;
 
-    cheese->qTargetX = cheese->qWorldX;
-    cheese->qTargetY = cheese->qWorldY;
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->moveState = (u16)((0xFFFB & cheese->moveState) | 2);
-    cheese->action = 1;
-    cheese->animIndex = 4;
-    cheese->stateTimer = 0;
 
-    s = &cheese->s;
-    s->animId = kCheeseSpriteAnimPairs[4][0];
-    s->variant = kCheeseSpriteAnimPairs[4][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskOrbit;
-    Cheese_TaskOrbit();
-}
 
-void Cheese_TaskOrbit(void)
-{
-    u32 theta;
-    s32 v, v2;
-    PlayerActor *player;
-    CheeseFollower *cheese;
-    s32 qX;
 
-    cheese = TASK_PAYLOAD(gRunningTask);
-    cheese->orbitPhase = (cheese->orbitPhase + 1) % 64u;
-    theta = cheese->orbitPhase;
-    player = cheese->player;
 
-    cheese->qTargetX = (player->qWorldX + ((v = COS(theta *= 16)) >> 1));
-    cheese->qTargetY = (player->qWorldY + ((v2 = SIN(theta)) >> 1));
 
-    if (player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-    Cheese_MoveTowardTarget(4);
-    Cheese_UpdateSprite();
-}
 
-void Cheese_TaskEnterHandOver(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    SpriteInstanceHb2 *s;
 
-    cheese->qTargetX = cheese->qWorldX;
-    cheese->qTargetY = cheese->qWorldY;
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->moveState = (u16)((0xFFFD & cheese->moveState) | 4);
-    cheese->action = 15;
-    cheese->animIndex = 12;
-    cheese->stateTimer = 30;
 
-    s = &cheese->s;
-    s->animId = kCheeseSpriteAnimPairs[12][0];
-    s->variant = kCheeseSpriteAnimPairs[12][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskHandOver;
-}
 
-void Cheese_TaskEnterHolderHurt(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    s32 unusedValue;
-    s16 animIndex;
-    SpriteInstanceHb2 *s;
-    PlayerActor *player;
-    u16 anim;
-    u16 variant;
 
-    player = cheese->player;
-    animIndex = 15 + (player->identityBits.character * 4);
-    anim = kCheeseSpriteAnimPairs[animIndex][0];
-    variant = kCheeseSpriteAnimPairs[animIndex][1];
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->action = 4;
-    if ((player->identityBits.character) != 1) {
-        cheese->animIndex = animIndex;
-    } else {
-        cheese->animIndex = 6;
-    }
-    cheese->moveState &= 0xFFFD;
-    cheese->stateTimer = 0x3C;
-    s = &cheese->s;
-    s->frameFlags = (s32)((s->frameFlags & 0x400) | 0x1000);
-    s->animId = anim;
-    s->variant = variant;
-    s->qFrameTimer = 0;
-    s->lastAnimId = 0xFFFF;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskHolderHurt;
-}
 
-void Cheese_TaskHolderHurt(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
 
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->qTargetX = cheese->player->qWorldX + Q(24);
-    } else {
-        cheese->qTargetX = cheese->player->qWorldX - Q(24);
-    }
 
-    if (cheese->player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        cheese->qTargetY = cheese->player->qWorldY + Q(24);
-    } else {
-        cheese->qTargetY = cheese->player->qWorldY - Q(24);
-    }
 
-    Cheese_MoveTowardTarget(1);
-    Cheese_UpdateSprite();
-    if (--cheese->stateTimer == 0) {
-        if (cheese->player->identityBits.character != CHARACTER_CREAM) {
-            gRunningTask->entryFn = Cheese_TaskEnterLentFollow;
-        } else if (cheese->player->moveState & MOVE_FLAG_DEAD) {
-            cheese->stateTimer = 0x3C;
-        } else if ((cheese->player->teamAbilities & 0x18) == 0x10) {
-            gRunningTask->entryFn = Cheese_TaskEnterOrbit;
-        } else {
-            gRunningTask->entryFn = Cheese_TaskEnterFollow;
-        }
-    }
-}
 
-void Cheese_TaskEnterAboveHolder()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    SpriteInstanceHb2 *s;
-    u32 frameFlags;
 
-    frameFlags = 0;
-    cheese->qTargetX = cheese->player->qWorldX;
-    if (cheese->player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        cheese->qTargetY = cheese->player->qWorldY + Q(16);
-    } else {
-        cheese->qTargetY = cheese->player->qWorldY - Q(16);
-    }
-    cheese->stateTimer = 0x18;
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->action = 5;
-    cheese->animIndex = 7;
-    cheese->moveState &= 0xFFF9;
-    s = &cheese->s;
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        frameFlags = 0x400;
-    }
-    s->frameFlags = frameFlags;
-    s->animId = kCheeseSpriteAnimPairs[0][0];
-    s->variant = (u8)kCheeseSpriteAnimPairs[0][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskApproachAboveHolder;
-}
 
-void Cheese_TaskApproachAboveHolder()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
 
-    cheese->qTargetX = player->qWorldX;
-    if (player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        cheese->qTargetY = player->qWorldY + Q(12);
-    } else {
-        cheese->qTargetY = player->qWorldY - Q(12);
-    }
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
 
-    if (cheese->stateTimer != 0) {
-        cheese->stateTimer--;
-        Cheese_MoveTowardTarget(4);
-    } else {
-        Cheese_MoveTowardTarget(6);
-    }
-
-    Cheese_UpdateSprite();
-
-    if ((ABS(cheese->qTargetX - cheese->qWorldX) < (Q(4) - 1)) && (ABS(cheese->qTargetY - cheese->qWorldY) < (Q(5) - 1))) {
-        cheese->s.animId = kCheeseSpriteAnimPairs[7][0];
-        cheese->s.variant = kCheeseSpriteAnimPairs[7][1];
-        gRunningTask->entryFn = Cheese_TaskAboveHolder;
-    }
-
-    if (cheese->player->identityBits.animState != PAS_CREAM_FLY_TIRED) {
-        if ((cheese->player->teamAbilities & 0x18) == 0x10) {
-            gRunningTask->entryFn = Cheese_TaskEnterOrbit;
-        } else {
-            gRunningTask->entryFn = Cheese_TaskEnterFollow;
-        }
-    }
-}
-
-void Cheese_TaskAboveHolder(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
-
-    cheese->qWorldX = player->qWorldX;
-
-    if (player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        cheese->qWorldY = player->qWorldY + Q(12);
-    } else {
-        cheese->qWorldY = player->qWorldY - Q(12);
-    }
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_UpdateSprite();
-    if (cheese->player->identityBits.animState != PAS_CREAM_FLY_TIRED) {
-        if ((cheese->player->teamAbilities & 0x18) == 0x10) {
-            gRunningTask->entryFn = Cheese_TaskEnterOrbit;
-        } else {
-            gRunningTask->entryFn = Cheese_TaskEnterFollow;
-        }
-    }
-}
-
-void Cheese_TaskEnterClearPose(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
-    SpriteInstanceHb2 *s;
-
-    cheese->qTargetX = player->qWorldX;
-    cheese->qTargetY = player->qWorldY;
-    cheese->qWorldX = player->qWorldX;
-    cheese->qWorldY = player->qWorldY;
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->action = 4;
-    cheese->animIndex = 9;
-    cheese->moveState &= 0xFFF9;
-
-    s = &cheese->s;
-    s->frameFlags = 0x1000;
-    s->animId = kCheeseSpriteAnimPairs[9][0];
-    s->variant = kCheeseSpriteAnimPairs[9][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskClearPose;
-}
-
-void Cheese_TaskEnterBestClearPose()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
-    SpriteInstanceHb2 *s;
-
-    cheese->qTargetX = player->qWorldX;
-    cheese->qTargetY = player->qWorldY;
-    cheese->qWorldX = player->qWorldX;
-    cheese->qWorldY = player->qWorldY;
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->action = 4;
-    cheese->animIndex = 0xA;
-    cheese->moveState &= 0xFFF9;
-
-    s = &cheese->s;
-    s->frameFlags = 0x1000;
-    s->animId = kCheeseSpriteAnimPairs[10][0];
-    s->variant = kCheeseSpriteAnimPairs[10][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskBestClearPose;
-}
-
-void Cheese_TaskEnterHomingAttack()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
-    SpriteInstanceHb2 *s;
-
-    cheese->qTargetX = (s32)player->qFrontTargetX;
-    cheese->qTargetY = (s32)player->qFrontTargetY;
-    cheese->moveState |= 2;
-    cheese->action = 9;
-    cheese->animIndex = 2;
-    cheese->stateTimer = 0x1E;
-
-    s = &cheese->s;
-    s->animId = kCheeseSpriteAnimPairs[2][0];
-    s->variant = kCheeseSpriteAnimPairs[2][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    PlayerSfx_Start(cheese->player, SFX_CREAM_CHEESE_ATTACK);
-    gRunningTask->entryFn = Cheese_TaskHomingAttack;
-}
-
-void Cheese_TaskHomingAttack()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
-
-    if (player->frontTargetDistSq != -1U) {
-        cheese->qTargetX = player->qFrontTargetX;
-        cheese->qTargetY = player->qFrontTargetY;
-    }
-    if (cheese->qTargetX < cheese->qWorldX) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_MoveTowardTarget(2);
-    Cheese_UpdateSprite();
-
-    if (--cheese->stateTimer == 0) {
-        cheese->moveState &= 0xFFFD;
-        if ((cheese->player->teamAbilities & 0x18) == 0x10) {
-            gRunningTask->entryFn = Cheese_TaskEnterOrbit;
-        } else {
-            gRunningTask->entryFn = Cheese_TaskEnterFollow;
-        }
-    }
-}
-
-void Cheese_TaskEnterNoTargetFollow()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    SpriteInstanceHb2 *s;
-
-    cheese->moveState &= 0xFFFD;
-    cheese->action = 0xB;
-    cheese->animIndex = 3;
-    cheese->stateTimer = 0x1E;
-
-    s = &cheese->s;
-    s->animId = kCheeseSpriteAnimPairs[3][0];
-    s->variant = kCheeseSpriteAnimPairs[3][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskNoTargetFollow;
-}
-
-void Cheese_TaskNoTargetFollow()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->qTargetX = cheese->player->qWorldX + Q(24);
-    } else {
-        cheese->qTargetX = cheese->player->qWorldX - Q(24);
-    }
-
-    if (cheese->player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        cheese->qTargetY = cheese->player->qWorldY + Q(24);
-    } else {
-        cheese->qTargetY = cheese->player->qWorldY - Q(24);
-    }
-
-    if (cheese->player->qWorldX < cheese->qWorldX) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_MoveTowardTarget(1);
-    Cheese_UpdateSprite();
-
-    if (--cheese->stateTimer == 0) {
-        gRunningTask->entryFn = Cheese_TaskEnterFollow;
-    }
-}
-
-void Cheese_TaskEnterNoTargetOrbit(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    SpriteInstanceHb2 *s;
-
-    cheese->moveState &= 0xFFFD;
-    cheese->action = 0xB;
-    cheese->animIndex = 3;
-    cheese->stateTimer = 0x1E;
-
-    s = &cheese->s;
-    s->animId = kCheeseSpriteAnimPairs[3][0];
-    s->variant = kCheeseSpriteAnimPairs[3][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskNoTargetOrbit;
-}
-
-void Cheese_TaskNoTargetOrbit(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player;
-    s32 v, v2;
-    u32 theta;
-    s32 qX;
-
-    //    cheese->unk1B = (cheese->unk1B + 1) % 64u;
-    theta = cheese->orbitPhase;
-    player = cheese->player;
-
-    cheese->qTargetX = (player->qWorldX + ((v = COS(theta *= 16)) >> 1));
-    cheese->qTargetY = (player->qWorldY + ((v2 = SIN(theta)) >> 1));
-
-    if (player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-    Cheese_MoveTowardTarget(1);
-    Cheese_UpdateSprite();
-
-    if (--cheese->stateTimer == 0) {
-        gRunningTask->entryFn = Cheese_TaskEnterOrbit;
-    }
-}
-
-void Cheese_TaskEnterStraightDash(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
-    SpriteInstanceHb2 *spr;
-    s32 unusedValue;
-
-    if (player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->qTargetX = player->qWorldX - Q(24);
-    } else {
-        cheese->qTargetX = player->qWorldX + Q(24);
-    }
-
-    cheese->qTargetY = cheese->player->qWorldY;
-    cheese->moveState |= 2;
-    cheese->action = 9;
-    cheese->animIndex = 8;
-    cheese->stateTimer = 0xA;
-
-    spr = &cheese->s;
-    spr->animId = kCheeseSpriteAnimPairs[8][0];
-    spr->variant = (u8)kCheeseSpriteAnimPairs[8][1];
-    spr->qFrameTimer = 0;
-    spr->lastAnimId = -1;
-    spr->lastVariantId = -1;
-    spr->hitboxSlots[0].index = -1;
-    spr->hitboxSlots[1].index = -1;
-    PlayerSfx_Start(cheese->player, SFX_CREAM_CHEESE_ATTACK);
-    gRunningTask->entryFn = Cheese_TaskStraightDashAim;
-}
-
-void Cheese_TaskStraightDashAim()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_MoveTowardTarget(2);
-    Cheese_UpdateSprite();
-
-    if (--cheese->stateTimer == 0) {
-        cheese->stateTimer = 0xF;
-        gRunningTask->entryFn = Cheese_TaskStraightDash;
-    }
-}
-
-void Cheese_TaskStraightDash(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    s32 unusedOffset;
-    u16 unusedFlags;
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_MoveTowardTarget(0);
-    cheese->stateTimer -= 1;
-    if (cheese->holderFacingLeft != 0) {
-        cheese->qWorldX = cheese->player->qWorldX - ((0xF - cheese->stateTimer) * 0x600);
-    } else {
-        cheese->qWorldX = cheese->player->qWorldX + ((0xF - cheese->stateTimer) * 0x600);
-    }
-
-    Cheese_UpdateSprite();
-    if (cheese->stateTimer == 0) {
-        gRunningTask->entryFn = Cheese_TaskEnterFollow;
-    }
-}
-
-void Cheese_TaskEnterSlopeDash(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    SpriteInstanceHb2 *s;
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->qTargetX = cheese->player->qWorldX - Q(24);
-    } else {
-        cheese->qTargetX = cheese->player->qWorldX + Q(24);
-    }
-
-    cheese->qTargetY = cheese->player->qWorldY;
-    cheese->moveState |= 2;
-    cheese->action = 9;
-    cheese->animIndex = 8;
-    cheese->stateTimer = 0xA;
-    s = &cheese->s;
-    s->animId = kCheeseSpriteAnimPairs[8][0];
-    s->variant = (u8)kCheeseSpriteAnimPairs[8][1];
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    PlayerSfx_Start(cheese->player, SFX_CREAM_CHEESE_ATTACK);
-    gRunningTask->entryFn = Cheese_TaskSlopeDashAim;
-}
-
-void Cheese_TaskSlopeDashAim()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_MoveTowardTarget(2);
-    Cheese_UpdateSprite();
-
-    if (--cheese->stateTimer == 0) {
-        cheese->qTargetX = (((COS(cheese->holderRotation * 4)) * 2) / 5) >> 2;
-        cheese->qTargetY = (((SIN(cheese->holderRotation * 4)) * 2) / 5) >> 2;
-        if (cheese->holderFacingLeft != 0) {
-            cheese->qTargetX = -cheese->qTargetX;
-            cheese->qTargetY = -cheese->qTargetY;
-        }
-        cheese->stateTimer = 0xF;
-        gRunningTask->entryFn = Cheese_TaskSlopeDash;
-    }
-}
-
-void Cheese_TaskSlopeDash(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_MoveTowardTarget(0);
-    cheese->stateTimer -= 1;
-    cheese->qWorldX = cheese->player->qWorldX + (cheese->qTargetX * (15 - cheese->stateTimer));
-    cheese->qWorldY = cheese->player->qWorldY + (cheese->qTargetY * (15 - cheese->stateTimer));
-    Cheese_UpdateSprite();
-    if (cheese->stateTimer == 0) {
-        gRunningTask->entryFn = Cheese_TaskEnterFollow;
-    }
-}
-
-void Cheese_TaskEnterLentFollow(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    SpriteInstanceHb2 *s;
-    u16 charIndex;
-    u16 anim;
-    u16 variant;
-
-    charIndex = (cheese->player->identityBits.character * 4 + 0xD);
-    anim = kCheeseSpriteAnimPairs[charIndex][0];
-    variant = kCheeseSpriteAnimPairs[charIndex][1];
-
-    cheese->qTargetX = cheese->qWorldX;
-    cheese->qTargetY = cheese->qWorldY;
-    cheese->spriteOffsetX = 0;
-    cheese->spriteOffsetY = 0;
-    cheese->moveState = (0xFFFD & cheese->moveState) | 4;
-    cheese->action = 0;
-    cheese->animIndex = (u8)charIndex;
-    cheese->stateTimer = 0;
-
-    s = &cheese->s;
-    s->animId = anim;
-    s->variant = variant;
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskLentFollow;
-}
-
-void Cheese_TaskLentFollow()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    s16 *unusedPtrA;
-    s16 *unusedPtrB;
-    s16 unusedCount;
-    s32 unusedValueA;
-    s32 unusedValueB;
-    u16 unusedFlags;
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->qTargetX = cheese->player->qWorldX + Q(24);
-    } else {
-        cheese->qTargetX = cheese->player->qWorldX - Q(24);
-    }
-
-    if (cheese->player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        cheese->qTargetY = cheese->player->qWorldY + Q(24);
-    } else {
-        cheese->qTargetY = cheese->player->qWorldY - Q(24);
-    }
-
-    if (cheese->player->qWorldX < cheese->qWorldX) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_MoveTowardTarget(1);
-    Cheese_UpdateSprite();
-
-    if (cheese->player->cheeseLendTimer != 0) {
-        cheese->player->cheeseLendTimer--;
-    }
-
-    if (cheese->lenderPlayer->cheeseLendTimer != 0) {
-        cheese->lenderPlayer->cheeseLendTimer--;
-    }
-
-    if (cheese->player->cheeseLendTimer == 0) {
-        cheese->lenderPlayer->cheeseLendTimer = 0;
-        cheese->moveState &= 0xFFFB;
-        Cheese_TransferToPlayer(cheese->lenderPlayer);
-    }
-}
-
-void Cheese_TaskEnterLentAttack()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    AnimIndex anim;
-    u16 variant;
-    SpriteInstanceHb2 *s;
-    s16 charIndex;
-
-    if (cheese->player->frontTargetDistSq == -1U) {
-        charIndex = (cheese->player->identityBits.character * 4 + 16);
-        anim = kCheeseSpriteAnimPairs[charIndex][0];
-        variant = kCheeseSpriteAnimPairs[charIndex][1];
-        cheese->moveState &= 0xFFFD;
-        cheese->action = 0xB;
-        cheese->animIndex = (u8)charIndex;
-        cheese->stateTimer = 0x1E;
-        s = &cheese->s;
-        s->animId = anim;
-        s->variant = variant;
-        s->qFrameTimer = 0;
-        s->lastAnimId = -1;
-        s->lastVariantId = -1;
-        s->hitboxSlots[0].index = -1;
-        s->hitboxSlots[1].index = -1;
-        gRunningTask->entryFn = Cheese_TaskLentNoTarget;
-    } else {
-        charIndex = (cheese->player->identityBits.character * 4 + 14);
-        anim = kCheeseSpriteAnimPairs[charIndex][0];
-        variant = kCheeseSpriteAnimPairs[charIndex][1];
-        cheese->qTargetX = cheese->player->qFrontTargetX;
-        cheese->qTargetY = cheese->player->qFrontTargetY;
-        cheese->moveState |= 2;
-        cheese->action = 9;
-        cheese->animIndex = (u8)charIndex;
-        cheese->stateTimer = 0x1E;
-        s = &cheese->s;
-        s->animId = anim;
-        s->variant = variant;
-        s->qFrameTimer = 0;
-        s->lastAnimId = -1;
-        s->lastVariantId = -1;
-        s->hitboxSlots[0].index = -1;
-        s->hitboxSlots[1].index = -1;
-        PlayerSfx_Start(cheese->player, SFX_CREAM_CHEESE_ATTACK);
-        gRunningTask->entryFn = Cheese_TaskLentHomingAttack;
-    }
-}
-
-void Cheese_TaskLentHomingAttack()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-
-    if (cheese->player->frontTargetDistSq != -1U) {
-        cheese->qTargetX = cheese->player->qFrontTargetX;
-        cheese->qTargetY = cheese->player->qFrontTargetY;
-    }
-    if (cheese->qTargetX < cheese->qWorldX) {
-        cheese->moveState |= 1;
-    } else {
-        cheese->moveState &= ~1;
-    }
-
-    Cheese_MoveTowardTarget(2);
-    Cheese_UpdateSprite();
-
-    if (--cheese->stateTimer == 0) {
-        cheese->moveState &= 0xFFFD;
-        gRunningTask->entryFn = (void (*)())Cheese_TaskEnterLentFollow;
-        return;
-    }
-
-    if (cheese->player->cheeseLendTimer != 0) {
-        cheese->player->cheeseLendTimer--;
-    }
-
-    if (cheese->lenderPlayer->cheeseLendTimer != 0) {
-        cheese->lenderPlayer->cheeseLendTimer--;
-    }
-
-    if (cheese->player->cheeseLendTimer == 0) {
-        cheese->lenderPlayer->cheeseLendTimer = 0;
-        cheese->moveState &= 0xFFF9;
-        Cheese_TransferToPlayer(cheese->lenderPlayer);
-    }
-}
-
-void Cheese_TaskEnterLentNoTarget(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    AnimIndex anim;
-    u16 variant;
-    SpriteInstanceHb2 *s;
-    s16 charIndex;
-
-    charIndex = (cheese->player->identityBits.character * 4 + 16);
-    anim = kCheeseSpriteAnimPairs[charIndex][0];
-    variant = kCheeseSpriteAnimPairs[charIndex][1];
-    cheese->moveState &= ~2;
-    cheese->action = 11;
-    cheese->animIndex = (u8)charIndex;
-    cheese->stateTimer = 0x1E;
-    s = &cheese->s;
-    s->animId = anim;
-    s->variant = variant;
-    s->qFrameTimer = 0;
-    s->lastAnimId = -1;
-    s->lastVariantId = -1;
-    s->hitboxSlots[0].index = -1;
-    s->hitboxSlots[1].index = -1;
-    gRunningTask->entryFn = Cheese_TaskLentNoTarget;
-    Cheese_TaskLentNoTarget();
-}
-
-void Cheese_TaskLentNoTarget(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-
-    Cheese_MoveTowardTarget(1);
-    Cheese_UpdateSprite();
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->qTargetX = cheese->player->qWorldX + Q(24);
-    } else {
-        cheese->qTargetX = cheese->player->qWorldX - Q(24);
-    }
-
-    if (cheese->player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        cheese->qTargetY = cheese->player->qWorldY + Q(24);
-    } else {
-        cheese->qTargetY = cheese->player->qWorldY - Q(24);
-    }
-
-    if (cheese->player->qWorldX < cheese->qWorldX) {
-        cheese->moveState = 1 | cheese->moveState;
-    } else {
-        cheese->moveState = 0xFFFE & cheese->moveState;
-    }
-
-    if (--cheese->stateTimer == 0) {
-        gRunningTask->entryFn = Cheese_TaskEnterLentFollow;
-        return;
-    }
-
-    if (cheese->player->cheeseLendTimer != 0) {
-        cheese->player->cheeseLendTimer--;
-    }
-
-    if (cheese->lenderPlayer->cheeseLendTimer != 0) {
-        cheese->lenderPlayer->cheeseLendTimer--;
-    }
-
-    if (cheese->player->cheeseLendTimer == 0) {
-        cheese->lenderPlayer->cheeseLendTimer = 0;
-        cheese->moveState &= 0xFFFB;
-        Cheese_TransferToPlayer(cheese->lenderPlayer);
-    }
-}
 
 // TODO: Fake-match!
-void Cheese_MoveTowardTarget(s16 speedFactor)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    s32 qSpeed;
-    s16 rotation;
-    s32 qWorldX2;
-    s32 qWorldY2;
-    s16 qStepX;
-    s16 qStepY;
 
-    s32 dx;
-    s32 dy;
-#ifndef NON_MATCHING
-    register s32 v0 asm("r0");
-#else
-    s32 v0;
-#endif
-
-    qWorldX2 = cheese->qTargetX;
-    qWorldY2 = cheese->qTargetY;
-    rotation = 0;
-    if ((gStageData.hudHidden) && (gStageData.act != ACT_SLOT_BONUS_CAPSULE) && (gStageData.act != ACT_SLOT_BONUS_ENEMIES) && (gStageData.stageState != STAGE_STATE_CUTSCENE)) {
-        return;
-    }
-
-    dx = I(qWorldX2 - cheese->qWorldX);
-    dy = I(qWorldY2 - cheese->qWorldY);
-    if ((dx != 0) || (dy != 0)) {
-        rotation = (u16)Sprite_CalcVectorAngle(dy, dx);
-    }
-
-    if (ABS(dx) > ABS(dy)) {
-        v0 = dx;
-    } else {
-        v0 = dy;
-    }
-    qSpeed = (ABS(v0) << 5) * speedFactor;
-
-    if (qSpeed > 0x7FFF) {
-        qSpeed = 0x7FFF;
-    } else {
-        v0 = speedFactor << 7;
-        qSpeed = MAX(v0, qSpeed);
-    }
-    cheese->qMoveSpeed = qSpeed;
-
-    qStepX = FIXED_MUL_8(COS_AS_Q8(rotation), cheese->qMoveSpeed);
-    cheese->qWorldX += qStepX;
-    qStepY = FIXED_MUL_8(SIN_AS_Q8(rotation), cheese->qMoveSpeed);
-    cheese->qWorldY += (s32)qStepY;
-    if (qStepX < 0) {
-        if (qWorldX2 > cheese->qWorldX) {
-            cheese->qWorldX = qWorldX2;
-        }
-    } else {
-        if (qWorldX2 < cheese->qWorldX) {
-            cheese->qWorldX = qWorldX2;
-        }
-    }
-    if (qStepY < 0) {
-        if (qWorldY2 > (s32)cheese->qWorldY) {
-            cheese->qWorldY = qWorldY2;
-        }
-    } else if (qWorldY2 < (s32)cheese->qWorldY) {
-        cheese->qWorldY = qWorldY2;
-    }
-
-    if (cheese->player->moveState & MOVE_FLAG_DEAD) {
-        if (cheese->lenderPlayer != NULL) {
-            Cheese_RequestAction(0, cheese->lenderPlayer);
-            return;
-        }
-        Cheese_RequestAction(4, cheese->player);
-    }
-}
-
-void Cheese_UpdateSprite()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
-    SpriteInstanceHb2 *s = &cheese->s;
-    s16 screenX, screenY;
-
-    if (player->identityBits.inputSource == 0x5) {
-        return;
-    }
-
-    screenX = I(cheese->qWorldX) - gCameraState.x;
-    screenY = I(cheese->qWorldY) - gCameraState.y;
-
-    s->x = screenX + cheese->spriteOffsetX;
-    s->y = screenY + cheese->spriteOffsetY;
-    s->oamOrderBits = player->bodyDraw->s.oamOrderBits + SPRITE_OAM_ORDER_BITS(1);
-
-    s->frameFlags &= ~0x3000;
-    s->frameFlags |= (player->bodyDraw->s.frameFlags & 0x3000);
-
-    if (cheese->animIndex > 0xCU) {
-        s->paletteSlot = player->bodyDraw->s.paletteSlot;
-        s->frameFlags |= MOVE_FLAG_SPECIAL_LOCOMOTION;
-    } else {
-        s->paletteSlot = 0;
-        s->frameFlags &= ~MOVE_FLAG_SPECIAL_LOCOMOTION;
-    }
-
-    if (cheese->moveState & 1) {
-        FRAME_BIT_LOWER(s, X_FLIP);
-    } else {
-        FRAME_BIT_RAISE(s, X_FLIP);
-    }
-
-    if (cheese->player->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-        FRAME_BIT_RAISE(s, Y_FLIP);
-    } else {
-        FRAME_BIT_LOWER(s, Y_FLIP);
-    }
-
-    SpriteAnim_Step((SpriteInstance *)s);
-
-    if ((cheese->player->stateFn == PlayerGimmick_StateFactoryRingWarp) || (cheese->player->stateFn == PlayerGimmick_StateActRingWarp)
-        || ((gPlayers[cheese->player->identityBits.partnerIndex].stateFn == PlayerGimmick_StateFactoryRingWarp))
-        || (gPlayers[cheese->player->identityBits.partnerIndex].stateFn == PlayerGimmick_StateActRingWarp)) {
-        cheese->moveState |= 8;
-    }
-    if (!(cheese->moveState & CHEESE_MOVE_HIDDEN)) {
-        SpriteDraw_Emit((SpriteInstance *)s);
-    }
-}
 
 void Cheese_SpawnForCream(PlayerActor *p)
 {
-    CheeseFollower *cheese;
-
-    if ((gStageData.cheeseTask == NULL) && (p->identityBits.character == CHARACTER_CREAM)) {
-        gStageData.cheeseTask = Tasks_Spawn(Cheese_TaskInitFollower, sizeof(CheeseFollower), 0x3010U, 0U, Cheese_OnDestroy);
+    const char *compId = ModChar_GetPlayerCompanion(p);
+    if ((gStageData.cheeseTask == NULL) && ModCompanion_HasLua(compId)) {
+        CheeseFollower *cheese;
+        gStageData.cheeseTask = Tasks_Spawn(Task_CheeseLuaUpdate, sizeof(CheeseFollower), 0x3010U, 0U, Cheese_OnDestroy);
         cheese = TASK_PAYLOAD(gStageData.cheeseTask);
+        memset(cheese, 0, sizeof(*cheese));
         cheese->qWorldX = p->qWorldX;
         cheese->qWorldY = p->qWorldY;
         cheese->player = p;
         cheese->lenderPlayer = NULL;
+        ModCompanion_DispatchInit(compId, p);
     }
 }
 
-void Cheese_OnDestroy(TaskNode *t) { gStageData.cheeseTask = NULL; }
-
-void Cheese_StartIdle(PlayerActor *p)
+void Cheese_OnDestroy(TaskNode *t)
 {
-    struct TaskNode *t = gStageData.cheeseTask;
-
-    if (p->identityBits.character == CHARACTER_CREAM) {
-        if ((p->teamAbilities & 0x18) != 0x10) {
-            t->entryFn = Cheese_TaskEnterFollow;
-        } else {
-            t->entryFn = Cheese_TaskEnterOrbit;
-        }
-    } else {
-        t->entryFn = Cheese_TaskEnterLentFollow;
-    }
+    (void)t;
+    ModCompanion_OnTaskDestroy();
+    gStageData.cheeseTask = NULL;
 }
 
-void Cheese_StartAttack(PlayerActor *p)
-{
-    struct TaskNode *t = gStageData.cheeseTask;
 
-    if (p->identityBits.character == CHARACTER_CREAM) {
-        if ((p->teamAbilities & 0x18) != 8) {
-            if (p->frontTargetDistSq == -1U) {
-                if ((p->teamAbilities & 0x18) != 0x10) {
-                    t->entryFn = Cheese_TaskEnterNoTargetFollow;
-                } else {
-                    t->entryFn = Cheese_TaskEnterNoTargetOrbit;
-                }
-            } else {
-                t->entryFn = Cheese_TaskEnterHomingAttack;
-            }
-        } else if (p->moveState & CMS_FOLLOWING) {
-            t->entryFn = Cheese_TaskEnterStraightDash;
-        } else {
-            t->entryFn = Cheese_TaskEnterSlopeDash;
-        }
-    } else if (p->frontTargetDistSq == -1U) {
-        t->entryFn = Cheese_TaskEnterLentNoTarget;
-    } else {
-        t->entryFn = Cheese_TaskEnterLentAttack;
-    }
-}
 
-void Cheese_StartHolderHurt(PlayerActor *p) { gStageData.cheeseTask->entryFn = Cheese_TaskEnterHolderHurt; }
 
-void Cheese_StartAboveHolder(PlayerActor *p) { gStageData.cheeseTask->entryFn = Cheese_TaskEnterAboveHolder; }
 
-void Cheese_StartClearPose(PlayerActor *p) { gStageData.cheeseTask->entryFn = Cheese_TaskEnterClearPose; }
 
-void Cheese_StartBestClearPose(PlayerActor *p) { gStageData.cheeseTask->entryFn = Cheese_TaskEnterBestClearPose; }
 
-void Cheese_TaskSpawnFollow(void)
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player = cheese->player;
-    s32 unusedValue;
-    u8 unusedByte;
-    void (*unusedCallback)();
 
-    if (player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->qTargetX = player->qWorldX + Q(24);
-    } else {
-        cheese->qTargetX = player->qWorldX - Q(24);
-    }
-    cheese->qTargetY = cheese->player->qWorldY - Q(24);
-    Cheese_MoveTowardTarget(1);
-    Cheese_UpdateSprite();
 
-    if (--cheese->stateTimer == 0) {
-        if ((cheese->player->teamAbilities & 0x18) == 0x10) {
-            gRunningTask->entryFn = Cheese_TaskEnterOrbit;
-        } else {
-            gRunningTask->entryFn = Cheese_TaskEnterFollow;
-        }
-    }
-}
 
-void Cheese_TaskHandOver()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-
-    Cheese_MoveTowardTarget(0);
-
-    if (--cheese->stateTimer == 0) {
-        PlayerActor *player = cheese->player;
-        struct TaskNode *taskCheese = gStageData.cheeseTask;
-
-        if (player->identityBits.character == CHARACTER_CREAM) {
-            if ((player->teamAbilities & 0x18) != 0x10) {
-                taskCheese->entryFn = Cheese_TaskEnterFollow;
-            } else {
-                taskCheese->entryFn = Cheese_TaskEnterOrbit;
-            }
-        } else {
-            taskCheese->entryFn = Cheese_TaskEnterLentFollow;
-        }
-    }
-
-    Cheese_UpdateSprite();
-}
-
-void Cheese_TaskClearPose()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player;
-    s32 unusedValue;
-    u16 unusedFlags;
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= CHEESE_MOVE_MIRRORED;
-    } else {
-        cheese->moveState &= ~CHEESE_MOVE_MIRRORED;
-    }
-
-    player = cheese->player;
-    cheese->qTargetX = player->qWorldX;
-    cheese->qTargetY = player->qWorldY;
-    cheese->qWorldX = player->qWorldX;
-    cheese->qWorldY = player->qWorldY;
-    Cheese_UpdateSprite();
-}
-
-void Cheese_TaskBestClearPose()
-{
-    CheeseFollower *cheese = TASK_PAYLOAD(gRunningTask);
-    PlayerActor *player;
-    s32 unusedValue;
-
-    if (cheese->player->moveState & MOVE_FLAG_FACING_LEFT) {
-        cheese->moveState |= CHEESE_MOVE_MIRRORED;
-    } else {
-        cheese->moveState &= ~CHEESE_MOVE_MIRRORED;
-    }
-
-    player = cheese->player;
-    cheese->qTargetX = player->qWorldX;
-    cheese->qTargetY = player->qWorldY;
-    cheese->qWorldX = player->qWorldX;
-    cheese->qWorldY = player->qWorldY;
-    Cheese_UpdateSprite();
-}
 
 bool32 Player_HitboxOverlapsSprite(SpriteInstance *s, s32 worldX, s32 worldY, s16 hbIndex, PlayerActor *p, s16 playerHbIndex)
 {
-    u8 playerBox[4];
+    s16 playerBox[4];
     PlayerDrawBlock *psiBody;
     SpriteInstanceHb2 *sprPlayer;
     s32 playerWorldX, playerWorldY;
@@ -23096,16 +14352,19 @@ bool32 Player_HitboxOverlapsSprite(SpriteInstance *s, s32 worldX, s32 worldY, s1
 
     playerWorldX = I(p->qWorldX);
     playerWorldY = I(p->qWorldY);
-    if (p->identityBits.animState == PAS_HANG_FROM_PARTNER || p->identityBits.animState == PAS_HANG_FROM_PARTNER_TURN) {
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            playerWorldY -= 32;
-        } else {
-            playerWorldY += 32;
+    {
+        int hangSlot = ModChar_StateSlot((int)p->identityBits.animState);
+        if (hangSlot == MOD_SLOT_HANGING || hangSlot == MOD_SLOT_HANGING_TURN) {
+            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                playerWorldY -= 32;
+            } else {
+                playerWorldY += 32;
+            }
         }
     }
 
     if (DBOX_OVERLAP(worldX, worldY, s->hitboxSlots[hbIndex].bounds, playerWorldX, playerWorldY,
-                     ((HitRect8) { playerBox[0], playerBox[1], playerBox[2], playerBox[3] }))) {
+                     ((Rect16) { playerBox[0], playerBox[1], playerBox[2], playerBox[3] }))) {
         return TRUE;
     }
 
@@ -23114,7 +14373,7 @@ bool32 Player_HitboxOverlapsSprite(SpriteInstance *s, s32 worldX, s32 worldY, s1
 
 u32 Player_GetSpriteHitboxContact(SpriteInstance *s, s32 worldX, s32 worldY, s16 spriteHbIndex, PlayerActor *p, s16 playerHbIndex, u8 allowRisingLanding)
 {
-    u8 playerBox[4];
+    s16 playerBox[4];
     SpriteInstanceHb2 *sprBody = &p->bodyDraw->s;
 
     if ((p->moveState & MOVE_FLAG_DEAD) || (s->hitboxSlots[spriteHbIndex].index == -1) || (p->bodyDraw->s.hitboxSlots[playerHbIndex].index == -1)) {
@@ -23133,12 +14392,12 @@ u32 Player_GetSpriteHitboxContact(SpriteInstance *s, s32 worldX, s32 worldY, s16
         playerBox[3] = sprBody->hitboxSlots[playerHbIndex].bounds.yMax;
     }
 
-    return Player_CalcHitboxContact(s, spriteHbIndex, worldX, worldY, (HitRect8 *)&playerBox, p, allowRisingLanding);
+    return Player_CalcHitboxContact(s, spriteHbIndex, worldX, worldY, (Rect16 *)&playerBox, p, allowRisingLanding);
 }
 
 u32 Player_CollideSolidSprite(SpriteInstance *s, s32 worldX, s32 worldY, PlayerActor *p, u8 allowRisingLanding)
 {
-    u8 playerBox[4] = { -p->spriteOffsetX, -p->spriteOffsetY, +p->spriteOffsetX, +p->spriteOffsetY };
+    s16 playerBox[4] = { -p->spriteOffsetX, -p->spriteOffsetY, +p->spriteOffsetX, +p->spriteOffsetY };
     s8 unusedByte;
     s32 wasStanding;
     u32 contact;
@@ -23159,7 +14418,7 @@ u32 Player_CollideSolidSprite(SpriteInstance *s, s32 worldX, s32 worldY, PlayerA
         allowRisingLanding = 1;
     }
 
-    contact = Player_CalcHitboxContact(s, 0, worldX, worldY, (HitRect8 *)&playerBox, p, allowRisingLanding);
+    contact = Player_CalcHitboxContact(s, 0, worldX, worldY, (Rect16 *)&playerBox, p, allowRisingLanding);
     if (contact != 0) {
         if (0x10000 & contact) {
             p->moveState |= MOVE_FLAG_ON_ENTITY;
@@ -23179,7 +14438,7 @@ u32 Player_CollideSolidSprite(SpriteInstance *s, s32 worldX, s32 worldY, PlayerA
     return contact;
 }
 
-u32 Player_CalcHitboxContact(SpriteInstance *s, s16 hbIndex, s32 worldX, s32 worldY, HitRect8 *playerBox, PlayerActor *p, u8 allowRisingLanding)
+u32 Player_CalcHitboxContact(SpriteInstance *s, s16 hbIndex, s32 worldX, s32 worldY, Rect16 *playerBox, PlayerActor *p, u8 allowRisingLanding)
 {
     s32 pushYBiased;
     s32 pushX;
@@ -23188,11 +14447,14 @@ u32 Player_CalcHitboxContact(SpriteInstance *s, s16 hbIndex, s32 worldX, s32 wor
     s32 playerX = I(p->qWorldX);
     s32 playerY = I(p->qWorldY);
     u32 contact = 0;
-    if ((p->identityBits.animState == PAS_HANG_FROM_PARTNER) || (p->identityBits.animState == PAS_HANG_FROM_PARTNER_TURN)) {
-        if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-            playerY -= 32;
-        } else {
-            playerY += 32;
+    {
+        int hangSlot = ModChar_StateSlot((int)p->identityBits.animState);
+        if (hangSlot == MOD_SLOT_HANGING || hangSlot == MOD_SLOT_HANGING_TURN) {
+            if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                playerY -= 32;
+            } else {
+                playerY += 32;
+            }
         }
     }
     if (DBOX_OVERLAP(worldX, worldY, s->hitboxSlots[hbIndex].bounds, playerX, playerY, (*playerBox))) {
@@ -23257,7 +14519,7 @@ bool32 Player_HurtOnSpriteHitbox(SpriteInstance *s, s32 worldX, s32 worldY, s16 
 {
     PlayerDrawBlock *psiBody = p->bodyDraw; // r7
     SpriteInstanceHb2 *sprBody = &psiBody->s;
-    s8 playerBox[4] = { -p->spriteOffsetX, -p->spriteOffsetY, +p->spriteOffsetX, +p->spriteOffsetY };
+    s16 playerBox[4] = { -p->spriteOffsetX, -p->spriteOffsetY, +p->spriteOffsetX, +p->spriteOffsetY };
     s16 playerWorldX;
     s16 playerWorldY;
 
@@ -23265,16 +14527,19 @@ bool32 Player_HurtOnSpriteHitbox(SpriteInstance *s, s32 worldX, s32 worldY, s16 
         if ((s->hitboxSlots[hbIndex].index != -1) && (sprBody->hitboxSlots[0].index != -1)) {
             playerWorldX = I(p->qWorldX);
             playerWorldY = I(p->qWorldY);
-            if (p->identityBits.animState == PAS_HANG_FROM_PARTNER || p->identityBits.animState == PAS_HANG_FROM_PARTNER_TURN) {
-                if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
-                    playerWorldY -= 32;
-                } else {
-                    playerWorldY += 32;
+            {
+                int hangSlot = ModChar_StateSlot((int)p->identityBits.animState);
+                if (hangSlot == MOD_SLOT_HANGING || hangSlot == MOD_SLOT_HANGING_TURN) {
+                    if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
+                        playerWorldY -= 32;
+                    } else {
+                        playerWorldY += 32;
+                    }
                 }
             }
 
             if (DBOX_OVERLAP(worldX, worldY, s->hitboxSlots[hbIndex].bounds, playerWorldX, playerWorldY,
-                             ((HitRect8) { playerBox[0], playerBox[1], playerBox[2], playerBox[3] }))) {
+                             ((Rect16) { playerBox[0], playerBox[1], playerBox[2], playerBox[3] }))) {
                 Player_TakeDamage(p);
                 return 1U;
             }
@@ -23304,8 +14569,8 @@ bool32 Player_AttackHitboxOverlapsSprite(SpriteInstance *s, s32 worldX, s32 worl
 
 bool32 Player_HitboxesOverlapPlayer(PlayerActor *playerA, s16 hbIndexA, PlayerActor *playerB, s16 hbIndexB)
 {
-    u8 boxB[4];
-    u8 boxA[4];
+    s16 boxB[4];
+    s16 boxA[4];
     PlayerDrawBlock *psiBodyA;
     PlayerDrawBlock *psiBodyB;
     SpriteInstanceHb2 *sprBodyA;
@@ -23350,8 +14615,8 @@ bool32 Player_HitboxesOverlapPlayer(PlayerActor *playerA, s16 hbIndexA, PlayerAc
         boxA[3] = sprBodyA->hitboxSlots[hbIndexA].bounds.yMax;
     }
 
-    if (DBOX_OVERLAP(I(playerA->qWorldX), I(playerA->qWorldY), ((HitRect8) { boxA[0], boxA[1], boxA[2], boxA[3] }), I(playerB->qWorldX),
-                     I(playerB->qWorldY), ((HitRect8) { boxB[0], boxB[1], boxB[2], boxB[3] }))) {
+    if (DBOX_OVERLAP(I(playerA->qWorldX), I(playerA->qWorldY), ((Rect16) { boxA[0], boxA[1], boxA[2], boxA[3] }), I(playerB->qWorldX),
+                     I(playerB->qWorldY), ((Rect16) { boxB[0], boxB[1], boxB[2], boxB[3] }))) {
         return TRUE;
     }
 
@@ -23360,8 +14625,8 @@ bool32 Player_HitboxesOverlapPlayer(PlayerActor *playerA, s16 hbIndexA, PlayerAc
 
 s32 Player_CalcPlayerContact(PlayerActor *playerA, s16 hbIndexA, PlayerActor *playerB, s16 hbIndexB)
 {
-    s8 rectB[4];
-    s8 rectA[4];
+    s16 rectB[4];
+    s16 rectA[4];
     SpriteInstanceHb2 *sprBodyA;
     SpriteInstanceHb2 *sprBodyB;
     s32 playerAWorldX;
@@ -23430,8 +14695,8 @@ s32 Player_CalcPlayerContact(PlayerActor *playerA, s16 hbIndexA, PlayerActor *pl
     playerAWorldX = I(playerA->qWorldX);
     playerAWorldY = I(playerA->qWorldY);
 
-    if (DBOX_OVERLAP(playerAWorldX, playerAWorldY, ((HitRect8) { rectA[0], rectA[1], rectA[2], rectA[3] }), playerBWorldX, playerBWorldY,
-                     ((HitRect8) { rectB[0], rectB[1], rectB[2], rectB[3] }))) {
+    if (DBOX_OVERLAP(playerAWorldX, playerAWorldY, ((Rect16) { rectA[0], rectA[1], rectA[2], rectA[3] }), playerBWorldX, playerBWorldY,
+                     ((Rect16) { rectB[0], rectB[1], rectB[2], rectB[3] }))) {
         s32 middleX = playerAWorldX + ((rectA[0] + rectA[2]) >> 1);
         s32 middleY = playerAWorldY + ((rectA[1] + rectA[3]) >> 1);
         if ((middleX) <= playerBWorldX) {
@@ -23466,11 +14731,7 @@ s32 Player_CalcPlayerContact(PlayerActor *playerA, s16 hbIndexA, PlayerActor *pl
         }
 
         if (0xC0000 & result) {
-#ifndef NON_MATCHING
-            register s32 sideFlag asm("r0") = result;
-#else
             sideFlag = result;
-#endif
             sideFlag &= byteMaskFF00;
             if (!(sideFlag)) {
                 result &= 0xFFF300FF;

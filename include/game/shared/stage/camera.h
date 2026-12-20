@@ -5,15 +5,11 @@
 //#include "tilemap.h"
 #include "constants/zones.h"
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-typedef s16 CameraPosInt;
-#else
 typedef s32 CameraPosInt;
-#endif
 
 // TODO: Move TILE_WIDTH into "include/tilemap.h"
-#define TILE_WIDTH              8
-#define STAGE_REGION_PX        256
+#define TILE_WIDTH          8
+#define STAGE_REGION_PX     256
 #define METATILE_EDGE_TILES 12
 
 #define WORLD_FROM_REGION_TILE(pos, region) ((pos)*TILE_WIDTH + (region)*STAGE_REGION_PX)
@@ -77,6 +73,10 @@ struct CameraState {
 }; /* size (SA3): 0x6C */
 
 extern struct CameraState gCameraState;
+/* Port: a left bound for the players only, further right than the camera's limitLeft (sa3.camera.player_min_x).
+ * CAMERA_PLAYER_MIN_X_NONE when unset; reset on every stage load. */
+#define CAMERA_PLAYER_MIN_X_NONE (-0x8000)
+extern s32 gCameraPlayerMinX;
 
 // TODO: Merge all these into one!
 #define OFFSCREEN_RADII_XY(x, y, radiusX, radiusY)                                                                                          \
@@ -110,6 +110,11 @@ extern struct CameraState gCameraState;
 
 bool32 EntitiesManager_IsWorldPosInRange(s32 worldX, s32 worldY);
 bool32 EntitiesManager_IsScreenPosInWideMargin(s32 screenX, s32 screenY);
+
+void Camera_UpdateStageBgTargetTiles(void);
+void StageCamera_ResolveMaxCoords(int level, u16 *outMaxX, u16 *outMaxY);
+void Camera_ResolveViewClamp(s32 minVal, s32 maxVal, s32 viewSpan, s32 levelMax, bool32 centerNarrow, bool32 preEase, s32 *outLo,
+                             s32 *outHi);
 
 extern const TerrainCollisionData *gTerrainActiveCollision;
 extern const TerrainCollisionData *const kTerrainCollisionByLevel[LEVEL_ID_COUNT];

@@ -38,10 +38,10 @@ typedef struct EntitiesStreamState {
     /* 0x08|0x08 */ EntityRegionMap *enemyMap;
     /* 0x0C|0x0C */ CameraPosInt lastCamX;
     /* 0x0E|0x10 */ CameraPosInt lastCamY;
-    /* 0x10|0x14 */ bool8 needsFullSpawn; // set on creation: spawn everything inside the camera window once
-#if (GAME_TITLE_ACTIVE >= GAME_TITLE_SA2)
+    /* 0x10|0x14 */ bool8 needsFullSpawn; // something like "needToCreateEntities" / "enableSpawnEntities" ?
     /* 0x18|0x18 */ struct TaskNode *setupTask;
-#endif
+    u16 prevDisplayWidth;
+    u16 prevDisplayHeight;
 } EntitiesStreamState;
 extern struct TaskNode *gEntitiesManagerTask;
 

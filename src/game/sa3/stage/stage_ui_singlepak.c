@@ -1,4 +1,5 @@
 #include "global.h"
+#include "platform/shared/color_store.h"
 #include "core.h"
 #include "flags.h"
 #include "color.h"
@@ -7,9 +8,9 @@
 #include "constants/animations.h"
 
 // TODO: Make sense of the various sprite array sizes...
-#define HUD_SP_SPRITES_FIRST     8
-#define HUD_SP_SPRITES_SECOND     5
-#define HUD_SP_SPRITES_ALL (HUD_SP_SPRITES_FIRST + HUD_SP_SPRITES_SECOND)
+#define HUD_SP_SPRITES_FIRST  8
+#define HUD_SP_SPRITES_SECOND 5
+#define HUD_SP_SPRITES_ALL    (HUD_SP_SPRITES_FIRST + HUD_SP_SPRITES_SECOND)
 typedef struct {
     union {
         struct {
@@ -35,9 +36,8 @@ void SinglePakHud_InitSprites(SinglePakHudData *strc);
 extern const u8 kTimerDigitsSeconds[][2];
 extern const u8 kTimerDigitsCentiseconds[][2];
 // TODO: These palettes are probably identical to their idle animations, so maybe take from those directly in the future instead?
-extern const ColorBits kStageUiSinglePakRivalPalettes[4][16];
+extern ColorBits kStageUiSinglePakRivalPalettes[4][16]; /* read from extracted/assets at start (palette_store.c) */
 
-#define HUD_SP_TILE_BASE (u8 *)(OBJ_VRAM0 + 0x2000)
 
 // TODO: Take this from pre-compiled graphics info data
 #define HUD_SP_MARKER_WIDTH 16
@@ -111,8 +111,7 @@ void SinglePakHud_PulseOpponentPalette(void)
             strc->pulsePalette[i] = r | (g << 5) | b << 10;
         }
 
-        DmaCopy16(3, &strc->pulsePalette[0], &gObjPaletteShadow[8 * PAL_BANK_COLORS], sizeof(strc->pulsePalette));
-        gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
+        Colors_FillRows("stage_ui_singlepak", strc->pulsePalette, 8 * PAL_BANK_COLORS, ARRAY_COUNT(strc->pulsePalette));
     }
 }
 
@@ -122,7 +121,6 @@ void SinglePakHud_InitSprites(SinglePakHudData *strc)
     s32 unusedSlot;
     SpriteInstance *s;
     s16 i;
-    void *tiles;
 
     CpuFill32(0, &spriteTemplate, sizeof(spriteTemplate));
     spriteTemplate.lastAnimId = -1;
@@ -136,119 +134,92 @@ void SinglePakHud_InitSprites(SinglePakHudData *strc)
     }
 
     s = &strc->s.allSprites[0];
-    tiles = HUD_SP_TILE_BASE;
-    s->tiles = tiles;
     s->animId = 1421;
     s->variant = 0;
     s->x = 140;
     s->y = 10;
-    tiles += 2 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_ASCII;
     s->variant = 26;
     s->x = 180;
     s->y = 20;
-    tiles += 2 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_ASCII;
     s->variant = 26;
     s->x = 210;
     s->y = 20;
-    tiles += 2 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_ASCII;
     s->variant = 16;
     s->x = 170;
     s->y = 20;
-    tiles += 2 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_ASCII;
     s->variant = 16;
     s->x = 190;
     s->y = 20;
-    tiles += 2 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_ASCII;
     s->variant = 16;
     s->x = 200;
     s->y = 20;
-    tiles += 2 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_ASCII;
     s->variant = 16;
     s->x = 220;
     s->y = 20;
-    tiles += 2 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_ASCII;
     s->variant = 16;
     s->x = 230;
     s->y = 20;
-    tiles += 2 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_VS_CHAO_ICON;
     s->variant = 0;
     s->frameFlags |= 0x40000;
-    s->paletteSlot = 0;
+    s->colors = Colors_Row("stage_ui_singlepak", 0);
     s->x = 10;
     s->y = 2;
-    tiles += 6 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_VS_CHAO_ICON;
     s->variant = 0;
     s->frameFlags |= 0x40000;
-    s->paletteSlot = 1;
+    s->colors = Colors_Row("stage_ui_singlepak", 1);
     s->x = 30;
     s->y = 2;
-    tiles += 6 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_VS_CHAO_ICON;
     s->variant = 0;
     s->frameFlags |= 0x40000;
-    s->paletteSlot = 2;
+    s->colors = Colors_Row("stage_ui_singlepak", 2);
     s->x = 50;
     s->y = 2;
-    tiles += 6 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_VS_CHAO_ICON;
     s->variant = 0;
     s->frameFlags |= 0x40000;
-    s->paletteSlot = 3;
+    s->colors = Colors_Row("stage_ui_singlepak", 3);
     s->x = 70;
     s->y = 2;
-    tiles += 6 * TILE_SIZE_4BPP;
 
     s++;
-    s->tiles = tiles;
     s->animId = ANIMATION_INDICATOR_SONIC;
     s->variant = 0;
     s->frameFlags |= 0x40020 | gAffineSlotNext;
-    s->paletteSlot = 8;
+    s->colors = Colors_Row("stage_ui_singlepak", 8);
     s->x = 120;
     s->y = 140;
-    tiles += 4 * TILE_SIZE_4BPP;
 
     gAffineSlotNext += 1;
     strc->tf.rotation = 0;
@@ -257,6 +228,11 @@ void SinglePakHud_InitSprites(SinglePakHudData *strc)
     strc->tf.x = 120;
     strc->tf.y = 140;
     SpriteXform_Apply(s, &strc->tf);
+
+    /* rows 0-3: the four players' colours */
+    for (i = 0; i < 4; i++) {
+        Colors_FillRows("stage_ui_singlepak", kStageUiSinglePakRivalPalettes[i], i * PAL_BANK_COLORS, 16);
+    }
 
     s = &strc->s.allSprites[0];
     for (i = 0; i < (s32)ARRAY_COUNT(strc->s.allSprites); i++, s++) {
@@ -278,9 +254,9 @@ void SinglePakHud_DrawSprites()
 
     for (i = 0; i < HUD_SP_SPRITES_SECOND - 1; i++) {
         if (gStageData.vsRivalIndex == i) {
-            strc->s.groups.secondGroup[i].paletteSlot = 8;
+            strc->s.groups.secondGroup[i].colors = Colors_Row("stage_ui_singlepak", 8);
         } else {
-            strc->s.groups.secondGroup[i].paletteSlot = i;
+            strc->s.groups.secondGroup[i].colors = Colors_Row("stage_ui_singlepak", i);
         }
     }
 
@@ -317,9 +293,9 @@ void SinglePakHud_DrawSprites()
 
     for (i = 0; i < (HUD_SP_SPRITES_FIRST - HUD_SP_LOOP_SPRITES - 1); i++, sprite++) {
         SpriteAnim_Step(sprite);
-        sprite->paletteSlot = (u8)flashPalId;
+        sprite->colors = flashPalId ? Colors_Find("hud.warning") : COLORS_NONE;
         SpriteDraw_Emit(sprite);
-        sprite->paletteSlot = 0;
+        sprite->colors = COLORS_NONE;
     }
 #undef HUD_SP_LOOP_SPRITES
 }

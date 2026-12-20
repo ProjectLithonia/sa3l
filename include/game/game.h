@@ -10,36 +10,21 @@
 // #include "sakit/player.h"
 #include "constants/characters.h"
 
-#define PLAY_MODE_SOLO    0
-#define PLAY_MODE_ATTRACT_DEMO             1
-#define GAME_MODE_CREDITS_DEMO     2
+#define PLAY_MODE_SOLO            0
+#define PLAY_MODE_ATTRACT_DEMO    1
+#define GAME_MODE_CREDITS_DEMO    2
 #define PLAY_MODE_TIME_TRIAL      3
 #define PLAY_MODE_BOSS_TIME_TRIAL 4
-#define GAME_MODE_MP_STORY_COOP    5
-#define GAME_MODE_MP_MULTI_PACK    6
-#define PLAY_MODE_MP_ONE_CART   7
+#define GAME_MODE_MP_STORY_COOP   5
+#define GAME_MODE_MP_MULTI_PACK   6
+#define PLAY_MODE_MP_ONE_CART     7
 
-#if ((GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA2))
-#define ACTIVE_PLAY_MODE gGameMode
-#define ACTIVE_LEVEL_ID     gCurrentLevel
-extern s8 ACTIVE_LEVEL_ID;
-// TODO: Consistent naming with SA3!
-#define STAGE_ELAPSED_FRAMES gStageTime
-u32 STAGE_ELAPSED_FRAMES;
-#define ENTITIES_MANAGER_REF gEntitiesManagerTask
-#define PLAYER_RING_TOTAL   gRingCount
-#define PLAYER_LIFE_TOTAL   gNumLives
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
-#define ACTIVE_PLAY_MODE (gStageData.playMode)
-#define ACTIVE_LEVEL_ID     (gStageData.mapId)
-#define ENTITIES_MANAGER_REF      (gStageData.entitiesTask)
-#define PLAYER_RING_TOTAL        (gStageData.ringCount)
-#define PLAYER_LIFE_TOTAL        (gStageData.lives)
-#define STAGE_ELAPSED_FRAMES       (gStageData.stageClock)
-#endif
-
-// rodata
-extern const s16 kPlayerCharAnimBases[PLAYABLE_COUNT];
+#define ACTIVE_PLAY_MODE     (gStageData.playMode)
+#define ACTIVE_LEVEL_ID      (gStageData.mapId)
+#define ENTITIES_MANAGER_REF (gStageData.entitiesTask)
+#define PLAYER_RING_TOTAL    (gStageData.ringCount)
+#define PLAYER_LIFE_TOTAL    (gStageData.lives)
+#define STAGE_ELAPSED_FRAMES (gStageData.stageClock)
 
 // NOTE: Proc type should be the same as SetStageSpawnPosInternal!
 // extern void SetStageSpawnPos(u32 character, u32 level, u32 p2, PlayerActor *player);
@@ -56,16 +41,6 @@ extern const s16 kPlayerCharAnimBases[PLAYABLE_COUNT];
 
 #define PLAY_MODE_IS_ONE_CART(mode) (!PLAY_MODE_IS_SOLO_OR_COOP(mode) && ((mode) != GAME_MODE_MP_MULTI_PACK))
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1) && !defined(APPLY_ORIGINAL_BUGFIXES)
-// NOTE: PLAYER_LIFE_TOTAL is u8, so without the bounds-check,
-//       which SA1 did not have, 255 would overflow to 0.
-//       During regular gameplay you would not get that many 1UPs, though.
-#define LIVES_CLAMP_PLAIN(lives)            (lives)
-#define LIVES_CLAMP_SATURATE(lives)            (lives)
-#define LIVES_AWARD_ONE(_type, _varname, _inc) (PLAYER_LIFE_TOTAL += 1)
-
-#define LIVES_CLAMP_TARGET PLAYER_LIFE_TOTAL
-#else
 #define LIVES_CLAMP_PLAIN(lives)                                                                                                         \
     ({                                                                                                                                     \
         if ((lives) > 255)                                                                                                                 \
@@ -87,7 +62,6 @@ extern const s16 kPlayerCharAnimBases[PLAYABLE_COUNT];
     _varname += _inc;
 
 #define LIVES_CLAMP_TARGET lives
-#endif
 
 #define SCORE_ADD_IMPL(_inc, _restartMusic, BoundCheck)                                                                              \
     {                                                                                                                                      \
@@ -103,7 +77,7 @@ extern const s16 kPlayerCharAnimBases[PLAYABLE_COUNT];
             BoundCheck(LIVES_CLAMP_TARGET);                                                                                                 \
                                                                                                                                            \
             if (_restartMusic)                                                                                                             \
-                gMusManagerRequests.oneUpJingleRequest = 0x10 | 0x0;                                                                        \
+                gMusManagerRequests.oneUpJingleRequest = 0x10 | 0x0;                                                                                      \
         }                                                                                                                                  \
     }
 
@@ -111,11 +85,7 @@ extern const s16 kPlayerCharAnimBases[PLAYABLE_COUNT];
 #define SCORE_ADD(_inc)   SCORE_ADD_IMPL(_inc, TRUE, LIVES_CLAMP_PLAIN)
 #define SCORE_ADD_SATURATING(_inc) SCORE_ADD_IMPL(_inc, TRUE, LIVES_CLAMP_SATURATE)
 
-#if ((GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA2))
-#define REQUEST_ONE_UP_JINGLE gMusManagerRequests.oneUpJingleRequest = 0x10 | 0x0;
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 #define REQUEST_ONE_UP_JINGLE
-#endif
 
 #define RINGS_ADD(_inc)                                                                                                              \
     {                                                                                                                                      \

@@ -16,24 +16,24 @@ struct GfxCopyDesc {
 };
 
 // TODO: Put this somewhere else! (or is this already somewhere?)
-#define TILEREF_INDEX_BITS   (0x3FF)
+#define TILEREF_INDEX_BITS  (0x3FF)
 #define TILEREF_HFLIP_BIT   (1 << 10)
 #define TILEREF_VFLIP_BIT   (1 << 11)
-#define TILEREF_HVFLIP_BITS  (TILEREF_HFLIP_BIT | TILEREF_VFLIP_BIT)
-#define TILEREF_PAL_BITS (TILEREF_HFLIP_BIT | TILEREF_VFLIP_BIT)
+#define TILEREF_HVFLIP_BITS (TILEREF_HFLIP_BIT | TILEREF_VFLIP_BIT)
+#define TILEREF_PAL_BITS    (TILEREF_HFLIP_BIT | TILEREF_VFLIP_BIT)
 
 #define BGLAYER_FLAGS_SLOT(id)        (id)
-#define BGLAYER_FLAGS_SLOT_MASK       0x3
-#define BGLAYER_FLAG_AFFINE_HINT                 0x4 // maybe signifying an affine background?
-#define BGLAYER_SKIP_TILE_UPLOAD 0x8
-#define BGLAYER_SKIP_PALETTE_UPLOAD 0x10
-#define BACKGROUND_FLAG_REDRAW_ON_SCROLL  0x20
-#define BGLAYER_FLAG_STAGE_METATILES      0x40
-#define BACKGROUND_FLAG_FLIP_Y            0x80
-#define BACKGROUND_FLAG_FLIP_X            0x100
-#define BGLAYER_FLAG_ANIMATE_TILES      0x200
-#define BACKGROUND_FLAG_UNUSED_400        0x400 /* unreferenced in retail ROM */
-#define BACKGROUND_FLAG_UNUSED_800        0x800 /* unreferenced in retail ROM */
+#define BGLAYER_FLAGS_SLOT_MASK          0x3
+#define BGLAYER_FLAG_AFFINE_HINT         0x4 // maybe signifying an affine background?
+#define BGLAYER_SKIP_TILE_UPLOAD         0x8
+#define BGLAYER_SKIP_PALETTE_UPLOAD      0x10
+#define BACKGROUND_FLAG_REDRAW_ON_SCROLL 0x20
+#define BGLAYER_FLAG_STAGE_METATILES     0x40
+#define BACKGROUND_FLAG_FLIP_Y           0x80
+#define BACKGROUND_FLAG_FLIP_X           0x100
+#define BGLAYER_FLAG_ANIMATE_TILES       0x200
+#define BACKGROUND_FLAG_UNUSED_400       0x400
+#define BACKGROUND_FLAG_UNUSED_800       0x800
 typedef struct {
     /* 0x00 */ struct GfxCopyDesc tileGfx;
 
@@ -96,18 +96,10 @@ typedef struct {
 } BgLayerState; /* size = 0x40 */
 
 typedef struct {
-#if (ENGINE_REV_ACTIVE >= ENGINE_REV_3)
     // In SA3 flip-bits are integrated into the oamIndex.
     // X-Flip: Bit 14
     // Y-Flip: Bit 15
     /* 0x00 */ u16 oamIndex;
-#else
-    /* 0x00 */ u8 flip;
-
-    // every animation has an associated oamData pointer, oamIndex starts at
-    // 0 for every new animation and ends at variantCount-1
-    /* 0x01 */ u8 oamIndex;
-#endif
 
     // some sprite frames consist of multiple images (of the same size
     // as GBA's Object Attribute Memory, e.g. 8x8, 8x32, 32x64, ...)
@@ -127,24 +119,29 @@ typedef struct SpriteFrameInfoRef {
     u32 tileListRef;
 } SpriteFrameInfoRef;
 
+/* A frame of an animation: a picture and the point of it that sits on the sprite's position
+ * (LUA_MOD_PLAN.md Section 3.2). width and height are the picture's. */
+typedef struct SpriteFrame {
+    u32 picture;
+    s16 originX, originY;
+    u16 width, height;
+    /* TRUE when the animation gave no origin for a mod's own picture (originX/Y are then the
+     * picture's centre): on a player it stands on the bottom of the player's collision box in force
+     * (Step 3C2 item 7; SpriteStore_FollowCollision). */
+    bool8 defaultOrigin;
+} SpriteFrame;
+
 // TODO: Verify "(in)active" name
 #define HITBOX_SLOT_EMPTY -1
 #define HITBOX_SLOT_IN_USE(hb)  ((hb).index != HITBOX_SLOT_EMPTY)
 
+/* A box of a sprite (the hurtbox is box 0, the attack box box 1; LUA_MOD_PLAN.md Section 3.2):
+ * edges in pixels around the sprite's position, 16-bit (Step 3C2). */
 typedef struct {
     // index: -1 on init; lower 4 bits = index (in anim-cmds)
     /* 0x00 */ s32 index;
-    /* 0x04 */ s8 edgeLeft;
-    /* 0x05 */ s8 top;
-    /* 0x06 */ s8 edgeRight;
-    /* 0x07 */ s8 edgeBottom;
-} HitboxLegacy;
-
-typedef struct {
-    // index: -1 on init; lower 4 bits = index (in anim-cmds)
-    /* 0x00 */ s32 index;
-    /* 0x04 */ HitRect8 bounds;
-} HitboxSlot;
+    /* 0x04 */ Rect16 bounds;
+} HitboxSlot; /* size: 0x0C */
 
 #define SPRITE_PLAYBACK_RATE(speed) ((int)((float)(speed)*0x10))
 #define SPRITE_OAM_ORDER_BITS(index)  ((index) << 6)
@@ -155,7 +152,13 @@ typedef struct {
 //             and some layout changes,
 //             but overall they are mostly similar.
 typedef struct {
-    /* 0x00 */ u8 *tiles; // in VRAM
+    /* 0x00 */ u16 colors;     // the colour list game code or Lua gave the sprite (COLORS_NONE: the animation's)
+    /* 0x02 */ u16 animColors; // the list the animation's "colors" step chose (COLORS_NONE: the pictures' own colours)
+    /* 0x04 */ u16 look;       // LOOK_NONE or a look (color_store.h)
+    /* below the water line (each 16-bit, 0 for none): the colour list the sprite is drawn with instead,
+     * else the look put on top; with neither, its list's underwater list, else the zone's water look */
+    /* 0x06 */ u16 underwaterColors;
+    /* 0x08 */ u16 underwaterLook;
     /* 0x04 */ u32 frameIdx;
 
     // Bitfield description from KATAM decomp
@@ -189,15 +192,33 @@ typedef struct {
     // 0x08 = 0.5x, 0x10 = 1.0x, 0x20 = 2.0x ...
     /* 0x1C */ u8 playbackRate;
 
-    /* 0x1D */ u8 oamFirstSlot;
+    /* 0x1D */ oam_index_t oamFirstSlot;
     /* 0x1E */ u8 subFrameCount;
-    /* 0x1F */ u8 paletteSlot; // (0 - 15)
+    /* 0x1F */ u8 unused1F;
     /* 0x20 */ HitboxSlot hitboxSlots[1];
-} SpriteInstance; /* size: 0x28 (more with multiple Hitboxes) */
+} SpriteInstance; /* size: 0x2C (more with multiple Hitboxes) */
+
+/* The frame a sprite shows now (its animation's frame frameNum); NULL when it shows none. */
+/* The colour list a sprite draws with: the one code gave it, else its animation's (0: own colours). */
+static inline u16 SpriteColorsOf(const SpriteInstance *s) { return (s->colors != 0) ? s->colors : s->animColors; }
+const SpriteFrame *SpriteGetFrame(const SpriteInstance *s);
+/* A list made under `name`: the colours the sprite draws with now, `n` colours from `a` and from `b`
+ * changed places (the pause menus mark their choice so). */
+u16 Sprite_SwappedColors(const SpriteInstance *s, const char *name, int a, int b, int n);
+
+/* A sprite drawn on a background (BgAnim_StepSprite, BgLayer_QueueSprite): where in background
+ * video memory its picture's tiles go and its row of the background's colours (background.c). */
+void Sprite_SetBgTarget(const SpriteInstance *s, void *bgVram, u8 paletteRow);
+/* Every background sprite puts its tiles and colours again (after something wrote over them). */
+void Sprite_BgTargetsChanged(void);
 
 // TODO: Merge with SpriteInstance
 typedef struct {
-    /* 0x00 */ u8 *tiles;
+    /* 0x00 */ u16 colors;
+    /* 0x02 */ u16 animColors;
+    /* 0x04 */ u16 look;
+    /* 0x06 */ u16 underwaterColors;
+    /* 0x08 */ u16 underwaterLook;
     /* 0x04 */ u32 frameIdx;
     /* 0x08 */ u32 frameFlags;
     /* 0x0C */ u16 animId;
@@ -210,15 +231,19 @@ typedef struct {
     /* 0x1A */ u8 variant;
     /* 0x1B */ u8 lastVariantId;
     /* 0x1C */ u8 playbackRate;
-    /* 0x1D */ u8 oamFirstSlot;
+    /* 0x1D */ oam_index_t oamFirstSlot;
     /* 0x1E */ u8 subFrameCount;
-    /* 0x1F */ u8 paletteSlot;
+    /* 0x1F */ u8 unused1F;
     /* 0x20 */ HitboxSlot hitboxSlots[2];
-} SpriteInstanceHb2; /* size: 0x30 */
+} SpriteInstanceHb2; /* size: 0x38 */
 
 // TODO: Merge with SpriteInstance
 typedef struct {
-    /* 0x00 */ u8 *tiles;
+    /* 0x00 */ u16 colors;
+    /* 0x02 */ u16 animColors;
+    /* 0x04 */ u16 look;
+    /* 0x06 */ u16 underwaterColors;
+    /* 0x08 */ u16 underwaterLook;
     /* 0x04 */ u32 frameIdx;
     /* 0x08 */ u32 frameFlags;
     /* 0x0C */ u16 animId;
@@ -231,15 +256,19 @@ typedef struct {
     /* 0x1A */ u8 variant;
     /* 0x1B */ u8 lastVariantId;
     /* 0x1C */ u8 playbackRate;
-    /* 0x1D */ u8 oamFirstSlot;
+    /* 0x1D */ oam_index_t oamFirstSlot;
     /* 0x1E */ u8 subFrameCount;
-    /* 0x1F */ u8 paletteSlot;
+    /* 0x1F */ u8 unused1F;
     /* 0x20 */ HitboxSlot hitboxSlots[3];
-} SpriteInstanceHb3; /* size: 0x38 */
+} SpriteInstanceHb3; /* size: 0x44 */
 
 // TODO: Merge with SpriteInstance
 typedef struct {
-    /* 0x00 */ u8 *tiles;
+    /* 0x00 */ u16 colors;
+    /* 0x02 */ u16 animColors;
+    /* 0x04 */ u16 look;
+    /* 0x06 */ u16 underwaterColors;
+    /* 0x08 */ u16 underwaterLook;
     /* 0x04 */ u32 frameIdx;
     /* 0x08 */ u32 frameFlags;
     /* 0x0C */ u16 animId;
@@ -252,11 +281,11 @@ typedef struct {
     /* 0x1A */ u8 variant;
     /* 0x1B */ u8 lastVariantId;
     /* 0x1C */ u8 playbackRate;
-    /* 0x1D */ u8 oamFirstSlot;
+    /* 0x1D */ oam_index_t oamFirstSlot;
     /* 0x1E */ u8 subFrameCount;
-    /* 0x1F */ u8 paletteSlot;
+    /* 0x1F */ u8 unused1F;
     /* 0x20 */ HitboxSlot hitboxSlots[5];
-} SpriteInstanceHb5; /* size: 0x48 */
+} SpriteInstanceHb5; /* size: 0x5C */
 
 typedef struct {
     /* 0x00 */ u16 rotation;
@@ -310,6 +339,7 @@ typedef struct {
     /* 0x00 */ AnimIndex animId;
     /* 0x02 */ u8 variant;
     /* 0x04 */ u16 tileCount;
+    /* 0x06 */ u16 pad6;
 } TileLoadEntryAnimFirst16;
 
 extern const u8 kSpriteOamShapeDims[12][2];
@@ -326,9 +356,7 @@ typedef enum {
 AnimStepResult SpriteAnim_Step(SpriteInstance *s);
 AnimStepResult BgAnim_StepSprite(SpriteInstance *s); // NOTE: Move into background.h, like SA2!
 
-#if (ENGINE_REV_ACTIVE == ENGINE_REV_3)
 void Sprite_DisplayCulledSubframes(SpriteInstance *s);
-#endif
 void SpriteDraw_Emit(SpriteInstance *s);
 void SpriteDraw_EmitAtOffsets(SpriteInstance *s, PointS16 *positions, u8 count);
 void BgLayer_RenderTilemap(BgLayerState *);
@@ -348,22 +376,14 @@ void SpriteXform_ApplyWithGlobals(SpriteInstance *, SpriteAffineParams *);
 //
 //
 void BgLayer_ComputeAffineReg(u16 rotation, s16 qScaleX, s16 qScaleY, s16 pivotX, s16 pivotY, s16 screenX, s16 screenY, BgAffineParams *affine);
-// void sub_8006228(u8 p0, u8 p1, u8 p2, u8 p3, u8 p4, u8 p5);
-// void sub_80064A8(u8 p0, u8 p1, u8 p2, u8 p3, u8 p4, u8 p5);
-//
-// s32 sub_80036E0(SpriteInstance *);
-// void sub_8003914(SpriteInstance *);
-// void sub_80047A0(u16, s16, s16, u16);
+// void HBlankFx_FillWindowLeftOfLine(u8 p0, u8 p1, u8 p2, u8 p3, u8 p4, u8 p5);
+// void HBlankFx_FillWindowRightOfLine(u8 p0, u8 p1, u8 p2, u8 p3, u8 p4, u8 p5);
 //
 s32 Sprite_CalcVectorAngle(s16 x, s16 y);
 
 extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
 
-#if ((GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA2))
-#define SPRITE_READ_ANIM_ID(s) ((s)->graphics.anim)
-#else
 #define SPRITE_READ_ANIM_ID(s) ((s)->animId)
-#endif
 
 #define SPRITE_ANIM_CHANGED(sprite) (((sprite)->lastVariantId != (sprite)->variant) || ((sprite)->lastAnimId != (sprite)->animId))
 
@@ -373,46 +393,13 @@ extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
         (_sprite)->lastAnimId = (_sprite)->animId;                                                                                             \
         (_sprite)->scriptPos = 0;                                                                                                         \
         (_sprite)->qFrameTimer = 0;                                                                                                         \
+        (_sprite)->animColors = 0;                                                                                                         \
         FRAME_BIT_LOWER(_sprite, ANIM_OVER);                                                                                             \
     }
 
-#ifndef NON_MATCHING
-#define SPRITE_TOGGLE_FLIP_X(sprite)                                                                                                          \
-    if ((sprite)->frameFlags & FRAME_BIT_MASK_X_FLIP) {                                                                                  \
-        FRAME_BIT_LOWER(sprite, X_FLIP);                                                                                                 \
-    } else {                                                                                                                               \
-        FRAME_BIT_RAISE(sprite, X_FLIP);                                                                                                   \
-    }
-
-#define SPRITE_TOGGLE_FLIP_Y(sprite)                                                                                                          \
-    if ((sprite)->frameFlags & FRAME_BIT_MASK_Y_FLIP) {                                                                                  \
-        FRAME_BIT_LOWER(sprite, Y_FLIP);                                                                                                 \
-    } else {                                                                                                                               \
-        FRAME_BIT_RAISE(sprite, Y_FLIP);                                                                                                   \
-    }
-#else
 #define SPRITE_TOGGLE_FLIP_X(sprite) (sprite)->frameFlags ^= FRAME_BIT_MASK_X_FLIP;
 #define SPRITE_TOGGLE_FLIP_Y(sprite) (sprite)->frameFlags ^= FRAME_BIT_MASK_Y_FLIP;
-#endif
 
-#if (ENGINE_REV_ACTIVE >= ENGINE_REV_1 && ENGINE_REV_ACTIVE <= ENGINE_REV_2)
-// TODO: Maybe rename this and move if out?
-#define SPRITE_SWITCH_ANIM_IF_DIRTY(_sprite)                                                                                                  \
-    if (SPRITE_ANIM_CHANGED(_sprite)) {                                                                                                     \
-        (_sprite)->graphics.size = 0;                                                                                                      \
-        (_sprite)->prevVariant = (_sprite)->variant;                                                                                       \
-        (_sprite)->prevAnim = (_sprite)->graphics.anim;                                                                                    \
-        (_sprite)->animCursor = 0;                                                                                                         \
-        (_sprite)->qAnimDelay = 0;                                                                                                         \
-        FRAME_BIT_LOWER(_sprite, ANIM_OVER);                                                                                             \
-    }
-
-#define SPRITE_SET_ANIM_VARIANT_ORDER(_sprite, _anim, _variant, _order)                                                                                 \
-    _sprite->graphics.anim = _anim;                                                                                                        \
-    _sprite->variant = _variant;                                                                                                           \
-    _sprite->unk1A = SPRITE_OAM_ORDER_BITS(_order);                                                                                             \
-    _sprite->graphics.size = 0;
-#else
 // TODO: Maybe rename this and move if out?
 #define SPRITE_SWITCH_ANIM_IF_DIRTY(_sprite)                                                                                                  \
     if (SPRITE_ANIM_CHANGED(_sprite)) {                                                                                                     \
@@ -420,6 +407,7 @@ extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
         (_sprite)->prevAnim = (_sprite)->graphics.anim;                                                                                    \
         (_sprite)->animCursor = 0;                                                                                                         \
         (_sprite)->qAnimDelay = 0;                                                                                                         \
+        (_sprite)->animColors = 0;                                                                                                         \
         FRAME_BIT_LOWER(_sprite, ANIM_OVER);                                                                                             \
     }
 
@@ -427,22 +415,24 @@ extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
     _sprite->animId = _anim;                                                                                                                 \
     _sprite->variant = _variant;                                                                                                           \
     _sprite->oamOrderBits = SPRITE_OAM_ORDER_BITS(_order);
-#endif
 
 #define SPRITE_RESET_PLAYBACK(_sprite, _speed)                                                                                                \
     _sprite->scriptPos = 0;                                                                                                               \
     _sprite->qFrameTimer = 0;                                                                                                               \
     _sprite->lastVariantId = -1;                                                                                                             \
     _sprite->playbackRate = SPRITE_PLAYBACK_RATE(_speed);                                                                                        \
-    _sprite->paletteSlot = 0;                                                                                                                    \
+    _sprite->colors = 0;                                                                                                                   \
+    _sprite->animColors = 0;                                                                                                               \
+    _sprite->look = 0;                                                                                                                     \
+    _sprite->underwaterColors = 0;                                                                                                         \
+    _sprite->underwaterLook = 0;                                                                                                           \
     _sprite->hitboxSlots[0].index = -1;
 
 #define SPRITE_SET_ANIM_AND_RESET(_sprite, _anim, _variant, _order)                                                                      \
     SPRITE_SET_ANIM_VARIANT_ORDER(_sprite, _anim, _variant, _order);                                                                                    \
     SPRITE_RESET_PLAYBACK(_sprite, 1.0);
 
-#define SPRITE_SETUP_ALLOC_AT_ORIGIN(_sprite, _numTiles, _anim, _variant, _order, _priority)                                                       \
-    _sprite->graphics.dest = VramHeap_Acquire(_numTiles);                                                                                        \
+#define SPRITE_SETUP_ALLOC_AT_ORIGIN(_sprite, _anim, _variant, _order, _priority)                                                                  \
     SPRITE_SET_ANIM_VARIANT_ORDER(_sprite, _anim, _variant, _order);                                                                                    \
     _sprite->x = 0;                                                                                                                        \
     _sprite->y = 0;                                                                                                                        \
@@ -454,12 +444,11 @@ extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
     _sprite->frameFlags = (FRAME_BIT_FIELD(PRIORITY, _priority) | (_flags));
 
 #define SPRITE_SETUP_ORDER_FLAGS_ONLY(_sprite, _order, _priority, _flags)                                                               \
-    _sprite->unk1A = SPRITE_OAM_ORDER_BITS(_order);                                                                                             \
+    _sprite->oamOrderBits = SPRITE_OAM_ORDER_BITS(_order);                                                                                             \
     SPRITE_RESET_PLAYBACK(_sprite, 1.0);                                                                                                      \
     _sprite->frameFlags = (FRAME_BIT_FIELD(PRIORITY, _priority) | (_flags));
 
-#define SPRITE_SETUP_FULL(_sprite, _numTiles, _anim, _variant, _order, _priority)                                                                \
-    _sprite->tiles = VramHeap_Acquire(_numTiles);                                                                                                \
+#define SPRITE_SETUP_FULL(_sprite, _anim, _variant, _order, _priority)                                                                           \
     SPRITE_SETUP_NO_ALLOC(_sprite, _anim, _variant, _order, _priority, 0);
 
 #define FRAME_BIT_POS(name) (FRAME_BIT_POS_##name)
@@ -489,9 +478,10 @@ extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
 #define FRAME_BIT_POS_GLOBAL_OFFSET         17
 #define FRAME_BIT_POS_SKIP_PALETTE_LOAD     18
 #define FRAME_BIT_POS_SKIP_TILE_LOAD        19
+#define FRAME_BIT_POS_25                    25
 #define FRAME_BIT_POS_FRAME_TILES_PENDING   26
-#define FRAME_BIT_POS_UNUSED_30             30 /* unreferenced in retail ROM */
-#define FRAME_BIT_POS_UNUSED_31             31 /* unreferenced in retail ROM */
+#define FRAME_BIT_POS_UNUSED_30             30
+#define FRAME_BIT_POS_UNUSED_31             31
 
 #define FRAME_BIT_MASK_ROT_SCALE             FRAME_BIT_FIELD(ROT_SCALE, 0x1F)
 #define FRAME_BIT_MASK_ROT_SCALE_ENABLE      FRAME_BIT_FIELD(ROT_SCALE_ENABLE, 1)
@@ -506,8 +496,9 @@ extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
 #define FRAME_BIT_MASK_GLOBAL_OFFSET         FRAME_BIT_FIELD(GLOBAL_OFFSET, 1)
 #define FRAME_BIT_MASK_SKIP_PALETTE_LOAD     FRAME_BIT_FIELD(SKIP_PALETTE_LOAD, 1)
 #define FRAME_BIT_MASK_SKIP_TILE_LOAD        FRAME_BIT_FIELD(SKIP_TILE_LOAD, 1)
+#define FRAME_BIT_MASK_WATER_SURFACE         FRAME_BIT_FIELD(25, 1)
 #define FRAME_BIT_MASK_FRAME_TILES_PENDING   FRAME_BIT_FIELD(FRAME_TILES_PENDING, 1)
-#define FRAME_BIT_MASK_UNUSED_30             FRAME_BIT_FIELD(UNUSED_30, 1) /* unreferenced in retail ROM */
-#define FRAME_BIT_MASK_UNUSED_31             FRAME_BIT_FIELD(UNUSED_31, 1) /* unreferenced in retail ROM */
+#define FRAME_BIT_MASK_UNUSED_30             FRAME_BIT_FIELD(UNUSED_30, 1)
+#define FRAME_BIT_MASK_UNUSED_31             FRAME_BIT_FIELD(UNUSED_31, 1)
 
 #endif

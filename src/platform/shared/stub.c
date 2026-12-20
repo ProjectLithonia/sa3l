@@ -2,6 +2,7 @@
 
 #include "global.h"
 #include "core.h"
+#include "mp_link_sync.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/player.h"
 #include "game/save.h"
@@ -9,19 +10,10 @@
 #include "game/sa3/stage/stage.h"
 #include "constants/songs.h"
 
-// Multiplayer-related (used in IA item_box_mp.c)
-typedef struct {
-    /* 0x00 */ u8 filler0[0x4C];
-    /* 0x4C */ u8 unk4C;
-    /* 0x4D */ u8 unk4D;
-    /* 0x4E */ u8 filler4E[0x4];
-    /* 0x52 */ u16 unk52;
-    /* 0x54 */ u8 unk54;
-    /* 0x55 */ u8 unk55; // used to determine item type in MP itemboxes (15 + (unk55 & 0x1))
-    /* 0x56 */ u8 unk56;
-} MpLinkSession; /* size: ??? */
-
 u8 gLinkLobbyPeerCharacters[4] = { 0 };
+u32 gLinkSessionPlayerIds[4] = { 0 };
+u16 gLinkSessionHandshakePayloads[4][6] = { 0 };
+u8 gMpLinkSyncEventQueue[8][5] = { 0 };
 
 void *ewram_end = 0;
 void *iwram_end = 0;
@@ -29,7 +21,7 @@ char gNumMusicPlayers = 4;
 int gMaxLines = 0;
 
 u8 gMultiBootAssetBlock[0xA000] = {};
-u8 gEntitiesManagerDecompBuf[0x1000] = {};
+u8 gEntitiesManagerDecompBuf[0x2000] = {};
 ScreenFadeState gGameOverFade = {};
 u8 gVsRivalWinTally[4][4] = { 0 };
 MpLinkSession gMpLinkSyncSession = {};
@@ -51,10 +43,10 @@ typedef struct PlayerFxAfterImageFrame {
     /* 0x04 */ s32 qWorldY;
     /* 0x08 */ u32 frameFlags;
     /* 0x0C */ u32 moveState;
-    /* 0x10 */ s16 anim2;
+    /* 0x10 */ s16 animId;
     /* 0x12 */ s16 rotation;
-    /* 0x14 */ s8 state1;
-    /* 0x15 */ s8 animSpeed;
+    /* 0x14 */ s8 variantId;
+    /* 0x15 */ s8 playbackRate;
 } PlayerFxAfterImageFrame; /* size: 0x18 */
 typedef struct PlayerFxAfterImageHistory {
     PlayerFxAfterImageFrame frames[8];
@@ -63,6 +55,4 @@ typedef struct PlayerFxAfterImageHistory {
 } PlayerFxAfterImageHistory;
 
 PlayerFxAfterImageHistory gPlayerAfterImageHistory = {};
-PlayerDrawBlock gPlayerTailsDrawBlock = {};
-PlayerDrawBlock gPlayerCreamDrawBlock = {};
-PlayerDrawBlock gPlayerBodyDrawBlocks = {};
+PlayerDrawBlock gPlayerBodyDrawBlocks[4] = {};

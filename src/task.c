@@ -1,11 +1,9 @@
 /* TaskNode Module based on ./src/task.c from
    https://github.com/jiangzhengwenjz/katam/ */
-#if PORTABLE
 // TEMP
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h> // memset
-#endif
 #include "global.h"
 #include "core.h"
 #include "task.h"
@@ -26,16 +24,9 @@ u32 Tasks_Reset(void)
     gTaskIterNext = NULL;
     gTaskCount = 0;
 
-#if (ENGINE_REV_ACTIVE == ENGINE_REV_3)
     gTaskReapNext = NULL;
-#endif
 
-#ifndef APPLY_ORIGINAL_BUGFIXES
-    // 0x4 * TASK_SLOT_LIMIT = 0x200, but that would assume gTaskSlots is an array of pointers
-    DmaFill32(3, 0, gTaskSlots, 0x200);
-#else
     DmaFill32(3, 0, gTaskSlots, sizeof(gTaskSlots));
-#endif
 
     for (i = 0; i < TASK_SLOT_LIMIT; ++i)
         gTaskSlotOrder[i] = &gTaskSlots[i];
@@ -97,12 +88,6 @@ struct TaskNode *Tasks_Spawn(TaskEntryFn taskMain, u16 structSize, u16 priority,
     struct TaskNode *task;
     TaskHandle fast;
 
-#ifndef NON_MATCHING
-    do
-        ;
-    while (0);
-#endif
-
     task = NULL;
     slow = NULL;
 
@@ -119,11 +104,6 @@ struct TaskNode *Tasks_Spawn(TaskEntryFn taskMain, u16 structSize, u16 priority,
     task->cleanupFn = taskDestructor;
     task->priority = priority;
     task->flags = flags;
-#if TASK_EXTENDED_LAYOUT
-    task->unk15 = 0;
-    task->unk16 = 0;
-    task->unk18 = 0;
-#endif
     task->data = (IwramDataRef)(uintptr_t)IwramHeap_Reserve(structSize);
 #if TASK_WIPE_ON_DESTROY
     task->dataSize = (task->data != (TaskHandle32)NULL) ? structSize : 0;
@@ -153,6 +133,9 @@ struct TaskNode *Tasks_Spawn(TaskEntryFn taskMain, u16 structSize, u16 priority,
 void Tasks_Kill(struct TaskNode *task)
 {
     TaskHandle32 next, prev;
+    if (TASK_REF_IS_EMPTY(task)) {
+        return;
+    }
     if (!(task->flags & TASK_FLAG_PROTECTED)) {
 #if TASK_TRACE_SPAWNS
         printf("Destroying '%s'\n", task->name);
@@ -170,13 +153,11 @@ void Tasks_Kill(struct TaskNode *task)
                     gTaskIterNext = TASK_FOLLOWING(task);
                 }
 
-#if (ENGINE_REV_ACTIVE == ENGINE_REV_3)
                 // can only happen in (implicitly) recursive Tasks_Kill calls (from
                 // task->dtor) in Tasks_KillByPriorityRange
                 if (task == gTaskReapNext) {
                     gTaskReapNext = (struct TaskNode *)TASK_FOLLOWING(task);
                 }
-#endif
 
                 prev = TASK_REF_TO_ADDR(task->prevSibling);
                 next = TASK_REF_TO_ADDR(task->nextLink);
@@ -199,11 +180,6 @@ void Tasks_Kill(struct TaskNode *task)
                 task->flags = 0;
                 task->data = (IwramDataRef)NULL;
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-                task->unk15 = 0;
-                task->unk16 = 0;
-                task->unk18 = 0;
-#endif
             }
         }
     }
@@ -249,7 +225,6 @@ void Tasks_RunAll(void)
 //       (Might be because of missing DMAs?)
 void *IwramHeap_Reserve(u16 req)
 {
-#if PORTABLE
     if (req == 0) {
         return NULL;
     }
@@ -257,96 +232,16 @@ void *IwramHeap_Reserve(u16 req)
     void *result = calloc(req, 1);
     assert(result != NULL);
     return result;
-#else
-    struct IwramBlockHeader *cur, *next;
-    u16 size = req;
-
-    // Align size to be a multiple of word-size.
-    size = (size + (sizeof(uintptr_t) - 1)) / sizeof(uintptr_t);
-
-    if (size == 0) {
-        return 0;
-    }
-
-    size = (size * sizeof(uintptr_t)) + offsetof(struct IwramBlockHeader, payload);
-    cur = (struct IwramBlockHeader *)&gIwramHeapArena[0];
-
-    while (1) {
-        s16 sizeSigned = size;
-        if (sizeSigned <= cur->state) {
-            if (sizeSigned != cur->state) {
-                s16 offset = size + offsetof(struct IwramBlockHeader, payload);
-                if (offset > cur->state) {
-                    if (TASK_REF_IS_EMPTY((void *)IWRAM_REF_TO_ADDR(cur->nextLink))) {
-                        return NULL;
-                    }
-                    cur = (struct IwramBlockHeader *)IWRAM_REF_TO_ADDR(cur->nextLink);
-                    continue;
-                }
-                // shrink the original node
-                next = (struct IwramBlockHeader *)((u8 *)cur + size);
-                next->nextLink = cur->nextLink;
-                next->state = cur->state - size;
-                cur->nextLink = (IwramBlockRef32)next;
-            }
-            cur->state = -size;
-
-            // Return the space now allocated to the node
-            return cur->payload;
-        }
-        if (TASK_REF_IS_EMPTY((struct TaskNode *)TASK_REF_TO_ADDR(cur->nextLink))) {
-            return NULL;
-        }
-        cur = (struct IwramBlockHeader *)TASK_REF_TO_ADDR(cur->nextLink);
-    };
-#endif
 }
 
 void IwramHeap_Release(void *p)
 {
-#if PORTABLE
     if (p) {
 #if TASK_TRACE_SPAWNS
         printf("IwramHeap_Release: %p\n", p);
 #endif
         free(p);
     }
-#else
-    struct IwramBlockHeader *node = p, *fast;
-#ifndef NON_MATCHING
-    register struct IwramBlockHeader *slow asm("r1");
-#else
-    struct IwramBlockHeader *slow;
-#endif
-    node = (struct IwramBlockHeader *)(((u8 *)node) - offsetof(struct IwramBlockHeader, payload));
-    slow = (struct IwramBlockHeader *)&gIwramHeapArena[0];
-    fast = slow;
-    if (node != slow) {
-        do {
-            slow = fast;
-            fast = (struct IwramBlockHeader *)IWRAM_REF_TO_ADDR(slow->nextLink);
-        } while (node != fast);
-    }
-    if (node->state < 0) {
-        node->state = -node->state;
-    }
-    if ((struct IwramBlockHeader *)(slow->state + (u8 *)slow) == node) {
-        u16 state = slow->state; // only for handling side effect of inline asm above
-
-        if (slow->state > 0) {
-            slow->nextLink = fast->nextLink;
-            slow->state = state + node->state;
-            node = slow;
-        }
-    }
-    fast = (struct IwramBlockHeader *)((u8 *)node + node->state);
-    if (fast == (struct IwramBlockHeader *)IWRAM_REF_TO_ADDR(node->nextLink)) {
-        if (fast->state > 0) {
-            node->state += fast->state;
-            node->nextLink = fast->nextLink;
-        }
-    }
-#endif
 }
 
 /* The function is probably for cleaning up the IWRAM nodes, but it's not working. */
@@ -372,10 +267,6 @@ static void UNUSED Tasks_CompactHeap(void)
                 space = cur->payload;
                 curStateBackup = cur->state;
                 cur->state = ((struct IwramBlockHeader *)IWRAM_REF_TO_ADDR(cur->nextLink))->state;
-
-#ifndef NON_MATCHING
-                ++nextNodeOffset, --nextNodeOffset; // why do you insist on loading here?
-#endif
 
                 cur->nextLink = ((struct IwramBlockHeader *)IWRAM_REF_TO_ADDR(nextNodeOffset))->nextLink;
                 for (i = 0; i < TASK_SLOT_LIMIT; i++) {
@@ -409,46 +300,10 @@ static struct TaskNode *Tasks_ClaimSlot(void)
     }
 }
 
-#if ((GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA2))
 void Tasks_KillByPriorityRange(u16 lbound, u16 rbound)
 {
     struct TaskNode *cur = gTaskSlotOrder[0];
     TaskHandle curOffset = (TaskHandle)(TaskHandle32)cur;
-
-    while (curOffset != 0) {
-        u32 priority = cur->priority;
-        if (priority >= lbound) {
-            while (priority < rbound) {
-                struct TaskNode *prev = cur;
-                cur = (struct TaskNode *)TASK_REF_TO_ADDR(prev->next);
-
-                if (prev != gTaskSlotOrder[0] && prev != gTaskSlotOrder[1]) {
-                    Tasks_Kill(prev);
-                }
-
-                if (TASK_REF_IS_EMPTY(cur)) {
-                    break;
-                } else if (1) {
-                    priority = cur->priority;
-                } else {
-                    break;
-                }
-            }
-
-            break;
-        }
-        curOffset = cur->next;
-        cur = (struct TaskNode *)TASK_REF_TO_ADDR(curOffset);
-    }
-}
-#else
-void Tasks_KillByPriorityRange(u16 lbound, u16 rbound)
-{
-    struct TaskNode *cur = gTaskSlotOrder[0];
-    TaskHandle curOffset = (TaskHandle)(TaskHandle32)cur;
-#ifndef NON_MATCHING
-    asm("" ::: "r5");
-#endif
     while (curOffset != 0) {
         if (cur->priority >= lbound) {
             lbound = 0;
@@ -466,11 +321,7 @@ void Tasks_KillByPriorityRange(u16 lbound, u16 rbound)
                 --cur;
                 gTaskReapNext += 0;
             }
-#ifndef NON_MATCHING
-            gTaskReapNext = (void *)(TaskHandle32)lbound; // NULL
-#else
             gTaskReapNext = NULL;
-#endif
             return;
         }
         curOffset = cur->nextLink;
@@ -478,9 +329,7 @@ void Tasks_KillByPriorityRange(u16 lbound, u16 rbound)
     }
     gTaskReapNext = NULL;
 }
-#endif
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 static s32 IwramHeap_SumUsedBytes(void)
 {
     s32 activeSize = 0;
@@ -498,7 +347,6 @@ static s32 IwramHeap_SumUsedBytes(void)
     }
     return activeSize;
 }
-#endif
 
 static void Tasks_IdleMainA(void) { }
 

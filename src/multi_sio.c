@@ -5,19 +5,11 @@
 
 static const char sMultiSioLibVer[] = "MultiSio4Sio32Load010528";
 
-#ifdef MULTI_SIO_DI_FUNC_FAST
 u32 gLinkSioIrqRamCopy[0x120 / 4] = {}; // Interrupt Routine RAM Execution Buffer
-#endif
 
 struct MultiSioArea gLinkSioState = {};
 
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2)
-UNUSED u32 gUnusedMultiSioSpace[2] = {};
-#endif
-
-#ifdef MULTI_SIO_DI_FUNC_FAST
 u32 gLinkSioSwapRamCopy[0x40 / 4] = {}; // Receive Data/Check Buffer Change Routine RAM Execution Buffer
-#endif
 
 /*------------------------------------------------------------------*/
 /*                      Multi-play Communication Initialization     */
@@ -37,10 +29,8 @@ void LinkSio_Setup(u32 connectedFlags)
     REG_SIOCNT |= SIO_INTR_ENABLE | MULTI_SIO_BAUD_RATE_NO;
     CpuFill32(0, &gLinkSioState,
               sizeof(struct MultiSioArea)); // Clear Multi-play Communication Work Area
-#ifdef MULTI_SIO_DI_FUNC_FAST // Copy Function
     CpuCopy32(MultiSioRecvBufChange, gLinkSioSwapRamCopy, sizeof(gLinkSioSwapRamCopy));
     CpuCopy32(MultiSioIntr, gLinkSioIrqRamCopy, sizeof(gLinkSioIrqRamCopy));
-#endif
     gLinkSioState.connectedFlags = connectedFlags;
     gLinkSioState.sendBufCounter = 15;
     gLinkSioState.nextSendBufp = (u16 *)&gLinkSioState.sendBuf[0]; // Set Send Buffer Pointer
@@ -134,17 +124,7 @@ u32 LinkSio_ValidateReceived(void *recvp)
     u8 syncRecvFlagBak[4];
     s32 i, ii;
 
-#ifdef MULTI_SIO_DI_FUNC_FAST // Update Receive Data/Check Buffer
     *(u32 *)syncRecvFlagBak = multiSioRecvBufChangeOnRam();
-#else
-    REG_IME = 0; // Disable Interrupt (Approx. 80 Clocks)
-    for (i = 0; i < 4; ++i) {
-        u16 *bufpTmp = gLinkSioState.recvCheckBufp[i]; // Update Receive Data/Check Buffer
-        gLinkSioState.recvCheckBufp[i] = gLinkSioState.lastRecvBufp[i];
-        gLinkSioState.lastRecvBufp[i] = bufpTmp;
-    }
-    REG_IME = 1; // Enable Interrupt
-#endif
     gLinkSioState.recvSuccessFlags = 0;
     for (i = 0; i < 4; ++i) {
         checkSum = 0; // Calculate Checksum Receive Data
@@ -203,51 +183,3 @@ void LinkSio_Shutdown(void)
 /*                  Multi-play Communication Interrupt Routine      */
 /*==================================================================*/
 
-#ifndef MULTI_SIO_DI_FUNC_FAST
-void MultiSioIntr(void)
-{
-    u16 recvTmp[4];
-    u16 *bufpTmp;
-    s32 i;
-    UNUSED s32 ii; // declared in SDK
-
-    // Save Receive Data
-    *(u64 *)recvTmp = *(u64 *)REG_ADDR_SIOMLT_RECV;
-    // Detect hard error
-    gLinkSioState.hardError = ((struct SioMultiCnt *)REG_ADDR_SIOCNT)->error;
-    // Send Data Processing
-    if (gLinkSioState.sendBufCounter == -1) { // Set Synchronized Data
-        ((struct SioMultiCnt *)REG_ADDR_SIOCNT)->data = MULTI_SIO_SYNC_DATA;
-        bufpTmp = gLinkSioState.currentSendBufp; // Change Send Buffer
-        gLinkSioState.currentSendBufp = gLinkSioState.nextSendBufp;
-        gLinkSioState.nextSendBufp = bufpTmp;
-    } else if (gLinkSioState.sendBufCounter >= 0) { // Set Send Data
-        ((struct SioMultiCnt *)REG_ADDR_SIOCNT)->data = gLinkSioState.currentSendBufp[gLinkSioState.sendBufCounter];
-    }
-    if (gLinkSioState.sendBufCounter < (s32)(sizeof(struct MultiSioPacket) / 2 - 1))
-        ++gLinkSioState.sendBufCounter;
-    // Receive Data Processing (Max. Approx. 350 Clocks/Included in wait period)
-    for (i = 0; i < 4; ++i) {
-        if (recvTmp[i] == MULTI_SIO_SYNC_DATA && gLinkSioState.recvBufCounter[i] > (s32)(sizeof(struct MultiSioPacket) / 2 - 3)) {
-            gLinkSioState.recvBufCounter[i] = -1;
-        } else {
-            gLinkSioState.currentRecvBufp[i][gLinkSioState.recvBufCounter[i]] = recvTmp[i];
-            // Store Receive Data
-            if (gLinkSioState.recvBufCounter[i] == (s32)(sizeof(struct MultiSioPacket) / 2 - 3)) {
-                bufpTmp = gLinkSioState.lastRecvBufp[i]; // Change Receive Buffer
-                gLinkSioState.lastRecvBufp[i] = gLinkSioState.currentRecvBufp[i];
-                gLinkSioState.currentRecvBufp[i] = bufpTmp;
-                gLinkSioState.syncRecvFlag[i] = 1; // Receive Complete Flag
-            }
-        }
-        if (gLinkSioState.recvBufCounter[i] < (s32)(sizeof(struct MultiSioPacket) / 2 - 1))
-            ++gLinkSioState.recvBufCounter[i];
-    }
-    // Start Master Send
-    if (gLinkSioState.type == SIO_MULTI_PARENT) {
-        REG_MULTI_SIO_TIMER_H = 0; // Stop Timer
-        REG_SIOCNT |= SIO_ENABLE; // Restart Send
-        REG_MULTI_SIO_TIMER_H = TIMER_1CLK | TIMER_INTR_ENABLE | TIMER_ENABLE; // Restart Timer
-    }
-}
-#endif

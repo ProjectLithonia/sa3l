@@ -2,7 +2,6 @@
 #include <limits.h> // UINT_MAX, USHRT_MAX
 #include "global.h"
 #include "flags.h"
-#include "malloc_vram.h"
 #include "core.h"
 #include "trig.h"
 #include "color.h"
@@ -12,26 +11,7 @@ extern void BgLayer_QueueSprite(SpriteInstance *s);
 extern void BgLayer_TransformSprite(SpriteInstance *s, SpriteAffineParams *transform, BgAffineParams *affine);
 extern AnimStepResult Sprite_SeekAnimation(SpriteInstance *s, u16 elapsedFrames);
 
-// TODO: Merge code_z_2.c into this!
-
-// Copy colors (srcPalette -> gObjPaletteShadow) and mask them using gColorChannelMap
-void PaletteFilter_UploadObjThroughMap(const ColorBits *srcPalette, u8 destObjPaletteColorOffset, u16 numColors)
-{
-    u16 i;
-
-    for (i = 0; i < numColors; srcPalette++, i++) {
-        gObjPaletteShadow[destObjPaletteColorOffset + i] = //
-            gColorChannelMap[CHANNEL_INDEX_RED][COLOR_EXTRACT_RED(*srcPalette)] | //
-            gColorChannelMap[CHANNEL_INDEX_GREEN][COLOR_EXTRACT_GREEN(*srcPalette)] | //
-            gColorChannelMap[CHANNEL_INDEX_BLUE][COLOR_EXTRACT_BLUE(*srcPalette)]; //
-    }
-
-    if (gPalettePostCopyFilter != NULL) {
-        gPalettePostCopyFilter(gObjPaletteShadow, destObjPaletteColorOffset, numColors);
-    }
-
-    gCoreFlags |= SYS_FLAG_OBJ_PAL_DIRTY;
-}
+// TODO: Merge sprite_rig_util.c into this!
 
 // Copy colors (srcPalette -> gBgPaletteShadow) and mask them using gColorChannelMap
 void PaletteFilter_UploadBgThroughMap(const ColorBits *srcPalette, u8 destBgPaletteColorOffset, u16 numColors)
@@ -57,6 +37,9 @@ void PaletteFilter_NegateRgbMap(void)
 {
     u8 i;
 
+#ifdef __clang__
+#pragma clang loop vectorize(disable) unroll(disable)
+#endif
     for (i = 0; i < ARRAY_COUNT(gColorChannelMap[CHANNEL_INDEX_RED]); i++) {
         gColorChannelMap[CHANNEL_INDEX_RED][i] = COLOR_RED_FIELD - gColorChannelMap[CHANNEL_INDEX_RED][i];
         gColorChannelMap[CHANNEL_INDEX_GREEN][i] = COLOR_GREEN_FIELD - gColorChannelMap[CHANNEL_INDEX_GREEN][i];
@@ -118,6 +101,9 @@ void PaletteFilter_ContrastRgbMap(PaletteFilterChannelAdjust *contrast)
     s32 newColor;
     u8 i;
 
+#ifdef __clang__
+#pragma clang loop vectorize(disable) unroll(disable)
+#endif
     for (i = 0; i < ARRAY_COUNT(gColorChannelMap[CHANNEL_INDEX_RED]); i++) {
         signedFullColor = gColorChannelMap[CHANNEL_INDEX_RED][i];
         color = signedFullColor;
@@ -173,6 +159,9 @@ void PaletteFilter_GammaRgbMap(PaletteFilterChannelGamma *exponents)
     u8 i;
     const float chanMax = (float)CHANNEL_VALUE_MASK;
 
+#ifdef __clang__
+#pragma clang loop vectorize(disable) unroll(disable)
+#endif
     for (i = 0; i < ARRAY_COUNT(gColorChannelMap[CHANNEL_INDEX_RED]); i++) {
         rawRed = gColorChannelMap[CHANNEL_INDEX_RED][i];
         color = (rawRed);
@@ -255,6 +244,9 @@ void PaletteFilter_ResetRgbMap(void)
 {
     u8 i;
 
+#ifdef __clang__
+#pragma clang loop vectorize(disable) unroll(disable)
+#endif
     for (i = 0; i < ARRAY_COUNT(gColorChannelMap[CHANNEL_INDEX_RED]); i++) {
         gColorChannelMap[CHANNEL_INDEX_RED][i] = i << COLOR_RED_SHIFT;
         gColorChannelMap[CHANNEL_INDEX_GREEN][i] = i << COLOR_GREEN_SHIFT;
@@ -328,24 +320,8 @@ void *SpriteRig_CreateNode(const SpriteRigNodeDef **defCursor, u8 hitboxCount)
         node->curSpriteEntry = (s32 *)def;
         tilesWord = def->tiles;
 
-#if PLATFORM_GBA
-        if ((0xF0000000 & def->tiles)) {
-            rigSprite->s.tiles = (void *)(def->tiles & 0x0FFFFFFF);
-            rigSprite->s.oamOrderBits = (s16)(((u32)(node->flags << 10) >> 0x17) << 6);
-            node->partSprite->animId = (u16)def->animId;
-            node->partSprite->variant = (u8)def->variant;
-            node->partSprite->qFrameTimer = 0;
-            node->partSprite->lastVariantId = 0xFF;
-            node->partSprite->playbackRate = 0x10;
-            node->partSprite->paletteSlot = 0;
-            node->partSprite->x = 0;
-            node->partSprite->y = 0;
-            node->partSprite->frameFlags = (((u32)(node->flags & 0xC00000) >> 10) | ((((u32)node->curSpriteEntry[1] >> 28) - 1) << 15));
-        } else
-#endif
         {
             if (def->tiles == 0) {
-                node->partSprite->tiles = VramHeap_Acquire(def->tileCount);
                 node->partSprite->oamOrderBits = (s16)(((u32)(node->flags << 10) >> 0x17) << 6);
 
                 node->partSprite->animId = def->animId;
@@ -353,16 +329,10 @@ void *SpriteRig_CreateNode(const SpriteRigNodeDef **defCursor, u8 hitboxCount)
                 node->partSprite->qFrameTimer = 0;
                 node->partSprite->lastVariantId = 0xFF;
                 node->partSprite->playbackRate = 0x10;
-                node->partSprite->paletteSlot = 0;
                 node->partSprite->x = 0;
                 node->partSprite->y = 0;
                 node->partSprite->frameFlags = (node->flags & 0xC00000) >> 10;
             } else {
-#if PLATFORM_GBA
-                rigSprite->s.tiles = (void *)def->tiles;
-#else
-                node->spr14->tiles = VramHeap_Acquire(def->unk3);
-#endif
                 rigSprite->s.oamOrderBits = (s16)(((u32)(node->flags << 10) >> 0x17) << 6);
 
                 // TODO: Is iwramDat actually the correct base poiter here?
@@ -371,7 +341,6 @@ void *SpriteRig_CreateNode(const SpriteRigNodeDef **defCursor, u8 hitboxCount)
                 node->partSprite->qFrameTimer = 0;
                 node->partSprite->lastVariantId = 0xFF;
                 node->partSprite->playbackRate = 0x10;
-                node->partSprite->paletteSlot = 0;
                 node->partSprite->x = 0;
                 node->partSprite->y = 0;
                 node->partSprite->frameFlags = (node->flags & 0xC00000) >> 10;
@@ -431,216 +400,6 @@ void SpriteRig_BindAnimation(SpriteRigNode **nodes, u8 nodeCount, s32 **trackCur
 s32 SpriteRig_AdvanceSmooth(SpriteRigNode **nodes, u8 nodeCount, u32 mask)
 {
     u8 flags = 0;
-#ifndef NON_MATCHING // TODO: Fake-match
-    s16 i;
-    {
-        register s32 z asm("r1") = 0;
-        register s32 iCmp asm("r2");
-        asm volatile("str %1, [sp, #0x2c]\n\tadd %0, %1, #0" : "=l"(iCmp) : "l"(z));
-        i = z;
-        if (iCmp < nodeCount) {
-            do {
-                SpriteRigNode *data = nodes[i];
-                SpriteRigKeyframe *kfBase;
-                SpriteRigKeyframe *kf;
-                u16 frame;
-                u16 lastFrame;
-                u8 j;
-                s32 found = 0;
-
-                if (data->childCount != 0) {
-                    SpriteRig_AdvanceSmooth(data->children, data->childCount, mask);
-                }
-
-                kf = (SpriteRigKeyframe *)data->keyframes;
-                frame = ++data->frame;
-                lastFrame = kf[data->keyframeCount - 1].frame;
-                kfBase = kf;
-                if (frame > lastFrame) {
-                    frame = 0;
-                    data->keyframeIndex = 0;
-                } else if (frame == lastFrame) {
-                    s32 m1 = -1;
-                    asm volatile("str %0, [sp, #0x2c]" :: "l"(m1));
-                }
-
-                kf += data->keyframeIndex;
-                j = data->keyframeIndex;
-                for (; j < data->keyframeCount; kf++, j++) {
-                    if (kf->frame == frame) {
-                        DmaCopy32(3, kf, &data->flags, 0x10);
-                        data->keyframeIndex = j;
-                        data->keyframeExtraData = (s32)((u32 *)((u8 *)kfBase + data->keyframeCount * 16) + j * data->extraWordsPerKeyframe + 1);
-                        if (data->partSprite != NULL) {
-                            SpriteRig_ApplyKeyframeSprite(data);
-                        }
-                        goto nextIter;
-                    } else if (kf->frame > frame) {
-                        if (j != 0) {
-                            DmaCopy32(3, --kf, &data->flags, 0x10);
-                            data->frame = frame;
-                        }
-                        break;
-                    }
-                }
-
-                if (!found) {
-                    u8 idx[2];
-                    s16 tmpScale[2];
-                    s32 startIdx = (u8)(j - 1);
-                    s16 prevAngle;
-                    PointS32 pos;
-                    PointS32 delta;
-                    s32 retSlot;
-                    u8 k;
-                    asm volatile("" : "=g"(retSlot));
-
-                    data->keyframeIndex = startIdx;
-                    data->keyframeExtraData = (s32)((u32 *)((u8 *)kfBase + data->keyframeCount * 16) + startIdx * data->extraWordsPerKeyframe + 1);
-
-                    idx[0] = startIdx + 1;
-                    if (idx[0] < data->keyframeCount) {
-                        asm volatile("" :: "g"(j));
-                        if ((s32)idx[0] < startIdx + 3) {
-                            while (1) {
-                                u8 i0 = idx[0];
-                                register u32 base asm("r1") = (u32)data->keyframes;
-                                register u32 off asm("r0");
-                                SpriteRigKeyframe *cur;
-                                SpriteRigKeyframe *prev;
-                                asm("lsl %0, %1, #4" : "=l"(off) : "l"(i0), "l"(base));
-                                cur = (SpriteRigKeyframe *)(off + base);
-                                prev = cur - 1;
-                                if (prev->pos.packed != cur->pos.packed) {
-                                    flags |= 2;
-                                }
-                                if (prev->scale.packed != cur->scale.packed) {
-                                    flags |= 4;
-                                }
-                                if (prev->rotation != cur->rotation) {
-                                    flags |= 1;
-                                }
-                                if (++idx[0] >= data->keyframeCount) break;
-                                if ((s32)idx[0] >= startIdx + 3) break;
-                            }
-                        }
-                    }
-
-                    if (flags != 0) {
-                        k = 0;
-                        if (flags & 4) {
-                            data->qScaleY = 0;
-                            data->qScaleX = 0;
-                        }
-                        if (flags & 2) {
-                            pos.y = 0;
-                            pos.x = 0;
-                        }
-                        if (flags & 1) {
-                            data->rotation = 0;
-                        }
-
-                        idx[0] = startIdx;
-                        if ((u8)startIdx < data->keyframeCount) {
-                            while (1) {
-                                s16 weight = Q(1);
-                                u8 l = 0;
-                                asm("" :: "r"(k));
-                                asm("" :: "r"(k));
-                                asm("" :: "r"(k));
-                                asm("" :: "r"(k));
-                                asm("" :: "r"(k));
-                                asm("" :: "r"(k));
-                                idx[1] = startIdx;
-                                if ((u8)startIdx < data->keyframeCount) {
-                                    while (1) {
-                                        if (idx[0] != idx[1]) {
-                                            weight = (s16)((u32)((weight * (s16)Div(
-                                                (data->frame - ((SpriteRigKeyframe *)data->keyframes)[idx[1]].frame) << 16,
-                                                (((SpriteRigKeyframe *)data->keyframes)[idx[0]].frame - ((SpriteRigKeyframe *)data->keyframes)[idx[1]].frame) << 8)) << 8) >> 16);
-                                        }
-                                        if (++l == 3) break;
-                                        if (++idx[1] >= data->keyframeCount) break;
-                                    }
-                                }
-
-                                if (flags & 1) {
-                                    u16 angle = ((SpriteRigKeyframe *)data->keyframes)[idx[0]].rotation & 0x3FF;
-                                    if (k != 0) {
-                                        const s16 *tbl = kTrigSineSamples;
-                                        s32 aS;
-                                        u32 tmp;
-                                        s16 diff;
-                                        asm("lsl %0, %2, #16\n\tasr %1, %0, #16" : "=&l"(tmp), "=l"(aS) : "l"(angle));
-                                        diff = (aS - prevAngle) & 0x3FF;
-                                        if (tbl[diff] >= 0) {
-                                            angle = prevAngle + diff;
-                                        } else {
-                                            angle = prevAngle - ((prevAngle - aS) & 0x3FF);
-                                        }
-                                    }
-                                    {
-                                        u16 aU;
-                                        u32 aShifted;
-                                        u32 tmp2;
-                                        asm("lsl %0, %3, #16\n\tlsr %1, %0, #16\n\tadd %2, %0, #0"
-                                            : "=&l"(tmp2), "=l"(aU), "=l"(aShifted)
-                                            : "l"(angle));
-                                        data->rotation += ((s32)((s16)aU * weight) << 8) >> 16;
-                                        prevAngle = (u16)(aShifted >> 16);
-                                    }
-                                }
-
-                                if (flags & 4) {
-                                    tmpScale[0] = (((SpriteRigKeyframe *)data->keyframes)[idx[0]].scale.parts.x * weight) >> 8;
-                                    tmpScale[1] = (((SpriteRigKeyframe *)data->keyframes)[idx[0]].scale.parts.y * weight) >> 8;
-                                    data->qScaleX += tmpScale[0];
-                                    data->qScaleY += tmpScale[1];
-                                }
-
-                                if (flags & 2) {
-                                    register u32 off2 asm("r1") = idx[0];
-                                    register u32 base2 asm("r0") = (u32)data->keyframes;
-                                    register SpriteRigKeyframe *kf2 asm("r1");
-                                    asm("lsl %0, %0, #4\n\tadd %0, %0, %1" : "+l"(off2) : "l"(base2));
-                                    kf2 = (SpriteRigKeyframe *)off2;
-                                    delta.x = ((kf2->pos.parts.x << 8) * weight) >> 8;
-                                    delta.y = ((kf2->pos.parts.y << 8) * weight) >> 8;
-                                    pos.x += delta.x;
-                                    pos.y += delta.y;
-                                    asm volatile("" :: "g"(retSlot));
-                                }
-
-                                if (++k == 3) break;
-                                if (++idx[0] >= data->keyframeCount) break;
-                            }
-                        }
-                    }
-
-                    if (flags & 2) {
-                        data->posX = pos.x >> 8;
-                        data->posY = pos.y >> 8;
-                    }
-
-                    if ((data->partSprite != NULL) && !(data->flags & 4) && !(mask & 1)) {
-                        if (data->partSprite->frameFlags & 0x18000) {
-                            BgAnim_StepSprite(data->partSprite);
-                        } else {
-                            SpriteAnim_Step(data->partSprite);
-                        }
-                    }
-                }
-            nextIter:;
-            } while (++i < nodeCount);
-        }
-    }
-
-    {
-        s32 rv;
-        asm volatile("ldr %0, [sp, #0x2c]" : "=l"(rv));
-        return rv;
-    }
-#else
     s32 ret = 0;
     s16 i;
 
@@ -797,7 +556,6 @@ s32 SpriteRig_AdvanceSmooth(SpriteRigNode **nodes, u8 nodeCount, u32 mask)
     }
 
     return ret;
-#endif
 }
 
 void SpriteRig_ApplyKeyframeSprite(SpriteRigNode *data)
@@ -824,17 +582,13 @@ void SpriteRig_ApplyKeyframeSprite(SpriteRigNode *data)
         prevTiles = prev->tiles;
         if (prevTiles & 0xF0000000) {
             SpriteInstance *s2 = data->partSprite;
-            s2->tiles = (void *)(uintptr_t)(prevTiles & 0x0FFFFFFF);
             s2->frameFlags &= ~0x18000;
             s2->frameFlags |= ((prev->tiles >> 28) - 1) << 15;
         } else {
             if (prevTiles == 0) {
-                VramHeap_Release(data->partSprite->tiles);
             }
             if (entry->tiles == 0) {
-                data->partSprite->tiles = VramHeap_Acquire(entry->tileCount);
             } else {
-                data->partSprite->tiles = (void *)(uintptr_t)entry->tiles;
             }
         }
         data->curSpriteEntry = (s32 *)entry;
@@ -844,211 +598,6 @@ void SpriteRig_ApplyKeyframeSprite(SpriteRigNode *data)
 s32 SpriteRig_SeekSmooth(SpriteRigNode **nodes, u8 nodeCount, u32 mask, u16 frame)
 {
     u8 flags = 0;
-#ifndef NON_MATCHING // TODO: Fake-match
-    s16 i;
-    {
-        register s32 z asm("r1") = 0;
-        register s32 iCmp asm("r2");
-        asm volatile("str %1, [sp, #0x30]\n\tadd %0, %1, #0" : "=l"(iCmp) : "l"(z));
-        i = z;
-        if (iCmp < nodeCount) {
-            do {
-                SpriteRigNode *data = nodes[i];
-                SpriteRigKeyframe *kfBase;
-                SpriteRigKeyframe *kf;
-                u16 lastFrame;
-                u8 j;
-                s32 found = 0;
-
-                if (data->childCount != 0) {
-                    SpriteRig_SeekSmooth(data->children, data->childCount, mask, frame);
-                }
-
-                kf = (SpriteRigKeyframe *)data->keyframes;
-                data->frame = frame;
-                lastFrame = kf[data->keyframeCount - 1].frame;
-                kfBase = kf;
-                if (frame > lastFrame) {
-                    frame = 0;
-                    data->keyframeIndex = 0;
-                } else if (frame == lastFrame) {
-                    s32 m1 = -1;
-                    asm volatile("str %0, [sp, #0x30]" :: "l"(m1));
-                }
-
-                j = 0;
-                for (; j < data->keyframeCount; kf++, j++) {
-                    if (kf->frame == frame) {
-                        DmaCopy32(3, kf, &data->flags, 0x10);
-                        data->keyframeIndex = j;
-                        data->keyframeExtraData = (s32)((u32 *)((u8 *)kfBase + data->keyframeCount * 16) + j * data->extraWordsPerKeyframe + 1);
-                        if (data->partSprite != NULL) {
-                            SpriteRig_ApplyKeyframeSprite(data);
-                        }
-                        goto nextIter;
-                    } else if (kf->frame > frame) {
-                        if (j != 0) {
-                            DmaCopy32(3, --kf, &data->flags, 0x10);
-                            data->frame = frame;
-                        }
-                        break;
-                    }
-                }
-
-                if (!found) {
-                    u8 idx[2];
-                    s16 tmpScale[2];
-                    s32 startIdx = (u8)(j - 1);
-                    s16 prevAngle;
-                    PointS32 pos;
-                    PointS32 delta;
-                    s32 retSlot;
-                    u8 k;
-                    asm volatile("" : "=g"(retSlot));
-
-                    data->keyframeIndex = startIdx;
-                    data->keyframeExtraData = (s32)((u32 *)((u8 *)kfBase + data->keyframeCount * 16) + startIdx * data->extraWordsPerKeyframe + 1);
-
-                    idx[0] = startIdx + 1;
-                    if (idx[0] < data->keyframeCount) {
-                        asm volatile("" :: "g"(j));
-                        if ((s32)idx[0] < startIdx + 3) {
-                            while (1) {
-                                u8 i0 = idx[0];
-                                register u32 base asm("r1") = (u32)data->keyframes;
-                                register u32 off asm("r0");
-                                SpriteRigKeyframe *cur;
-                                SpriteRigKeyframe *prev;
-                                asm("lsl %0, %1, #4" : "=l"(off) : "l"(i0), "l"(base));
-                                cur = (SpriteRigKeyframe *)(off + base);
-                                prev = cur - 1;
-                                if (prev->pos.packed != cur->pos.packed) {
-                                    flags |= 2;
-                                }
-                                if (prev->scale.packed != cur->scale.packed) {
-                                    flags |= 4;
-                                }
-                                if (prev->rotation != cur->rotation) {
-                                    flags |= 1;
-                                }
-                                if (++idx[0] >= data->keyframeCount) break;
-                                if ((s32)idx[0] >= startIdx + 3) break;
-                            }
-                        }
-                    }
-
-                    if (flags != 0) {
-                        k = 0;
-                        if (flags & 4) {
-                            data->qScaleY = 0;
-                            data->qScaleX = 0;
-                        }
-                        if (flags & 2) {
-                            pos.y = 0;
-                            pos.x = 0;
-                        }
-                        if (flags & 1) {
-                            data->rotation = 0;
-                        }
-
-                        idx[0] = startIdx;
-                        if ((u8)startIdx < data->keyframeCount) {
-                            while (1) {
-                                s16 weight = Q(1);
-                                u8 l = 0;
-                                asm("" :: "r"(k));
-                                asm("" :: "r"(k));
-                                asm("" :: "r"(k));
-                                asm("" :: "r"(k));
-                                idx[1] = startIdx;
-                                if ((u8)startIdx < data->keyframeCount) {
-                                    while (1) {
-                                        if (idx[0] != idx[1]) {
-                                            weight = (s16)((u32)((weight * (s16)Div(
-                                                (data->frame - ((SpriteRigKeyframe *)data->keyframes)[idx[1]].frame) << 16,
-                                                (((SpriteRigKeyframe *)data->keyframes)[idx[0]].frame - ((SpriteRigKeyframe *)data->keyframes)[idx[1]].frame) << 8)) << 8) >> 16);
-                                        }
-                                        if (++l == 3) break;
-                                        if (++idx[1] >= data->keyframeCount) break;
-                                    }
-                                }
-
-                                if (flags & 1) {
-                                    u16 angle = ((SpriteRigKeyframe *)data->keyframes)[idx[0]].rotation & 0x3FF;
-                                    if (k != 0) {
-                                        const s16 *tbl = kTrigSineSamples;
-                                        s32 aS;
-                                        u32 tmp;
-                                        s16 diff;
-                                        asm("lsl %0, %2, #16\n\tasr %1, %0, #16" : "=&l"(tmp), "=l"(aS) : "l"(angle));
-                                        diff = (aS - prevAngle) & 0x3FF;
-                                        if (tbl[diff] >= 0) {
-                                            angle = prevAngle + diff;
-                                        } else {
-                                            angle = prevAngle - ((prevAngle - aS) & 0x3FF);
-                                        }
-                                    }
-                                    {
-                                        u16 aU;
-                                        u32 aShifted;
-                                        u32 tmp2;
-                                        asm("lsl %0, %3, #16\n\tlsr %1, %0, #16\n\tadd %2, %0, #0"
-                                            : "=&l"(tmp2), "=l"(aU), "=l"(aShifted)
-                                            : "l"(angle));
-                                        data->rotation += ((s32)((s16)aU * weight) << 8) >> 16;
-                                        prevAngle = (u16)(aShifted >> 16);
-                                    }
-                                }
-
-                                if (flags & 4) {
-                                    tmpScale[0] = (((SpriteRigKeyframe *)data->keyframes)[idx[0]].scale.parts.x * weight) >> 8;
-                                    tmpScale[1] = (((SpriteRigKeyframe *)data->keyframes)[idx[0]].scale.parts.y * weight) >> 8;
-                                    data->qScaleX += tmpScale[0];
-                                    data->qScaleY += tmpScale[1];
-                                }
-
-                                if (flags & 2) {
-                                    register u32 off2 asm("r1") = idx[0];
-                                    register u32 base2 asm("r0") = (u32)data->keyframes;
-                                    register SpriteRigKeyframe *kf2 asm("r1");
-                                    asm("lsl %0, %0, #4\n\tadd %0, %0, %1" : "+l"(off2) : "l"(base2));
-                                    kf2 = (SpriteRigKeyframe *)off2;
-                                    delta.x = ((kf2->pos.parts.x << 8) * weight) >> 8;
-                                    delta.y = ((kf2->pos.parts.y << 8) * weight) >> 8;
-                                    pos.x += delta.x;
-                                    pos.y += delta.y;
-                                    asm volatile("" :: "g"(retSlot));
-                                }
-
-                                if (++k == 3) break;
-                                if (++idx[0] >= data->keyframeCount) break;
-                            }
-                        }
-                    }
-
-                    if (flags & 2) {
-                        data->posX = pos.x >> 8;
-                        data->posY = pos.y >> 8;
-                    }
-
-                    if (data->partSprite != NULL) {
-                        SpriteRig_ApplyKeyframeSprite(data);
-                        if ((data->partSprite != NULL) && !((data->flags | mask) & 4) && !(mask & 1)) {
-                            Sprite_SeekAnimation(data->partSprite, frame);
-                        }
-                    }
-                }
-            nextIter:;
-            } while (++i < nodeCount);
-        }
-    }
-
-    {
-        s32 rv;
-        asm volatile("ldr %0, [sp, #0x30]" : "=l"(rv));
-        return rv;
-    }
-#else
     s32 ret = 0;
     s16 i;
 
@@ -1202,7 +751,6 @@ s32 SpriteRig_SeekSmooth(SpriteRigNode **nodes, u8 nodeCount, u32 mask, u16 fram
     }
 
     return ret;
-#endif
 }
 
 s32 SpriteRig_AdvanceLinear(SpriteRigNode **nodes, u8 nodeCount, u32 mask)
@@ -1255,60 +803,23 @@ s32 SpriteRig_AdvanceLinear(SpriteRigNode **nodes, u8 nodeCount, u32 mask)
             u8 prevIdx = j - 1;
             SpriteRigKeyframe *base;
             SpriteRigKeyframe *cur;
-#ifndef NON_MATCHING // TODO: Fake-match
-            register SpriteRigKeyframe *prev asm("ip");
-#else
             SpriteRigKeyframe *prev;
-#endif
 
             data->keyframeIndex = prevIdx;
             data->keyframeExtraData = (intptr_t)((u32 *)((u8 *)data->keyframes + data->keyframeCount * 16) + prevIdx * data->extraWordsPerKeyframe + 1);
             base = (SpriteRigKeyframe *)data->keyframes;
 
             cur = (SpriteRigKeyframe *)((j * sizeof(SpriteRigKeyframe)) + (uintptr_t)base);
-#ifndef NON_MATCHING // TODO: Fake-match
-            {
-                u32 prevPos;
-                asm("mov %1, #16\n\t"
-                    "neg %1, %1\n\t"
-                    "add %1, %1, %2\n\t"
-                    "mov %0, %1\n\t"
-                    "ldr %1, [%1, #8]"
-                    : "=&h"(prev), "=&l"(prevPos)
-                    : "l"(cur)
-                    : "cc");
-                if (prevPos != cur->pos.packed) {
-                    flags |= 2;
-                }
-                asm("" :: "r"(prevPos));
-            }
-#else
             prev = cur - 1;
             if (prev->pos.packed != cur->pos.packed) {
                 flags |= 2;
             }
-#endif
             if (prev->scale.packed != cur->scale.packed) {
                 flags |= 4;
             }
-#ifndef NON_MATCHING // TODO: Fake-match
-            {
-                register s32 prevRot asm("r1");
-                asm("mov r4, %1\n\t"
-                    "mov r0, #6\n\t"
-                    "ldrsh %0, [r4, r0]"
-                    : "=l"(prevRot)
-                    : "h"(prev)
-                    : "cc");
-                if (prevRot != cur->rotation) {
-                    flags |= 1;
-                }
-            }
-#else
             if (prev->rotation != cur->rotation) {
                 flags |= 1;
             }
-#endif
 
             if (flags != 0) {
                 u16 t = Div((data->frame - ((SpriteRigKeyframe *)((prevIdx * sizeof(SpriteRigKeyframe)) + (uintptr_t)base))->frame) << 16,
@@ -1328,26 +839,6 @@ s32 SpriteRig_AdvanceLinear(SpriteRigNode **nodes, u8 nodeCount, u32 mask)
                 }
                 if (flags & 1) {
                     SpriteRigKeyframe *p0 = (SpriteRigKeyframe *)((prevIdx * sizeof(SpriteRigKeyframe)) + (uintptr_t)data->keyframes);
-#ifndef NON_MATCHING // TODO: Fake-match
-                    u16 a0 = p0->rotation & 0x3FF;
-                    register u16 raw1 asm("r0") = p0[1].rotation;
-                    const s16 *tbl = kTrigSineSamples;
-                    u16 a1;
-                    u16 a0b = a0;
-                    s32 target;
-                    asm("" : "+l"(tbl) : "r"(raw1));
-                    a1 = raw1 & 0x3FF;
-                    asm("" : "+l"(a0b));
-                    if (tbl[(a1 - a0b) & 0x3FF] >= 0) {
-                        target = a0b + (u16)((a1 - a0b) & 0x3FF);
-                    } else {
-                        target = (u16)(a0b - ((a0b - a1) & 0x3FF));
-                    }
-                    {
-                        s16 a0s = a0;
-                        data->rotation = (a0s + ((((s16)target - a0s) * t) >> 8)) & 0x3FF;
-                    }
-#else
                     u16 a0 = p0->rotation & 0x3FF;
                     u16 a1 = p0[1].rotation & 0x3FF;
                     u16 target;
@@ -1357,7 +848,6 @@ s32 SpriteRig_AdvanceLinear(SpriteRigNode **nodes, u8 nodeCount, u32 mask)
                         target = a0 - ((a0 - a1) & 0x3FF);
                     }
                     data->rotation = (a0 + ((((s16)target - (s16)a0) * t) >> 8)) & 0x3FF;
-#endif
                 }
             }
 

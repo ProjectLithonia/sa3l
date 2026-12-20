@@ -68,6 +68,8 @@ Temporary Items
 *.o
 *.dump
 build
+/build/audio_audit/
+/build/audio_audit_zones/
 tools/agbcc
 **/sound/songs/midi/*.s
 /ctx.c
@@ -85,27 +87,78 @@ libagbsyscall/*.s
 !data/maps/*/*/tilemaps/*/*.bin
 *.exe
 *.dll
+*.dylib
+*.so
 *.sdl
 
-# third party deps
-/ext
+# third party deps (vendored Lua / stb sources are tracked)
+/ext/*
+!/ext/lua/
+!/ext/stb/
 
 # Tier B/C extracted assets & Python cache
 baserom*.gba
 /extracted/
+/vanilla/
 *.aif
 *.pcm.bin
+scripts/extractors/sprite_census.json
 __pycache__/
 *.pyc
 
-# Local planning docs & tooling
+# Local planning docs, AI instructions/memory & fork policy
 docs/*.md
-/tools/rename/
-/tools/rename_work/
+!docs/MODDING_LUA.md
+FORK_POLICY.md
 CLAUDE.md
 CLAUDE.local.md
 AGENTS.md
 GEMINI.md
 MEMORY.md
-PLAN.md
+.claude/
+.agent/
+.agents/
+/gba_audio_ref/
+/decomp_ref/
+/SonicAdvance3Decomp/
+CHARACTER_LUA_PLAN.md
+LUA_MOD_PLAN.md
+STEP_3C_REMAINING.md
+PROGRESS.md
+AUDIO_PLAN.md
+NEXT_PROMPT.md
+LIMITS_PLAN.md
+RING_FIX_PLAN.md
+SOUND_THREAD_PLAN.md
 /plan/
+/plan_inbox/
+planning-sample-mod/
+
+# Local mod runtime state, generated test fixtures, saves, logs & archives
+/saves/
+/mod_cache/
+/mod_data/
+/mods_order.json
+/settings.json
+*.modsave.json
+*.tas.log
+*.log
+/tests/mods/limits_*/
+mods/.sa3mac_seeded
+mods/*.zip
+
+# macOS packaging outputs
+dist/
+*.dmg
+PLAN.md
+
+# macOS native executable
+/sa3
+
+# Android build outputs and machine-local files
+*.apk
+/android/.gradle/
+/android/app/.cxx/
+/android/app/build/
+/android/build/
+/android/local.properties

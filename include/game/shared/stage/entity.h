@@ -11,22 +11,8 @@
 #define PLACEMENT_PARAM_BYTES_V1 4
 #define PLACEMENT_PARAM_BYTES_V2 4
 #define PLACEMENT_PARAM_BYTES_V3 5
-#define PLACEMENT_PARAM_BYTES     PLACEMENT_PARAM_BYTES_V3
+#define PLACEMENT_PARAM_BYTES    PLACEMENT_PARAM_BYTES_V3
 
-#ifdef M2C
-// This keeps getting errors on generation,
-// so we have the temporary special case.
-typedef struct EntityPlacement {
-    u8 x;
-    u8 y;
-    u8 index;
-    union __attribute__((packed)) {
-        /* 0x03 */
-        s8 sData[PLACEMENT_PARAM_BYTES];
-        u8 uData[PLACEMENT_PARAM_BYTES];
-    } d;
-} EntityPlacement;
-#else
 PACKED(EntityPlacement, {
     /* 0x00 */ u8 x; // While an enemy is active, x gets repurposed as a "state"
                      // (e.g. indicating that it's active)
@@ -40,7 +26,6 @@ PACKED(EntityPlacement, {
         u8 rawParams[PLACEMENT_PARAM_BYTES];
     } params;
 });
-#endif
 
 PACKED(EntityPlacementIndexed, {
     /* 0x00 */ u8 x; // While an enemy is active, x gets repurposed as a "state"
@@ -60,15 +45,13 @@ typedef struct {
     /* 0x00 */ EntityPlacement *placement;
     /* 0x04 */ u16 regionX;
     /* 0x06 */ u16 regionY;
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
     /* 0x08 */ u8 meXAlt;
     /* 0x09 */ u8 idAlt;
-#endif
     /* 0x0A */ u8 savedPlacementX;
     /* 0x0B */ u8 id;
 } EntitySpawnRef;
 
-// EntitySpawnRefCounter merges EntitySpawnRef's meXAlt and idAlt bytes into 1 value (counter), as used in
+// EntitySpawnRefCounter merges meXAlt and idAlt into 1 value, as used in
 // src/game/interactables/dash_ring.c
 // src/game/interactables/warp.c
 typedef struct {
@@ -129,9 +112,9 @@ typedef struct {
 // After a EntityPlacement is initialized, its x-value in the layout-data gets set to -2.
 // TODO:
 // Find out whether casting these to u8 can work while still matching!
-#define PLACEMENT_MARK_LIST_END   (-1)
-#define PLACEMENT_MARK_SPAWNED (-2)
-#define PLACEMENT_MARK_NEG3 (-3)
+#define PLACEMENT_MARK_LIST_END (-1)
+#define PLACEMENT_MARK_SPAWNED  (-2)
+#define PLACEMENT_MARK_NEG3     (-3)
 
 // TODO: Find a way to simplify/remove this macro!
 #define MARK_PLACEMENT_SPAWNED(mapEnt)                                                                                                 \
@@ -170,10 +153,9 @@ typedef struct {
     BADNIK_INIT_SPAWN_POS(_enemy, _mapEntity);                                                                                        \
     _enemy->offsetX = 0;                                                                                                                   \
     _enemy->offsetY                                                                                                                        \
-        = Q_24_8(sub_801F07C(FIXED_24_8_TRUNC(_enemy->spawnY), FIXED_24_8_TRUNC(_enemy->spawnX), _enemy->clampParam, 8, NULL, sub_801EE64));
+        = Q_24_8(Terrain_MeasureTileDistanceAngle(FIXED_24_8_TRUNC(_enemy->spawnY), FIXED_24_8_TRUNC(_enemy->spawnX), _enemy->clampParam, 8, NULL, Terrain_ProbeTileAngleAlongY));
 
 #define BADNIK_STEP_DRAW_RAW(_s, _posX, _posY, code_insert)                                                                                 \
-    sub_80122DC(_posX, _posY);                                                                                                             \
     { code_insert };                                                                                                                       \
     SpriteAnim_Step(_s);                                                                                                             \
     SpriteDraw_Emit(_s);
@@ -201,7 +183,7 @@ typedef struct {
     }
 
 #define BADNIK_FLIP_FACING(_s)                                                                                                              \
-    if (_s->unk10 & FRAME_BIT_MASK_X_FLIP) {                                                                                             \
+    if (_s->frameFlags & FRAME_BIT_MASK_X_FLIP) {                                                                                             \
         FRAME_BIT_LOWER(_s, X_FLIP);                                                                                                     \
     } else {                                                                                                                               \
         FRAME_BIT_RAISE(_s, X_FLIP);                                                                                                       \
@@ -222,20 +204,20 @@ typedef struct {
 #define BADNIK_PAST_PATROL_BOTTOM(_enemy, _mapEntity) BADNIK_PAST_PATROL_BOTTOM_RAW(_enemy, _mapEntity, FIXED_24_8_TRUNC(_enemy->offsetY))
 
 #define BADNIK_PROBE_FLOOR_STEP(_enemy, _unknownBool, _task)                                                                           \
-    sub_801F100(FIXED_24_8_TRUNC(_enemy->spawnY + _enemy->offsetY), FIXED_24_8_TRUNC(_enemy->spawnX + _enemy->offsetX), _unknownBool, 8, _task);
+    Terrain_MeasureTileDistance(FIXED_24_8_TRUNC(_enemy->spawnY + _enemy->offsetY), FIXED_24_8_TRUNC(_enemy->spawnX + _enemy->offsetX), _unknownBool, 8, _task);
 
 #define BADNIK_PROBE_FLOOR_STEP_XFIRST(_enemy, _unknownBool)                                                                          \
-    sub_801F100(FIXED_24_8_TRUNC(_enemy->spawnX + _enemy->offsetX), FIXED_24_8_TRUNC(_enemy->spawnY + _enemy->offsetY), _unknownBool, 8,         \
-                sub_801EC3C);
+    Terrain_MeasureTileDistance(FIXED_24_8_TRUNC(_enemy->spawnX + _enemy->offsetX), FIXED_24_8_TRUNC(_enemy->spawnY + _enemy->offsetY), _unknownBool, 8,         \
+                Terrain_ProbeTileAlongY);
 
 #define BADNIK_SNAP_TO_FLOOR_RAW(_enemy, _unknownBool, _p)                                                                                \
     {                                                                                                                                      \
-        s32 delta = sub_801F07C(FIXED_24_8_TRUNC(_enemy->spawnY + _enemy->offsetY), FIXED_24_8_TRUNC(_enemy->spawnX + _enemy->offsetX),          \
-                                _unknownBool, 8, _p, sub_801EE64);                                                                         \
+        s32 delta = Terrain_MeasureTileDistanceAngle(FIXED_24_8_TRUNC(_enemy->spawnY + _enemy->offsetY), FIXED_24_8_TRUNC(_enemy->spawnX + _enemy->offsetX),          \
+                                _unknownBool, 8, _p, Terrain_ProbeTileAngleAlongY);                                                                         \
                                                                                                                                            \
         if (delta < 0) {                                                                                                                   \
             _enemy->offsetY += Q_24_8(delta);                                                                                              \
-            delta = BADNIK_PROBE_FLOOR_STEP(_enemy, _unknownBool, sub_801EC3C);                                                        \
+            delta = BADNIK_PROBE_FLOOR_STEP(_enemy, _unknownBool, Terrain_ProbeTileAlongY);                                                        \
         }                                                                                                                                  \
                                                                                                                                            \
         if (delta > 0) {                                                                                                                   \
@@ -247,29 +229,17 @@ typedef struct {
 
 #define BADNIK_SNAP_TO_FLOOR_FLIPPED(_enemy, _unknownBool)                                                                                      \
     {                                                                                                                                      \
-        s32 delta = sub_801F07C(FIXED_24_8_TRUNC(_enemy->spawnY + _enemy->offsetY), FIXED_24_8_TRUNC(_enemy->spawnX + _enemy->offsetX),          \
-                                _unknownBool, -8, NULL, sub_801EE64);                                                                      \
+        s32 delta = Terrain_MeasureTileDistanceAngle(FIXED_24_8_TRUNC(_enemy->spawnY + _enemy->offsetY), FIXED_24_8_TRUNC(_enemy->spawnX + _enemy->offsetX),          \
+                                _unknownBool, -8, NULL, Terrain_ProbeTileAngleAlongY);                                                                      \
                                                                                                                                            \
         if (delta < 0) {                                                                                                                   \
             _enemy->offsetY -= Q_24_8(delta);                                                                                              \
-            delta = BADNIK_PROBE_FLOOR_STEP(_enemy, _unknownBool, sub_801EC3C);                                                        \
+            delta = BADNIK_PROBE_FLOOR_STEP(_enemy, _unknownBool, Terrain_ProbeTileAlongY);                                                        \
         }                                                                                                                                  \
                                                                                                                                            \
         if (delta > 0) {                                                                                                                   \
             _enemy->offsetY -= Q_24_8(delta);                                                                                              \
         }                                                                                                                                  \
-    }
-
-#define BADNIK_KILL_ON_PLAYER_HIT(_s, _pos)                                                                                              \
-    if (sub_800C4FC(_s, _pos.x, _pos.y, 0) == TRUE) {                                                                                      \
-        Tasks_Kill(gRunningTask);                                                                                                             \
-        return;                                                                                                                            \
-    }
-
-#define BADNIK_KILL_ON_PLAYER_HIT_LOOSE(_s, _pos)                                                                                            \
-    if (sub_800C4FC(_s, _pos.x, _pos.y, 0)) {                                                                                              \
-        Tasks_Kill(gRunningTask);                                                                                                             \
-        return;                                                                                                                            \
     }
 
 #define BADNIK_KILL_WHEN_FAR(_enemy, _mapEntity, _sprite)                                                                     \

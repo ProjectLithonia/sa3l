@@ -31,7 +31,7 @@ typedef struct {
     u16 qFooterX;
     u16 qFooterY;
     u16 blinkTimer;
-    u8 *spriteTileBase;
+    u8 *spriteTileBase; /* unused: was sprite video memory */
     s32 qLogoScale;
     SpriteInstance sprLogo;
     SpriteInstance sprPrompt;

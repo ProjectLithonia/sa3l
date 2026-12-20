@@ -1,9 +1,12 @@
+#include <stdio.h>
+#include <string.h>
+
 #include "global.h"
+#include "platform/shared/video_config.h"
 #include "core.h"
 #include "color.h"
 #include "trig.h"
 #include "flags.h"
-#include "malloc_vram.h"
 #include "malloc_ewram.h"
 #include "lib/m4a/m4a.h"
 #include "stage_entry.h"
@@ -21,12 +24,18 @@
 #include "constants/move_states.h"
 #include "constants/songs.h"
 #include "constants/tilemaps.h"
+#include "lauxlib.h"
+#include "platform/shared/mod_campaign.h"
+#include "platform/shared/mod_characters.h"
+#include "platform/shared/mod_cutscenes.h"
+#include "platform/shared/mod_endings.h"
+#include "platform/shared/mod_lua.h"
+#include "platform/shared/mod_lua_screens.h"
 #include "game/shared/stage/player.h"
 
 /* TODO: Cleanup declarations and *possibly* split this module.
          (but not before documenting what all this is!) */
 
-void StageResults_OnDestroy(TaskNode *t);
 void BossClear_InitFloorBackground(BossClearScene *strc220);
 void BossClear_UpdateFloor(void);
 void BossClear_TaskHoldIntro(void);
@@ -36,15 +45,14 @@ void BossClear_TaskHover(void);
 void BossClear_TaskCreateTally(void);
 void BossClear_TaskPanFloor(void);
 void BossClear_DrawCharactersTransformed(void);
-void StageResults_TaskWaitFade(void);
-void StageResults_InitSprites(StageResults *strc);
 void SpecialStageEntry_TaskEnter(void);
 void BossClear_TaskLeapOut(void);
 void BossClear_TaskCrouch(void);
 void BossClear_TaskExitRun(void);
 void BossClear_TaskAdvanceZone(void);
 void BossClear_DrawCharacters(void);
-void BossClearTally_Create(u8 paramA, u8 paramB);
+void BossClearTally_Create(u16 paramA, u16 paramB);
+void Code13_ResultsFinish(void);
 
 extern s16 MpLobby_CheckLink(void);
 extern void LinkError_Show(void);
@@ -82,52 +90,11 @@ typedef struct {
 } ActClearTallyWindow;
 
 void StageResults_Create(s32 unused0, s32 unused1, s32 unused2, s32 unused3);
-void StageResults_OnDestroy(TaskNode *t);
 void BossClear_UpdateFloor(void);
 void BossClear_TaskFloorSpinUp(void);
 void BossClear_TaskHover(void);
-void sub_8054514(void);
-void BossClearTally_TaskWaitFade(void);
-void BossClearTally_TaskOpenWindow(void);
-void BossClearTally_TaskDropMedal(void);
-void BossClearTally_TaskMoveNamesUp(void);
-void BossClearTally_TaskCloseWindow(void);
-void BossClearTally_InitSprites(BossClearTally *strc);
-void BossClearTally_DrawNames(void);
-void BossClearTally_DrawNames();
-void StageResults_TaskWaitFade(void);
-void StageResults_TaskOpenWindow(void);
-void StageResults_TaskSlideNames(void);
-void StageResults_TaskMoveNamesUp(void);
-void StageResults_TaskSettleNames(void);
-void StageResults_TaskSlideHeader(void);
-void StageResults_TaskSlideTime(void);
-void StageResults_TaskDropMedal(void);
-void StageResults_TaskCloseWindow(void);
-void StageResults_TaskExit(void);
-void StageResults_InitSprites(StageResults *strc);
-void StageResults_DrawNames(void);
-void StageResults_DrawTimeDigits(void);
 void SpecialStageEntry_TaskEnter(void);
-void VsOutcomeText_InitSprites(VsOutcomeTextData *);
 void CharUnlock_Create(void);
-void VsOutcomeText_OnDestroy(TaskNode *t);
-void BossClearTally_TaskSlideNames(void);
-void BossClearTally_TaskSettleNames();
-void BossClearTally_TaskSlideHeader(void);
-void BossClearTally_TaskSlideTime(void);
-void StageResults_TaskWaitFadeOut(void);
-void BossClearTally_TaskHoldTime(void);
-void BossClearTally_DrawHeader(void);
-void BossClearTally_DrawTimeLabel(void);
-void BossClearTally_DrawTimeDigits(void);
-void BossClearTally_DrawMedal(void);
-void StageResults_TaskHold(void);
-void StageResults_DrawHeader(void);
-void StageResults_DrawTimeLabel(void);
-void StageResults_DrawMedal(void);
-void StageResults_DrawTimeRank(void);
-void VsOutcomeText_TaskDisplay(void);
 void CharUnlock_PlaceZone2(void);
 void CharUnlock_TaskZone2Fade(void);
 void CharUnlock_TaskExitFade(void);
@@ -142,6 +109,7 @@ void RingWarp_TaskFactoryFadeOut(void);
 void ExtraClear_TaskStartResults(void);
 void RingWarp_TaskWarp(void);
 void CharUnlock_TaskZone2Wait(void);
+bool32 ExtraBoss_MeetsEnableConditions(void);
 extern void SaveGame_UnlockCharacters(u8 characterMask);
 extern void NewGameOpeningArrivalC_Create(void);
 extern void NewGameOpeningArrivalB_Create(void);
@@ -157,112 +125,54 @@ extern void CreditsPreCutscene_Create(u8);
 extern void CreditsScrollBg_Create(u8);
 extern ColorBits PaletteFilter_MapColor(ColorBits color);
 
-typedef enum {
-    CHARANIM_SONIC = CHARACTER_SONIC,
-    CHARANIM_CREAM = CHARACTER_CREAM,
-    CHARANIM_TAILS = CHARACTER_TAILS,
-    CHARANIM_KNUCKLES = CHARACTER_KNUCKLES,
-    CHARANIM_AMY = CHARACTER_AMY,
-    CHARANIM_CHEESE,
+/* CheeseFollower's pose in each of the boss-clear scene's four steps (shown when a character has an attack companion). */
+static const u16 sCheeseBossClear[4][2] = {
+    { ANIMATION_CHEESE_BOSS_DEFEAT, 0 },
+    { ANIMATION_CHEESE_BOSS_DEFEAT, 1 },
+    { ANIMATION_CHEESE_BOSS_DEFEAT, 2 },
+    { ANIMATION_CHEESE_BOSS_DEFEAT, 3 },
+};
 
-    CHARANIM_COUNT
-} CharAnimSlot;
-
-// NOTE: Includes CheeseFollower, that's why it is [INDEX_COUNT]
-const u16 kBossClearCharacterAnims[CHARANIM_COUNT][4][2] = {
-    [CHARANIM_SONIC] = {
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BOSS_CLEAR), 0 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BOSS_CLEAR), 1 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BOSS_CLEAR), 2 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_SONIC, BOSS_CLEAR), 3 },
-    },
-    [CHARANIM_CREAM] = {
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, BOSS_CLEAR), 0 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, BOSS_CLEAR), 1 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, BOSS_CLEAR), 2 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_CREAM, BOSS_CLEAR), 3 },
-    },
-    [CHARANIM_TAILS] = {
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, BOSS_CLEAR), 0 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, BOSS_CLEAR), 1 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, BOSS_CLEAR), 2 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_TAILS, BOSS_CLEAR), 3 },
-    },
-    [CHARANIM_KNUCKLES] = {
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, BOSS_CLEAR), 0 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, BOSS_CLEAR), 1 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, BOSS_CLEAR), 2 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_KNUCKLES, BOSS_CLEAR), 3 },
-    },
-    [CHARANIM_AMY] = {
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, BOSS_CLEAR), 0 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, BOSS_CLEAR), 1 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, BOSS_CLEAR), 2 },
-        { ANIM_SET_ID(SA3, CHARACTERS, CHARACTER_AMY, BOSS_CLEAR), 3 },
-    },
-    [CHARANIM_CHEESE] = {
-        { ANIMATION_CHEESE_BOSS_DEFEAT, 0 },
-        { ANIMATION_CHEESE_BOSS_DEFEAT, 1 },
-        { ANIMATION_CHEESE_BOSS_DEFEAT, 2 },
-        { ANIMATION_CHEESE_BOSS_DEFEAT, 3 },
+/* A character's pose in step `step` (0..3) of the boss-clear scene: the animation its "boss_clear"
+ * slot names, at that slot's variant + step (the game's five: their BOSS_CLEAR, variants 0..3). */
+static void BossClear_SetPose(SpriteInstance *s, s16 character, u8 step)
+{
+    s16 anim;
+    u16 variant;
+    if (ModChar_SlotAnim(character, MOD_SLOT_BOSS_CLEAR, &anim, &variant)) {
+        s->animId = anim;
+        s->variant = (u8)(variant + step);
     }
-};
+}
 
-const u8 kStageResultsNameWidths[PLAYABLE_COUNT] = { 48, 48, 48, 56, 45 };
-const u16 kStageResultsNameAnims[PLAYABLE_COUNT + 1][3] = {
-    { ANIMATION_MP_TXT_CHARS_AND_ACTS, 0x00, 12 }, { ANIMATION_MP_TXT_CHARS_AND_ACTS, 0x04, 12 }, { ANIMATION_MP_TXT_CHARS_AND_ACTS, 0x01, 12 },
-    { ANIMATION_MP_TXT_CHARS_AND_ACTS, 0x02, 14 }, { ANIMATION_MP_TXT_CHARS_AND_ACTS, 0x03, 12 }, { ANIMATION_MP_TXT_CHARS_AND_ACTS, 0x1A, 14 },
-};
-const u16 kStageResultsMedalAnims[3][3] = {
-    { ANIMATION_GOAL_RING, 5, 9 },
-    { ANIMATION_GOAL_RING, 6, 9 },
-    { ANIMATION_GOAL_RING, 7, 9 },
-};
-const u16 kVsOutcomeTextAnims[LANG_COUNT][3][3] = {
-    [LANG_JA] = {
-        { ANIMATION_MP_RESULT_JP, 0, 0x8 },
-        { ANIMATION_MP_RESULT_JP, 1, 0x8 },
-        { ANIMATION_MP_RESULT_JP, 2, 0xC },
-    },
-    [LANG_EN] = {
-        { ANIMATION_MP_RESULT_EN, 0, 0x6 },
-        { ANIMATION_MP_RESULT_EN, 1, 0xA },
-        { ANIMATION_MP_RESULT_EN, 2, 0xA },
-    },
-    [LANG_DE] = {
-        { ANIMATION_MP_RESULT_DE, 0, 0x8 },
-        { ANIMATION_MP_RESULT_DE, 1, 0xA },
-        { ANIMATION_MP_RESULT_DE, 2, 0xC },
-    },
-    [LANG_FR] = {
-        { ANIMATION_MP_RESULT_FR, 0, 0xC },
-        { ANIMATION_MP_RESULT_FR, 1, 0xC },
-        { ANIMATION_MP_RESULT_FR, 2, 0x8 },
-    },
-    [LANG_ES] = {
-        { ANIMATION_MP_RESULT_ES, 0, 0xC },
-        { ANIMATION_MP_RESULT_ES, 1, 0xC },
-        { ANIMATION_MP_RESULT_ES, 2, 0xA },
-    },
-    [LANG_IT] = {
-        { ANIMATION_MP_RESULT_IT, 0, 0xA },
-        { ANIMATION_MP_RESULT_IT, 1, 0xA },
-        { ANIMATION_MP_RESULT_IT, 2, 0x8 },
-    } };
+/* ACT_LOOP_VAR/boss/MP results tables moved to data/lua/screens/results.lua + ui.results_name (Step 3F). */
 
-extern u8 kTimerDigitsSeconds[][2];
-extern u8 kTimerDigitsCentiseconds[][2];
+static void BossClear_OnDestroy(struct TaskNode *t)
+{
+    BossClearScene *strc = TASK_PAYLOAD(t);
+    if (strc->floorAffineRows != NULL) {
+        EwramHeap_Release(strc->floorAffineRows);
+        strc->floorAffineRows = NULL;
+    }
+    if (strc->rowScaleTable != NULL) {
+        EwramHeap_Release(strc->rowScaleTable);
+        strc->rowScaleTable = NULL;
+    }
+    gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
+    VideoConfig_SetForceNativeViewport(FALSE);
+}
 
 void BossClear_Create(s16 character1, s16 character2)
 {
     BossClearScene *strc220;
     ScreenFadeState *fade;
 
-    strc220 = TASK_PAYLOAD(Tasks_Spawn(BossClear_TaskZoomIn, sizeof(BossClearScene), 0x100U, 0U, NULL));
+    VideoConfig_SetForceNativeViewport(TRUE);
+    strc220 = TASK_PAYLOAD(Tasks_Spawn(BossClear_TaskZoomIn, sizeof(BossClearScene), 0x100U, 0U, BossClear_OnDestroy));
 
-    if (character1 == CHARACTER_CREAM) {
+    if (ModChar_HasAttackCompanionById(character1)) {
         strc220->cheeseKind = CHEESE_FOR_LEAD;
-    } else if (character2 == CHARACTER_CREAM) {
+    } else if (ModChar_HasAttackCompanionById(character2)) {
         strc220->cheeseKind = CHEESE_FOR_PARTNER;
     } else {
         strc220->cheeseKind = CHEESE_ABSENT;
@@ -303,48 +213,11 @@ void BossClear_Create(s16 character1, s16 character2)
 
 void StageResults_Create(s32 unused0, s32 unused1, s32 unused2, s32 unused3)
 {
-    StageResults *strc = TASK_PAYLOAD(Tasks_Spawn(StageResults_TaskWaitFade, sizeof(StageResults), 0x100U, 0U, StageResults_OnDestroy));
-    strc->waitFrames = 0;
-    strc->namesX = 300;
-    strc->namesY = 80;
-    strc->xTitleSlide = DISPLAY_WIDTH;
-    strc->screenFader.windowId = 1;
-    strc->screenFader.flags = 1;
-    strc->screenFader.level = 0;
-    strc->screenFader.speed = Q(4);
-    strc->screenFader.blendCtrlValue = 0xBF;
-    strc->screenFader.blendAlphaValue = 0;
-    gBgPaletteShadow[0] = PaletteFilter_MapColor(0x7FFF);
-    gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
-    StageResults_InitSprites(strc);
-    gStageData.hudHidden = 1;
-}
-
-void StageResults_OnDestroy(TaskNode *t)
-{
-    s16 i;
-
-    StageResults *strc2A4 = TASK_PAYLOAD(t);
-
-    for (i = 0; i < 3; i++) {
-        VramHeap_Release(strc2A4->sprHeaderParts[i].tiles);
-    }
-
-    for (i = 0; i < 2; i++) {
-        VramHeap_Release(strc2A4->sprNamePair[i].tiles);
-    }
-    VramHeap_Release(strc2A4->sprTimeCaption.tiles);
-
-    for (i = 0; i < 7; i++) {
-        VramHeap_Release(strc2A4->sprTimeDigits[i].tiles);
-    }
-
-    VramHeap_Release(strc2A4->sprMedalPrimary.tiles);
-    VramHeap_Release(strc2A4->sprMedalSecondary.tiles);
-
-    if (ACTIVE_PLAY_MODE == PLAY_MODE_TIME_TRIAL || ACTIVE_PLAY_MODE == PLAY_MODE_BOSS_TIME_TRIAL) {
-        VramHeap_Release(strc2A4->sprFooter.tiles);
-    }
+    (void)unused0;
+    (void)unused1;
+    (void)unused2;
+    (void)unused3;
+    ModLuaScreens_OpenSimple("results", "act_clear", (int)ACTIVE_PLAY_MODE, 0x100U, NULL);
 }
 
 void SpecialStageEntry_Create(u16 character)
@@ -407,26 +280,17 @@ void BossClear_InitCharacterSprites(BossClearScene *strc220, s16 character1, s16
     SpriteInstance *s = &strc220->sprLead;
     SpriteAffineParams *tf = &strc220->tf[0];
 
-    s->tiles = (u8 *)OBJ_VRAM0;
     s->frameFlags = 0x1000;
     s->frameFlags |= 0x20;
-    s->animId = kBossClearCharacterAnims[character1][0][0];
+    BossClear_SetPose(s, character1, 0);
     s->x = 66;
     s->y = 140;
     s->oamOrderBits = 0x400;
     s->qFrameTimer = 0;
     s->lastAnimId = -1;
-    s->variant = kBossClearCharacterAnims[character1][0][1];
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
-#ifndef APPLY_ORIGINAL_BUGFIXES
-    // NOTE: strc220->sprite0 only has 1 hitbox...
-    //       Technically this doesn't matter, since it's overwritten below,
-    //       But it is important to highlight, in case code gets edited.
-    s->hitboxSlots[1].index = -1;
-#endif
     tf->rotation = 0;
     tf->qScaleX = -Q(0.25);
     tf->qScaleY = +Q(0.25);
@@ -435,19 +299,16 @@ void BossClear_InitCharacterSprites(BossClearScene *strc220, s16 character1, s16
 
     s = (SpriteInstance *)&strc220->sprPartner;
     tf = &strc220->tf[1];
-    s->tiles = (u8 *)(OBJ_VRAM0 + 0x800);
     s->frameFlags = 0x1000;
     s->frameFlags |= 0x21;
-    s->animId = kBossClearCharacterAnims[character2][0][0];
+    BossClear_SetPose(s, character2, 0);
     s->x = 48;
     s->y = 140;
     s->oamOrderBits = SPRITE_OAM_ORDER_BITS(17);
     s->qFrameTimer = 0;
     s->lastAnimId = -1;
-    s->variant = kBossClearCharacterAnims[character2][0][1];
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 1;
     s->hitboxSlots[0].index = -1;
     s->hitboxSlots[1].index = -1;
     tf->rotation = 0;
@@ -458,19 +319,17 @@ void BossClear_InitCharacterSprites(BossClearScene *strc220, s16 character1, s16
 
     if (strc220->cheeseKind != CHEESE_ABSENT) {
         s = &strc220->sprCheeseCompanion;
-        s->tiles = (u8 *)OBJ_VRAM1;
         s->frameFlags = 0x1000;
         s->frameFlags |= (strc220->cheeseKind - 1) | 0x20;
-        s->animId = kBossClearCharacterAnims[CHARANIM_CHEESE][0][0];
+        s->animId = sCheeseBossClear[0][0];
         s->x = (strc220->cheeseKind != CHEESE_FOR_LEAD) ? 48 : 66;
         s->y = 140;
         s->oamOrderBits = 0x400;
         s->qFrameTimer = 0;
         s->lastAnimId = -1;
-        s->variant = kBossClearCharacterAnims[CHARANIM_CHEESE][0][1];
+        s->variant = sCheeseBossClear[0][1];
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
         s->hitboxSlots[1].index = -1;
     }
@@ -485,7 +344,7 @@ void BossClear_InitFloorBuffers(BossClearScene *strc220)
     void *unused4;
     void *dst;
     BossClearFloorAffine defaultEntry = { 0x100, 0, 0, 0x100, 0, 0, 0, 0 };
-    const s32 countA = DISPLAY_HEIGHT;
+    const s32 countA = MAX_DISPLAY_HEIGHT;
     const s32 countB = 256;
 
     strc220->floorAffineRows = EwramHeap_Acquire(countA * sizeof(defaultEntry));
@@ -505,19 +364,10 @@ void BossClear_InitDebugSprites(BossClearScene *strc220)
 {
     SpriteInstance *sprite = &strc220->sprDebugOverlay[0];
     s16 i;
-#ifdef APPLY_ORIGINAL_BUGFIXES
-    const u8 offsets[] = { 0, 0, 0, 12 };
-    u8 *tiles = VramHeap_Acquire(16);
-#endif
 
     for (i = 0; i < 4; i++, sprite++) {
-#ifndef APPLY_ORIGINAL_BUGFIXES
-        sprite->tiles = NULL;
-#else
         // NOTE(Jace): I know this is a debug graphic
         //             but not assigning it a VRAM pointer is weird...
-        sprite->tiles = tiles + (offsets[i] * TILE_SIZE_4BPP);
-#endif
         sprite->frameFlags |= 0x80000;
         sprite->animId = ANIMATION_DEBUG_CONV_TEXT;
         sprite->x = 0;
@@ -528,23 +378,14 @@ void BossClear_InitDebugSprites(BossClearScene *strc220)
         sprite->variant = i;
         sprite->lastVariantId = -1;
         sprite->playbackRate = 0x10;
-        sprite->paletteSlot = 0;
         sprite->hitboxSlots[0].index = -1;
-#ifndef APPLY_ORIGINAL_BUGFIXES
-        // Only has 1 hitbox (not even, actually...)
-        sprite->hitboxSlots[1].index = -1;
-#endif
     }
 }
 
 // TODO: Fake-match
 void BossClear_UpdateFloor(void)
 {
-#ifndef NON_MATCHING
-    register BossClearFloorAffine *ioData asm("r5");
-#else
     BossClearFloorAffine *ioData;
-#endif
     s16 line;
     s16 diff;
     u16 bg2y;
@@ -626,15 +467,13 @@ void BossClear_TaskZoomIn(void)
         strc->floorOffsetVelX = 0;
         strc->floorSkewX = 0;
         strc->horizonY = 0x8C;
-        strc->sprLead.animId = kBossClearCharacterAnims[strc->leadCharSlot][0][0];
-        strc->sprLead.variant = kBossClearCharacterAnims[strc->leadCharSlot][0][1];
+        BossClear_SetPose(&strc->sprLead, strc->leadCharSlot, 0);
         strc->sprLead.frameFlags |= FRAME_BIT_MASK_ROT_SCALE_ENABLE | FRAME_BIT_FIELD(ROT_SCALE, 0);
         strc->tf[0].qScaleX = -Q(1);
         strc->tf[0].qScaleY = +Q(1);
         strc->tf[0].x = 130;
         strc->tf[0].y = 150;
-        strc->sprPartner.animId = kBossClearCharacterAnims[strc->partnerCharSlot][0][0];
-        strc->sprPartner.variant = kBossClearCharacterAnims[strc->partnerCharSlot][0][1];
+        BossClear_SetPose((SpriteInstance *)&strc->sprPartner, strc->partnerCharSlot, 0);
         strc->sprPartner.frameFlags |= FRAME_BIT_MASK_ROT_SCALE_ENABLE | FRAME_BIT_FIELD(ROT_SCALE, 1);
         strc->tf[1].qScaleX = -Q(0.875);
         strc->tf[1].qScaleY = +Q(0.875);
@@ -643,8 +482,8 @@ void BossClear_TaskZoomIn(void)
 
         if (strc->cheeseKind != CHEESE_ABSENT) {
             u32 flags;
-            strc->sprCheeseCompanion.animId = kBossClearCharacterAnims[CHARANIM_CHEESE][0][0];
-            strc->sprCheeseCompanion.variant = kBossClearCharacterAnims[CHARANIM_CHEESE][0][1];
+            strc->sprCheeseCompanion.animId = sCheeseBossClear[0][0];
+            strc->sprCheeseCompanion.variant = sCheeseBossClear[0][1];
             flags = strc->sprCheeseCompanion.frameFlags;
             flags |= FRAME_BIT_MASK_ROT_SCALE_ENABLE;
             strc->sprCheeseCompanion.frameFlags = flags | (strc->cheeseKind - 1);
@@ -725,21 +564,19 @@ void BossClear_TaskFloorSpinUp(void)
     BossClear_DrawCharactersTransformed();
 
     if (strc->phaseTimer >= 128) {
-        strc->sprLead.animId = kBossClearCharacterAnims[strc->leadCharSlot][1][0];
-        strc->sprLead.variant = kBossClearCharacterAnims[strc->leadCharSlot][1][1];
+        BossClear_SetPose(&strc->sprLead, strc->leadCharSlot, 1);
         strc->sprLead.frameFlags &= ~0x20;
         strc->sprLead.frameFlags |= 0x400;
         strc->sprLead.x = 130;
         strc->sprLead.y = 150;
-        strc->sprPartner.animId = kBossClearCharacterAnims[strc->partnerCharSlot][1][0];
-        strc->sprPartner.variant = kBossClearCharacterAnims[strc->partnerCharSlot][1][1];
+        BossClear_SetPose((SpriteInstance *)&strc->sprPartner, strc->partnerCharSlot, 1);
         strc->sprPartner.frameFlags = (strc->sprPartner.frameFlags & ~0x21) | 0x400;
         strc->sprPartner.x = 80;
         strc->sprPartner.y = 150;
 
         if (strc->cheeseKind != CHEESE_ABSENT) {
-            strc->sprCheeseCompanion.animId = kBossClearCharacterAnims[CHARANIM_CHEESE][1][0];
-            strc->sprCheeseCompanion.variant = kBossClearCharacterAnims[CHARANIM_CHEESE][1][1];
+            strc->sprCheeseCompanion.animId = sCheeseBossClear[1][0];
+            strc->sprCheeseCompanion.variant = sCheeseBossClear[1][1];
             strc->sprCheeseCompanion.frameFlags &= ~((strc->cheeseKind - 1) | 0x20);
             strc->sprCheeseCompanion.frameFlags |= 0x400;
         }
@@ -798,13 +635,11 @@ void BossClear_TaskCreateTally(void)
     }
 
     if (++strc->phaseTimer >= 120) {
-        strc->sprLead.animId = kBossClearCharacterAnims[strc->leadCharSlot][2][0];
-        strc->sprLead.variant = kBossClearCharacterAnims[strc->leadCharSlot][2][1];
-        strc->sprPartner.animId = kBossClearCharacterAnims[strc->partnerCharSlot][2][0];
-        strc->sprPartner.variant = kBossClearCharacterAnims[strc->partnerCharSlot][2][1];
+        BossClear_SetPose(&strc->sprLead, strc->leadCharSlot, 2);
+        BossClear_SetPose((SpriteInstance *)&strc->sprPartner, strc->partnerCharSlot, 2);
         if (strc->cheeseKind != CHEESE_ABSENT) {
-            strc->sprCheeseCompanion.animId = kBossClearCharacterAnims[CHARANIM_CHEESE][2][0];
-            strc->sprCheeseCompanion.variant = kBossClearCharacterAnims[CHARANIM_CHEESE][2][1];
+            strc->sprCheeseCompanion.animId = sCheeseBossClear[2][0];
+            strc->sprCheeseCompanion.variant = sCheeseBossClear[2][1];
         }
         strc->phaseTimer = 0;
         gRunningTask->entryFn = BossClear_TaskPanFloor;
@@ -831,16 +666,14 @@ void BossClear_TaskPanFloor(void)
 
     if (++strc->phaseTimer > 0x01A3) {
         strc->phaseTimer = 0;
-        strc->sprLead.animId = kBossClearCharacterAnims[strc->leadCharSlot][3][0];
-        strc->sprLead.variant = kBossClearCharacterAnims[strc->leadCharSlot][3][1];
+        BossClear_SetPose(&strc->sprLead, strc->leadCharSlot, 3);
         strc->sprLead.frameFlags |= 0x20;
-        strc->sprPartner.animId = kBossClearCharacterAnims[strc->partnerCharSlot][3][0];
-        strc->sprPartner.variant = kBossClearCharacterAnims[strc->partnerCharSlot][3][1];
+        BossClear_SetPose((SpriteInstance *)&strc->sprPartner, strc->partnerCharSlot, 3);
         strc->sprPartner.frameFlags |= 0x21;
 
         if (strc->cheeseKind != CHEESE_ABSENT) {
-            strc->sprCheeseCompanion.animId = kBossClearCharacterAnims[CHARANIM_CHEESE][3][0];
-            strc->sprCheeseCompanion.variant = kBossClearCharacterAnims[CHARANIM_CHEESE][3][1];
+            strc->sprCheeseCompanion.animId = sCheeseBossClear[3][0];
+            strc->sprCheeseCompanion.variant = sCheeseBossClear[3][1];
             strc->sprCheeseCompanion.frameFlags |= 0x20 | (strc->cheeseKind - 1);
         }
         gRunningTask->entryFn = (void (*)())BossClear_TaskLeapOut;
@@ -1053,670 +886,35 @@ void BossClear_DrawCharactersTransformed(void)
     }
 }
 
-static inline void BossClearTally_SetWindowRange()
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-    gWindowRegs[WINREG_WIN0H] = WIN_RANGE(strc->winMinX, strc->winMaxX);
-    gWindowRegs[WINREG_WIN0V] = WIN_RANGE(strc->winMinY, strc->winMaxY);
-}
-
-void BossClearTally_Create(u8 paramA, u8 paramB)
+void BossClearTally_Create(u16 paramA, u16 paramB)
 {
     BossClearScene *callingStrc = TASK_PAYLOAD(gRunningTask);
-    BossClearTally *strc = TASK_PAYLOAD(Tasks_Spawn(BossClearTally_TaskWaitFade, sizeof(BossClearTally), 0x101U, 0U, NULL));
+    lua_State *L = ModLua_State();
+    int paramsRef = LUA_NOREF;
 
-    strc->waitFrames = 0;
-    strc->screenFader = &callingStrc->screenFader;
-    strc->screenFader->windowId = 0;
-    strc->screenFader->flags = 1;
-    strc->screenFader->level = 0;
-    strc->screenFader->speed = 0x400;
-    strc->screenFader->blendCtrlValue = 0xBF;
-    strc->screenFader->blendAlphaValue = 0;
-    strc->xValueSlide = 0x12C;
-    strc->xLabelSlide = 80;
-    strc->xTitleSlide = DISPLAY_WIDTH;
-    strc->firstNameIndex = paramA;
-    strc->secondNameIndex = paramB;
-    BossClearTally_InitSprites(strc);
+    callingStrc->screenFader.windowId = 0;
+    callingStrc->screenFader.flags = 1;
+    callingStrc->screenFader.level = 0;
+    callingStrc->screenFader.speed = 0x400;
+    callingStrc->screenFader.blendCtrlValue = 0xBF;
+    callingStrc->screenFader.blendAlphaValue = 0;
+
+    if (L != NULL) {
+        lua_createtable(L, 0, 3);
+        lua_pushstring(L, "boss_banner");
+        lua_setfield(L, -2, "mode");
+        lua_pushinteger(L, paramA);
+        lua_setfield(L, -2, "char1");
+        lua_pushinteger(L, paramB);
+        lua_setfield(L, -2, "char2");
+        paramsRef = luaL_ref(L, LUA_REGISTRYINDEX);
+    }
+    ModLuaScreens_Open("results", paramsRef, 0x101U, &callingStrc->screenFader);
 }
 
-void BossClearTally_TaskWaitFade()
+void Code13_ResultsFinish(void)
 {
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-
-    if ((ScreenFade_Advance(strc->screenFader) << 0x18) != 0) {
-        gDisplayControl |= DISPCNT_WIN0_ON;
-        gDisplayControl &= ~DISPCNT_WIN1_ON;
-        gWindowRegs[4] = 0x20;
-        gWindowRegs[5] = 0x1F;
-        strc->winMinX = 0;
-        strc->winMinY = 0;
-        strc->winMaxX = DISPLAY_WIDTH;
-        strc->winMaxY = DISPLAY_HEIGHT;
-
-        BossClearTally_SetWindowRange();
-
-        gRunningTask->entryFn = BossClearTally_TaskOpenWindow;
-    }
-}
-
-void BossClearTally_TaskOpenWindow()
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-
-    strc->winMinY += 4;
-    strc->winMaxY -= 4;
-
-    BossClearTally_SetWindowRange();
-
-    if (strc->winMinY >= 68) {
-        gWindowRegs[4] = 0x10;
-        gWindowRegs[5] = 0x1F;
-        gBlendRegs.ctrlBits = 0;
-        gBlendRegs.alphaWeights = 0;
-        gBlendRegs.fadeAmount = 0;
-        gRunningTask->entryFn = BossClearTally_TaskSlideNames;
-    }
-}
-
-void BossClearTally_TaskMoveNamesUp(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-
-    strc->winMinY -= 2;
-    strc->winMaxY -= 2;
-    strc->xLabelSlide -= 2;
-
-    BossClearTally_DrawNames();
-
-    BossClearTally_SetWindowRange();
-
-    if (strc->winMinY <= 0x18U) {
-        strc->xValueSlide += strc->slideStep;
-        strc->xRightSlide -= strc->slideStep;
-        strc->xLeftSlide -= strc->slideStep;
-        strc->slideStep = 0;
-        gRunningTask->entryFn = BossClearTally_TaskSettleNames;
-    }
-}
-
-void BossClearTally_TaskDropMedal(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprBonusBadge;
-
-    if (s->y < DISPLAY_CENTER_Y) {
-        s->y += 2;
-        s = &strc->sprBonusValue;
-        s->y += 2;
-    } else {
-        if (s->playbackRate > SPRITE_PLAYBACK_RATE(1.0)) {
-            s->y = DISPLAY_CENTER_Y;
-            s->playbackRate -= 2;
-            s = &strc->sprBonusValue;
-            s->y = DISPLAY_CENTER_Y;
-        } else {
-            if (strc->waitFrames++ > 120) {
-                s->y = DISPLAY_CENTER_Y;
-                s->playbackRate = 0x10;
-                s = &strc->sprBonusValue;
-                s->y = DISPLAY_CENTER_Y;
-                strc->waitFrames = 0;
-                gRunningTask->entryFn = BossClearTally_TaskCloseWindow;
-            }
-        }
-    }
-
-    BossClearTally_DrawNames();
-    BossClearTally_DrawHeader();
-    BossClearTally_DrawTimeDigits();
-    BossClearTally_DrawTimeLabel();
-    BossClearTally_DrawMedal();
-}
-
-void BossClearTally_TaskCloseWindow(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-
-    strc->winMinY += 2;
-    strc->winMaxY -= 2;
-
-    BossClearTally_SetWindowRange();
-
-    if (strc->winMinY >= strc->winMaxY) {
-        gDisplayControl &= ~DISPCNT_WIN0_ON;
-        Tasks_Kill(gRunningTask);
-    }
-}
-
-// TODO: Fake-match
-void BossClearTally_InitSprites(BossClearTally *strc)
-{
-    u8 timeDigits[7];
-    u32 charPlayer, charPartner;
-#ifndef NON_MATCHING
-    register u32 charDup asm("r1");
-#else
-    u32 charDup;
-#endif
-    s32 levelTimer;
-    PlayerActor *p;
-    SpriteInstance *s;
-    u16 seconds;
-    u8 act;
-    u8 minutes;
-    u16 namesWidth;
-    u8 centiseconds;
-    s32 widthSum;
-    //       The 'matchingZero' var is only here because it doesn't match otherwise.
-    //       But it's just basically impossible it was originally that way.
-    //       It *almost* matches without... but not quite. :(
-    s32 matchingZero;
-
-    p = &gPlayers[gStageData.playerIndex];
-    charPlayer = p->identityBits.character;
-    charPartner = gPlayers[p->identityBits.partnerIndex].identityBits.character;
-    widthSum = kStageResultsNameWidths[charPlayer];
-    widthSum += kStageResultsNameWidths[charPartner];
-    namesWidth = widthSum + 0x10;
-    levelTimer = (s32)gStageData.stageClock;
-    if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
-        charPlayer = gPlayers[PLAYER_SLOT_A].identityBits.character;
-        charPartner = gPlayers[PLAYER_SLOT_B].identityBits.character;
-    }
-    matchingZero = 0;
-    strc->reserved16 = namesWidth;
-    charDup = charPlayer;
-    strc->slideStep = -kStageResultsNameWidths[charDup] - 8;
-    strc->xLeftSlide = -8;
-    strc->xRightSlide = 8;
-    strc->timeDigitsX = 0xE6;
-
-    s = &strc->sprFirstName;
-    s->tiles = VramHeap_Acquire(kStageResultsNameAnims[charDup][2]);
-    s->animId = kStageResultsNameAnims[strc->firstNameIndex][0];
-    s->variant = kStageResultsNameAnims[strc->firstNameIndex][1];
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->xValueSlide + strc->slideStep;
-    s->y = strc->xLabelSlide - 8;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprFirstLabel;
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 5;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->xValueSlide + strc->xLeftSlide;
-    s->y = strc->xLabelSlide - 8;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprSecondName;
-    s->tiles = VramHeap_Acquire(kStageResultsNameAnims[charPartner][2]);
-    s->animId = kStageResultsNameAnims[strc->secondNameIndex][0];
-    s->variant = kStageResultsNameAnims[strc->secondNameIndex][1];
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->xValueSlide + strc->xRightSlide;
-    s->y = strc->xLabelSlide - 8;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprSecondLabel;
-    s->tiles = VramHeap_Acquire(14);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 0xA;
-    strc->labelOffsetX = 0x3A;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->xTitleSlide;
-    s->y = 28;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeCaption;
-    s->tiles = VramHeap_Acquire(12);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 0x17;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->xTitleSlide + strc->labelOffsetX;
-    s->y = 0x1C;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeColon;
-    s->tiles = VramHeap_Acquire(16);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 11;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = 0x34;
-    s->y = 0x34;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    centiseconds = (u8)Mod(levelTimer, 60);
-    seconds = (u16)Div(levelTimer, 60);
-    minutes = (u8)Div((s32)seconds, 60);
-    seconds = (seconds - (minutes * 60));
-    timeDigits[0] = kTimerDigitsCentiseconds[centiseconds][1];
-    timeDigits[1] = kTimerDigitsCentiseconds[centiseconds][0];
-    timeDigits[2] = kTimerDigitsSeconds[seconds][1];
-    timeDigits[3] = kTimerDigitsSeconds[seconds][0];
-    timeDigits[4] = minutes;
-
-    s = &strc->sprTimeDigits[0];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[0] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->timeDigitsX + 0x54;
-    s->y = 0x34;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[1];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[1] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->timeDigitsX + 0x44;
-    s->y = 0x34;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[2];
-    s->tiles = VramHeap_Acquire(2U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 0xC;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->timeDigitsX + 0x3A;
-    s->y = 0x34;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[3];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[2] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->timeDigitsX + 0x2A;
-    s->y = 0x34;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[4];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[3] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->timeDigitsX + 0x1A;
-    s->y = 0x34;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[5];
-    s->tiles = VramHeap_Acquire(2U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 12;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->timeDigitsX + 0x10;
-    s->y = 0x34;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[6];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[4] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = matchingZero;
-    s->scriptPos = matchingZero;
-    s->x = strc->timeDigitsX;
-    s->y = 52;
-    s->qFrameTimer = matchingZero;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = matchingZero;
-    s->hitboxSlots[0].index = -1;
-
-    {
-#ifndef APPLY_ORIGINAL_BUGFIXES
-        u8 level = ACTIVE_LEVEL_ID;
-#else
-        // While we don't have > 255 levels,
-        // currentIndex is u16 in gStageData, so we should account for that.
-        // TODO: Declare a type for map IDs?
-        u16 level = ACTIVE_LEVEL_ID;
-#endif
-        if ((u32)levelTimer <= kGameMedalTimeThresholds[level][0]) {
-            act = matchingZero;
-        } else if ((u32)levelTimer <= kGameMedalTimeThresholds[level][1]) {
-            act = 1;
-        } else {
-            act = 2;
-        }
-    }
-
-    s = &strc->sprBonusBadge;
-    s->tiles = VramHeap_Acquire(kStageResultsMedalAnims[act][2]);
-    s->animId = kStageResultsMedalAnims[act][0];
-    s->variant = kStageResultsMedalAnims[act][1];
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = DISPLAY_CENTER_X;
-    s->y = -0x10;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x40;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprBonusValue;
-    s->tiles = VramHeap_Acquire(6U);
-    s->animId = 948;
-    s->variant = 8;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0x40000;
-    s->scriptPos = 0;
-    s->x = DISPLAY_CENTER_X;
-    s->y = -16;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-}
-
-void BossClearTally_DrawNames()
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s;
-
-    s = &strc->sprFirstName;
-    s->x = strc->xValueSlide + strc->slideStep;
-    s->y = strc->xLabelSlide - 8;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    s = &strc->sprFirstLabel;
-    s->x = strc->xValueSlide + strc->xLeftSlide;
-    s->y = strc->xLabelSlide - 8;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    s = &strc->sprSecondName;
-    s->x = strc->xValueSlide + strc->xRightSlide;
-    s->y = strc->xLabelSlide - 8;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
-
-void StageResults_TaskWaitFade(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (ScreenFade_Advance(&strc->screenFader) != FADE_STATE_ACTIVE) {
-        strc->winMinX = 0;
-        strc->winMinY = 0;
-        strc->winMaxX = DISPLAY_WIDTH;
-        strc->winMaxY = DISPLAY_HEIGHT;
-        gDisplayControl |= DISPCNT_WIN1_ON;
-        gDisplayControl &= ~DISPCNT_WIN0_ON;
-        gWindowRegs[4] = 0;
-        gWindowRegs[5] = 0x1F;
-        gWindowRegs[1] = WIN_RANGE(strc->winMinX, strc->winMaxX);
-        gWindowRegs[3] = WIN_RANGE(strc->winMinY, strc->winMaxY);
-        gRunningTask->entryFn = StageResults_TaskOpenWindow;
-    }
-}
-
-void StageResults_TaskOpenWindow(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    strc->winMinY += 4;
-    strc->winMaxY -= 4;
-    gWindowRegs[1] = WIN_RANGE(strc->winMinX, strc->winMaxX);
-    gWindowRegs[3] = WIN_RANGE(strc->winMinY, strc->winMaxY);
-
-    if (strc->winMinY >= 68) {
-        gWindowRegs[4] = 0x3000;
-        gWindowRegs[5] = 0x1F;
-        gBlendRegs.ctrlBits = 0;
-        gBlendRegs.alphaWeights = 0;
-        gBlendRegs.fadeAmount = 0;
-        strc->waitFrames = 0;
-        gRunningTask->entryFn = StageResults_TaskSlideNames;
-    }
-}
-
-void StageResults_TaskSlideNames(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (strc->namesX > 120) {
-        strc->namesX -= 12;
-    } else {
-        strc->namesX = 120;
-    }
-
-    StageResults_DrawNames();
-
-    if (++strc->waitFrames >= 60) {
-        strc->waitFrames = 0;
-        gRunningTask->entryFn = StageResults_TaskMoveNamesUp;
-    }
-}
-
-void StageResults_TaskMoveNamesUp(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    strc->winMinY -= 2;
-    strc->winMaxY -= 2;
-    strc->namesY -= 2;
-
-    gWindowRegs[1] = WIN_RANGE(strc->winMinX, strc->winMaxX);
-    gWindowRegs[3] = WIN_RANGE(strc->winMinY, strc->winMaxY);
-
-    StageResults_DrawNames();
-
-    if (strc->winMinY < 25) {
-        strc->namesX += strc->slideStep;
-        strc->xRightSlide -= strc->slideStep;
-        strc->xLeftSlide -= strc->slideStep;
-        strc->slideStep = 0;
-        gRunningTask->entryFn = StageResults_TaskSettleNames;
-    }
-}
-
-void StageResults_TaskSettleNames(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (strc->namesX > 8) {
-        strc->namesX -= 8;
-    } else {
-        strc->namesX = 8;
-    }
-
-    StageResults_DrawNames();
-
-    if (++strc->waitFrames >= 30) {
-        strc->waitFrames = 0;
-        gRunningTask->entryFn = StageResults_TaskSlideHeader;
-    }
-}
-
-void StageResults_TaskSlideHeader(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (strc->xTitleSlide > 130) {
-        strc->xTitleSlide -= 12;
-    } else {
-        strc->xTitleSlide = 130;
-    }
-
-    StageResults_DrawNames();
-    StageResults_DrawHeader();
-
-    if (++strc->waitFrames >= 30) {
-        strc->waitFrames = 0;
-        gRunningTask->entryFn = StageResults_TaskSlideTime;
-    }
-}
-
-void StageResults_TaskSlideTime(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (strc->timeDigitsX > 132) {
-        strc->timeDigitsX -= 8;
-    } else {
-        strc->timeDigitsX = 132;
-        StageResults_DrawTimeLabel();
-    }
-
-    StageResults_DrawNames();
-    StageResults_DrawHeader();
-    StageResults_DrawTimeDigits();
-
-    if (++strc->waitFrames >= 30) {
-        strc->waitFrames = 0;
-        m4aSongNumStart(SFX_GOAL_RING_RESULT);
-        gRunningTask->entryFn = StageResults_TaskDropMedal;
-    }
-}
-
-void StageResults_TaskDropMedal(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprMedalPrimary;
-
-    if (s->y < 80) {
-        s->y += 2;
-
-        s = &strc->sprMedalSecondary;
-        s->y += 2;
-    } else {
-        if (s->playbackRate > 0x10U) {
-            s->y = 80;
-            s->playbackRate -= 2;
-
-            s = &strc->sprMedalSecondary;
-            s->y = 80;
-        } else {
-            s->y = 80;
-            s->playbackRate = 0x10;
-
-            s = &strc->sprMedalSecondary;
-            s->y = 80;
-
-            gRunningTask->entryFn = StageResults_TaskHold;
-        }
-    }
-    StageResults_DrawNames();
-    StageResults_DrawHeader();
-    StageResults_DrawTimeDigits();
-    StageResults_DrawTimeLabel();
-    StageResults_DrawMedal();
-    StageResults_DrawTimeRank();
-}
-
-void StageResults_TaskCloseWindow(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    strc->winMinY += 4;
-    strc->winMaxY -= 4;
-    gWindowRegs[1] = WIN_RANGE(strc->winMinX, strc->winMaxX);
-    gWindowRegs[3] = WIN_RANGE(strc->winMinY, strc->winMaxY);
-
-    if ((u32)strc->winMinY >= (u32)strc->winMaxY) {
-        gWindowRegs[4] = 0x10;
-        gWindowRegs[5] = 0x1F;
-        gBlendRegs.ctrlBits = 0;
-        gBlendRegs.alphaWeights = 0;
-        gBlendRegs.fadeAmount = 0;
-        strc->waitFrames = 0;
-        strc->screenFader.windowId = 0;
-        strc->screenFader.flags = 1;
-        strc->screenFader.level = 0;
-        strc->screenFader.speed = 0x200;
-        strc->screenFader.blendCtrlValue = 0xBF;
-        strc->screenFader.blendAlphaValue = 0;
-        gRunningTask->entryFn = StageResults_TaskWaitFadeOut;
-    }
-}
-
-// TODO: Fake-match!
-void StageResults_TaskExit(void)
-{
-    u32 extraBossUnlocked;
-
-    gRunningTask->entryFn = StageResults_TaskWaitFadeOut;
+    u32 var_r4;
     if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
         VsMatchup_Create(1);
     } else if (ACTIVE_PLAY_MODE == PLAY_MODE_TIME_TRIAL) {
@@ -1743,29 +941,23 @@ void StageResults_TaskExit(void)
         Game_RecordStageClear(gStageData.mapId);
 
         if (gStageData.mapId == 72) {
+            const char *campId = ModCampaign_GetActiveId();
+            const ModCharDef *p1Def = ModChar_Get(gPlayers[PLAYER_SLOT_A].identityBits.character);
+            const ModCharDef *p2Def = ModChar_Get(gPlayers[PLAYER_SLOT_B].identityBits.character);
             TASKS_DESTROY_EVERY();
             BG_UPDATE_QUEUE_STALL();
             gBgSpriteListCount = 0;
             VRAM_COPY_QUEUE_STALL();
 
-            CreditsScrollBg_Create(0);
-        } else if (gStageData.mapId == 71) {
-#ifndef NON_MATCHING
-            // NOTE: This has to be declared here to match,
-            //       because var_r4 gets set afterwards...
-            //       But you cannot use the variable directly to match as it is.
-            u8 isSonic = gPlayers[PLAYER_SLOT_A].identityBits.character == CHARACTER_SONIC;
-#endif
-            extraBossUnlocked = 0;
-            if ((gPlayers[PLAYER_SLOT_A].identityBits.character == CHARACTER_SONIC) && (ACTIVE_SAVE_PTR->emeraldMask == EMERALD_FOUND_MASK_FULL)
-                && (ACTIVE_SAVE_PTR->characterUnlockMask == PLAYABLE_SET_FULL)) {
-                if (!(ACTIVE_SAVE_PTR->progressFlags & 0x10)) {
-                    extraBossUnlocked = 0;
-                } else {
-                    extraBossUnlocked = 1;
-                }
+            if (!ModEndings_TriggerBestForEnding(campId ? campId : "vanilla_sa3",
+                                                 p1Def ? p1Def->id : "sonic",
+                                                 p2Def ? p2Def->id : "tails",
+                                                 "true", 72)) {
+                CreditsScrollBg_Create(0);
             }
-            if (extraBossUnlocked != 0) {
+        } else if (gStageData.mapId == 71) {
+            var_r4 = ExtraBoss_MeetsEnableConditions() ? 1 : 0;
+            if (var_r4 != 0) {
                 StageController_DestroyPlayersAndCamera();
 
                 TASKS_DESTROY_EVERY();
@@ -1776,6 +968,9 @@ void StageResults_TaskExit(void)
                 gStageData.extraZoneIntroShown = 0;
                 StageEntry_WarpToLevel(LEVEL_ID_EXTRA_STAGE, 0);
             } else {
+                const char *campId = ModCampaign_GetActiveId();
+                const ModCharDef *p1Def = ModChar_Get(gPlayers[PLAYER_SLOT_A].identityBits.character);
+                const ModCharDef *p2Def = ModChar_Get(gPlayers[PLAYER_SLOT_B].identityBits.character);
                 StageController_DestroyPlayersAndCamera();
 
                 TASKS_DESTROY_EVERY();
@@ -1783,397 +978,95 @@ void StageResults_TaskExit(void)
                 gBgSpriteListCount = 0;
                 VRAM_COPY_QUEUE_STALL();
 
-                CreditsPreCutscene_Create(0);
+                if (!ModEndings_TriggerBestForEnding(campId ? campId : "vanilla_sa3",
+                                                     p1Def ? p1Def->id : "sonic",
+                                                     p2Def ? p2Def->id : "tails",
+                                                     "normal", 71)) {
+                    CreditsPreCutscene_Create(0);
+                }
             }
-        } else if ((gPlayers[PLAYER_SLOT_A].identityBits.character == CHARACTER_SONIC)
-                   && (((gStageData.mapId == LEVEL_ID_OF(ZONE_INDEX_1, ACT_SLOT_STAGE_3))
-                        && !(ACTIVE_SAVE_PTR->characterUnlockMask & PLAYABLE_BIT(CHARACTER_KNUCKLES)))
-                       || ((gStageData.mapId == LEVEL_ID_OF(ZONE_INDEX_3, ACT_SLOT_STAGE_3))
-                           && !(ACTIVE_SAVE_PTR->characterUnlockMask & PLAYABLE_BIT(CHARACTER_AMY)))
-                       || ((gStageData.mapId == LEVEL_ID_OF(ZONE_INDEX_5, ACT_SLOT_STAGE_3))
-                           && !(ACTIVE_SAVE_PTR->characterUnlockMask & PLAYABLE_BIT(CHARACTER_CREAM))))) {
-            CharUnlock_Create();
-            Tasks_Kill(gRunningTask);
         } else {
-            StageController_DestroyPlayersAndCamera();
+            static const char *const kVanillaWorldIds[9] = {
+                "route_99",     "sunset_hill", "ocean_base",   "toy_kingdom",   "twinkle_snow",
+                "cyber_track",  "chaos_angel", "altar_emerald", "nonaggression",
+            };
+            ModStageCompleteCtx ctx;
+            ModCampaignTransition tr;
+            char stageIdBuf[64];
+            const ModCampaignChapter *ch = ModCampaign_GetActiveChapter();
+            const ModCharDef *p1Def = ModChar_Get(gPlayers[PLAYER_SLOT_A].identityBits.character);
+            const ModCharDef *p2Def = ModChar_Get(gPlayers[PLAYER_SLOT_B].identityBits.character);
+            int actNum = (gStageData.act >= ACT_SLOT_STAGE_1 && gStageData.act <= ACT_SLOT_STAGE_3) ? (gStageData.act - ACT_SLOT_STAGE_1 + 1) : 0;
+            const char *worldId = (gStageData.zone < 9) ? kVanillaWorldIds[gStageData.zone] : "route_99";
+            bool32 handled = FALSE;
 
-            TASKS_DESTROY_EVERY();
-            BG_UPDATE_QUEUE_STALL();
-            gBgSpriteListCount = 0;
-            VRAM_COPY_QUEUE_STALL();
+            memset(&ctx, 0, sizeof(ctx));
+            ctx.chapterId = (ch != NULL) ? ch->id : "sa3";
+            ctx.worldId = worldId;
+            if (actNum >= 1 && actNum <= 3) {
+                snprintf(stageIdBuf, sizeof(stageIdBuf), "%s.act_%d", worldId, actNum);
+                ctx.stageId = stageIdBuf;
+            } else {
+                ctx.stageId = worldId;
+            }
+            ctx.actIndex = actNum;
+            ctx.isBoss = (gStageData.act == ACT_SLOT_BOSS) ? TRUE : FALSE;
+            ctx.timeFrames = gStageData.stageClock;
+            ctx.rings = gStageData.ringCount;
+            ctx.leaderId = (p1Def != NULL) ? p1Def->id : "";
+            ctx.partnerId = (p2Def != NULL) ? p2Def->id : "";
+            ctx.outcome = "clear";
 
-            StageEntry_WarpToLevel(LEVEL_ID_OF(gStageData.zone, ACT_SLOT_HUB_AREA), gStageData.act - 2);
-        }
-    }
-}
+            if (ModCampaign_OnStageComplete(&ctx, &tr)) {
+                if (tr.kind == MOD_TRANSITION_CUTSCENE && tr.targetId[0] != '\0') {
+                    bool32 isVanillaRescue
+                        = ((strcmp(tr.targetId, "unlock_knuckles") == 0 && gStageData.zone == ZONE_INDEX_1)
+                           || (strcmp(tr.targetId, "unlock_amy") == 0 && gStageData.zone == ZONE_INDEX_3)
+                           || (strcmp(tr.targetId, "unlock_cream") == 0 && gStageData.zone == ZONE_INDEX_5));
+                    if (isVanillaRescue) {
+                        CharUnlock_Create();
+                        Tasks_Kill(gRunningTask);
+                        handled = TRUE;
+                    } else if (ModCutscenes_Has(tr.targetId) && ModCutscenes_PlayFullscreen(tr.targetId, LUA_NOREF)) {
+                        handled = TRUE;
+                    }
+                } else if (tr.kind == MOD_TRANSITION_EVALUATE_ENDING) {
+                    const char *campId = ModCampaign_GetActiveId();
+                    StageController_DestroyPlayersAndCamera();
+                    TASKS_DESTROY_EVERY();
+                    BG_UPDATE_QUEUE_STALL();
+                    gBgSpriteListCount = 0;
+                    VRAM_COPY_QUEUE_STALL();
+                    if (!ModEndings_TriggerBest(campId ? campId : "vanilla_sa3",
+                                                p1Def ? p1Def->id : "sonic",
+                                                p2Def ? p2Def->id : "tails")) {
+                        CreditsPreCutscene_Create(0);
+                    }
+                    handled = TRUE;
+                }
+            } else if ((gPlayers[PLAYER_SLOT_A].identityBits.character == CHARACTER_SONIC)
+                       && (((gStageData.mapId == LEVEL_ID_OF(ZONE_INDEX_1, ACT_SLOT_STAGE_3))
+                            && !(ACTIVE_SAVE_PTR->characterUnlockMask & PLAYABLE_BIT(CHARACTER_KNUCKLES)))
+                           || ((gStageData.mapId == LEVEL_ID_OF(ZONE_INDEX_3, ACT_SLOT_STAGE_3))
+                               && !(ACTIVE_SAVE_PTR->characterUnlockMask & PLAYABLE_BIT(CHARACTER_AMY)))
+                           || ((gStageData.mapId == LEVEL_ID_OF(ZONE_INDEX_5, ACT_SLOT_STAGE_3))
+                               && !(ACTIVE_SAVE_PTR->characterUnlockMask & PLAYABLE_BIT(CHARACTER_CREAM))))) {
+                CharUnlock_Create();
+                Tasks_Kill(gRunningTask);
+                handled = TRUE;
+            }
 
-void StageResults_InitSprites(StageResults *strc)
-{
-    u8 timeDigits[5];
-    u32 charPlayer, charPartner;
-    u32 levelTimer;
-    PlayerActor *p;
-    SpriteInstance *s;
-    u16 seconds;
-    u8 act;
-    u8 minutes;
-    u16 namesWidth;
-    u8 centiseconds;
-    u8 rank;
-    s32 widthSum;
+            if (!handled) {
+                StageController_DestroyPlayersAndCamera();
 
-    p = &gPlayers[gStageData.playerIndex];
-    charPlayer = p->identityBits.character;
-    charPartner = gPlayers[p->identityBits.partnerIndex].identityBits.character;
-    widthSum = kStageResultsNameWidths[charPlayer];
-    widthSum += kStageResultsNameWidths[charPartner];
-    namesWidth = widthSum + 0x10;
-    levelTimer = gStageData.stageClock;
+                TASKS_DESTROY_EVERY();
+                BG_UPDATE_QUEUE_STALL();
+                gBgSpriteListCount = 0;
+                VRAM_COPY_QUEUE_STALL();
 
-    if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
-        charPlayer = gPlayers[PLAYER_SLOT_A].identityBits.character;
-        charPartner = gPlayers[PLAYER_SLOT_B].identityBits.character;
-    }
-    strc->reserved29E = namesWidth;
-    strc->slideStep = -kStageResultsNameWidths[charPlayer] - 8;
-    strc->xLeftSlide = -8;
-    strc->xRightSlide = 8;
-    strc->timeDigitsX = 0xE6;
-
-    s = &strc->sprHeaderParts[0];
-    s->tiles = VramHeap_Acquire(kStageResultsNameAnims[charPlayer][2]);
-    s->animId = kStageResultsNameAnims[charPlayer][0];
-    s->variant = kStageResultsNameAnims[charPlayer][1];
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->namesX + strc->slideStep;
-    s->y = strc->namesY - 8;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprHeaderParts[1];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 5;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->namesX + strc->xLeftSlide;
-    s->y = strc->namesY - 8;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-    if (gStageData.zone == 8) {
-        charPartner = 5;
-    }
-    s = &strc->sprHeaderParts[2];
-    s->tiles = VramHeap_Acquire(kStageResultsNameAnims[charPartner][2]);
-    s->animId = kStageResultsNameAnims[charPartner][0];
-    s->variant = kStageResultsNameAnims[charPartner][1];
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->namesX + strc->xRightSlide;
-    s->y = strc->namesY - 8;
-    s->qFrameTimer = 0;
-    s->lastVariantId |= ~0;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprNamePair[0];
-    s->tiles = VramHeap_Acquire(0xEU);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    if (gStageData.zone == 7) {
-        s->variant = 9;
-        strc->labelOffsetX = 0x3A;
-    } else if (gStageData.zone == 8) {
-        s->variant = 0x19;
-        strc->labelOffsetX = 0x39;
-    } else if (gStageData.act == 3 || gStageData.act == 4 || gStageData.act == 5 || gStageData.act == 6) {
-        s->variant = gStageData.act + 3;
-        strc->labelOffsetX = 0x32;
-    } else {
-        s->variant = 10;
-        strc->labelOffsetX = 0x3A;
-    }
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = (s16)strc->xTitleSlide;
-    s->y = 28;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-    s = &strc->sprNamePair[1];
-    s->tiles = VramHeap_Acquire(0xCU);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 0x17;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->xTitleSlide + strc->labelOffsetX;
-    s->y = 0x1C;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeCaption;
-    s->tiles = VramHeap_Acquire(0x10U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 0xB;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = 0x34;
-    s->y = 0x34;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    centiseconds = (u8)Mod(levelTimer, 60);
-    seconds = (u16)Div(levelTimer, 60);
-    minutes = (u8)Div((s32)seconds, 60);
-    seconds = (seconds - (minutes * 60));
-    timeDigits[0] = kTimerDigitsCentiseconds[centiseconds][1];
-    timeDigits[1] = kTimerDigitsCentiseconds[centiseconds][0];
-    timeDigits[2] = kTimerDigitsSeconds[seconds][1];
-    timeDigits[3] = kTimerDigitsSeconds[seconds][0];
-    timeDigits[4] = minutes;
-
-    s = &strc->sprTimeDigits[0];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[0] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->timeDigitsX + 0x54;
-    s->y = 0x34;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[1];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[1] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->timeDigitsX + 0x44;
-    s->y = 0x34;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[2];
-    s->tiles = VramHeap_Acquire(2U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 0xC;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->timeDigitsX + 0x3A;
-    s->y = 0x34;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[3];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[2] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->timeDigitsX + 0x2A;
-    s->y = 0x34;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[4];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[3] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->timeDigitsX + 0x1A;
-    s->y = 0x34;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[5];
-    s->tiles = VramHeap_Acquire(2U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = 0xC;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = strc->timeDigitsX + 0x10;
-    s->y = 0x34;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprTimeDigits[6];
-    s->tiles = VramHeap_Acquire(4U);
-    s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
-    s->variant = timeDigits[4] + 0xD;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = (s16)strc->timeDigitsX;
-    s->y = 0x34;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    {
-#ifndef APPLY_ORIGINAL_BUGFIXES
-        u8 level = ACTIVE_LEVEL_ID;
-#else
-        // While we don't have > 255 levels,
-        // currentIndex is u16 in gStageData, so we should account for that.
-        // TODO: Declare a type for map IDs?
-        u16 level = ACTIVE_LEVEL_ID;
-#endif
-        if ((u32)levelTimer <= kGameMedalTimeThresholds[level][0]) {
-            act = 0;
-        } else if ((u32)levelTimer <= kGameMedalTimeThresholds[level][1]) {
-            act = 1;
-        } else {
-            act = 2;
-        }
-        if (gStageData.hadTimeOver != 0) {
-            act = 2;
-        }
-    }
-
-    s = &strc->sprMedalPrimary;
-    s->tiles = VramHeap_Acquire(kStageResultsMedalAnims[act][2]);
-    s->animId = kStageResultsMedalAnims[act][0];
-    s->variant = kStageResultsMedalAnims[act][1];
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = DISPLAY_CENTER_X;
-    s->y = -16;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x40;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprMedalSecondary;
-    s->tiles = VramHeap_Acquire(6U);
-    s->animId = 0x3B4;
-    s->variant = 8;
-    s->oamOrderBits = 0x80;
-    s->frameFlags = 0x40000;
-    s->scriptPos = 0;
-    s->x = DISPLAY_CENTER_X;
-    s->y = -16;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    if (ACTIVE_PLAY_MODE == PLAY_MODE_TIME_TRIAL || ACTIVE_PLAY_MODE == PLAY_MODE_BOSS_TIME_TRIAL) {
-        u8 zone = gStageData.zone;
-        u8 act = gStageData.act;
-        if (act == 7) {
-            act = 3;
-        } else {
-            act = (u8)(act - 3);
-        }
-
-        for (rank = 0; rank < 5; rank++) {
-            if (ACTIVE_SAVE_PTR->bestTimes.entries[zone][act][rank].time > levelTimer) {
-                break;
+                StageEntry_WarpToLevel(LEVEL_ID_OF(gStageData.zone, ACT_SLOT_HUB_AREA), gStageData.act - 2);
             }
         }
-        s = &strc->sprFooter;
-        s->tiles = VramHeap_Acquire(8U);
-        s->animId = ANIMATION_TIME_RECORD_RANKS;
-        s->variant = rank;
-        s->oamOrderBits = 0x40;
-        s->frameFlags = 0;
-        s->scriptPos = 0;
-        s->x = 0x68;
-        s->y = 0x5A;
-        s->qFrameTimer = 0;
-        s->lastVariantId = -1;
-        s->playbackRate = 0x10;
-        s->paletteSlot = 0;
-        s->hitboxSlots[0].index = -1;
-    }
-}
-
-void StageResults_DrawNames(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprHeaderParts[0];
-
-    s->x = strc->namesX + strc->slideStep;
-    s->y = strc->namesY - 8;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    s = &strc->sprHeaderParts[1];
-    s->x = strc->namesX + strc->xLeftSlide;
-    s->y = strc->namesY - 8;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    s = &strc->sprHeaderParts[2];
-    s->x = strc->namesX + strc->xRightSlide;
-    s->y = strc->namesY - 8;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
-
-void StageResults_DrawTimeDigits(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-    u8 digitOffsets[7] = { 84, 68, 58, 42, 26, 16, 0 };
-    s16 i;
-
-    for (i = 0; i < 7; i++) {
-        SpriteInstance *s = &strc->sprTimeDigits[i];
-        s->x = strc->timeDigitsX + digitOffsets[i];
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
     }
 }
 
@@ -2199,51 +1092,9 @@ void SpecialStageEntry_TaskEnter(void)
         {
             PlayerActor *players = gPlayers;
             PlayerActor *p = &players[gStageData.playerIndex];
-            SpecialStage_Create(p->identityBits.character, gStageData.zone, ACTIVE_SAVE_PTR->emeraldMask);
+            SpecialStage_Create(p->identityBits.character, gStageData.zone, (u8)(ModCampaign_CollectibleMask(NULL) & 0xFFu));
         }
     }
-}
-
-void VsOutcomeText_InitSprites(VsOutcomeTextData *strc)
-{
-    s32 textIndex;
-    s32 unused1;
-    s32 medalIndex;
-    SpriteInstance *s;
-    u8 language = gStageData.language;
-
-    medalIndex = strc->medalIndex;
-    textIndex = strc->textIndex;
-
-    s = &strc->s;
-    s->tiles = VramHeap_Acquire(TILELOAD2_RAW_COUNT(kVsOutcomeTextAnims[language][textIndex]));
-    s->animId = TILELOAD2_RAW_ANIM(kVsOutcomeTextAnims[language][textIndex]);
-    s->variant = TILELOAD2_RAW_VARIANT(kVsOutcomeTextAnims[language][textIndex]);
-    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(2);
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = DISPLAY_CENTER_X;
-    s->y = DISPLAY_CENTER_Y;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-
-    s = &strc->sprMedal;
-    s->tiles = VramHeap_Acquire(TILELOAD2_RAW_COUNT(kStageResultsMedalAnims[medalIndex]));
-    s->animId = TILELOAD2_RAW_ANIM(kStageResultsMedalAnims[medalIndex]);
-    s->variant = TILELOAD2_RAW_VARIANT(kStageResultsMedalAnims[medalIndex]);
-    s->oamOrderBits = SPRITE_OAM_ORDER_BITS(2);
-    s->frameFlags = 0;
-    s->scriptPos = 0;
-    s->x = DISPLAY_CENTER_X;
-    s->y = DISPLAY_CENTER_Y - 40;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = 0x10;
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
 }
 
 void CharUnlock_Create(void)
@@ -2285,12 +1136,12 @@ void CharUnlock_Create(void)
     gStageData.stageState = STAGE_STATE_CUTSCENE;
 
     p = &gPlayers[PLAYER_SLOT_A];
-    if (p->identityBits.character == CHARACTER_CREAM) {
+    if (ModChar_HasAttackCompanion(p)) {
         Cheese_RequestAction(0, p);
     }
 
     p = &gPlayers[PLAYER_SLOT_B];
-    if (p->identityBits.character == CHARACTER_CREAM) {
+    if (ModChar_HasAttackCompanion(p)) {
         Cheese_RequestAction(0, p);
     }
 }
@@ -2310,25 +1161,24 @@ void ExtraClear_Create(void)
 
 void VsOutcomeText_Create(u16 medalIndex, u16 textIndex, u16 showMedal)
 {
-    VsOutcomeTextData *strc;
+    lua_State *L = ModLua_State();
+    int paramsRef = LUA_NOREF;
 
-    strc = TASK_PAYLOAD(Tasks_Spawn(VsOutcomeText_TaskDisplay, sizeof(VsOutcomeTextData), 0x100U, 0U, VsOutcomeText_OnDestroy));
-    strc->reserved5C = 0;
-    strc->medalIndex = (s8)medalIndex;
-    strc->textIndex = (s8)textIndex;
-    strc->showMedal = (s8)showMedal;
-    VsOutcomeText_InitSprites(strc);
+    if (L != NULL) {
+        lua_createtable(L, 0, 4);
+        lua_pushstring(L, "mp_result");
+        lua_setfield(L, -2, "mode");
+        lua_pushinteger(L, medalIndex);
+        lua_setfield(L, -2, "medal");
+        lua_pushinteger(L, textIndex);
+        lua_setfield(L, -2, "result_variant");
+        lua_pushinteger(L, showMedal);
+        lua_setfield(L, -2, "show_medal");
+        paramsRef = luaL_ref(L, LUA_REGISTRYINDEX);
+    }
+    ModLuaScreens_Open("results", paramsRef, 0x100U, NULL);
     MusManager_StopAndSuspend();
     m4aSongNumStart(BGM_VS_BGM_4);
-}
-
-void VsOutcomeText_OnDestroy(TaskNode *t)
-{
-    VsOutcomeTextData *banner;
-
-    banner = TASK_PAYLOAD(t);
-    VramHeap_Release(banner->s.tiles);
-    VramHeap_Release(banner->sprMedal.tiles);
 }
 
 void RingWarp_Create(u16 levelId)
@@ -2360,12 +1210,9 @@ void RingWarp_CreateFactory(void)
 
 bool32 ExtraBoss_MeetsEnableConditions(void)
 {
-    if ((gPlayers->identityBits.character == CHARACTER_SONIC) && (ACTIVE_SAVE_PTR->emeraldMask == EMERALD_FOUND_MASK_FULL)
-        && (ACTIVE_SAVE_PTR->characterUnlockMask == PLAYABLE_SET_FULL) && (ACTIVE_SAVE_PTR->progressFlags & 0x10)) {
-        return TRUE;
-    }
-
-    return FALSE;
+    const ModCharDef *leader = ModChar_Get(gPlayers[PLAYER_SLOT_A].identityBits.character);
+    const char *leaderId = (leader != NULL) ? leader->id : ((gPlayers[PLAYER_SLOT_A].identityBits.character == CHARACTER_SONIC) ? "sonic" : "");
+    return ModCampaign_CheckExtraBossUnlock(leaderId);
 }
 
 void ActClearTally_ApplyWindowRange(void)
@@ -2373,248 +1220,6 @@ void ActClearTally_ApplyWindowRange(void)
     ActClearTallyWindow *strc = TASK_PAYLOAD(gRunningTask);
     gWindowRegs[WINREG_WIN0H] = WIN_RANGE(strc->winMinX, strc->winMaxX);
     gWindowRegs[WINREG_WIN0V] = WIN_RANGE(strc->winMinY, strc->winMaxY);
-}
-
-void BossClearTally_TaskSlideNames(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (strc->xValueSlide > 120) {
-        strc->xValueSlide -= 12;
-    } else {
-        strc->xValueSlide = 120;
-    }
-
-    BossClearTally_DrawNames();
-
-    if ((u16)++strc->waitFrames >= 60) {
-        strc->waitFrames = 0;
-        gRunningTask->entryFn = BossClearTally_TaskMoveNamesUp;
-    }
-}
-
-void BossClearTally_TaskSettleNames(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (strc->xValueSlide > 8) {
-        strc->xValueSlide -= 8;
-    } else {
-        strc->xValueSlide = 8;
-    }
-
-    BossClearTally_DrawNames();
-
-    if ((u16)++strc->waitFrames >= 30) {
-        strc->waitFrames = 0;
-        gRunningTask->entryFn = BossClearTally_TaskSlideHeader;
-    }
-}
-
-void BossClearTally_TaskSlideHeader(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (strc->xTitleSlide > 130) {
-        strc->xTitleSlide -= 12;
-    } else {
-        strc->xTitleSlide = 130;
-    }
-
-    BossClearTally_DrawNames();
-    BossClearTally_DrawHeader();
-
-    if ((u16)++strc->waitFrames >= 30) {
-        strc->waitFrames = 0;
-        gRunningTask->entryFn = BossClearTally_TaskSlideTime;
-    }
-}
-
-void BossClearTally_TaskSlideTime(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-
-    if (strc->timeDigitsX > 132) {
-        strc->timeDigitsX -= 8;
-    } else {
-        strc->timeDigitsX = 0x84;
-        BossClearTally_DrawTimeLabel();
-    }
-
-    BossClearTally_DrawNames();
-    BossClearTally_DrawHeader();
-    BossClearTally_DrawTimeDigits();
-
-    if ((u16)++strc->waitFrames >= 30) {
-        strc->waitFrames = 0;
-        gRunningTask->entryFn = BossClearTally_TaskHoldTime;
-    }
-}
-
-void BossClearTally_TaskHoldTime(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-    BossClearTally_DrawNames();
-    BossClearTally_DrawHeader();
-    BossClearTally_DrawTimeDigits();
-    BossClearTally_DrawTimeLabel();
-
-    // TODO: This probably isn't a fade/brightness value...
-    if ((u16)++strc->waitFrames >= 60) {
-        strc->waitFrames = 0;
-        m4aSongNumStart(SFX_GOAL_RING_RESULT);
-        gRunningTask->entryFn = BossClearTally_TaskDropMedal;
-    }
-}
-
-void BossClearTally_DrawHeader(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprSecondLabel;
-
-    s->x = strc->xTitleSlide;
-
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    s = &strc->sprTimeCaption;
-    s->x = strc->xTitleSlide + strc->labelOffsetX;
-
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
-
-void BossClearTally_DrawTimeLabel(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprTimeColon;
-
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
-
-void BossClearTally_DrawTimeDigits(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-    u8 digitOffsets[7] = { 84, 68, 58, 42, 26, 16, 0 };
-    s16 i;
-
-    for (i = 0; i < (s32)ARRAY_COUNT(digitOffsets); i++) {
-        SpriteInstance *s = &strc->sprTimeDigits[i];
-        s->x = strc->timeDigitsX + digitOffsets[i];
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
-    }
-}
-
-void BossClearTally_DrawMedal(void)
-{
-    BossClearTally *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprBonusBadge;
-
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    s = &strc->sprBonusValue;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
-
-void StageResults_TaskHold(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-
-    StageResults_DrawNames();
-    StageResults_DrawHeader();
-    StageResults_DrawTimeDigits();
-    StageResults_DrawTimeLabel();
-    StageResults_DrawMedal();
-    StageResults_DrawTimeRank();
-
-    strc->waitFrames++;
-
-    if (((gStageData.mapId != 72) && (strc->waitFrames < 120)) //
-        || ((gStageData.mapId == 72) && (strc->waitFrames < 180))) {
-        return;
-    } else {
-        gRunningTask->entryFn = StageResults_TaskCloseWindow;
-    }
-}
-
-void StageResults_TaskWaitFadeOut(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-    ScreenFadeState *fade = &strc->screenFader;
-
-    if (ScreenFade_Advance(fade) != FADE_STATE_ACTIVE) {
-        gRunningTask->entryFn = StageResults_TaskExit;
-    }
-}
-
-void StageResults_DrawHeader(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprNamePair[0];
-
-    s->x = strc->xTitleSlide;
-
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    s = &strc->sprNamePair[1];
-    s->x = strc->xTitleSlide + strc->labelOffsetX;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
-
-void StageResults_DrawTimeLabel(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprTimeCaption;
-
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
-
-void StageResults_DrawMedal(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprMedalPrimary;
-
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    s = &strc->sprMedalSecondary;
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-}
-
-void StageResults_DrawTimeRank(void)
-{
-    StageResults *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->sprFooter;
-
-    if (ACTIVE_PLAY_MODE == PLAY_MODE_TIME_TRIAL || ACTIVE_PLAY_MODE == PLAY_MODE_BOSS_TIME_TRIAL) {
-        if (s->variant < 5) {
-            SpriteAnim_Step(s);
-            SpriteDraw_Emit(s);
-        }
-    }
-}
-
-void VsOutcomeText_TaskDisplay(void)
-{
-    VsOutcomeTextData *strc = TASK_PAYLOAD(gRunningTask);
-    SpriteInstance *s = &strc->s;
-
-    SpriteAnim_Step(s);
-    SpriteDraw_Emit(s);
-
-    if (strc->showMedal) {
-        s = &strc->sprMedal;
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
-    }
 }
 
 void CharUnlock_PlaceZone2(void)
@@ -2795,20 +1400,14 @@ void ExtraClear_TaskStartResults(void)
 void RingWarp_TaskWarp(void)
 {
     RingWarpData *strc10 = TASK_PAYLOAD(gRunningTask);
-#ifdef APPLY_ORIGINAL_BUGFIXES
     // BUG: Use-after-free.
     //      Retrieve the value before destroying the task.
     s16 levelId = strc10->levelId;
-#endif
 
     TASKS_DESTROY_EVERY();
     BG_UPDATE_QUEUE_STALL();
     gBgSpriteListCount = 0;
     VRAM_COPY_QUEUE_STALL();
 
-#ifndef APPLY_ORIGINAL_BUGFIXES
-    StageEntry_WarpToLevel(strc10->levelId, 0);
-#else
     StageEntry_WarpToLevel(levelId, 0);
-#endif
 }

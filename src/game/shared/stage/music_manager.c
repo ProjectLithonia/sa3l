@@ -1,274 +1,224 @@
 #include "global.h"
 #include "core.h"
 
-//#include "game/globals.h"
 #include "game/sa3/stage/stage.h"
 #include "game/shared/stage/player.h"
 #include "game/shared/stage/music_manager.h"
 #include "constants/move_states.h"
 
 #include "lib/m4a/m4a.h"
+#include "platform/shared/mod_audio.h"
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-#include "constants/sa1/songs.h"
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-#include "constants/sa2/songs.h"
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
-#include "constants/songs.h"
-#endif
-
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-#define SET_FADE_IN_ON_RESUME(v)
-#elif (GAME_TITLE_ACTIVE >= GAME_TITLE_SA2)
 #define SET_FADE_IN_ON_RESUME(v) gMusManagerRequests.fadeInOnResume = (v);
-#endif
 
 void MusManager_TaskServeRequests(void);
-// static
 void MusManager_ResetBgmFadeIn(void);
 void MusManager_FadeBgmTemporarily(u16 fadeoutSpeed);
-
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 void MusManager_ApplyItemTempo(void);
-#endif
 
 MusManagerRequests ALIGNED(8) gMusManagerRequests = { 0 };
 
-#if 0
-ALIGNED(4)
-const u16 gLevelSongs[] = {
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-    MUS_NEO_GREEN_HILL__ACT_1,
-    MUS_NEO_GREEN_HILL__ACT_2,
-    MUS_SECRET_BASE__ACT_1,
-    MUS_SECRET_BASE__ACT_2,
-    MUS_CASINO_PARADISE__ACT_1,
-    MUS_CASINO_PARADISE__ACT_2,
-    MUS_ICE_MOUNTAIN__ACT_1,
-    MUS_ICE_MOUNTAIN__ACT_2,
-    MUS_ANGEL_ISLAND__ACT_1,
-    MUS_ANGEL_ISLAND__ACT_2,
-    MUS_EGG_ROCKET,
-    MUS_COSMIC_ANGEL,
-    MUS_X_ZONE,
-    MUS_EXTRA_BOSS,
+// sa3.audio.music (mod_audio.h): a mod can make another cue the stage's song, and can keep the
+// manager from starting the stage's song (suspended, the hold the game itself uses at act clear and
+// game over). Both are forgotten as soon as the game sets the song or the hold itself.
+static bool8 sModSong; // gMusManagerRequests.song was set by a mod; sStageSong is the game's
+static bool8 sModHold; // suspended was set by a mod
+static u16 sStageSong;
 
-    // MP Chao Gardens
-    MUS_NEO_GREEN_HILL__ACT_1,
-    MUS_SECRET_BASE__ACT_1,
-    MUS_CASINO_PARADISE__ACT_1,
-    MUS_COSMIC_ANGEL,
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-    MUS_LEAF_FOREST__ACT_1,
-    MUS_LEAF_FOREST__ACT_2,
-    MUS_BOSS,
-    MUS_BOSS_PINCH,
-    MUS_HOT_CRATER__ACT_1,
-    MUS_HOT_CRATER__ACT_2,
-    MUS_BOSS,
-    MUS_BOSS_PINCH,
-    MUS_MUSIC_PLANT__ACT_1,
-    MUS_MUSIC_PLANT__ACT_2,
-    MUS_BOSS,
-    MUS_BOSS_PINCH,
-    MUS_ICE_PARADISE__ACT_1,
-    MUS_ICE_PARADISE__ACT_2,
-    MUS_BOSS,
-    MUS_BOSS_PINCH,
-    MUS_SKY_CANYON__ACT_1,
-    MUS_SKY_CANYON__ACT_2,
-    MUS_BOSS,
-    MUS_BOSS_PINCH,
-    MUS_TECHNO_BASE__ACT_1,
-    MUS_TECHNO_BASE__ACT_2,
-    MUS_BOSS,
-    MUS_BOSS_PINCH,
-    MUS_EGG_UTOPIA__ACT_1,
-    MUS_EGG_UTOPIA__ACT_2,
-    MUS_7_BOSS,
-    MUS_7_BOSS_PINCH,
-    MUS_XX__FINAL_ZONE,
-    MUS_TRUE_AREA_53,
-    MUS_FINAL_BOSS,
-    MUS_FINAL_BOSS_PINCH,
-    MUS_BOSS_KNUCKLES,
-    MUS_BOSS,
-    MUS_BOSS,
-    MUS_BOSS,
-    MUS_BOSS,
-    MUS_BOSS,
-    MUS_BOSS,
-    MUS_DUMMY,
-#endif
-};
+bool32 MusManager_IsActive(void)
+{
+    struct TaskNode *t = gTaskSlotOrder[0];
+    while (TASK_REF_IS_SET(t)) {
+        if (t->entryFn == MusManager_TaskServeRequests) {
+            return TRUE;
+        }
+        t = (struct TaskNode *)TASK_REF_TO_ADDR(t->nextLink);
+    }
+    return FALSE;
+}
 
-const static u16 sBossSongIndices[] = {
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-    MUS_BOSS_FIGHT,       MUS_BOSS_INTRO,         MUS_BOSS_MECHA_KNUCKLES, MUS_BOSS_EGG_SNAKE,
-    MUS_BOSS_EGG_WRECKER, MUS_BOSS_EGG_DRILLSTER, MUS_FINAL_BOSS
-#endif
-};
+void MusManager_SetSong(u16 song)
+{
+    if (!sModSong) {
+        sStageSong = gMusManagerRequests.song;
+        sModSong = TRUE;
+    }
+    gMusManagerRequests.song = song;
+}
 
-#endif // if 0
+void MusManager_RestoreSong(void)
+{
+    if (sModSong) {
+        gMusManagerRequests.song = sStageSong;
+        sModSong = FALSE;
+    }
+}
 
-// (95% regalloc) https://decomp.me/scratch/UtYve
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
+bool32 MusManager_IsHeld(void) { return gMusManagerRequests.suspended != 0; }
+
+void MusManager_SetHeld(bool32 held)
+{
+    if (held) {
+        if (gMusManagerRequests.suspended == 0) {
+            gMusManagerRequests.suspended = 0xFF;
+            sModHold = TRUE;
+        }
+    } else if (sModHold) {
+        gMusManagerRequests.suspended = 0;
+        sModHold = FALSE;
+    }
+}
+
 #define MUSIC_LEAD_PLAYER (gPlayers[gStageData.playerIndex])
-#else
-#define MUSIC_LEAD_PLAYER (*PLAYER_FROM_SLOT_A(PLAYER_SLOT_A))
-#endif
 
 void MusManager_TaskServeRequests(void)
 {
-    struct MP2KSongHeader *songHeader = gMPlayTable[0].info->songHeader;
+    /* All stage jingles resolve through the cue registry (stage overrides or default cues). */
+    int drowningCue = ModAudio_StageJingleCue(MOD_STAGE_JINGLE_DROWNING);
+    int invincibilityCue = ModAudio_StageJingleCue(MOD_STAGE_JINGLE_INVINCIBILITY);
+    int oneUpCue = ModAudio_StageJingleCue(MOD_STAGE_JINGLE_1_UP);
+
+    bool32 onDrowning = (drowningCue > 0) && ModAudio_SongIsOn(0, drowningCue);
+    bool32 onInvincibility = (invincibilityCue > 0) && ModAudio_SongIsOn(0, invincibilityCue);
+    bool32 on1Up = (oneUpCue > 0) && ModAudio_SongIsOn(0, oneUpCue);
 
     if (gMusManagerRequests.suspended == 0) {
-#if (GAME_TITLE_ACTIVE != GAME_TITLE_SA3)
-        PlayerActor *p = gPlayers;
-#endif
         u32 moveState = MUSIC_LEAD_PLAYER.moveState;
         if (!(moveState & MOVE_FLAG_DEAD)) {
-#if (GAME_TITLE_ACTIVE >= GAME_TITLE_SA2)
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-            if ((gMusManagerRequests.songStartRequest & 0xF0) == 0x30) {
-                MPlayStop(&gMPlayInfo_BGM);
-
-                gMusManagerRequests.suspended = 0xFF;
-                gMusManagerRequests.songStartRequest &= 0x0F;
-            } else
-#endif
-                if (gMusManagerRequests.fadeRequestSpeed != 0) {
+            if (gMusManagerRequests.fadeRequestSpeed != 0) {
                 MusManager_FadeBgmTemporarily(gMusManagerRequests.fadeRequestSpeed);
+                sModHold = FALSE;
 
                 gMusManagerRequests.suspended = 0xFF;
                 gMusManagerRequests.fadeRequestSpeed = 0;
                 SET_FADE_IN_ON_RESUME(1);
-            } else
-#endif //
-                if ((songHeader == gSongTable[BGM_DROWNING].header) && (gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK)
-                    && !(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_PAUSE)) {
-                    do {
-                        if (moveState & MOVE_FLAG_UNDERWATER) {
-                            if (MUSIC_LEAD_PLAYER.airLeft != 14) {
-                                break;
-                            }
-                            if (MUSIC_LEAD_PLAYER.airTickTimer != 60) {
-                                break;
-                            }
+            } else if (onDrowning && (gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK)
+                       && !(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_PAUSE)) {
+                do {
+                    if (moveState & MOVE_FLAG_UNDERWATER) {
+                        if (MUSIC_LEAD_PLAYER.airLeft != 14) {
+                            break;
                         }
-                        m4aSongNumStop(BGM_DROWNING);
-                    } while (0);
-                    gMusManagerRequests.invincibilityMusicRequest = 0;
-                    gMusManagerRequests.oneUpJingleRequest = 0;
-                    SET_FADE_IN_ON_RESUME(1);
-                } else if (gMusManagerRequests.drowningMusicRequest != 0) {
-                    gMusManagerRequests.drowningMusicRequest = 0;
-                    SET_FADE_IN_ON_RESUME(1);
+                        if (MUSIC_LEAD_PLAYER.airTickTimer != 60) {
+                            break;
+                        }
+                    }
+                    if (drowningCue > 0) {
+                        m4aSongNumStop((u16)drowningCue);
+                    }
+                } while (0);
+                gMusManagerRequests.invincibilityMusicRequest = 0;
+                gMusManagerRequests.oneUpJingleRequest = 0;
+                SET_FADE_IN_ON_RESUME(1);
+            } else if (gMusManagerRequests.drowningMusicRequest != 0) {
+                gMusManagerRequests.drowningMusicRequest = 0;
+                SET_FADE_IN_ON_RESUME(1);
 
-                    m4aSongNumStart(BGM_DROWNING);
-                } else if ((songHeader == gSongTable[BGM_INVINCIBILITY].header) && (gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK)
-                           && !(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_PAUSE)
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2)
-                           && !(PLAYER_FROM_SLOT_A(PLAYER_SLOT_A)->itemEffect & PLAYER_BUFF_STAR)
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
-                       && !(MUSIC_LEAD_PLAYER.starPowerFrames > 0)
-#endif
-                ) {
-                    SET_FADE_IN_ON_RESUME(1);
-                    m4aSongNumStop(BGM_INVINCIBILITY);
-                } else if ((songHeader != gSongTable[BGM_1_UP].header) && (songHeader != gSongTable[BGM_INVINCIBILITY].header)
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2)
-                           && !(PLAYER_FROM_SLOT_A(PLAYER_SLOT_A)->itemEffect & PLAYER_BUFF_STAR)
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
+                if (drowningCue > 0) {
+                    m4aSongNumStart((u16)drowningCue);
+                }
+            } else if (onInvincibility && (gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK)
+                       && !(gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_PAUSE)
+                       && !(MUSIC_LEAD_PLAYER.starPowerFrames > 0)) {
+                SET_FADE_IN_ON_RESUME(1);
+                if (invincibilityCue > 0) {
+                    m4aSongNumStop((u16)invincibilityCue);
+                }
+            } else if (!on1Up && !onInvincibility
                        && !(MUSIC_LEAD_PLAYER.starPowerFrames <= 0)
-#endif
-                           && (gMusManagerRequests.invincibilityMusicRequest == 0)) {
-                    gMusManagerRequests.invincibilityMusicRequest = 0;
-                    SET_FADE_IN_ON_RESUME(1);
-                    m4aSongNumStart(BGM_INVINCIBILITY);
-#if (GAME_TITLE_ACTIVE != GAME_TITLE_SA3)
-                    MusManager_ResetBgmFadeIn();
-#endif
-                } else if (gMusManagerRequests.invincibilityMusicRequest != 0) {
-                    gMusManagerRequests.invincibilityMusicRequest = 0;
-                    SET_FADE_IN_ON_RESUME(1);
-                    m4aSongNumStart(BGM_INVINCIBILITY);
-                } else if (gMusManagerRequests.oneUpJingleRequest != 0) {
-                    gMusManagerRequests.oneUpJingleRequest = 0;
-                    SET_FADE_IN_ON_RESUME(1);
-                    m4aSongNumStart(BGM_1_UP);
-                } else if (gMusManagerRequests.songStartRequest) {
+                       && (gMusManagerRequests.invincibilityMusicRequest == 0)) {
+                gMusManagerRequests.invincibilityMusicRequest = 0;
+                SET_FADE_IN_ON_RESUME(1);
+                if (invincibilityCue > 0) {
+                    m4aSongNumStart((u16)invincibilityCue);
+                }
+            } else if (gMusManagerRequests.invincibilityMusicRequest != 0) {
+                gMusManagerRequests.invincibilityMusicRequest = 0;
+                SET_FADE_IN_ON_RESUME(1);
+                if (invincibilityCue > 0) {
+                    m4aSongNumStart((u16)invincibilityCue);
+                }
+            } else if (gMusManagerRequests.oneUpJingleRequest != 0) {
+                gMusManagerRequests.oneUpJingleRequest = 0;
+                SET_FADE_IN_ON_RESUME(1);
+                if (oneUpCue > 0) {
+                    m4aSongNumStart((u16)oneUpCue);
+                }
+            } else if (gMusManagerRequests.songStartRequest) {
+                if (gMusManagerRequests.song != 0) {
                     m4aSongNumStart(gMusManagerRequests.song);
-                    if (gMusManagerRequests.songStartRequest == 2) {
+                }
+                if (gMusManagerRequests.songStartRequest == 2) {
+                    gMusManagerRequests.fadeInOnResume = 0;
+                    MusManager_ResetBgmFadeIn();
+                }
+                gMusManagerRequests.songStartRequest = 0;
+                MusManager_ApplyItemTempo();
+            } else if (((gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK) == 0)
+                       || (gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_PAUSE)) {
+                if (gMusManagerRequests.song != 0) {
+                    m4aSongNumStartOrContinue(gMusManagerRequests.song);
+                    if (gMusManagerRequests.fadeInOnResume) {
                         gMusManagerRequests.fadeInOnResume = 0;
                         MusManager_ResetBgmFadeIn();
                     }
-                    gMusManagerRequests.songStartRequest = 0;
-                    MusManager_ApplyItemTempo();
-
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-                } else if ((gMusManagerRequests.songStartRequest & 0xF0) == 0x30) {
-                    gMusManagerRequests.songStartRequest &= 0xF;
-                    m4aSongNumStop(sBossSongIndices[gMusManagerRequests.songStartRequest]);
-
-                    m4aSongNumStart(gLevelSongs[gCurrentLevel]);
-                    MusManager_ResetBgmFadeIn();
-
-                    if ((u8)(gMusManagerRequests.songStartRequest - 4) > 1) {
-                        gMusManagerRequests.suspended = 0xFF;
-                    }
-                    gMusManagerRequests.songStartRequest = 0;
-#endif
-                } else if (((gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_TRACK) == 0)
-                           || (gMPlayInfo_BGM.status & MUSICPLAYER_STATUS_PAUSE)) {
-                    // if ((gMusManagerRequests.songStartRequest & (0x10 | 0x20 | 0x40 | 0x80)) == 0x20)
-                    {
-                        m4aSongNumStartOrContinue(gMusManagerRequests.song);
-                        if (gMusManagerRequests.fadeInOnResume) {
-                            gMusManagerRequests.fadeInOnResume = 0;
-                            MusManager_ResetBgmFadeIn();
-                        }
-                    }
-                    // else
-                    {
-                        //  MusManager_ResetBgmFadeIn();
-                    }
-                } else {
-                    MusManager_ApplyItemTempo();
                 }
+            } else {
+                MusManager_ApplyItemTempo();
+            }
         }
     }
 }
 #undef MUSIC_LEAD_PLAYER
 
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2)
-void MusManager_StartStageTask(void)
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
-void MusManager_StartStageTask(u16 song)
-#endif
+void CreateStageMusicManagerCue(int cue)
 {
-    Tasks_Spawn(MusManager_TaskServeRequests, 0, 0x4000, 0, NULL);
+    int stageCue = ModAudio_StageMusicCue();
+    u16 resolved = 0;
+    bool32 silent = FALSE;
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
-    gMusManagerRequests.song = song;
-    gMusManagerRequests.songStartRequest = 1;
-    gMusManagerRequests.suspended = 0;
-#else
-    gMusManagerRequests.suspended = 0;
-    gMusManagerRequests.songStartRequest = 0;
-#endif // GAME_TITLE_SA3
+    if (cue == 0) {
+        silent = TRUE;
+    } else if (cue >= MOD_AUDIO_CUE_BASE) {
+        resolved = (u16)cue;
+    } else if (stageCue == 0) {
+        silent = TRUE;
+    } else if (stageCue >= MOD_AUDIO_CUE_BASE) {
+        resolved = (u16)stageCue;
+    } else if (cue > 0) {
+        resolved = (u16)cue;
+    }
+
+    Tasks_Spawn(MusManager_TaskServeRequests, 0, 0x4000, 0, NULL);
+    sModSong = FALSE;
+    sModHold = FALSE;
+
+    gMusManagerRequests.song = resolved;
+    gMusManagerRequests.songStartRequest = silent ? 0 : 1;
+    gMusManagerRequests.suspended = silent ? 0xFF : 0;
     gMusManagerRequests.invincibilityMusicRequest = 0;
     gMusManagerRequests.oneUpJingleRequest = 0;
     gMusManagerRequests.drowningMusicRequest = 0;
     SET_FADE_IN_ON_RESUME(0)
-#if (GAME_TITLE_ACTIVE >= GAME_TITLE_SA2)
     gMusManagerRequests.fadeRequestSpeed = 0;
-#endif // GAME_TITLE_SA2
 }
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
+void MusManager_StartStageTask(u16 song)
+{
+    int stageCue = ModAudio_StageMusicCue();
+    if (stageCue == 0) {
+        CreateStageMusicManagerCue(0);
+    } else if (stageCue >= MOD_AUDIO_CUE_BASE) {
+        CreateStageMusicManagerCue(stageCue);
+    } else {
+        CreateStageMusicManagerCue((int)song);
+    }
+}
+
 void MusManager_RequestSong(u16 song)
 {
+    sModSong = FALSE;
+    sModHold = FALSE;
     gMusManagerRequests.suspended = 0;
     gMusManagerRequests.song = song;
     gMusManagerRequests.songStartRequest = 1;
@@ -276,85 +226,58 @@ void MusManager_RequestSong(u16 song)
 
 void MusManager_RequestSongFadeIn(u16 song)
 {
+    sModSong = FALSE;
+    sModHold = FALSE;
     gMusManagerRequests.suspended = 0;
     gMusManagerRequests.song = song;
     gMusManagerRequests.songStartRequest = 2;
 }
 
-void MusManager_StopAndSuspend()
+void MusManager_StopAndSuspend(void)
 {
     struct MP2KPlayerState *bgmInfo = &gMPlayInfo_BGM;
     MPlayStop(bgmInfo);
+    sModHold = FALSE; // the game's own hold now
     gMusManagerRequests.suspended = (u8)-1;
 }
 
 void MusManager_ResumeWithSong(u16 song)
 {
     m4aSongNumStartOrContinue(song);
+    sModHold = FALSE;
     gMusManagerRequests.suspended = 0;
 }
-#endif
 
-// static
 void MusManager_ResetBgmFadeIn(void)
 {
     struct MP2KPlayerState *bgmInfo = &gMPlayInfo_BGM;
-    PlayerActor *p;
 
     m4aMPlayImmInit(bgmInfo);
     m4aMPlayVolumeControl(bgmInfo, 0xFF, 4);
     m4aMPlayFadeIn(bgmInfo, 4);
 
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2)
-    if (PLAYER_FROM_SLOT_A(PLAYER_SLOT_A)->itemEffect & PLAYER_BUFF_SPEED_SHOES) {
-        m4aMPlayTempoControl(bgmInfo, Q(2));
-    }
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
     MusManager_ApplyItemTempo();
-#endif
 }
 
-#if (GAME_TITLE_ACTIVE >= GAME_TITLE_SA2)
 void MusManager_FadeBgmTemporarily(u16 fadeoutSpeed)
 {
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-    struct MusicPlayerInfo *bgmInfo = &gMPlayInfo_BGM;
-#else
     struct MP2KPlayerState *bgmInfo = &gMPlayInfo_BGM;
-#endif
 
     m4aMPlayFadeOutTemporarily(bgmInfo, fadeoutSpeed / 16);
 
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2)
-    if (PLAYER_FROM_SLOT_A(PLAYER_SLOT_A)->itemEffect & PLAYER_BUFF_SPEED_SHOES) {
-        m4aMPlayTempoControl(bgmInfo, Q(2));
-    }
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
     MusManager_ApplyItemTempo();
-#endif
 }
-#endif
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 void MusManager_ApplyItemTempo(void)
 {
-    PlayerActor *p;
-#ifndef NON_MATCHING
-    PlayerActor *ps = gPlayers;
-    asm("" ::"r"(ps));
-#endif
-    p = &gPlayers[gStageData.playerIndex];
+    PlayerActor *p = &gPlayers[gStageData.playerIndex];
+    struct MP2KPlayerState *bgmInfo = &gMPlayInfo_BGM;
 
     if (p->speedShoesFrames > 0) {
-        // TODO: Probably a macro...
-        struct MP2KPlayerState *bgmInfo = &gMPlayInfo_BGM;
         m4aMPlayTempoControl(bgmInfo, Q(2.0));
     } else if (p->slowItemFrames > 0) {
-        struct MP2KPlayerState *bgmInfo = &gMPlayInfo_BGM;
         m4aMPlayTempoControl(bgmInfo, Q(0.5));
     } else {
-        struct MP2KPlayerState *bgmInfo = &gMPlayInfo_BGM;
         m4aMPlayTempoControl(bgmInfo, Q(1.0));
     }
 }
-#endif

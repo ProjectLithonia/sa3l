@@ -3,8 +3,8 @@
 
 #include "global.h"
 
-#define INPUT_TAPE_IDLE 0
-#define INPUT_TAPE_WRITING   1
+#define INPUT_TAPE_IDLE    0
+#define INPUT_TAPE_WRITING 1
 
 // Maybe `RECORDER_PLAY`
 #define INPUT_TAPE_READING 2

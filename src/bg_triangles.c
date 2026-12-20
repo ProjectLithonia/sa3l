@@ -9,12 +9,8 @@
 /* TODO: Rename this module to something background-related */
 #include "bg_triangles.h"
 
-#ifndef NON_MATCHING
-#define CODEGEN_BARRIER asm("")
-#else
 /* No asm block needed, better for optimization */
 #define CODEGEN_BARRIER
-#endif
 
 #define HBLANK_ROW_ADVANCE(cur, offset) (int_vcount *)(((u8 *)(cur)) + (offset))
 
@@ -81,506 +77,6 @@ typedef struct {
     s16 y;
 } HBlankFxPoint;
 
-#ifndef NON_MATCHING
-// TODO: Fake-match
-void HBlankFx_ScaleBgVertically(u32 bg_in, u32 srcRowTopIn, u32 srcRowBottomIn, u32 topYIn, u32 bottomYIn, s32 qScaleIn, u32 srcRowPivotIn, u32 pivotYIn, u32 scrollXIn)
-{
-    volatile u32 bg;
-    volatile u32 srcRowBottom;
-    volatile u32 bottomY;
-    volatile u32 srcRowPivot;
-    volatile u32 scrollX;
-    volatile s32 dir;
-    volatile s32 step;
-    volatile s32 bg4;
-    volatile s32 qScaleAbsShl16;
-    volatile s32 dir24;
-    volatile s32 end40;
-    register u32 r_a0 asm("r0") = bg_in;
-    register u32 r_a1 asm("r1") = srcRowTopIn;
-    register u32 r_a2 asm("r2") = srcRowBottomIn;
-    register u32 r_a3 asm("r3") = topYIn;
-    register u32 srcRowTop asm("ip");
-    register u32 topY asm("sl");
-    register s32 qScaleLow16 asm("r5");
-    register u32 pivotY asm("r6");
-    register s32 qScale asm("r2");
-    register u16 *cursor asm("r4");
-    register u16 val asm("r5");
-    register s32 rem asm("r6");
-    register s32 r_dx1 asm("r4");
-    register s32 r_u5 asm("r7");
-    register s32 r_dx2 asm("r8");
-    register s32 r_prod1 asm("r0");
-    register s32 r_cmp asm("r2");
-
-    (void)bottomYIn;
-    (void)qScaleIn;
-    (void)srcRowPivotIn;
-    (void)pivotYIn;
-    (void)scrollXIn;
-    asm("" : "=m"(step), "=m"(bg4), "=m"(qScaleAbsShl16), "=m"(dir24), "=m"(end40));
-    asm("ldr r4, [sp, #76]\n\t"
-        "ldr r5, [sp, #80]\n\t"
-        "mov r9, r5\n\t"
-        "ldr r5, [sp, #84]\n\t"
-        "ldr r6, [sp, #88]\n\t"
-        "ldr r7, [sp, #92]\n\t"
-        "mov r8, r7\n\t"
-        "lsl r0, r0, #24\n\t"
-        "lsr r0, r0, #24\n\t"
-        "str r0, %0\n\t"
-        "lsl r1, r1, #16\n\t"
-        "lsr r1, r1, #16\n\t"
-        "mov ip, r1\n\t"
-        "lsl r2, r2, #16\n\t"
-        "lsr r2, r2, #16\n\t"
-        "str r2, %1\n\t"
-        "lsl r3, r3, #24\n\t"
-        "lsr r3, r3, #24\n\t"
-        "mov sl, r3\n\t"
-        "lsl r4, r4, #24\n\t"
-        "lsr r4, r4, #24\n\t"
-        "str r4, %2\n\t"
-        "mov r0, r9\n\t"
-        "lsl r0, r0, #16\n\t"
-        "lsl r5, r5, #16\n\t"
-        "lsr r5, r5, #16\n\t"
-        "str r5, %3\n\t"
-        "lsl r6, r6, #24\n\t"
-        "lsr r6, r6, #24\n\t"
-        "mov r1, r8\n\t"
-        "lsl r1, r1, #16\n\t"
-        "lsr r1, r1, #16\n\t"
-        "str r1, %4\n\t"
-        "mov r2, #1\n\t"
-        "str r2, %5\n\t"
-        "lsr r5, r0, #16\n\t"
-        "asr r2, r0, #16"
-        : "=m"(bg), "=m"(srcRowBottom), "=m"(bottomY), "=m"(srcRowPivot), "=m"(scrollX), "=m"(dir)
-        : "r"(r_a0), "r"(r_a1), "r"(r_a2), "r"(r_a3)
-        : "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r12");
-    asm("" : "=r"(srcRowTop), "=r"(topY), "=r"(qScaleLow16), "=r"(pivotY), "=r"(qScale));
-    if (qScale != 0) {
-        register s32 c256 asm("r0") = 256;
-        if (qScale != c256)
-            goto body;
-    }
-    gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
-    return;
-body:
-
-    asm("ldr r3, %3\n\t"
-        "mov r4, ip\n\t"
-        "sub r0, r3, r4\n\t"
-        "lsl r0, r0, #16\n\t"
-        "lsr r1, r0, #16\n\t"
-        "ldr r7, %4\n\t"
-        "sub r0, r7, r3\n\t"
-        "lsl r0, r0, #16\n\t"
-        "lsr r3, r0, #16\n\t"
-        "cmp r2, #0\n\t"
-        "bge 1f\n\t"
-        "mov r0, #255\n\t"
-        "str r0, %5\n\t"
-        "neg r0, r2\n\t"
-        "lsl r0, r0, #16\n\t"
-        "lsr r5, r0, #16\n\t"
-        "ldr r2, %3\n\t"
-        "add r0, r2, r1\n\t"
-        "lsl r0, r0, #16\n\t"
-        "lsr r0, r0, #16\n\t"
-        "str r0, %4\n\t"
-        "sub r0, r2, r3\n\t"
-        "lsl r0, r0, #16\n\t"
-        "lsr r0, r0, #16\n\t"
-        "mov ip, r0\n\t"
-        "eor r1, r3\n\t"
-        "lsl r1, r1, #16\n\t"
-        "lsr r0, r1, #16\n\t"
-        "eor r3, r0\n\t"
-        "lsl r0, r3, #16\n\t"
-        "eor r0, r1\n\t"
-        "lsr r1, r0, #16\n"
-        "1:\n\t"
-        "lsl r0, r1, #16\n\t"
-        "asr r4, r0, #16\n\t"
-        "lsl r1, r5, #16\n\t"
-        "asr r7, r1, #16\n\t"
-        "add r0, r4, #0\n\t"
-        "mul r0, r7\n\t"
-        "asr r0, r0, #8\n\t"
-        "mov r5, sl\n\t"
-        "sub r2, r6, r5\n\t"
-        "str r1, %0\n\t"
-        "lsl r3, r3, #16\n\t"
-        "mov r8, r3"
-        : "=m"(qScaleAbsShl16), "=r"(r_dx1), "=r"(r_u5)
-        : "m"(srcRowPivot), "m"(srcRowBottom), "m"(dir), "r"(srcRowTop), "r"(topY), "r"(qScaleLow16), "r"(qScale)
-        : "r0", "r1", "r2", "r3", "r5", "r8", "r12");
-    asm("" : "=r"(r_dx2), "=r"(r_prod1), "=r"(r_cmp));
-    asm("ldr r1, %3\n\t"
-        "sub r1, r1, r6\n\t"
-        "str r1, %0\n\t"
-        "ldr r3, %4\n\t"
-        "lsl r3, r3, #2\n\t"
-        "str r3, %1\n\t"
-        "ldr r5, %5\n\t"
-        "lsl r5, r5, #24\n\t"
-        "str r5, %2"
-        : "=m"(end40), "=m"(bg4), "=m"(dir24)
-        : "m"(bottomY), "m"(bg), "m"(dir), "r"(pivotY), "r"(r_prod1), "r"(r_cmp)
-        : "r1", "r3", "r5");
-
-    {
-        register s32 r_dy8 asm("r6");
-        s32 r_u5_b;
-        register s32 r_divRes asm("r2");
-
-        asm volatile("cmp %0, %1\n\t"
-                     "bge 1f\n\t"
-                     "mov r3, sl\n\t"
-                     "lsl r0, r7, #8\n\t"
-                     "mul r0, r4\n\t"
-                     "lsl r0, r0, #8\n\t"
-                     "asr r0, r0, #24\n\t"
-                     "sub r0, r6, r0\n\t"
-                     "lsl r0, r0, #24\n\t"
-                     "lsr r0, r0, #24\n\t"
-                     "mov sl, r0\n\t"
-                     "lsl r1, r3, #2\n\t"
-                     "ldr r7, =gHBlankScrollFront\n\t"
-                     "ldr r0, [r7, #0]\n\t"
-                     "add r4, r0, r1\n\t"
-                     "mov r0, ip\n\t"
-                     "sub r5, r0, r3\n\t"
-                     "ldr r1, =0x000001FF\n\t"
-                     "add r0, r1, #0\n\t"
-                     "and r5, r0\n\t"
-                     "cmp r3, sl\n\t"
-                     "bcs 1f\n"
-                     "0:\n\t"
-                     "mov r2, sp\n\t"
-                     "ldrh r2, [r2, #16]\n\t"
-                     "strh r2, [r4, #0]\n\t"
-                     "add r4, #2\n\t"
-                     "add r0, r5, #0\n\t"
-                     "sub r1, r0, #1\n\t"
-                     "lsl r1, r1, #16\n\t"
-                     "lsr r5, r1, #16\n\t"
-                     "strh r0, [r4, #0]\n\t"
-                     "add r4, #2\n\t"
-                     "add r0, r3, #1\n\t"
-                     "lsl r0, r0, #24\n\t"
-                     "lsr r3, r0, #24\n\t"
-                     "cmp r3, sl\n\t"
-                     "bcc 0b\n"
-                     "1:\n\t"
-                     "mov r3, r8\n\t"
-                     "asr r2, r3, #16\n\t"
-                     "ldr r4, [sp, #32]\n\t"
-                     "asr r1, r4, #16\n\t"
-                     "add r0, r2, #0\n\t"
-                     "mul r0, r1\n\t"
-                     "asr r0, r0, #8\n\t"
-                     "mov r5, sl\n\t"
-                     "sub r5, r6, r5\n\t"
-                     "mov r8, r5\n\t"
-                     "mov r7, sl\n\t"
-                     "lsl r7, r7, #2\n\t"
-                     "mov r9, r7\n\t"
-                     "ldr r3, [sp, #40]\n\t"
-                     "cmp r0, r3\n\t"
-                     "bge 2f\n\t"
-                     "ldr r7, [sp, #8]\n\t"
-                     "lsl r0, r1, #8\n\t"
-                     "mul r0, r2\n\t"
-                     "lsl r0, r0, #8\n\t"
-                     "asr r0, r0, #24\n\t"
-                     "add r0, r6, r0\n\t"
-                     "lsl r0, r0, #24\n\t"
-                     "lsr r0, r0, #24\n\t"
-                     "str r0, [sp, #8]\n\t"
-                     "add r3, r0, #0\n\t"
-                     "lsl r1, r0, #2\n\t"
-                     "ldr r4, =gHBlankScrollFront\n\t"
-                     "ldr r0, [r4, #0]\n\t"
-                     "add r4, r0, r1\n\t"
-                     "ldr r0, [sp, #4]\n\t"
-                     "sub r5, r0, r3\n\t"
-                     "ldr r1, =0x000001FF\n\t"
-                     "add r0, r1, #0\n\t"
-                     "and r5, r0\n\t"
-                     "cmp r3, r7\n\t"
-                     "bcs 2f\n"
-                     "3:\n\t"
-                     "mov r2, sp\n\t"
-                     "ldrh r2, [r2, #16]\n\t"
-                     "strh r2, [r4, #0]\n\t"
-                     "add r4, #2\n\t"
-                     "add r0, r5, #0\n\t"
-                     "sub r1, r0, #1\n\t"
-                     "lsl r1, r1, #16\n\t"
-                     "lsr r5, r1, #16\n\t"
-                     "strh r0, [r4, #0]\n\t"
-                     "add r4, #2\n\t"
-                     "add r0, r3, #1\n\t"
-                     "lsl r0, r0, #24\n\t"
-                     "lsr r3, r0, #24\n\t"
-                     "cmp r3, r7\n\t"
-                     "bcc 3b\n"
-                     "2:\n\t"
-                     "ldr r3, =gCoreFlags\n\t"
-                     "ldr r0, [r3, #0]\n\t"
-                     "mov r1, #4\n\t"
-                     "orr r0, r1\n\t"
-                     "str r0, [r3, #0]\n\t"
-                     "ldr r4, [sp, #28]\n\t"
-                     "ldr r5, =0x04000010\n\t"
-                     "add r0, r4, r5\n\t"
-                     "ldr r7, =gHBlankDmaDest\n\t"
-                     "str r0, [r7, #0]\n\t"
-                     "ldr r0, =gHBlankDmaBytes\n\t"
-                     "strb r1, [r0, #0]\n\t"
-                     "ldr r1, =gHBlankScrollFront\n\t"
-                     "ldr r0, [r1, #0]\n\t"
-                     "mov r2, r9\n\t"
-                     "add r4, r0, r2\n\t"
-                     "mov r3, r8\n\t"
-                     "lsl r6, r3, #8"
-                     :
-                     : "r"(r_prod1), "r"(r_cmp), "r"(r_dx1), "r"(r_u5), "r"(r_dx2)
-                     : "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r12", "memory");
-        {
-            register s32 r_dy asm("r3");
-            asm("" : "=r"(cursor), "=r"(r_dy8), "=r"(r_dy));
-            asm volatile("lsl r0, r3, #16\n\t"
-                         "ldr r5, [sp, #32]\n\t"
-                         "asr r1, r5, #16\n\t"
-                         "bl __divsi3\n\t"
-                         "asr r2, r0, #8"
-                         : "=r"(r_divRes)
-                         : "r"(r_dy)
-                         : "r0", "r1", "r3", "r5", "r12");
-        }
-
-        {
-            register s32 r_xBase asm("r0");
-            asm volatile("ldr r7, [sp, #36]\n\t"
-                         "asr r1, r7, #24\n\t"
-                         "mov r0, #1\n\t"
-                         "neg r0, r0\n\t"
-                         "cmp r1, r0\n\t"
-                         "beq 4f\n\t"
-                         "ldr r1, [sp, #12]\n\t"
-                         "sub r0, r1, r2\n\t"
-                         "b 5f\n\t"
-                         ".align 2, 0\n\t"
-                         ".ltorg\n"
-                         "4:\n\t"
-                         "ldr r1, [sp, #12]\n\t"
-                         "add r0, r1, r2\n"
-                         "5:\n\t"
-                         "mov r3, sl\n\t"
-                         "sub r5, r0, r3\n\t"
-                         "ldr r7, =0x000001FF\n\t"
-                         "add r0, r7, #0\n\t"
-                         "and r5, r0"
-                         : "=r"(val), "=r"(r_xBase)
-                         : "r"(r_divRes), "r"(topY)
-                         : "r1", "r3", "r7");
-            r_u5_b = (s16)(qScaleAbsShl16 >> 16);
-            {
-                register s32 r_rem_s asm("r1");
-                asm volatile("add r0, r2, #0\n\t"
-                             "mul r0, r7\n\t"
-                             "sub r0, r6, r0\n\t"
-                             "lsl r0, r0, #16\n\t"
-                             "lsr r6, r0, #16\n\t"
-                             "asr r1, r0, #16\n\t"
-                             "cmp r1, #0\n\t"
-                             "beq 6f\n\t"
-                             "ldr r2, [sp, #36]\n\t"
-                             "asr r0, r2, #24\n\t"
-                             "sub r0, r5, r0\n\t"
-                             "lsl r0, r0, #16\n\t"
-                             "lsr r5, r0, #16\n\t"
-                             "sub r0, r7, r1\n\t"
-                             "lsl r0, r0, #16\n\t"
-                             "lsr r6, r0, #16\n"
-                             "6:"
-                             : "=r"(val), "=r"(rem), "=r"(r_rem_s)
-                             : "0"(val), "1"(r_dy8), "r"(r_divRes), "r"(r_u5_b)
-                             : "r0", "r2");
-            }
-        }
-
-        asm volatile("mov r3, #128\n\t"
-                     "lsl r3, r3, #1\n\t"
-                     "mov r8, r3\n\t"
-                     "cmp r7, r8\n\t"
-                     "ble 9f\n\t"
-                     "mov r3, sl\n\t"
-                     "ldr r0, [sp, #8]\n\t"
-                     "cmp r3, r0\n\t"
-                     "bcc 13f\n\t"
-                     "b 15f\n"
-                     "13:\n\t"
-                     "ldr r1, [sp, #32]\n\t"
-                     "mov sl, r1\n\t"
-                     "mov r9, r7\n\t"
-                     "ldr r2, =0x000001FF\n\t"
-                     "mov ip, r2\n"
-                     "6:\n\t"
-                     "mov r7, sp\n\t"
-                     "ldrh r7, [r7, #16]\n\t"
-                     "strh r7, [r4, #0]\n\t"
-                     "add r4, #2\n\t"
-                     "strh r5, [r4, #0]\n\t"
-                     "add r4, #2\n\t"
-                     "sub r0, r5, #1\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r5, r0, #16\n\t"
-                     "lsl r0, r6, #16\n\t"
-                     "asr r0, r0, #16\n\t"
-                     "mov r1, #128\n\t"
-                     "lsl r1, r1, #1\n\t"
-                     "add r0, r0, r1\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r6, r0, #16\n\t"
-                     "lsl r2, r6, #16\n\t"
-                     "asr r0, r2, #16\n\t"
-                     "mov r7, sl\n\t"
-                     "add r3, #1\n\t"
-                     "mov r8, r3\n\t"
-                     "cmp r0, r9\n\t"
-                     "ble 7f\n\t"
-                     "ldr r0, [sp, #36]\n\t"
-                     "asr r3, r0, #24\n"
-                     "8:\n\t"
-                     "add r0, r5, r3\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r5, r0, #16\n\t"
-                     "asr r0, r2, #16\n\t"
-                     "asr r1, r7, #16\n\t"
-                     "sub r0, r0, r1\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r6, r0, #16\n\t"
-                     "lsl r2, r6, #16\n\t"
-                     "asr r0, r2, #16\n\t"
-                     "cmp r0, r1\n\t"
-                     "bgt 8b\n"
-                     "7:\n\t"
-                     "mov r1, ip\n\t"
-                     "and r5, r1\n\t"
-                     "mov r2, r8\n\t"
-                     "lsl r0, r2, #24\n\t"
-                     "lsr r3, r0, #24\n\t"
-                     "ldr r7, [sp, #8]\n\t"
-                     "cmp r3, r7\n\t"
-                     "bcc 6b\n\t"
-                     "b 15f\n\t"
-                     ".align 2, 0\n\t"
-                     ".ltorg\n"
-                     "9:\n\t"
-                     "mov r0, #128\n\t"
-                     "lsl r0, r0, #9\n\t"
-                     "add r1, r7, #0\n\t"
-                     "bl __udivsi3\n\t"
-                     "lsr r0, r0, #8\n\t"
-                     "mov r1, #255\n\t"
-                     "and r0, r1\n\t"
-                     "add r1, r0, #0\n\t"
-                     "mul r1, r7\n\t"
-                     "mov r2, r8\n\t"
-                     "sub r1, r2, r1\n\t"
-                     "lsl r1, r1, #16\n\t"
-                     "lsr r2, r1, #16\n\t"
-                     "sub r0, #1\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r0, r0, #16\n\t"
-                     "mov r9, r0\n\t"
-                     "ldr r3, [sp, #36]\n\t"
-                     "asr r1, r3, #24\n\t"
-                     "mov r0, #1\n\t"
-                     "neg r0, r0\n\t"
-                     "cmp r1, r0\n\t"
-                     "bne 14f\n\t"
-                     "mov r1, r9\n\t"
-                     "lsl r0, r1, #16\n\t"
-                     "mov r3, #128\n\t"
-                     "lsl r3, r3, #10\n\t"
-                     "add r0, r0, r3\n\t"
-                     "neg r0, r0\n\t"
-                     "lsr r0, r0, #16\n\t"
-                     "mov r9, r0\n"
-                     "14:\n\t"
-                     "mov r3, sl\n\t"
-                     "ldr r0, [sp, #8]\n\t"
-                     "cmp r3, r0\n\t"
-                     "bcs 15f\n\t"
-                     "lsl r0, r2, #16\n\t"
-                     "asr r0, r0, #16\n\t"
-                     "str r0, [sp, #24]\n\t"
-                     "ldr r1, [sp, #32]\n\t"
-                     "mov ip, r1\n\t"
-                     "mov sl, r7\n"
-                     "10:\n\t"
-                     "mov r2, sp\n\t"
-                     "ldrh r2, [r2, #16]\n\t"
-                     "strh r2, [r4, #0]\n\t"
-                     "add r4, #2\n\t"
-                     "strh r5, [r4, #0]\n\t"
-                     "add r4, #2\n\t"
-                     "mov r7, r9\n\t"
-                     "add r0, r5, r7\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r5, r0, #16\n\t"
-                     "lsl r0, r6, #16\n\t"
-                     "asr r0, r0, #16\n\t"
-                     "ldr r1, [sp, #24]\n\t"
-                     "add r0, r0, r1\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r6, r0, #16\n\t"
-                     "lsl r2, r6, #16\n\t"
-                     "asr r0, r2, #16\n\t"
-                     "mov r7, ip\n\t"
-                     "add r3, #1\n\t"
-                     "mov r8, r3\n\t"
-                     "cmp r0, sl\n\t"
-                     "ble 11f\n\t"
-                     "ldr r0, [sp, #36]\n\t"
-                     "asr r3, r0, #24\n"
-                     "12:\n\t"
-                     "add r0, r5, r3\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r5, r0, #16\n\t"
-                     "asr r0, r2, #16\n\t"
-                     "asr r1, r7, #16\n\t"
-                     "sub r0, r0, r1\n\t"
-                     "lsl r0, r0, #16\n\t"
-                     "lsr r6, r0, #16\n\t"
-                     "lsl r2, r6, #16\n\t"
-                     "asr r0, r2, #16\n\t"
-                     "cmp r0, r1\n\t"
-                     "bgt 12b\n"
-                     "11:\n\t"
-                     "ldr r1, =0x000001FF\n\t"
-                     "and r5, r1\n\t"
-                     "mov r2, r8\n\t"
-                     "lsl r0, r2, #24\n\t"
-                     "lsr r3, r0, #24\n\t"
-                     "ldr r7, [sp, #8]\n\t"
-                     "cmp r3, r7\n\t"
-                     "bcc 10b\n"
-                     "15:"
-                     :
-                     : "r"(cursor), "r"(val), "r"(rem), "r"(r_u5_b)
-                     : "r0", "r1", "r2", "r3", "r7", "r8", "r9", "r10", "r12");
-    }
-}
-asm(".ltorg");
-#else
 void HBlankFx_ScaleBgVertically(u8 bg, u16 srcRowTop, u16 srcRowBottom, u8 topY, u8 bottomY, s16 qScale, u16 srcRowPivot, u8 pivotY, u16 scrollX)
 {
     s8 dir = 1;
@@ -697,385 +193,258 @@ void HBlankFx_ScaleBgVertically(u8 bg, u16 srcRowTop, u16 srcRowBottom, u8 topY,
         }
     }
 }
-#endif
 
-void HBlankFx_DrawWindowLine(u8 bg, u8 startX, u8 startY, u8 endX, u8 endY)
+static inline void WriteWinScanline(int_vcount *baseCursor, s32 y, s16 left, s16 right)
 {
-    int_vcount *cursor;
-    s16 deltaX, majorStep, errorTerm, deltaY, absDy2, absDx2;
+    if (y >= 0 && y < (s32)DISPLAY_HEIGHT) {
+        int_vcount *row = HBLANK_ROW_ADVANCE(baseCursor, y * gHBlankDmaBytes);
+        row[0] = (int_vcount)CLAMP(right, 0, (s32)DISPLAY_WIDTH);
+        row[1] = (int_vcount)CLAMP(left, 0, (s32)DISPLAY_WIDTH);
+    }
+}
+
+void HBlankFx_DrawWindowLine(u8 bg, s16 param1, s16 param2, s16 param3, s16 param4)
+{
+    int_vcount *baseCursor;
+    s32 r1, r2, r4, r5, r7, r8;
+    s32 y = param2;
 
     gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
 
     if (bg >= 2) {
-        gHBlankDmaBytes = sizeof(REG_WIN0H) * 2;
-
-        if (bg & 1) {
-            cursor = (int_vcount *)gHBlankScrollFront + sizeof(REG_WIN0H);
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        } else {
-            cursor = (int_vcount *)gHBlankScrollFront;
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t) * 2;
+        baseCursor = (bg & 1) ? &((int_vcount *)gHBlankScrollFront)[2] : &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (void *)&REG_WIN0H;
     } else {
-        volatile winreg_t *reg;
-        gHBlankDmaBytes = sizeof(REG_WIN0H);
-        cursor = (int_vcount *)gHBlankScrollFront;
-
-        // Required for match
-        reg = &REG_WIN1H;
-        if (bg & 1) {
-            gHBlankDmaDest = (void *)reg;
-        } else {
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t);
+        baseCursor = &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (bg & 1) ? (void *)&REG_WIN1H : (void *)&REG_WIN0H;
     }
 
-    deltaX = (endX - startX);
-    errorTerm = (endY - startY);
-    deltaY = (endY - startY);
+    r1 = (param3 - param1);
+    r4 = (param4 - param2);
+    r5 = (param4 - param2);
 
-    majorStep = deltaX;
-    absDx2 = ABS(majorStep) * 2;
-    absDy2 = ABS(errorTerm) * 2;
+    r2 = r1;
+    r8 = ABS(r2) * 2;
+    r7 = ABS(r4) * 2;
 
-    cursor = HBLANK_ROW_ADVANCE(cursor, startY * gHBlankDmaBytes);
+    if (ABS(r2) > ABS(r4)) {
+        r4 = -r2;
 
-    if (ABS(majorStep) > ABS(errorTerm)) {
-        errorTerm = -majorStep;
+        if (r2 > 0) {
+            s16 startX = param1;
+            for (r2 = 0; r2 < ABS(r1); r2++) {
+                param1++;
+                r4 += r7;
 
-        if (majorStep > 0) {
-            cursor[1] = startX;
-
-            for (majorStep = 0; majorStep < ABS(deltaX); majorStep++) {
-                startX++;
-                errorTerm += absDy2;
-
-                if (errorTerm >= 0) {
-                    errorTerm -= absDx2;
-                    cursor[0] = startX;
-                    cursor = HBLANK_ROW_ADVANCE(cursor, gHBlankDmaBytes);
-                    cursor[1] = startX;
+                if (r4 >= 0) {
+                    r4 -= r8;
+                    WriteWinScanline(baseCursor, y, startX, param1);
+                    y++;
+                    startX = param1;
                 }
             }
-            cursor[0] = startX;
+            WriteWinScanline(baseCursor, y, startX, param1);
         } else {
-            cursor[0] = startX;
-            cursor++;
+            s16 endX = param1;
+            for (r2 = 0; r2 < ABS(r1); r2++) {
+                param1--;
+                r4 += r7;
 
-            for (majorStep = 0; majorStep < ABS(deltaX); majorStep++) {
-                startX--;
-                errorTerm += absDy2;
-
-                if (errorTerm >= 0) {
-                    errorTerm -= absDx2;
-                    *cursor = startX;
-                    cursor = ({
-                        uintptr_t nextAddr = (gHBlankDmaBytes);
-                        nextAddr += (uintptr_t)cursor;
-                        (void *)(nextAddr - 1);
-                    });
-                    *cursor = startX;
-#ifndef NON_MATCHING
-                    asm("" : "=r"(cursor));
-#endif
-                    cursor++;
+                if (r4 >= 0) {
+                    r4 -= r8;
+                    WriteWinScanline(baseCursor, y, param1, endX);
+                    y++;
+                    endX = param1;
                 }
             }
-            *cursor = startX;
+            WriteWinScanline(baseCursor, y, param1, endX);
         }
     } else {
-        errorTerm = -errorTerm;
-        if (majorStep > 0) {
-            for (majorStep = 0; majorStep < ABS(deltaY); majorStep++) {
-                *cursor = startX + 1;
-                cursor++;
-                *cursor = startX;
-                cursor = ({
-                    uintptr_t nextAddr = (gHBlankDmaBytes);
-                    nextAddr += (uintptr_t)cursor;
-                    (void *)(nextAddr - 1);
-                });
-
-                errorTerm += absDx2;
-
-                if (errorTerm >= 0) {
-                    startX++;
-                    errorTerm -= absDy2;
+        r4 = -r4;
+        if (r2 > 0) {
+            for (r2 = 0; r2 < ABS(r5); r2++) {
+                WriteWinScanline(baseCursor, y, param1, param1 + 1);
+                y++;
+                r4 += r8;
+                if (r4 >= 0) {
+                    param1++;
+                    r4 -= r7;
                 }
             }
         } else {
-            for (majorStep = 0; majorStep < ABS(deltaY); majorStep++) {
-                *cursor = startX + 1;
-                cursor++;
-                *cursor = startX;
-
-                cursor = ({
-                    uintptr_t nextAddr = (gHBlankDmaBytes);
-                    nextAddr += (uintptr_t)cursor;
-                    (void *)(nextAddr - 1);
-                });
-
-                errorTerm += absDx2;
-
-                if (errorTerm >= 0) {
-                    startX--;
-                    errorTerm -= absDy2;
+            for (r2 = 0; r2 < ABS(r5); r2++) {
+                WriteWinScanline(baseCursor, y, param1, param1 + 1);
+                y++;
+                r4 += r8;
+                if (r4 >= 0) {
+                    param1--;
+                    r4 -= r7;
                 }
             }
         }
     }
 }
 
-void HBlankFx_FillWindowLeftOfLine(u8 bg, u8 startX, u8 startY, u8 endX, u8 endY, u8 leftBoundX)
+void HBlankFx_FillWindowLeftOfLine(u8 bg, s16 param1, s16 param2, s16 param3, s16 param4, s16 param5)
 {
-    int_vcount *cursor;
-    s16 deltaX, majorStep, errorTerm, deltaY, absDy2, absDx2;
+    int_vcount *baseCursor;
+    s32 r1, r2, r4, r5, r7, r8;
+    s32 y = param2;
 
     gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
 
     if (bg >= 2) {
-        gHBlankDmaBytes = sizeof(REG_WIN0H) * 2;
-
-        if (bg & 1) {
-            cursor = (int_vcount *)gHBlankScrollFront + sizeof(REG_WIN0H);
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        } else {
-            cursor = (int_vcount *)gHBlankScrollFront;
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t) * 2;
+        baseCursor = (bg & 1) ? &((int_vcount *)gHBlankScrollFront)[2] : &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (void *)&REG_WIN0H;
     } else {
-        volatile winreg_t *reg;
-        gHBlankDmaBytes = sizeof(REG_WIN0H);
-        cursor = (int_vcount *)gHBlankScrollFront;
-
-        // Required for match
-        reg = &REG_WIN1H;
-        if (bg & 1) {
-            gHBlankDmaDest = (void *)reg;
-        } else {
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t);
+        baseCursor = &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (bg & 1) ? (void *)&REG_WIN1H : (void *)&REG_WIN0H;
     }
 
-    deltaX = (endX - startX);
-    errorTerm = (endY - startY);
-    deltaY = (endY - startY);
+    r1 = (param3 - param1);
+    r4 = (param4 - param2);
+    r5 = (param4 - param2);
 
-    majorStep = deltaX;
-    absDx2 = ABS(majorStep) * 2;
-    absDy2 = ABS(errorTerm) * 2;
+    r2 = r1;
+    r8 = ABS(r2) * 2;
+    r7 = ABS(r4) * 2;
 
-    cursor = HBLANK_ROW_ADVANCE(cursor, startY * gHBlankDmaBytes);
+    if (ABS(r2) > ABS(r4)) {
+        r4 = -r2;
 
-    if (ABS(majorStep) > ABS(errorTerm)) {
-        errorTerm = -majorStep;
+        if (r2 > 0) {
+            for (r2 = 0; r2 < ABS(r1); r2++) {
+                param1++;
+                r4 += r7;
 
-        if (majorStep > 0) {
-            cursor[1] = leftBoundX;
-
-            for (majorStep = 0; majorStep < ABS(deltaX); majorStep++) {
-                startX++;
-                errorTerm += absDy2;
-
-                if (errorTerm >= 0) {
-                    errorTerm = ((errorTerm << 16) >> 16) - absDx2;
-                    cursor[0] = startX;
-                    cursor = HBLANK_ROW_ADVANCE(cursor, gHBlankDmaBytes);
-                    cursor[1] = leftBoundX;
+                if (r4 >= 0) {
+                    r4 -= r8;
+                    WriteWinScanline(baseCursor, y, param5, param1);
+                    y++;
                 }
             }
-            cursor[0] = startX;
+            WriteWinScanline(baseCursor, y, param5, param1);
         } else {
-            cursor[0] = startX;
-            cursor++;
+            s16 endX = param1;
+            for (r2 = 0; r2 < ABS(r1); r2++) {
+                param1--;
+                r4 += r7;
 
-            for (majorStep = 0; majorStep < ABS(deltaX); majorStep++) {
-                startX--;
-                errorTerm += absDy2;
-
-                if (errorTerm >= 0) {
-                    errorTerm -= absDx2;
-                    *cursor = leftBoundX;
-                    cursor = ({
-                        uintptr_t nextAddr = (gHBlankDmaBytes);
-                        nextAddr += (uintptr_t)cursor;
-                        (void *)(nextAddr - 1);
-                    });
-                    *cursor = startX;
-#ifndef NON_MATCHING
-                    asm("" : "=r"(cursor));
-#endif
-                    cursor++;
+                if (r4 >= 0) {
+                    r4 -= r8;
+                    WriteWinScanline(baseCursor, y, param5, endX);
+                    y++;
+                    endX = param1;
                 }
             }
-            *cursor = leftBoundX;
+            WriteWinScanline(baseCursor, y, param5, endX);
         }
-
     } else {
-        errorTerm = -errorTerm;
-        if (majorStep > 0) {
-            for (majorStep = 0; majorStep < ABS(deltaY); majorStep++) {
-                *cursor = startX + 1;
-                cursor++;
-                *cursor = leftBoundX;
-                cursor = ({
-                    uintptr_t nextAddr = (gHBlankDmaBytes);
-                    nextAddr += (uintptr_t)cursor;
-                    (void *)(nextAddr - 1);
-                });
-
-                errorTerm += absDx2;
-
-                if (errorTerm >= 0) {
-                    startX++;
-                    errorTerm -= absDy2;
+        r4 = -r4;
+        if (r2 > 0) {
+            for (r2 = 0; r2 < ABS(r5); r2++) {
+                WriteWinScanline(baseCursor, y, param5, param1 + 1);
+                y++;
+                r4 += r8;
+                if (r4 >= 0) {
+                    param1++;
+                    r4 -= r7;
                 }
             }
         } else {
-            for (majorStep = 0; majorStep < ABS(deltaY); majorStep++) {
-                *cursor = startX + 1;
-                cursor++;
-                *cursor = leftBoundX;
-
-                cursor = ({
-                    uintptr_t nextAddr = (gHBlankDmaBytes);
-                    nextAddr += (uintptr_t)cursor;
-                    (void *)(nextAddr - 1);
-                });
-
-                errorTerm += absDx2;
-
-                if (errorTerm >= 0) {
-                    startX--;
-                    errorTerm -= absDy2;
+            for (r2 = 0; r2 < ABS(r5); r2++) {
+                WriteWinScanline(baseCursor, y, param5, param1 + 1);
+                y++;
+                r4 += r8;
+                if (r4 >= 0) {
+                    param1--;
+                    r4 -= r7;
                 }
             }
         }
     }
 }
 
-void HBlankFx_FillWindowRightOfLine(u8 bg, u8 startX, u8 startY, u8 endX, u8 endY, u8 rightBoundX)
+void HBlankFx_FillWindowRightOfLine(u8 bg, s16 param1, s16 param2, s16 param3, s16 param4, s16 param5)
 {
-    int_vcount *cursor;
-    s16 deltaX, majorStep, errorTerm, deltaY, absDy2, absDx2;
+    int_vcount *baseCursor;
+    s32 r1, r2, r4, r5, r7, r8;
+    s32 y = param2;
 
     gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
 
     if (bg >= 2) {
-        gHBlankDmaBytes = sizeof(REG_WIN0H) * 2;
-
-        if (bg & 1) {
-            cursor = (int_vcount *)gHBlankScrollFront + sizeof(winreg_t);
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        } else {
-            cursor = (int_vcount *)gHBlankScrollFront;
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t) * 2;
+        baseCursor = (bg & 1) ? &((int_vcount *)gHBlankScrollFront)[2] : &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (void *)&REG_WIN0H;
     } else {
-        volatile winreg_t *reg;
-        gHBlankDmaBytes = sizeof(REG_WIN0H);
-        cursor = (int_vcount *)gHBlankScrollFront;
-
-        // Required for match
-        reg = &REG_WIN1H;
-        if (bg & 1) {
-            gHBlankDmaDest = (void *)reg;
-        } else {
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t);
+        baseCursor = &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (bg & 1) ? (void *)&REG_WIN1H : (void *)&REG_WIN0H;
     }
 
-    deltaX = (endX - startX);
-    errorTerm = (endY - startY);
-    deltaY = (endY - startY);
+    r1 = (param3 - param1);
+    r4 = (param4 - param2);
+    r5 = (param4 - param2);
 
-    majorStep = deltaX;
-    absDx2 = ABS(majorStep) * 2;
-    absDy2 = ABS(errorTerm) * 2;
+    r2 = r1;
+    r8 = ABS(r2) * 2;
+    r7 = ABS(r4) * 2;
 
-    cursor = HBLANK_ROW_ADVANCE(cursor, startY * gHBlankDmaBytes);
+    if (ABS(r2) > ABS(r4)) {
+        r4 = -r2;
 
-    if (ABS(majorStep) > ABS(errorTerm)) {
-        errorTerm = -majorStep;
+        if (r2 > 0) {
+            s16 startX = param1;
+            for (r2 = 0; r2 < ABS(r1); r2++) {
+                param1++;
+                r4 += r7;
 
-        if (majorStep > 0) {
-            cursor[1] = startX;
-
-            for (majorStep = 0; majorStep < ABS(deltaX); majorStep++) {
-                startX++;
-                errorTerm += absDy2;
-
-                if (errorTerm >= 0) {
-                    errorTerm -= absDx2;
-                    cursor[0] = rightBoundX;
-                    cursor = HBLANK_ROW_ADVANCE(cursor, gHBlankDmaBytes);
-                    cursor[1] = startX;
+                if (r4 >= 0) {
+                    r4 -= r8;
+                    WriteWinScanline(baseCursor, y, startX, param5);
+                    y++;
+                    startX = param1;
                 }
             }
-            cursor[0] = rightBoundX;
+            WriteWinScanline(baseCursor, y, startX, param5);
         } else {
-            cursor[0] = rightBoundX;
-            cursor++;
+            for (r2 = 0; r2 < ABS(r1); r2++) {
+                param1--;
+                r4 += r7;
 
-            for (majorStep = 0; majorStep < ABS(deltaX); majorStep++) {
-                startX--;
-                errorTerm += absDy2;
-
-                if (errorTerm >= 0) {
-                    errorTerm -= absDx2;
-                    *cursor = startX;
-                    cursor = ({
-                        uintptr_t nextAddr = (gHBlankDmaBytes);
-                        nextAddr += (uintptr_t)cursor;
-                        (void *)(nextAddr - 1);
-                    });
-                    *cursor = rightBoundX;
-#ifndef NON_MATCHING
-                    asm("" : "=r"(cursor));
-#endif
-                    cursor++;
+                if (r4 >= 0) {
+                    r4 -= r8;
+                    WriteWinScanline(baseCursor, y, param1, param5);
+                    y++;
                 }
             }
-            *cursor = startX;
+            WriteWinScanline(baseCursor, y, param1, param5);
         }
-
     } else {
-        errorTerm = -errorTerm;
-        if (majorStep > 0) {
-            for (majorStep = 0; majorStep < ABS(deltaY); majorStep++) {
-                *cursor = rightBoundX;
-                cursor++;
-                *cursor = startX;
-                cursor = ({
-                    uintptr_t nextAddr = (gHBlankDmaBytes);
-                    nextAddr += (uintptr_t)cursor;
-                    (void *)(nextAddr - 1);
-                });
-
-                errorTerm += absDx2;
-
-                if (errorTerm >= 0) {
-                    startX++;
-                    errorTerm -= absDy2;
+        r4 = -r4;
+        if (r2 > 0) {
+            for (r2 = 0; r2 < ABS(r5); r2++) {
+                WriteWinScanline(baseCursor, y, param1, param5);
+                y++;
+                r4 += r8;
+                if (r4 >= 0) {
+                    param1++;
+                    r4 -= r7;
                 }
             }
         } else {
-            for (majorStep = 0; majorStep < ABS(deltaY); majorStep++) {
-                *cursor = rightBoundX;
-                cursor++;
-                *cursor = startX;
-
-                cursor = ({
-                    uintptr_t nextAddr = (gHBlankDmaBytes);
-                    nextAddr += (uintptr_t)cursor;
-                    (void *)(nextAddr - 1);
-                });
-
-                errorTerm += absDx2;
-
-                if (errorTerm >= 0) {
-                    startX--;
-                    errorTerm -= absDy2;
+            for (r2 = 0; r2 < ABS(r5); r2++) {
+                WriteWinScanline(baseCursor, y, param1, param5);
+                y++;
+                r4 += r8;
+                if (r4 >= 0) {
+                    param1--;
+                    r4 -= r7;
                 }
             }
         }
@@ -1351,25 +720,22 @@ void HBlankFx_FillWindowQuad(u8 bg, HBlankFxTriangleEdges *quad)
     }
 }
 
-void HBlankFx_FillWindowBetweenEdgesClamped(u8 bg, u8 *vertexCoords, s32 unused, s32 maxX)
+void HBlankFx_FillWindowBetweenEdgesClamped(u8 bg, int_vcount *vertexCoords, s32 unused, s32 maxX)
 {
     s16 edgeDx[2];
     s16 edgeDy[2] = { 1, 1 };
     s16 edgeError[2];
     s16 edgeAbsDx2[2] = { 0 };
     s16 edgeAbsDy2[2] = { 0 };
-    u8 edgeX[2];
-    s16 maxVal2;
-    s32 absRightDy;
-    u8 unusedEdgeX;
-    u8 maxVal;
-    u8 minVal;
+    int_vcount edgeX[2];
+    int_vcount maxVal;
+    int_vcount minVal;
     int_vcount *cursor;
 
     gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
 
     if (bg >= 2) {
-        gHBlankDmaBytes = sizeof(REG_WIN0H) * 2;
+        gHBlankDmaBytes = sizeof(winreg_t) * 2;
 
         if (bg & 1) {
             cursor = &((int_vcount *)gHBlankScrollFront)[2];
@@ -1379,7 +745,7 @@ void HBlankFx_FillWindowBetweenEdgesClamped(u8 bg, u8 *vertexCoords, s32 unused,
             gHBlankDmaDest = (void *)&REG_WIN0H;
         }
     } else {
-        gHBlankDmaBytes = sizeof(REG_WIN0H);
+        gHBlankDmaBytes = sizeof(winreg_t);
         cursor = &((int_vcount *)gHBlankScrollFront)[0];
 
         if (bg & 1) {
@@ -1391,6 +757,9 @@ void HBlankFx_FillWindowBetweenEdgesClamped(u8 bg, u8 *vertexCoords, s32 unused,
 
     minVal = MIN(vertexCoords[1], vertexCoords[5]);
     maxVal = MAX(vertexCoords[1], vertexCoords[5]);
+    if (maxVal > DISPLAY_HEIGHT) {
+        maxVal = DISPLAY_HEIGHT;
+    }
 
     cursor = HBLANK_ROW_ADVANCE(cursor, minVal * gHBlankDmaBytes);
     edgeDx[0] = (vertexCoords[2] - vertexCoords[0]);
@@ -1401,8 +770,7 @@ void HBlankFx_FillWindowBetweenEdgesClamped(u8 bg, u8 *vertexCoords, s32 unused,
     edgeDy[1] = (vertexCoords[7] - vertexCoords[5]);
 
     edgeAbsDx2[1] = (ABS(edgeDx[1]) * 2);
-    absRightDy = ABS(edgeDy[1]);
-    edgeAbsDy2[1] = (absRightDy * 2);
+    edgeAbsDy2[1] = (ABS(edgeDy[1]) * 2);
     edgeX[0] = vertexCoords[0];
     edgeX[1] = vertexCoords[4];
     edgeError[0] = -edgeDy[0];
@@ -1468,8 +836,9 @@ void HBlankFx_FillWindowBetweenEdgesClamped(u8 bg, u8 *vertexCoords, s32 unused,
         }
     }
 
-    maxVal = MIN(vertexCoords[3], vertexCoords[7]);
-
+    if (maxVal > DISPLAY_HEIGHT) {
+        maxVal = DISPLAY_HEIGHT;
+    }
     while (minVal < maxVal) {
         cursor[0] = edgeX[1];
         cursor[1] = edgeX[0];
@@ -1518,6 +887,9 @@ void HBlankFx_FillWindowBetweenEdgesClamped(u8 bg, u8 *vertexCoords, s32 unused,
     }
 
     maxVal = MAX(vertexCoords[3], vertexCoords[7]);
+    if (maxVal > DISPLAY_HEIGHT) {
+        maxVal = DISPLAY_HEIGHT;
+    }
 
     if (vertexCoords[3] <= vertexCoords[7]) {
         while (minVal < maxVal) {
@@ -1727,79 +1099,52 @@ void HBlankFx_FillWindowBetweenEdges(u8 bg, HBlankFxTriangleEdges *quad)
 }
 
 // TODO: param2 might be horizontal
-void HBlankFx_FillWindowCircle(u8 bg, u8 topY, u8 bottomY, s16 centerX, s16 centerY, u16 radius)
+void HBlankFx_FillWindowCircle(u8 bg, s16 topY, s16 bottomY, s16 centerX, s16 centerY, u16 radius)
 {
     int_vcount *cursor;
-    s16 spanEdgeX;
-    u16 radiusSq = (radius * radius);
+    s32 spanEdgeX;
+    u32 radiusSq = (u32)radius * (u32)radius;
 
     gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
 
     if (bg >= 2) {
-        gHBlankDmaBytes = 4;
-
-        if (bg & 1) {
-            cursor = &((int_vcount *)gHBlankScrollFront)[2];
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        } else {
-            cursor = &((int_vcount *)gHBlankScrollFront)[0];
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t) * 2;
+        cursor = (bg & 1) ? &((int_vcount *)gHBlankScrollFront)[2] : &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (void *)&REG_WIN0H;
     } else {
-        gHBlankDmaBytes = 2;
+        gHBlankDmaBytes = sizeof(winreg_t);
         cursor = &((int_vcount *)gHBlankScrollFront)[0];
-
-        if (bg & 1) {
-            gHBlankDmaDest = (void *)&REG_WIN1H;
-        } else {
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaDest = (bg & 1) ? (void *)&REG_WIN1H : (void *)&REG_WIN0H;
     }
 
     spanEdgeX = centerY;
-
-    if ((spanEdgeX - topY) > radius) {
-        topY = (centerY - radius);
+    if ((spanEdgeX - topY) > (s32)radius) {
+        topY = centerY - radius;
+    }
+    if ((bottomY - spanEdgeX) > (s32)radius) {
+        bottomY = centerY + radius;
     }
 
-    if ((bottomY - spanEdgeX) > radius) {
-        bottomY = (centerY + radius);
+    if (topY < 0) {
+        topY = 0;
+    }
+    if (bottomY > (s16)DISPLAY_HEIGHT) {
+        bottomY = DISPLAY_HEIGHT;
     }
 
-    cursor += (gHBlankDmaBytes * topY);
+    cursor = HBLANK_ROW_ADVANCE(cursor, topY * gHBlankDmaBytes);
 
     for (; topY < bottomY; topY++) {
-        s16 num = topY - centerY;
-        s16 sqrtRes;
-
-        num = num * num;
-        sqrtRes = Sqrt(radiusSq - num);
+        s32 num = topY - centerY;
+        s32 sqrtRes = Sqrt(radiusSq - (u32)(num * num));
 
         spanEdgeX = centerX + sqrtRes;
-        if (spanEdgeX < 0) {
-            *cursor = 0;
-            cursor++;
-        } else if (spanEdgeX > DISPLAY_WIDTH) {
-            *cursor = DISPLAY_WIDTH;
-            cursor++;
-        } else {
-            *cursor = spanEdgeX;
-            cursor++;
-        }
+        cursor[0] = (int_vcount)CLAMP(spanEdgeX, 0, (s32)DISPLAY_WIDTH);
 
         spanEdgeX = centerX - sqrtRes;
-        if (spanEdgeX > DISPLAY_WIDTH) {
-            *cursor = DISPLAY_WIDTH;
-            cursor++;
-        } else if (spanEdgeX < 0) {
-            *cursor = 0;
-            cursor++;
-        } else {
-            *cursor = spanEdgeX;
-            cursor++;
-        }
+        cursor[1] = (int_vcount)CLAMP(spanEdgeX, 0, (s32)DISPLAY_WIDTH);
 
-        cursor += (gHBlankDmaBytes - 2);
+        cursor = HBLANK_ROW_ADVANCE(cursor, gHBlankDmaBytes);
     }
 }
 
@@ -1892,93 +1237,33 @@ void HBlankFx_FillBgAlternatingShift(u8 bg, int_vcount minY, int_vcount maxY, s1
     }
 }
 
-void HBlankFx_FillWindowRect(u8 bg, u8 param1, u8 param2, u8 param3, u8 param4)
+void HBlankFx_FillWindowRect(u8 bg, s16 param1, s16 param2, s16 param3, s16 param4)
 {
-    u8 *cursor;
+    int_vcount *cursor;
 
     gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
 
     if (bg >= 2) {
-        gHBlankDmaBytes = 4;
-
-        if (bg & 1) {
-            cursor = &((u8 *)gHBlankScrollFront)[2];
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        } else {
-            cursor = &((u8 *)gHBlankScrollFront)[0];
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t) * 2;
+        cursor = (bg & 1) ? &((int_vcount *)gHBlankScrollFront)[2] : &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (void *)&REG_WIN0H;
     } else {
-        gHBlankDmaBytes = 2;
-        cursor = &((u8 *)gHBlankScrollFront)[0];
-
-        if (bg & 1) {
-            gHBlankDmaDest = (void *)&REG_WIN1H;
-        } else {
-            gHBlankDmaDest = (void *)&REG_WIN0H;
-        }
+        gHBlankDmaBytes = sizeof(winreg_t);
+        cursor = &((int_vcount *)gHBlankScrollFront)[0];
+        gHBlankDmaDest = (bg & 1) ? (void *)&REG_WIN1H : (void *)&REG_WIN0H;
     }
 
-    cursor += param2 * gHBlankDmaBytes;
+    param1 = CLAMP(param1, 0, (s32)DISPLAY_WIDTH);
+    param3 = CLAMP(param3, 0, (s32)DISPLAY_WIDTH);
+    param2 = CLAMP(param2, 0, (s32)DISPLAY_HEIGHT);
+    param4 = CLAMP(param4, 0, (s32)DISPLAY_HEIGHT);
+
+    cursor = HBLANK_ROW_ADVANCE(cursor, param2 * gHBlankDmaBytes);
     while (param2 < param4) {
-#ifndef NON_MATCHING
-        register u8 v asm("r0");
-#else
-        u8 v;
-#endif
-        u8 *p;
-        *cursor = param3;
-        cursor++;
-
-        *cursor = param1;
-
-        v = gHBlankDmaBytes;
-#ifndef NON_MATCHING
-        asm("add %0, %0, %2" : "=r"(p) : "r"(v), "r"(cursor));
-#else
-        p = v + cursor;
-#endif
-        cursor = p - 1;
-
+        cursor[0] = (int_vcount)param3;
+        cursor[1] = (int_vcount)param1;
+        cursor = HBLANK_ROW_ADVANCE(cursor, gHBlankDmaBytes);
         param2++;
     }
 }
 
-#if ((GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA2))
-void HBlankFx_FillAffineBgScaleRamp(u8 affineBg, int_vcount minY, int_vcount maxY)
-{
-    u16 *cursor;
-    u16 affine;
-    void **ptr;
-    u32 bg = affineBg;
-
-    gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
-
-    ptr = &gHBlankDmaDest;
-
-    bg *= 16;
-#ifndef NON_MATCHING
-    asm("sub %0, #0x20" ::"r"(bg));
-#else
-    bg -= 0x20;
-#endif
-    *ptr = (void *)(REG_ADDR_BG2PA + bg);
-
-    gHBlankDmaBytes = 2;
-
-    cursor = &((u16 *)gHBlankScrollFront)[minY];
-
-#ifdef NON_MATCHING
-    // assert(affineBg < AFFINE_BG_SLOTS);
-#endif
-
-    affine = gBgAffineParams[affineBg].pa;
-
-    while (minY < maxY) {
-        *cursor = affine + ((maxY - minY) * 4);
-
-        cursor++;
-        minY++;
-    }
-}
-#endif

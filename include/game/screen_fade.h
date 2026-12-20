@@ -6,13 +6,13 @@
 #define FADE_WINDOW_SLOT_0 0
 #define FADE_WINDOW_SLOT_1 1
 
-#define FADE_OPT_DARKEN  (0 << 0)
-#define FADE_OPT_LIGHTEN (1 << 0)
-#define FADE_OPT_BIT1       (1 << 1)
-#define FADE_OPT_HIGH_BYTE_MASK    0xFF00
+#define FADE_OPT_DARKEN         (0 << 0)
+#define FADE_OPT_LIGHTEN        (1 << 0)
+#define FADE_OPT_BIT1           (1 << 1)
+#define FADE_OPT_HIGH_BYTE_MASK 0xFF00
 
-#define FADE_STATE_ACTIVE  0
-#define FADE_STATE_DONE 1
+#define FADE_STATE_ACTIVE 0
+#define FADE_STATE_DONE   1
 
 // NOTE: The GBA's internal brightness coefficient (BLDY)
 //       only has a range of 0 to 16,

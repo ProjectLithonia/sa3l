@@ -8,6 +8,16 @@ typedef struct HitRect8 {
     /* 0x03 */ s8 yMax;
 } HitRect8;
 
+/* A sprite's box (HitboxSlot::b): edges in pixels around the sprite's position, -1024..1024 (Step 3C2:
+ * no 8-bit limit). The macros below work on either type. */
+typedef struct Rect16 {
+    /* 0x00 */ s16 xMin;
+    /* 0x02 */ s16 yMin;
+    /* 0x04 */ s16 xMax;
+    /* 0x06 */ s16 yMax;
+} Rect16;
+#define RECT16_EDGE_MAX 1024
+
 // TODO: Maybe the integer- and FP-macros can be merged somehow?
 
 /* Rect collision checks using integer values */

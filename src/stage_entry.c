@@ -3,6 +3,7 @@
 #include "lib/m4a/m4a.h"
 #include "game/sa3/stage/stage.h"
 #include "game/save.h"
+#include "platform/shared/mod_levels.h"
 
 extern void SceneSwitch_ResetToCallback(NoArgCallback sceneInitFn, u16 color);
 extern void StageController_PrepareStageEntry(void);
@@ -51,39 +52,34 @@ void StageEntry_InitSessionState(void)
 void StageEntry_WarpToLevel(s16 level, s16 warpId)
 {
     StageSession *stageData = &gStageData;
-    s16 zone;
-    u32 act;
+    s16 zone = -1;
+    u8 act = 0;
+    bool8 disableTimeLimit = FALSE;
 
-    if (level < 73) {
-        if (level < 71) {
-            zone = ((level - 1) / 10);
-            act = (zone * 10) + 1;
-            act = level - act;
-            act++;
-#ifndef NON_MATCHING
-            // stageData->act is a byte anyway, so the cast is redundant.
-            act <<= 16;
-            act >>= 16;
-#endif
-
-            if ((level != 1) && (level != 11)) {
-                stageData->zone = zone;
-                stageData->act = act;
-            } else {
-                stageData->act = 1;
-            }
-        } else {
-            stageData->zone = level - 64;
-            stageData->act = 1;
+    if (ModLevel_ResolveWarpTarget(level, &zone, &act, &disableTimeLimit)) {
+        if (zone >= 0) {
+            stageData->zone = zone;
         }
-
+        stageData->act = act;
         stageData->mapId = level;
     }
 
     stageData->warpId = warpId;
     stageData->difficulty = ACTIVE_SAVE_PTR->difficulty;
     stageData->language = ACTIVE_SAVE_PTR->language;
-    if ((gStageData.zone < 7) && ((gStageData.act == 1 || gStageData.act == 2) || (gStageData.act == 8) || (gStageData.act == 9))) {
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_ATTRACT_DEMO && ACTIVE_PLAY_MODE != GAME_MODE_CREDITS_DEMO) {
+        PadBindings *bc = &ACTIVE_SAVE_PTR->padBindings;
+        if ((u16)(bc->keyJump | bc->attack | bc->keyTrick) != (A_BUTTON | B_BUTTON | R_BUTTON)
+            || (bc->keyJump != A_BUTTON && bc->keyJump != B_BUTTON && bc->keyJump != R_BUTTON)
+            || (bc->attack != A_BUTTON && bc->attack != B_BUTTON && bc->attack != R_BUTTON)
+            || (bc->keyTrick != A_BUTTON && bc->keyTrick != B_BUTTON && bc->keyTrick != R_BUTTON)) {
+            bc->keyJump = A_BUTTON;
+            bc->attack = B_BUTTON;
+            bc->keyTrick = R_BUTTON;
+        }
+        stageData->padLayout = *bc;
+    }
+    if (disableTimeLimit) {
         stageData->disableTimeLimit = 1;
     } else {
         stageData->disableTimeLimit = ACTIVE_SAVE_PTR->disableTimeLimit;
@@ -100,22 +96,17 @@ void StageEntry_WarpToLevel(s16 level, s16 warpId)
 void StageEntry_StartMultiplayerLevel(s16 level)
 {
     StageSession *stageData = &gStageData;
-    s16 zone;
-    u32 act;
 
     if (stageData->playMode != PLAY_MODE_MP_ONE_CART) {
-        if (level < 73) {
-            if (level > 70) {
+        if (ModLevels_IsValid(level)) {
+            const ModStageMeta *meta = ModStage_GetMeta(level);
+            if (level == LEVEL_ID_ALTAR_EMERALD || level == LEVEL_ID_EXTRA_STAGE) {
                 stageData->zone = (u16)level - 63;
                 stageData->act = 3;
                 stageData->mapId = level;
-            } else {
-                zone = (level - 1) / 10;
-                act = LEVEL_ID_OF(zone, ACT_SLOT_SPECIAL_AREA);
-                act = (level - act);
-                act++;
-                stageData->zone = zone;
-                stageData->act = act;
+            } else if (meta != NULL) {
+                stageData->zone = (meta->zone >= 0) ? meta->zone : 0;
+                stageData->act = meta->act;
                 stageData->mapId = level;
             }
         }
@@ -143,12 +134,6 @@ void StageEntry_RespawnPlayers(void)
 
     gStageData.coopRegroupState = 0;
     gStageData.coopSyncCounter = 0;
-
-#ifndef APPLY_ORIGINAL_BUGFIXES
-    // p is uninitialized here
-    // TODO: Should we move this into the loop inside an if (i == 0) block?
-    p->starPowerFrames = 0;
-#endif // APPLY_ORIGINAL_BUGFIXES
 
     for (i = 0; i < (s32)ARRAY_COUNT(gPlayers); i++) {
         p = &gPlayers[i];

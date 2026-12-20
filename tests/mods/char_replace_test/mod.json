@@ -1,0 +1,8 @@
+{
+  "id": "charreplace.test",
+  "name": "Char Replace Test",
+  "version": "1.0.0",
+  "author": "sa3mac tests",
+  "description": "Verifies that sa3.characters.overwrite('sonic', ...) changes only the fields it names (check CHARS).",
+  "api_version": 2
+}

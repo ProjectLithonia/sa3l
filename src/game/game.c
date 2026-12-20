@@ -2,7 +2,6 @@
 #include "core.h"
 #include "flags.h"
 #include "malloc_ewram.h"
-#include "malloc_vram.h"
 #include "mp_link_sync.h"
 #include "game/ring_burst.h"
 #include "data/sprite_tables.h"
@@ -13,6 +12,9 @@
 #include "game/sa3/stage/stage.h"
 #include "game/sa3/title_screen.h"
 #include "game/shared/stage/tilemap_table.h"
+#include "platform/shared/mod_loader.h"
+#include "platform/shared/mod_save.h"
+#include "platform/shared/mod_sprites.h"
 
 void Game_InitAndLoadSave(void);
 void Game_TaskLaunchIntro(void);
@@ -29,10 +31,12 @@ s32 SaveGame_WriteToFlash(void);
 bool16 SaveGame_HasUnsavedChanges(void);
 VsOpponentRecord *SaveGame_FindOrAddVsRecord(u32 param0, u16 *param1);
 void SaveGame_ResetToDefaults(s32 param0);
+void InitSaveBuffersWithoutHooks(u32 playerId);
+void ApplyNewGameSavePatches(void);
 void MpLobby_SetLinkGraceFrames(u8 param0);
 
 // ref to this inside kOptionsMenuSubScreenOpeners[]
-void LanguageSelect_Open(u16 param0, void *vram, s32 param2, s32 param3);
+void LanguageSelect_Open(u16 param0, s32 param2, s32 param3);
 
 extern u16 kGameMedalTimeThresholds[][2];
 
@@ -45,31 +49,32 @@ void Game_BootInit(void)
 
 void Game_InitAndLoadSave(void)
 {
-    u16 *maxTileSlots;
-    void *vram;
-    u16 tileSlots;
-
     Game_ResetDisplayState();
     gStageData.openingSkippable = 0;
     gStageData.stageClock = 0;
     gStageData.timer = 0;
     gStageData.paletteMode = COLOR_MODE_GBA;
     gRingBurstTask = NULL;
-    maxTileSlots = &gVramHeapCapacityTiles;
-    vram = OBJ_VRAM0 + (620 * TILE_SIZE_4BPP);
-    tileSlots = 1616 / TILE_HEAP_UNITS_PER_SEGMENT;
-    *maxTileSlots = tileSlots;
-    gVramHeapBase = vram;
-    SaveGame_ResetToDefaults(0);
 
     if (gCoreFlags & 0x100) {
+        InitSaveBuffersWithoutHooks(0);
         SaveGame_GrantFullCompletionLoaded();
         Tasks_Spawn(Game_TaskLaunchIntro, 0U, 0x100U, 0U, NULL);
     } else if (SaveGame_ExistsOnFlash()) {
         SaveGame_LoadFromFlash();
+        if (ModSave_RunBootHooks(ACTIVE_SAVE_PTR)) {
+            SaveGame_WriteToFlash();
+        }
         Tasks_Spawn(Game_TaskLaunchIntro, 0U, 0x100U, 0U, NULL);
     } else {
-        Game_StartLanguageSelect();
+        InitSaveBuffersWithoutHooks(0);
+        ApplyNewGameSavePatches();
+        if (ModSave_RunBootHooks(ACTIVE_SAVE_PTR)) {
+            SaveGame_WriteToFlash();
+            Tasks_Spawn(Game_TaskLaunchIntro, 0U, 0x100U, 0U, NULL);
+        } else {
+            Game_StartLanguageSelect();
+        }
     }
 }
 
@@ -86,16 +91,12 @@ void Game_TaskLaunchIntro(void)
     gBgScrollShadow[2][1] = 0;
     gStageData.timer = 0;
     Game_ResetDisplayState();
-#if (!PLATFORM_GBA || DEBUG)
     // REG_KEYINPUT = KEYS_MASK ^ input, so we need to invert here to create the editor on SELECT.
     if (!(REG_KEYINPUT & SELECT_BUTTON)) {
         AnimEd_Spawn();
     } else {
-        TitleScreen_Create(TITLE_FADE_SLOW_IN);
+        OpeningRun_Create(1);
     }
-#else
-    OpeningRun_Create(1);
-#endif
 
     Tasks_Kill(gRunningTask);
 }
@@ -135,7 +136,7 @@ void Game_LaunchStubB(void) { Game_ResetDisplayState(); }
 void Game_StartLanguageSelect(void)
 {
     Game_ResetDisplayState();
-    LanguageSelect_Open(0, OBJ_VRAM0, 0, 0);
+    LanguageSelect_Open(0, 0, 0);
 }
 
 void Game_LaunchStubC(void) { Game_ResetDisplayState(); }
@@ -153,7 +154,7 @@ void Game_ResetDisplayState(void)
     gDisplayControl = DISPCNT_BG2_ON | DISPCNT_OBJ_ON | DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
     gBgControlRegs[2] = BGCNT_SCREENBASE(30) | BGCNT_CHARBASE(0) | BGCNT_TXT256x256 | BGCNT_16COLOR | BGCNT_PRIORITY(1);
     gTilemapTable = (TilemapAsset **)&kTilemapRegistry;
-    gSpriteTableBase = &kSpriteTableBundle;
+    gSpriteTableBase = ModSprite_GetTables();
     gBgPaletteShadow[1] = RGB16(31, 31, 31);
     gBgPaletteShadow[(1 * 16) + 1] = RGB16(0, 31, 0);
     gCoreFlags |= SYS_FLAG_BG_PAL_DIRTY;
@@ -165,12 +166,8 @@ void Game_RecordStageClear(u16 stageId)
     u8 actType;
     s32 zoneAcc;
     u32 medalTier;
-#ifndef NON_MATCHING
-    u32 actSlot;
-#else
     // TODO: Fake-match
     u8 actSlot;
-#endif
     u32 levelTimer;
     s32 contZone;
 
@@ -202,30 +199,6 @@ void Game_RecordStageClear(u16 stageId)
             }
         }
 
-#ifndef NON_MATCHING
-        {
-            register u32 pinnedSlot asm("r5");
-            switch (actType) {
-                case 1:
-                    pinnedSlot = 0;
-                    break;
-                case 2:
-                    pinnedSlot = 1;
-                    break;
-                case 4:
-                    pinnedSlot = 2;
-                    break;
-                case 8:
-                    pinnedSlot = 3;
-                    break;
-                default:
-                    pinnedSlot = 0xFF;
-                    break;
-            }
-            actSlot = pinnedSlot;
-        }
-        if (actSlot != 0xFF) {
-#else
         switch (actType) {
             case 1:
                 actSlot = 0;
@@ -244,7 +217,6 @@ void Game_RecordStageClear(u16 stageId)
                 break;
         }
         if (actSlot != (u8)-1) {
-#endif
             if (levelTimer <= kGameMedalTimeThresholds[stageId][0]) {
                 medalTier = 0;
             } else {
@@ -276,8 +248,6 @@ void Game_RecordTimeAttackResult(u16 stageId)
     u16 levelTimer;
     s32 medalTier;
     s32 actSlot;
-    u8 shiftCount;
-    u8 recordIndex;
 
     levelTimer = (u32)gStageData.stageClock;
     if (!Game_DecodeStageId(stageId, &zone, &actType)) {
@@ -314,23 +284,9 @@ void Game_RecordTimeAttackResult(u16 stageId)
         ACTIVE_SAVE_PTR->medalBits[zone][actSlot] |= 1 << (2 - medalTier);
     }
 
-    for (recordIndex = 0; recordIndex < 5; recordIndex++) {
-        if (ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][recordIndex].time > levelTimer) {
-            u8 rank = recordIndex;
-            for (shiftCount = 0; recordIndex < 4; recordIndex++, shiftCount++) {
-                ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][(4 - shiftCount)].mainCharacter
-                    = ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][(3 - shiftCount)].mainCharacter;
-                ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][(4 - shiftCount)].partnerCharacter
-                    = ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][(3 - shiftCount)].partnerCharacter;
-                ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][(4 - shiftCount)].time
-                    = ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][(3 - shiftCount)].time;
-            }
-
-            ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][rank].mainCharacter = gPlayers[PLAYER_SLOT_A].identityBits.character;
-            ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][rank].partnerCharacter = gPlayers[PLAYER_SLOT_B].identityBits.character;
-            ACTIVE_SAVE_PTR->bestTimes.entries[zone][actSlot][rank].time = levelTimer;
-            break;
-        }
+    if (actSlot != 0xFF) {
+        ModSave_InsertTimeRecord(zone, (u8)actSlot, levelTimer, gPlayers[PLAYER_SLOT_A].identityBits.character,
+                                 gPlayers[PLAYER_SLOT_B].identityBits.character);
     }
 
     MpLobby_SetLinkGraceFrames(60);
@@ -344,7 +300,6 @@ void Game_RecordTimeAttackResult(u16 stageId)
 
 bool16 Game_DecodeStageId(s16 stageID, u8 *zone, u8 *actType)
 {
-#ifdef APPLY_ORIGINAL_BUGFIXES
     u8 dummyZone, dummyAct;
     if (zone == NULL) {
         zone = &dummyZone;
@@ -352,7 +307,6 @@ bool16 Game_DecodeStageId(s16 stageID, u8 *zone, u8 *actType)
     if (actType == NULL) {
         actType = &dummyAct;
     }
-#endif
     if (stageID == LEVEL_ID_ALTAR_EMERALD) {
         *zone = 7;
         *actType = ACT_KIND_BOSS;

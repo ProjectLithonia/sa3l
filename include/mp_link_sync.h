@@ -3,7 +3,7 @@
 
 #include "game/shared/stage/player.h" // PlayerActor
 
-// TODO: This is for asm/multi_sio_stuff.s.
+// TODO: This is for asm/mp_link_sync.s.
 // Probably will have a different name over time.
 
 // NOTE: x and y have different signedness, but it's correct according to a call in checkpoint.c?
@@ -33,7 +33,7 @@ typedef struct {
     /* 0x52 */ u16 syncedLevelId;
     /* 0x52 */ u16 idleTicks;
     /* 0x54 */ u8 stageChoice;
-    /* 0x55 */ u8 itemSetBit; // used to determine item type in MP itemboxes (15 + (unk55 & 0x1))
+    /* 0x55 */ u8 itemSetBit; // used to determine item type in MP itemboxes (15 + (itemSetBit & 0x1))
     /* 0x56 */ u8 characterChoice;
 } MpLinkSession; /* size: ??? */
 extern MpLinkSession gMpLinkSyncSession;

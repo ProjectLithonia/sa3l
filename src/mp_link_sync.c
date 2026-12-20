@@ -18,6 +18,7 @@
 #include "game/screen_fade.h"
 #include "game/sa3/stage/stage.h"
 #include "game/shared/stage/camera.h"
+#include "game/shared/stage/entity.h"
 #include "game/shared/stage/player_callbacks.h"
 #include "game/sa3/bosses/eggman_escape.h"
 #include "game/interactables/bonus_game_ui.h"
@@ -25,6 +26,8 @@
 #include "constants/animations.h"
 #include "constants/songs.h"
 #include "constants/zones.h"
+#include "platform/shared/mod_sprites.h"
+#include "platform/shared/mod_characters.h"
 #include "constants/move_states.h"
 #include "game/shared/stage/player.h"
 
@@ -77,6 +80,25 @@ typedef struct {
     /* 0x14 */ u8 tailBytes[4];
 } MpSyncPlayerPacket;
 
+/* A linked player's animation travels as the slot of its own character that shows it (Step 3C3): each
+ * side shows that slot of the player's character from its own definitions. */
+#define SIO_ANIM_NO_SLOT 0x7FF /* the 11-bit field's "none of its slots": the animation is kept */
+
+static u16 Sio_AnimToPacket(const PlayerActor *p)
+{
+    int slot = ModChar_PlayerSlotOfAnim(p, p->identityBits.animIndex);
+    return (slot >= 0 && slot < SIO_ANIM_NO_SLOT) ? (u16)slot : SIO_ANIM_NO_SLOT;
+}
+
+static void Sio_AnimFromPacket(PlayerActor *p, u16 slot)
+{
+    s16 anim;
+    u16 variant;
+    if (slot != SIO_ANIM_NO_SLOT && ModChar_PlayerSlot(p, slot, &anim, &variant)) {
+        p->identityBits.animIndex = anim;
+    }
+}
+
 typedef struct {
     u8 pad00;
     u8 pad01;
@@ -117,14 +139,10 @@ typedef struct {
 } SinglePakVsLobbyData; /* size: 0x494 */
 
 extern SinglePakVsTally gVsRivalWinTally[4];
-extern const void *const kSinglePakTransferImages[];
-extern void *const kSinglePakTransferPayloads[];
 extern const u16 kSinglePakTransferTextAnims[6][3];
 extern const u16 kSinglePakVsLobbyRowAnims[4];
 extern TilemapAsset *kSinglePakVsLobbyTilemaps[];
 extern u8 gMultiBootAssetBlock[0xA000];
-extern u8 kSinglePakTransferFinalPayloadLang0[];
-extern u8 kSinglePakTransferFinalPayloadLang1[];
 extern u8 gMpLinkSyncEventQueue[8][5];
 
 extern void LinkInit_ResetMultiSio(void);
@@ -156,7 +174,7 @@ void MpSync_QueueEvent(void *eventData);
 void MpSync_DispatchRemoteEvent(s16 playerIdx);
 void MpSync_QueueRingScatterEvent(u16 count, u16 extra);
 void MpSync_QueueEntityRemovedEvent(s32 entityAddr);
-void MpSync_QueueEntityClaimedEvent(s32 entityAddr);
+void MpSync_QueueEntityClaimedEvent(EntityPlacement *entityAddr);
 void MpSync_QueueWarpRingEvent(u8 level, u8 zone, u8 warpId);
 void MpSync_QueueMapWarpEvent(u8 level, s8 zone, u8 warpId);
 void MpSync_QueueRegroupEvent(u32 camX, u32 camY);
@@ -256,7 +274,7 @@ void MpSync_BuildSendPacket(PlayerActor *p)
     }
     send->position.worldY = y;
     send->moveState.moveState = p->moveState;
-    ((MpSyncPlayerPacket *)send)->animCode = p->identityBits.animIndex;
+    ((MpSyncPlayerPacket *)send)->animCode = Sio_AnimToPacket(p);
     ((MpSyncPlayerPacket *)send)->stateCode = p->identityBits.animPattern;
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
         if (ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP && gStageData.act == ACT_SLOT_BONUS_CAPSULE) {
@@ -295,13 +313,8 @@ void MpSync_BuildSendPacket(PlayerActor *p)
                 gMpLinkSyncEventQueue[i][2] = gMpLinkSyncEventQueue[i + 1][2];
                 gMpLinkSyncEventQueue[i][3] = gMpLinkSyncEventQueue[i + 1][3];
                 gMpLinkSyncEventQueue[i][4] = gMpLinkSyncEventQueue[i + 1][4];
-#ifndef NON_MATCHING
-                gMpLinkSyncEventQueue[i][5] = gMpLinkSyncEventQueue[i + 1][5];
-                gMpLinkSyncEventQueue[i][6] = gMpLinkSyncEventQueue[i + 1][6];
-#else
                 gMpLinkSyncEventQueue[i + 1][0] = gMpLinkSyncEventQueue[i + 2][0];
                 gMpLinkSyncEventQueue[i + 1][1] = gMpLinkSyncEventQueue[i + 2][1];
-#endif
             }
             gMpLinkSyncEventQueue[7][2] = 0xFF;
             return;
@@ -334,201 +347,6 @@ void MpSync_UpdateStartBarrier(void)
 
 s32 MpSync_HandleRemoteStageEvents(void)
 {
-#ifndef NON_MATCHING // TODO: Fake-match
-    PlayerActor *p = &gPlayers[gStageData.playerIndex];
-    s16 i;
-    register StageSession *taskBase asm("r0");
-    s32 chk;
-    u16 *lt;
-    StageSession *sd7;
-
-    chk = MpLobby_CheckLink() << 16;
-    asm("" : "+r"(chk));
-    {
-        register StageSession *sd_init asm("r3") = &gStageData;
-        asm("" : "+r"(sd_init));
-        if (chk != 0) {
-            LinkError_Show();
-            return -1;
-        }
-        i = 0;
-        lt = &sd_init->stageClock;
-        asm("" : "+r"(lt));
-        sd7 = sd_init;
-        asm("" : "+r"(sd7));
-    }
-    do {
-        PlayerActor *pl = &gPlayers[i];
-        if ((((u8 *)pl)[0x2B] & 0x1C) == 0xC) {
-            union LinkPacketBlock *recv = &gLinkSioInbox[i];
-            register StageSession *sd3 asm("r3");
-            s32 cmd = recv->handshake.packetId;
-
-            if (cmd == 0x68E0) {
-                goto case_68E0;
-            }
-            if (cmd > 0x68E0) {
-                goto gt_68E0;
-            }
-            if (cmd > 0x6802) {
-                goto gt_6802;
-            }
-            {
-                register s32 c_01 asm("r0");
-                c_01 = 0x6801;
-                asm("" : "+r"(c_01));
-                if (cmd >= c_01) {
-                    return 1;
-                }
-            }
-            if (cmd == 6) {
-                goto case_6;
-            }
-            sd3 = &gStageData;
-            asm("" : "+r"(sd3));
-            goto check_coop;
-
-gt_6802:
-            if (cmd == 0x68D0) {
-                goto case_68D0;
-            }
-            if (cmd == 0x68D1) {
-                goto case_68D1;
-            }
-            sd3 = &gStageData;
-            asm("" : "+r"(sd3));
-            goto check_coop;
-
-gt_68E0:
-            if (cmd == 0x68FC) {
-                goto case_68FC;
-            }
-            if (cmd > 0x68FC) {
-                goto gt_68FC;
-            }
-            if (cmd == 0x68E8) {
-                goto case_68E8;
-            }
-            if (cmd == 0x68FA) {
-                goto case_68FA;
-            }
-            sd3 = &gStageData;
-            asm("" : "+r"(sd3));
-            goto check_coop;
-
-gt_68FC:
-            if (cmd == 0x68FE) {
-                goto case_68FE;
-            }
-            if (cmd == 0x68FF) {
-                return 1;
-            }
-            sd3 = &gStageData;
-            asm("" : "+r"(sd3));
-            goto check_coop;
-
-case_68FC:
-            PlayerMp_RequestCharacterSelect();
-            return 1;
-
-case_68E0:
-            {
-                register u32 curStageState asm("r1");
-                {
-                    register StageSession *s0 asm("r0") = &gStageData;
-                    asm("" : "+r"(s0));
-                    curStageState = s0->stageState;
-                    asm("" : "+r"(curStageState));
-                    sd3 = s0;
-                    asm("" : "+r"(sd3));
-                }
-                if (curStageState <= STAGE_STATE_INTRO) {
-                    return 0;
-                }
-                if (curStageState <= STAGE_STATE_FROZEN) {
-                    sd3->stageState = STAGE_STATE_FINISHED;
-                    if (sd3->playMode == GAME_MODE_MP_MULTI_PACK) {
-                        sd3->vsOutcomes = recv->playerState.eventHeader;
-                        *lt = recv->stageOutcome.stageTimer;
-                        taskBase = sd3;
-                        goto set_task90;
-                    } else {
-                        *lt = recv->stageOutcome.stageTimer;
-                        p->qSpeedGround = 0;
-                        if (sd3->act == 7) {
-                            Player_EnterGoalRunOffRight(p);
-                        } else {
-                            Player_EnterGoalReachedRemote(p);
-                        }
-                    }
-                    return 1;
-                }
-                if (curStageState == STAGE_STATE_FINISHED) {
-                    *lt = recv->stageOutcome.stageTimer;
-                }
-                goto check_coop;
-            }
-
-case_6:
-            if (sd7->stageState <= STAGE_STATE_INTRO) {
-                return 0;
-            }
-            return 1;
-
-case_68E8:
-            sd7->vsOutcomes = recv->playerState.eventHeader;
-            taskBase = sd7;
-set_task90:
-            taskBase->taskStageController->entryFn = StageController_TaskVsResolveWinner;
-            return 1;
-
-case_68D0:
-            if (gStageData.stageState == STAGE_STATE_PLAYING) {
-                if (gStageData.pauseOwnerMask == 0) {
-                    gStageData.pauseOwnerMask = recv->playerState.speedOrPauseOwner;
-                    PauseMenu_Create();
-                } else {
-                    if (gStageData.pauseOwnerMask > recv->playerState.speedOrPauseOwner && recv->playerState.speedOrPauseOwner != 0) {
-                        gStageData.pauseOwnerMask = recv->playerState.speedOrPauseOwner;
-                    }
-                }
-            }
-case_68D1:
-            {
-                u8 eventHeaderByte = recv->playerState.eventHeader;
-                sd3 = &gStageData;
-                asm("" : "+r"(sd3));
-                if (eventHeaderByte == 0xFF) {
-                    *lt = recv->playerState.eventPayload | (recv->bytes[0x14] << 8);
-                }
-            }
-            goto check_coop;
-
-case_68FE:
-            if (sd7->stageState != STAGE_STATE_GAME_OVER) {
-                GameOver_Create();
-                PlayerState_AssignHandler(p, PlayerState_Halted);
-            }
-            return 1;
-
-case_68FA:
-            if ((u8)(gStageData.stageState - 3) <= 1) {
-                p->qSpeedGround = 0;
-                gStageData.stageState = STAGE_STATE_WARPING;
-                p->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
-                PlayerState_AssignHandler(p, PlayerState_AwaitStageExit);
-            }
-            return 1;
-
-check_coop:
-            if (sd3->playMode == GAME_MODE_MP_STORY_COOP && (recv->moveState.moveState & 0x100)) {
-                return 1;
-            }
-        }
-    } while (++i <= 3);
-
-    return 0;
-#else
     PlayerActor *p = &gPlayers[gStageData.playerIndex];
     s16 i;
     StageSession *taskBase;
@@ -553,10 +371,10 @@ check_coop:
                     PlayerMp_RequestCharacterSelect();
                     return 1;
                 case 0x68E0:
-                    if (gStageData.stageState <= STAGE_STATE_INTRO) {
+                    if (gStageData.stageState <= 1) {
                         return 0;
                     }
-                    if (gStageData.stageState <= STAGE_STATE_FROZEN) {
+                    if (gStageData.stageState <= 4) {
                         gStageData.stageState = STAGE_STATE_FINISHED;
                         if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
                             gStageData.vsOutcomes = recv->playerState.eventHeader;
@@ -579,7 +397,7 @@ check_coop:
                     }
                     break;
                 case 0x6:
-                    if (gStageData.stageState > STAGE_STATE_INTRO) {
+                    if (gStageData.stageState > 1) {
                         return 1;
                     }
                     return 0;
@@ -632,7 +450,6 @@ set_task90:
     } while (++i <= 3);
 
     return 0;
-#endif
 }
 
 void MpSync_BuildPausePacket(void)
@@ -649,7 +466,7 @@ void MpSync_BuildPausePacket(void)
     send->x = (s32)p->qWorldX >> 8;
     send->y = (s32)p->qWorldY >> 8;
     send->moveState = p->moveState;
-    send->animCode = p->identityBits.animIndex;
+    send->animCode = Sio_AnimToPacket(p);
     send->stateCode = p->identityBits.animPattern;
     send->ringTotal = gStageData.ringCount;
     send->shieldBits = 0;
@@ -704,10 +521,6 @@ u16 MpSync_ApplyRemotePlayerPacket(u16 playerIdx)
         s32 speed;
 
         if (idx == 0 && gStageData.playerIndex != 0) {
-#ifndef NON_MATCHING
-            // TODO: Fake-match
-            asm("" ::: "r3");
-#endif
             gStageData.timer = (u16)recv->playerState.x;
         }
         dx = (recv->position.worldX << 8) - p->qWorldX;
@@ -733,7 +546,7 @@ u16 MpSync_ApplyRemotePlayerPacket(u16 playerIdx)
         p->qWorldX = recv->position.worldX << 8;
         p->qWorldY = recv->position.worldY << 8;
         p->identityBits.animState = PAS_RESET;
-        p->identityBits.animIndex = ((MpSyncPlayerPacket *)recv)->animCode;
+        Sio_AnimFromPacket(p, ((MpSyncPlayerPacket *)recv)->animCode);
         p->identityBits.animPattern = ((MpSyncPlayerPacket *)recv)->stateCode;
         p->rotation = recv->playerState.groundAngle;
         p->qSpeedGround = recv->playerState.speedOrPauseOwner << 8;
@@ -785,415 +598,14 @@ void MpSync_QueueEvent(void *eventData)
             gMpLinkSyncEventQueue[i][2] = src[0];
             gMpLinkSyncEventQueue[i][3] = src[1];
             gMpLinkSyncEventQueue[i][4] = src[2];
-#ifndef NON_MATCHING
-            gMpLinkSyncEventQueue[i][5] = src[3];
-            gMpLinkSyncEventQueue[i][6] = src[4];
-#else
             gMpLinkSyncEventQueue[i + 1][0] = src[3];
             gMpLinkSyncEventQueue[i + 1][1] = src[4];
-#endif
             return;
         }
     } while (++i <= 7);
 }
 
 // TODO: Fake-match
-#ifndef NON_MATCHING
-typedef struct {
-    u8 pad00[0x2C];
-    u8 pad2C0 : 3;
-    u8 lastEventSeq : 3;
-    u8 pad2C6 : 2;
-} MpSyncPlayerOverlay;
-
-void MpSync_DispatchRemoteEvent(s16 playerIdx)
-{
-    union {
-        u8 eventBytes[5];
-        MpSyncPairEvent pairView;
-    } outEvent;
-    u16 idx = playerIdx;
-    union LinkPacketBlock *recv = &gLinkSioInbox[(s16)idx];
-    PlayerActor *p = &gPlayers[(s16)idx];
-    u32 eventByte = recv->playerState.eventHeader;
-    u32 bits67;
-    u32 cmd;
-    u32 bits02;
-    u8 subcmd;
-
-    if ((u8)eventByte == 0xFF) {
-        return;
-    }
-
-    bits67 = (u8)eventByte >> 6;
-    asm("" ::: "r3");
-    cmd = eventByte & 0x38;
-    bits02 = eventByte & 7;
-    subcmd = recv->playerState.eventPayload;
-    if (bits67 == ((MpSyncPlayerOverlay *)p)->lastEventSeq) {
-        return;
-    }
-
-    switch (cmd) {
-        case 0:
-            return;
-        case 0x8: {
-            u8 *ptr = &recv->playerState.eventHeader;
-            {
-                u32 b1 = ptr[1];
-                RingBurst_ScatterFromPlayer(p, (s16)((ptr[2] << 8) | b1));
-            }
-            {
-                if (p->identityBits.partnerIndex == gStageData.playerIndex) {
-                    PlayerActor *partnerP = &gPlayers[p->identityBits.partnerIndex];
-                    partnerP->hurtGraceFrames += 0x3C;
-                    if ((s16)partnerP->hurtGraceFrames > 0x78) {
-                        partnerP->hurtGraceFrames = 0x78;
-                    }
-                }
-            }
-        } break;
-        case 0x18: {
-            u8 *ptr = &recv->playerState.eventHeader;
-            MpSyncEntityTables *mgr = TASK_PAYLOAD(gStageData.entitiesTask);
-            u32 b1 = ptr[1];
-            u32 b2 = (ptr[2] << 8) | b1;
-            u32 b3 = (ptr[3] << 16) | b2;
-            s32 offset = (ptr[4] << 24) | b3;
-            mgr->removedStateTable[offset] = -3;
-        } break;
-        case 0x20: {
-            u8 *ptr = &recv->playerState.eventHeader;
-            MpSyncEntityTables *mgr = TASK_PAYLOAD(gStageData.entitiesTask);
-            if (gStageData.act == 9) {
-                u32 b1 = ptr[1];
-                u32 b2 = (ptr[2] << 8) | b1;
-                u32 b3 = (ptr[3] << 16) | b2;
-                s32 offset = (ptr[4] << 24) | b3;
-                if (mgr->claimStateTable[offset] != -2) {
-                    gBonusGameDefeatedCount++;
-                    m4aSongNumStart(SFX_POOF);
-                }
-            }
-            {
-                u32 b1 = ptr[1];
-                u32 b2 = (ptr[2] << 8) | b1;
-                u32 b3 = (ptr[3] << 16) | b2;
-                s32 offset = (ptr[4] << 24) | b3;
-                mgr->claimStateTable[offset] = idx - 6;
-            }
-        } break;
-        case 0x10: {
-            u8 *ptr = &recv->playerState.eventHeader;
-            PlayerActor *partnerP = &gPlayers[p->identityBits.partnerIndex];
-            if (&gPlayers[gStageData.playerIndex] == partnerP) {
-                gStageData.lastCheckpointId = bits02;
-                gStageData.checkpointTime = gStageData.stageClock;
-                {
-                    u32 b1 = ptr[1];
-                    gStageData.spawnPosX = (ptr[2] << 8) | b1;
-                }
-                {
-                    u32 b1 = ptr[3];
-                    gStageData.spawnPosY = (ptr[4] << 8) | b1;
-                }
-            }
-        } break;
-        case 0x30: {
-            u8 *ptr = &recv->playerState.eventHeader;
-            PlayerActor *partnerP = &gPlayers[p->identityBits.partnerIndex];
-            s32 camX;
-            s32 camY;
-            u32 ms;
-            gCameraState.x = (camX = ({
-                             u32 _x1 = ptr[1];
-                             (ptr[2] << 8) | _x1;
-                         }));
-            gCameraState.targetX = camX;
-            {
-                u32 _y1 = ptr[3];
-                camY = (ptr[4] << 8) | _y1;
-            }
-            gCameraState.y = camY;
-            gCameraState.targetY = camY;
-            partnerP->qWorldX = (({
-                                     u32 _a = ptr[1];
-                                     (ptr[2] << 8) | _a;
-                                 })
-                                 + 0x78)
-                << 8;
-            partnerP->qWorldY = ((({
-                                      u32 _b = ptr[3];
-                                      (ptr[4] << 8) | _b;
-                                  })
-                                  - partnerP->spriteOffsetY)
-                                 + 0x50)
-                << 8;
-            ms = partnerP->moveState & ~MOVE_FLAG_GRAVITY_FLIPPED;
-            partnerP->moveState = ms;
-            if ((ms & MOVE_FLAG_DEAD) == 0) {
-                partnerP->layer = p->layer;
-                partnerP->qSpeedAirX = 0x400;
-                partnerP->qSpeedGround = 0x400;
-                partnerP->moveState &= ~(MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_ON_ENTITY);
-                ms = partnerP->moveState;
-                partnerP->touchedSprite = NULL;
-                if (ms & MOVE_FLAG_TAG_ACTION_CHARGED) {
-                    PlayerTag_AbortCharge(partnerP);
-                }
-                if (!(partnerP->moveState & MOVE_FLAG_TAG_SUMMONED)) {
-                    Player_EnterIdle(partnerP);
-                }
-            }
-            gStageData.coopRegroupState = 2;
-        } break;
-        case 0x28: {
-            u8 *ptr = &recv->playerState.eventHeader;
-            if (idx == 0 || gStageData.playerIndex == 0) {
-                {
-                    u32 a = ptr[1];
-                    u16 x = (ptr[2] << 8) | a;
-                    u32 b = ptr[3];
-                    MpSync_ApplyItemBoxResult(x, (ptr[4] << 8) | b);
-                }
-                if (gStageData.playerIndex == 0) {
-                    u32 _v1 = ptr[1];
-                    u16 v1 = (ptr[2] << 8) | _v1;
-                    u8 b3 = ptr[3];
-                    u8 b4 = ptr[4];
-                    gStageData.itemBoxClaimed = 1;
-                    outEvent.pairView.cmd = 0x28;
-                    outEvent.pairView.valueA = v1;
-                    outEvent.eventBytes[3] = b3;
-                    outEvent.eventBytes[4] = b4;
-                    MpSync_QueueEvent(&outEvent.pairView);
-                }
-            }
-        } break;
-        case 0x38:
-            switch (subcmd - 1) {
-                case 0: {
-                    u8 *ptr = &recv->playerState.eventHeader;
-                    PlayerActor *partnerP = &gPlayers[p->identityBits.partnerIndex];
-                    PlayerStateFn cb;
-                    gStageData.nextWarpId = ptr[2];
-                    gStageData.nextMapIndex = ptr[3];
-                    partnerP->moveState &= ~MOVE_FLAG_OBJECT_CONTROLLED;
-                    if (ptr[3] == 1) {
-                        gStageData.zone = ptr[4];
-                        cb = PlayerGimmick_EnterFactoryRingWarp;
-                    } else {
-                        cb = PlayerGimmick_EnterWarpRing;
-                    }
-                    PlayerState_AssignHandler(partnerP, cb);
-                    PlayerState_AssignHandler(p, cb);
-                } break;
-                case 31: {
-                    u8 *ptr = &recv->playerState.eventHeader;
-                    if (gStageData.warpId != ptr[2] || gStageData.mapId != ptr[3]
-                        || gStageData.zone != ptr[4]) {
-                        gStageData.warpId = ptr[2];
-                        gStageData.mapId = ptr[3];
-                        gStageData.zone = ptr[4];
-                        StageController_DestroyPlayersAndCamera();
-                        StageEntry_WarpToLevel(gStageData.mapId, gStageData.warpId);
-                    }
-                } break;
-                case 4:
-                    gStageData.coopSyncCounter = 1;
-                    break;
-                case 2: {
-                    PlayerActor *partnerP = &gPlayers[p->identityBits.partnerIndex];
-                    if (!(partnerP->moveState & MOVE_FLAG_DEAD)) {
-                        Player_StartDeathWithLeader(partnerP);
-                    }
-                } break;
-                case 6: {
-                    u8 *ptr = &recv->playerState.eventHeader;
-                    s16 i;
-                    if ((ptr[2] >> gStageData.playerIndex) & 1) {
-                        gStageData.ringCount += ptr[3];
-                    }
-                    i = 0;
-                    asm("" ::: "r0", "r1", "r2");
-                    do {
-                        if ((ptr[2] >> (i & 1)) & 1) {
-                            PlayerFx_SpawnRingGainEffect(&gPlayers[i]);
-                        }
-                    } while (++i <= 3);
-                } break;
-                case 7: {
-                    u8 *ptr = &recv->playerState.eventHeader;
-                    s16 i = 0;
-                    asm("" ::: "r0", "r1", "r2");
-                    do {
-                        if ((ptr[2] >> i) & 1) {
-                            PlayerActor *pl = &gPlayers[i];
-                            pl->slowItemFrames = 0x258;
-                            pl->speedShoesFrames = 0;
-                            pl->timerConfusion = 0;
-                            PlayerFx_ShowMpItemStatusIcon(pl);
-                        }
-                    } while (++i <= 3);
-                } break;
-                case 8: {
-                    u8 *ptr = &recv->playerState.eventHeader;
-                    s16 i = 0;
-                    asm("" ::: "r0", "r1");
-                    do {
-                        if ((ptr[2] >> i) & 1) {
-                            PlayerActor *pl = &gPlayers[i];
-                            pl->speedShoesFrames = 0x4B0;
-                            pl->slowItemFrames = 0;
-                            pl->timerConfusion = 0;
-                        }
-                    } while (++i <= 3);
-                } break;
-                case 9: {
-                    u8 *ptr = &recv->playerState.eventHeader;
-                    s16 i = 0;
-                    asm("" ::: "r0", "r1", "r2");
-                    do {
-                        if ((ptr[2] >> i) & 1) {
-                            PlayerActor *pl = &gPlayers[i];
-                            pl->timerConfusion = 0x258;
-                            pl->speedShoesFrames = 0;
-                            pl->slowItemFrames = 0;
-                            PlayerFx_ShowMpItemStatusIcon(pl);
-                        }
-                    } while (++i <= 3);
-                } break;
-                case 34:
-                    gStageData.lives = recv->bytes[0x15] - 1;
-                    StageStats_AddLives(1);
-                    break;
-                case 33:
-                    gMpLinkSyncSession.teleportSeenMask = 0;
-                    gMpLinkSyncSession.teleportFlagBits = 0;
-                    /* fallthrough */
-                case 10: {
-                    register u8 *ptr asm("r2") = &recv->playerState.eventHeader;
-                    register StageSession *sd10 asm("r8") = &gStageData;
-                    register u32 pIdx asm("r3") = sd10->playerIndex;
-                    register PlayerActor *gpl10 asm("r9");
-                    u32 selfOff;
-                    PlayerActor *self;
-                    register s32 flag asm("ip");
-                    s32 bitSelf;
-                    s32 bitHigh;
-                    u32 flagBits;
-                    PlayerStateFn cb;
-                    selfOff = pIdx * sizeof(PlayerActor);
-                    gpl10 = gPlayers;
-                    self = (PlayerActor *)(selfOff + (uintptr_t)gpl10);
-                    flag = 1;
-                    if ((gMpLinkSyncSession.teleportSeenMask >> pIdx) & 1) {
-                        flag = 0;
-                    }
-                    gMpLinkSyncSession.teleportSeenMask = (gMpLinkSyncSession.teleportSeenMask | (1 << pIdx)) | (bitSelf = 1 << (s16)idx);
-                    bitHigh = 1 << ((s16)idx + 4);
-                    gMpLinkSyncSession.teleportFlagBits &= ~(bitHigh | bitSelf);
-                    flagBits = gMpLinkSyncSession.teleportFlagBits;
-                    if (ptr[2] != 0) {
-                        flagBits |= bitHigh;
-                    }
-                    gMpLinkSyncSession.teleportFlagBits = flagBits;
-                    flagBits = gMpLinkSyncSession.teleportFlagBits;
-                    if (ptr[3] != 0) {
-                        flagBits |= bitSelf;
-                    }
-                    gMpLinkSyncSession.teleportFlagBits = flagBits;
-                    cb = self->stateFn;
-                    if (cb != PlayerMp_StateTeleportAwaitSync && cb != PlayerMp_StateTeleportCountdown && flag != 0) {
-                        MpSync_QueueTeleportReady();
-                        if (({
-                                s32 u9 = gMpLinkSyncSession.teleportFlagBits;
-                                register StageSession *sd2 asm("r2") = sd10;
-                                (u9 >> (sd2->playerIndex + 4)) & 1;
-                            })) {
-                            PlayerActor *partnerP;
-                            u32 partOff;
-                            register PlayerActor *gpl_tmp asm("r3");
-                            PlayerMp_StartTeleport(self);
-                            partOff = self->identityBits.partnerIndex * sizeof(PlayerActor);
-                            gpl_tmp = gpl10;
-                            asm("" : "+r"(gpl_tmp));
-                            partnerP = (PlayerActor *)(partOff + (uintptr_t)gpl_tmp);
-                            if ((((u8 *)partnerP)[0x2B] & 0x1C) == 8) {
-                                PlayerMp_StartTeleport(partnerP);
-                            }
-                        }
-                    }
-                } break;
-                case 32: {
-                    PlayerActor *self = &gPlayers[gStageData.playerIndex];
-                    if (self->stateFn == PlayerMp_StateTeleportCountdown) {
-                        PlayerActor *partnerP;
-                        PlayerMp_TeleportToDestination(self);
-                        partnerP = &gPlayers[self->identityBits.partnerIndex];
-                        if ((((u8 *)partnerP)[0x2B] & 0x1C) == 8) {
-                            PlayerMp_TeleportToDestination(partnerP);
-                        }
-                        outEvent.eventBytes[0] = 0x38;
-                        outEvent.eventBytes[1] = 0x21;
-                        MpSync_QueueEvent(outEvent.eventBytes);
-                    }
-                } break;
-                case 11:
-                    BossCommon_DispatchCoopEvent(&recv->playerState.eventHeader, (s16)idx);
-                    break;
-                case 35:
-                    gStageData.lives = recv->bytes[0x14];
-                    break;
-                case 36: {
-                    u8 *ptr = &recv->playerState.eventHeader;
-                    gStageData.stageClock = ({
-                        u32 b2 = ptr[2];
-                        (ptr[3] << 8) | b2;
-                    });
-                } break;
-                case 5: {
-                    u8 *ptr = &recv->playerState.eventHeader;
-                    if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-                        if (gStageData.cheeseTask != NULL) {
-                            PlayerActor *pl = &gPlayers[ptr[2]];
-                            if ((((u8 *)pl)[0x2A] & 0xF) != 1) {
-                                pl->cheeseLendTimer = 0x258;
-                            }
-                            Cheese_RequestAction(0, pl);
-                        }
-                    } else if (ACTIVE_PLAY_MODE == PLAY_MODE_MP_ONE_CART && (idx == 0 || gStageData.playerIndex == 0)) {
-                        if (gStageData.playerIndex != 0 || gStageData.stageClock != 0) {
-                            SinglePakChao_AttachToPlayer(&gPlayers[ptr[2]]);
-                            gStageData.vsRivalIndex = ptr[2];
-                        }
-                        if (gStageData.playerIndex == 0) {
-                            u8 ch = ptr[2];
-                            outEvent.eventBytes[0] = 0x38;
-                            outEvent.eventBytes[1] = 6;
-                            if (gStageData.stageClock == 0) {
-                                outEvent.eventBytes[2] = gStageData.vsRivalIndex;
-                            } else {
-                                outEvent.eventBytes[2] = ch;
-                                gStageData.vsRivalIndex = ch;
-                            }
-                            MpSync_QueueEvent(outEvent.eventBytes);
-                        }
-                    }
-                } break;
-            }
-            break;
-    }
-
-    {
-        PlayerActor *gpl = gPlayers;
-        PlayerActor *pl = &gpl[(s16)idx];
-        ((MpSyncPlayerOverlay *)pl)->lastEventSeq = bits67;
-    }
-    asm("" :: "r"(idx));
-    asm("" :: "r"(idx));
-}
-#else
 void MpSync_DispatchRemoteEvent(s16 playerIdx)
 {
     union {
@@ -1290,7 +702,7 @@ void MpSync_DispatchRemoteEvent(s16 playerIdx)
                     PlayerTag_AbortCharge(partnerP);
                 }
                 if (!(partnerP->moveState & MOVE_FLAG_TAG_SUMMONED)) {
-                    Player_EnterIdle(partnerP);
+                    Player_EnterStateNow(partnerP, "shared.ground");
                 }
             }
             gStageData.coopRegroupState = 2;
@@ -1495,7 +907,6 @@ void MpSync_DispatchRemoteEvent(s16 playerIdx)
         ((u8 *)pl)[0x2C] = (((u8 *)pl)[0x2C] & -0x39) | (bits67 * 8);
     }
 }
-#endif
 
 void MpSync_QueueRingScatterEvent(u16 count, u16 extra)
 {
@@ -1529,11 +940,12 @@ void MpSync_QueueEntityRemovedEvent(s32 entityAddr)
     MpSync_QueueEvent(&event);
 }
 
-void MpSync_QueueEntityClaimedEvent(s32 entityAddr)
+void MpSync_QueueEntityClaimedEvent(EntityPlacement *entityAddr)
 {
     MpSyncOffsetEvent event;
     MpSyncEntityTables *mgr = TASK_PAYLOAD(gStageData.entitiesTask);
-    s32 val = entityAddr - (s32)(intptr_t)mgr->claimStateTable;
+    ptrdiff_t diff = (const s8 *)entityAddr - mgr->claimStateTable;
+    s32 val = (s32)diff;
 
     event.cmd = 0x20;
     event.tableIndex = val;
@@ -1758,13 +1170,7 @@ void MpSync_NoOpB(void) { }
 
 void MpSync_ApplyItemBoxResult(u16 itemCode, u16 playerIndex)
 {
-#ifndef NON_MATCHING
-    // TODO: Fake-match
-    register u32 base asm("r2") = (u32)gPlayers;
-    PlayerActor *p = (PlayerActor *)(playerIndex * sizeof(PlayerActor) + base);
-#else
     PlayerActor *p = &gPlayers[playerIndex];
-#endif
     u16 x = itemCode;
     p->reserved69 = x;
     gStageData.itemBoxClaimed = 1;
@@ -1782,11 +1188,7 @@ void SinglePakTransfer_Create(void)
 {
     s32 res;
     u8 lang;
-#if PLATFORM_GBA
-    u32 dataOffset;
-#else
     IwramDataRef dataOffset;
-#endif
     SinglePakTransferScreen *data;
     const void *src;
 
@@ -1827,8 +1229,10 @@ void SinglePakTransfer_Create(void)
     ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->bobPhase = res;
     ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->playerCount = 0;
     ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->transferStarted = 0;
-    ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageStart = (void *)(src = kSinglePakTransferImages[lang * 2]);
-    ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageSize = (uintptr_t)(kSinglePakTransferImages + 1)[lang * 2] - (uintptr_t)src;
+    (void)lang;
+    (void)src;
+    ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageStart = NULL;
+    ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageSize = 0;
     ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->bytesSent = res;
     ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->segmentProgress = res;
 
@@ -1875,11 +1279,7 @@ void SinglePakTransfer_TaskCancel(void)
 
 void SinglePakTransfer_TaskMultiBoot(void)
 {
-#if PLATFORM_GBA
-    u32 dataOffset = gRunningTask->data;
-#else
     IwramDataRef dataOffset = gRunningTask->data;
-#endif
     SinglePakTransferScreen *data = (SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset);
     u16 count = SinglePakTransfer_CountPlayers();
     s8 clientBit;
@@ -1906,8 +1306,10 @@ void SinglePakTransfer_TaskMultiBoot(void)
                 DmaStop(1);
                 DmaStop(2);
                 DmaStop(3);
-                MbLoader_BeginUpload(&gMbLoaderParams, ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageStart + 0xC0,
-                                     ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageSize - 0xC0, 4, 1);
+                if (((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageStart != NULL && ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageSize > 0xC0) {
+                    MbLoader_BeginUpload(&gMbLoaderParams, ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageStart + 0xC0,
+                                         ((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->imageSize - 0xC0, 4, 1);
+                }
             }
         }
     } else {
@@ -1953,23 +1355,16 @@ void SinglePakTransfer_TaskMultiBoot(void)
 void SinglePakTransfer_TaskStartSegment(void)
 {
     IwramDataRef dataOffset = gRunningTask->data;
-    u8 *unkDE;
+    u8 *payloadIndex;
 
     LinkSio_Shutdown();
     REG_IME = 0;
     gIrqVectorTable[INTR_INDEX_SIO] = Sio32Load_HandleSerialIrq;
     REG_IME = 1;
 
-    unkDE = &((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->payloadIndex;
-    if (*unkDE == 4) {
-        if (ACTIVE_SAVE_PTR->language != 0) {
-            Sio32Load_Configure(gLinkSioStatus & 0x80, kSinglePakTransferFinalPayloadLang1);
-        } else {
-            Sio32Load_Configure(gLinkSioStatus & 0x80, kSinglePakTransferFinalPayloadLang0);
-        }
-    } else {
-        Sio32Load_Configure(gLinkSioStatus & 0x80, kSinglePakTransferPayloads[*unkDE]);
-    }
+    payloadIndex = &((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->payloadIndex;
+    (void)payloadIndex;
+    /* GBA single-pak link-cable MultiBoot slave ARM binaries are not shipped on native port. */
 
     gRunningTask->entryFn = SinglePakTransfer_TaskSendSegment;
     SinglePakTransfer_AnimateSprites();
@@ -1977,11 +1372,7 @@ void SinglePakTransfer_TaskStartSegment(void)
 
 void SinglePakTransfer_TaskSendSegment(void)
 {
-#if PLATFORM_GBA
-    u32 dataOffset = gRunningTask->data;
-#else
     IwramDataRef dataOffset = gRunningTask->data;
-#endif
     SinglePakTransferScreen *data = (SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset);
     u32 segmentBytes = 0;
     u32 *p;
@@ -2067,7 +1458,6 @@ void SinglePakTransfer_TaskWaitClients(void)
 void SinglePakTransfer_InitWaitSprites(SinglePakTransferScreen *data)
 {
     u16 table[6][3];
-    u8 *tiles = (u8 *)OBJ_VRAM0;
     s32 lang;
     SpriteInstance *s;
 
@@ -2075,7 +1465,6 @@ void SinglePakTransfer_InitWaitSprites(SinglePakTransferScreen *data)
     lang = ACTIVE_SAVE_PTR->language;
 
     s = &data->captionSprite;
-    s->tiles = tiles;
     s->animId = table[lang][0];
     s->variant = table[lang][1];
     s->lastVariantId = -1;
@@ -2085,14 +1474,11 @@ void SinglePakTransfer_InitWaitSprites(SinglePakTransferScreen *data)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);
 
-    tiles = (table[lang][2] << 5) + tiles;
     s = &data->digitGlyphSprite;
-    s->tiles = tiles;
     s->animId = ANIMATION_MP_TXT_CHARS_AND_ACTS;
     s->variant = 15;
     s->lastVariantId = -1;
@@ -2102,7 +1488,6 @@ void SinglePakTransfer_InitWaitSprites(SinglePakTransferScreen *data)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);
@@ -2152,7 +1537,6 @@ void SinglePakTransfer_InitWaitBackgrounds(SinglePakTransferScreen *data)
 
 void SinglePakTransfer_InitProgressScreen(SinglePakTransferScreen *data)
 {
-    u8 *tiles = (u8 *)OBJ_VRAM0;
     BgLayerState *bg;
     SpriteInstance *s;
 
@@ -2205,13 +1589,12 @@ void SinglePakTransfer_InitProgressScreen(SinglePakTransferScreen *data)
     bg->flags = 1;
     BgLayer_RenderTilemap(bg);
 
-    gWindowRegs[WINREG_WIN0H] = 0xB8D0;
-    gWindowRegs[WINREG_WIN0V] = 0x898;
+    gWindowRegs[WINREG_WIN0H] = WIN_RANGE(0xB8, 0xD0);
+    gWindowRegs[WINREG_WIN0V] = WIN_RANGE(0x08, 0x98);
     gWindowRegs[WINREG_WININ] = 0;
     gWindowRegs[WINREG_WINOUT] = 0x13;
 
     s = &data->captionSprite;
-    s->tiles = tiles;
     s->animId = ANIMATION_MP_SINGLEPAK_TRANSFER_SCREEN_CHAO;
     s->variant = 0;
     s->lastVariantId = -1;
@@ -2221,14 +1604,11 @@ void SinglePakTransfer_InitProgressScreen(SinglePakTransferScreen *data)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);
 
-    tiles += 0x600;
     s = &data->digitGlyphSprite;
-    s->tiles = tiles;
     s->animId = ANIMATION_MP_SINGLEPAK_TRANSFER_SCREEN_CHAO;
     s->variant = 1;
     s->lastVariantId = -1;
@@ -2238,7 +1618,6 @@ void SinglePakTransfer_InitProgressScreen(SinglePakTransferScreen *data)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);
@@ -2247,28 +1626,19 @@ void SinglePakTransfer_InitProgressScreen(SinglePakTransferScreen *data)
 void SinglePakTransfer_AnimateSprites(void)
 {
     IwramDataRef dataOffset = gRunningTask->data;
-    u16 *unkF0 = &((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->bobPhase;
+    u16 *bobPhase = &((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->bobPhase;
     SpriteInstance *s;
     u16 idx;
-#ifndef NON_MATCHING
-    // TODO: Fake-match
-    s32 tmp = *unkF0 + 1;
-    s32 mask;
-    asm("" : "=r"(tmp) : "0"(tmp));
-    mask = TRIG_INDEX_MASK;
-    *unkF0 = tmp & mask;
-#else
     s32 mask = TRIG_INDEX_MASK;
-    *unkF0 = (*unkF0 + 1) & mask;
-#endif
+    *bobPhase = (*bobPhase + 1) & mask;
 
-    idx = (*unkF0 * 8) & mask;
+    idx = (*bobPhase * 8) & mask;
     s = &((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->captionSprite;
     s->y = (((kTrigSineSamples[idx] >> 10) + 8) >> 1) + 0x67;
     SpriteAnim_Step(s);
     SpriteDraw_Emit(s);
 
-    idx = ((*unkF0 * 8) + 0x20) & mask;
+    idx = ((*bobPhase * 8) + 0x20) & mask;
     s = &((SinglePakTransferScreen *)TASK_REF_TO_ADDR(dataOffset))->digitGlyphSprite;
     s->y = (((kTrigSineSamples[idx] >> 10) + 8) >> 1) + 0x5D;
     SpriteAnim_Step(s);
@@ -2400,8 +1770,8 @@ void SinglePakTransfer_UpdateProgressWindow(SinglePakTransferScreen *data)
         val = 0x90;
     }
     *(u16 *)PLTT = 0;
-    gWindowRegs[WINREG_WIN0H] = 0xB8D0;
-    gWindowRegs[WINREG_WIN0V] = (0x98 - val) | 0x800;
+    gWindowRegs[WINREG_WIN0H] = WIN_RANGE(0xB8, 0xD0);
+    gWindowRegs[WINREG_WIN0V] = WIN_RANGE(0x08, 0x98 - val);
 }
 
 void SinglePakVsLobby_InitSession(void)
@@ -2424,7 +1794,7 @@ void SinglePakVsLobby_InitSession(void)
 void SinglePakVsLobby_EnterFromRom(void)
 {
     gTilemapTable = kSinglePakVsLobbyTilemaps;
-    gSpriteTableBase = &kSpriteTableBundle;
+    gSpriteTableBase = ModSprite_GetTables();
     gLinkSioActive = TRUE;
     gCoreFlags &= ~FLAGS_NO_DMA_NO_SOUND;
     m4aSoundVSyncOn();
@@ -2492,12 +1862,7 @@ void SinglePakVsLobby_TaskIntro(void)
     IwramDataRef dataOffset = gRunningTask->data;
     SinglePakVsLobbyData *data = (SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset);
     s32 res;
-#ifndef NON_MATCHING
-    // TODO: Fake-match
-    register union LinkPacketBlock *send asm("r4");
-#else
     union LinkPacketBlock *send;
-#endif
     union LinkPacketBlock *recv;
     MpLinkSession *session;
 
@@ -2514,11 +1879,7 @@ void SinglePakVsLobby_TaskIntro(void)
 
     send = &gLinkSioOutbox;
     send->handshake.packetId = 0x6001;
-#ifndef NON_MATCHING
-    send->handshake.connectedMask = *(vu8 *)&session->connectedMask;
-#else
     send->handshake.connectedMask = session->connectedMask;
-#endif
     send->handshake.slotIndex = gStageData.language;
     send->menuChoice.stageChoiceBytes[0]
         = (((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->itemSetBit * 16)
@@ -2564,13 +1925,8 @@ void SinglePakVsLobby_TaskWaitStart(void)
 {
     IwramDataRef dataOffset = gRunningTask->data;
     SinglePakVsLobbyData *data = (SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset);
-#ifndef NON_MATCHING // TODO: Fake-match
-    register u32 status asm("ip");
-    register union LinkPacketBlock *send asm("r3");
-#else
     u32 status;
     union LinkPacketBlock *send;
-#endif
 
     if (MpLobby_CheckLink() < 0 || SinglePakVsLobby_IsAbortRequested() != 0) {
         LinkError_Show();
@@ -2584,11 +1940,7 @@ void SinglePakVsLobby_TaskWaitStart(void)
     }
     send = &gLinkSioOutbox;
     send->handshake.packetId = 0x6001;
-#ifndef NON_MATCHING // TODO: Fake-match
-    send->handshake.connectedMask = *(vu8 *)&gMpLinkSyncSession.connectedMask;
-#else
     send->handshake.connectedMask = gMpLinkSyncSession.connectedMask;
-#endif
     send->menuChoice.stageChoiceBytes[0]
         = (((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->itemSetBit * 16)
         | ((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->stageChoice;
@@ -2597,24 +1949,9 @@ void SinglePakVsLobby_TaskWaitStart(void)
     if (gStageData.playerIndex == 0) {
         u32 rnd = LCG_NEXT_U32();
         u8 v0, v1, v2;
-#ifndef NON_MATCHING // TODO: Fake-match
-        register u32 m7 asm("r2") = 7;
-        ((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->stageChoice = rnd & m7;
-        {
-            u32 b = rnd >> 3;
-            register u32 one asm("r0") = 1;
-            b &= one;
-            ((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->itemSetBit = b;
-        }
-        {
-            register u32 d asm("r3") = (rnd >> 6) & m7;
-            ((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->characterChoice = d;
-        }
-#else
         ((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->stageChoice = rnd & 7;
         ((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->itemSetBit = (rnd >> 3) & 1;
         ((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->characterChoice = (rnd >> 6) & 7;
-#endif
         v0 = (rnd >> 9) & 3;
         ((SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset))->startWarpIds[0] = v0;
         v1 = (v0 + 1) & 3;
@@ -2632,11 +1969,7 @@ void SinglePakVsLobby_TaskWaitStart(void)
                     SinglePakVsLobby_BeginConfirm();
                 }
             } else {
-#ifndef NON_MATCHING // TODO: Fake-match
-                register union LinkPacketBlock *recv asm("r3") = &gLinkSioInbox[0];
-#else
                 union LinkPacketBlock *recv = &gLinkSioInbox[0];
-#endif
                 if (recv->handshake.packetId == 0x6002) {
                     data->itemSetBit = recv->matchSetup.matchSetupBytes[0];
                     data->stageChoice = recv->menuChoice.stageChoiceBytes[0];
@@ -2667,15 +2000,8 @@ void SinglePakVsLobby_TaskLaunchMatch(void)
     SinglePakVsLobbyData *data = (SinglePakVsLobbyData *)TASK_REF_TO_ADDR(dataOffset);
     u8 mask = 0;
     u8 i;
-#ifndef NON_MATCHING // TODO: Fake-match
-    register union LinkPacketBlock *send asm("r3");
-    register u32 cmd asm("r1");
-
-    asm("" ::: "r5", "r6");
-#else
     union LinkPacketBlock *send;
     u32 cmd;
-#endif
 
     if (MpLobby_CheckLink() < 0 || SinglePakVsLobby_IsAbortRequested() != 0) {
         LinkError_Show();
@@ -2698,12 +2024,7 @@ void SinglePakVsLobby_TaskLaunchMatch(void)
 
     for (i = 0; i < MULTI_SIO_PLAYERS_MAX; i++) {
         if (BIT_EXTRACT(gMpLinkSyncSession.connectedMask, i)) {
-#ifndef NON_MATCHING // TODO: Fake-match
-            register u32 off asm("r0") = i * sizeof(union LinkPacketBlock);
-            register union LinkPacketBlock *recv asm("r3") = (union LinkPacketBlock *)((u8 *)gLinkSioInbox + off);
-#else
             union LinkPacketBlock *recv = &gLinkSioInbox[i];
-#endif
             if (recv->handshake.packetId == cmd) {
                 mask |= (1 << i);
             }
@@ -2729,196 +2050,9 @@ void SinglePakVsLobby_TaskLaunchMatch(void)
 
 void SinglePakVsLobby_InitGraphics(SinglePakVsLobbyData *data)
 {
-#ifndef NON_MATCHING // TODO: Fake-match
-    SpriteInstance spr;
-    u16 anims[4];
-    register BgLayerState *bg40 asm("r6") = &data->bgSecondary;
-    u8 *tiles;
-    s16 i;
-    SpriteInstance *s;
-    s32 y;
-    register u32 c0 asm("r8");
-
-    asm("" : "+r"(bg40));
-
-    memcpy(anims, kSinglePakVsLobbyRowAnims, sizeof(anims));
-    gDisplayControl = DISPCNT_OBJ_1D_MAP | DISPCNT_OBJ_ON;
-    gBgControlRegs[0] = 0x1E08;
-    gBgControlRegs[3] = 0x5C0F;
-
-    DmaFill32(3, 0, ({
-        {
-            register u32 c1 asm("r1") = 12;
-            c0 = c1;
-            asm("" : "+r"(c0));
-        }
-        {
-            register u32 s3 asm("r2") = 3;
-            register u32 sh asm("r1");
-            asm("" : "+r"(s3));
-            sh = s3 << 14;
-            (void *)(sh + 0x060004C0);
-        }
-    }), 0x20);
-    gBgFillTiles[3] = 0x26;
-    {
-        register u8 (*bgsp2)[4] asm("r4") = gBgFillRects;
-        asm("" : "+r"(bgsp2));
-        bgsp2[3][0] = 0;
-        bgsp2[3][1] = 0;
-        bgsp2[3][2] = 0xFF;
-        bgsp2[3][3] = 0x40;
-
-        CpuFill32(0, &data->bgPrimary, sizeof(data->bgPrimary));
-        data->bgPrimary.tileGfx.dstAddr = (void *)BG_CHAR_ADDR(3);
-        data->bgPrimary.vramMap = (u16 *)BG_SCREEN_ADDR(28);
-        {
-            register u16 t4 asm("r3") = 4;
-            asm("" : "+r"(t4));
-            data->bgPrimary.mapAssetId = t4;
-        }
-        data->bgPrimary.viewTilesX = 30;
-        data->bgPrimary.viewTilesY = 25;
-        data->bgPrimary.flags = 3;
-        BgLayer_RenderTilemap(&data->bgPrimary);
-
-        CpuFill32(0, bg40, sizeof(*bg40));
-        bg40->tileGfx.dstAddr = (void *)BG_CHAR_ADDR(2);
-        bg40->vramMap = (u16 *)BG_SCREEN_ADDR(30);
-        bg40->mapAssetId = gStageData.language * 2 + 5;
-        bg40->viewTilesX = 18;
-        {
-            register u16 tmp4 asm("r1") = 4;
-            asm("" : "+r"(tmp4));
-            bg40->viewTilesY = tmp4;
-        }
-        bg40->flags = 0;
-        BgLayer_RenderTilemap(bg40);
-
-        gBgScrollShadow[0][0] = -0x30;
-        gBgScrollShadow[0][1] = -0x40;
-
-        {
-            vu32 tmp = (vu32)(0);
-            {
-                vu32 *dmaRegs = (vu32 *)(REG_BASE + 0xd4);
-                dmaRegs[0] = (vu32)(&tmp);
-                {
-                    register u16 *bgcnt asm("r2") = gBgControlRegs;
-                    asm("" : "+r"(bgcnt));
-                    c0 &= *bgcnt;
-                    c0 <<= 12;
-                }
-                c0 += 0x06000480;
-                asm("" : "+r"(c0));
-                asm("mov r0, %0\n\tstr r0, [%1, #4]" :: "r"(c0), "l"(dmaRegs) : "r0");
-                dmaRegs[2] = (vu32)((u32)((DMA_ENABLE | DMA_START_NOW | DMA_32BIT | DMA_SRC_FIXED | DMA_DEST_INC) << 16 | (0x20 / (32 / 8))));
-                dmaRegs[2];
-            }
-        }
-        gBgFillTiles[0] = 0x24;
-        bgsp2[0][0] = 0;
-        bgsp2[0][1] = 0;
-        {
-            s32 m1 = -1;
-            asm("" : "+r"(m1));
-            bgsp2[0][2] = m1;
-        }
-        bgsp2[0][3] = 0x20;
-    }
-
-    tiles = (u8 *)OBJ_VRAM0;
-    for (i = 0; i < 4; i++, tiles += 0x800) {
-        s = (SpriteInstance *)&data->roleLabelSprites[i];
-        s->tiles = tiles;
-        s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
-        s->animId = anims[i];
-        s->variant = 0;
-        s->x = 120;
-        s->y = i * 40 + 20;
-        s->oamOrderBits = SPRITE_OAM_ORDER_BITS(10);
-        s->qFrameTimer = 0;
-        s->lastAnimId = -1;
-        s->lastVariantId = -1;
-        s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-        s->paletteSlot = i;
-        s->hitboxSlots[0].index = -1;
-        ((SpriteInstanceHb2 *)s)->hitboxSlots[1].index = -1;
-        SpriteAnim_Step(s);
-    }
-
-    CpuFill32(0, &spr, sizeof(spr));
-    spr.frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
-    spr.tiles = tiles;
-    spr.lastAnimId |= -1;
-    spr.lastVariantId |= -1;
-    spr.playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    spr.hitboxSlots[0].index = -1;
-    s = &data->winDigitSprites[0][0];
-    CpuCopy32(&spr, s, sizeof(spr));
-
-    s = &data->winDigitSprites[0][1];
-    spr.frameFlags |= FRAME_BIT_FIELD(SKIP_PALETTE_LOAD, 1) | FRAME_BIT_FIELD(SKIP_TILE_LOAD, 1);
-    for (i = 1; i <= 20; i++, s++) {
-        CpuCopy32(&spr, s, sizeof(spr));
-    }
-
-    s = &data->winDigitSprites[0][0];
-    for (i = 0; i < 4; i++, s++) {
-        u8 wins = gVsRivalWinTally[i].wins;
-        s32 divRes = Div(wins, 10);
-        u8 ones = wins - divRes * 10;
-        u8 tens = divRes;
-
-        s->animId = ANIMATION_VS_WINS_DIGITS;
-        s->variant = i;
-        s->x = 40;
-        y = i * 40 + 20;
-        s->y = y;
-        s++;
-
-        s->animId = ANIMATION_VS_WINS_DIGITS;
-        s->variant = tens + 11;
-        s->x = 170;
-        s->y = y;
-        s++;
-
-        s->animId = ANIMATION_VS_WINS_DIGITS;
-        s->variant = ones + 11;
-        s->x = 180;
-        s->y = y;
-        s++;
-
-        s->animId = ANIMATION_VS_WINS_DIGITS;
-        s->variant = 10;
-        s->x = 200;
-        s->y = y;
-        s++;
-
-        s->animId = ANIMATION_VS_WINS_DIGITS;
-        s->variant = (gStageData.language * 3) + 4 + ((data->roleMask >> (i * 2)) & 3);
-        s->x = 80;
-        s->y = y;
-    }
-
-    tiles += 0xB40;
-    s = &data->pressStartSprite;
-    s->tiles = tiles;
-    s->animId = ANIMATION_PRESS_START;
-    s->variant = (gStageData.language != 0) ? 1 : 0;
-    s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
-    s->x = 120;
-    s->y = 80;
-
-    s = &data->winDigitSprites[0][0];
-    for (i = 0; i <= 20; i++, s++) {
-        SpriteAnim_Step(s);
-    }
-#else
     SpriteInstance spr;
     u16 anims[4];
     BgLayerState *bg40 = &data->bgSecondary;
-    u8 *tiles;
     s16 i;
     SpriteInstance *s;
     s32 y;
@@ -2963,10 +2097,8 @@ void SinglePakVsLobby_InitGraphics(SinglePakVsLobbyData *data)
     gBgFillRects[0][2] = 0xFF;
     gBgFillRects[0][3] = 0x20;
 
-    tiles = (u8 *)OBJ_VRAM0;
-    for (i = 0; i < 4; i++, tiles += 0x800) {
+    for (i = 0; i < 4; i++) {
         s = (SpriteInstance *)&data->roleLabelSprites[i];
-        s->tiles = tiles;
         s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
         s->animId = anims[i];
         s->variant = 0;
@@ -2977,7 +2109,6 @@ void SinglePakVsLobby_InitGraphics(SinglePakVsLobbyData *data)
         s->lastAnimId = -1;
         s->lastVariantId = -1;
         s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-        s->paletteSlot = i;
         s->hitboxSlots[0].index = -1;
         ((SpriteInstanceHb2 *)s)->hitboxSlots[1].index = -1;
         SpriteAnim_Step(s);
@@ -2985,7 +2116,6 @@ void SinglePakVsLobby_InitGraphics(SinglePakVsLobbyData *data)
 
     CpuFill32(0, &spr, sizeof(spr));
     spr.frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
-    spr.tiles = tiles;
     spr.lastAnimId |= -1;
     spr.lastVariantId |= -1;
     spr.playbackRate = SPRITE_PLAYBACK_RATE(1.0);
@@ -3037,9 +2167,7 @@ void SinglePakVsLobby_InitGraphics(SinglePakVsLobbyData *data)
         s->y = y;
     }
 
-    tiles += 0xB40;
     s = &data->pressStartSprite;
-    s->tiles = tiles;
     s->animId = ANIMATION_PRESS_START;
     s->variant = (gStageData.language != 0) ? 1 : 0;
     s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
@@ -3050,7 +2178,6 @@ void SinglePakVsLobby_InitGraphics(SinglePakVsLobbyData *data)
     for (i = 0; i <= 20; i++, s++) {
         SpriteAnim_Step(s);
     }
-#endif
 }
 
 void SinglePakVsLobby_DrawRows(u8 drawSprites, u8 playerMask, s16 slideOffset)
@@ -3142,13 +2269,8 @@ s16 SinglePakVsLobby_IsAbortRequested(void)
 // TODO: Fake-match
 u8 SinglePakVsLobby_BuildRoleMask(void)
 {
-#ifndef NON_MATCHING
-    register StageSession *stageData asm("r0") = &gStageData;
-    register u8 *ptrOpponentIndex asm("r1") = &stageData->vsRivalIndex;
-#else
     StageSession *stageData = &gStageData;
     u8 *ptrOpponentIndex = &stageData->vsRivalIndex;
-#endif
     u8 opponentIndex = *ptrOpponentIndex;
     u8 result = 0xAA;
     if (opponentIndex != 0xFF) {

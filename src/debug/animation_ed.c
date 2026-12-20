@@ -1,7 +1,6 @@
 #include "global.h"
 #include "core.h"
 #include "sprite.h"
-#include "malloc_vram.h"
 #include "data/sprite_tables.h"
 #include "constants/animations.h"
 #include "constants/anim_commands.h"
@@ -24,19 +23,19 @@ void AnimEd_RenderTerminator(AnimEdState *ed);
 void AnimEd_OnDestroy(struct TaskNode *t);
 s32 AnimEd_CountFrames(AnimEdState *ed);
 
-#define ANIMED_CMD_KIND_COUNT    13
-#define ANIMED_CMD_ROW_HEIGHT   8
-#define ANIMED_PANEL_TOP (DISPLAY_HEIGHT - (ANIMED_CMD_KIND_COUNT * ANIMED_CMD_ROW_HEIGHT))
-#define ANIMED_ROWS_TOP  (ANIMED_PANEL_TOP + ANIMED_CMD_ROW_HEIGHT)
+#define ANIMED_CMD_KIND_COUNT 13
+#define ANIMED_CMD_ROW_HEIGHT 8
+#define ANIMED_PANEL_TOP      (DISPLAY_HEIGHT - (ANIMED_CMD_KIND_COUNT * ANIMED_CMD_ROW_HEIGHT))
+#define ANIMED_ROWS_TOP       (ANIMED_PANEL_TOP + ANIMED_CMD_ROW_HEIGHT)
 
 s8 cmdSizes[ANIMED_CMD_KIND_COUNT] = {
-    ANIM_OP_WORD_COUNT(AnimOpLoadTiles),          ANIM_OP_WORD_COUNT(AnimOpLoadPalette),
+    1,                                              ANIM_OP_WORD_COUNT(ACmd_Colors),
     ANIM_OP_WORD_COUNT(AnimOpRewind),          ANIM_OP_WORD_COUNT(AnimOpTerminate),
     ANIM_OP_WORD_COUNT(AnimOpPlaySound),   ANIM_OP_WORD_COUNT(AnimOpAddHitbox),
     ANIM_OP_WORD_COUNT(AnimOpShiftSprite),   ANIM_OP_WORD_COUNT(AnimOpNoopTwoOperands),
     ANIM_OP_WORD_COUNT(AnimOpSwitchAnim),   ANIM_OP_WORD_COUNT(AnimOpNoopThreeOperands),
     ANIM_OP_WORD_COUNT(AnimOpSetLayerPriority), ANIM_OP_WORD_COUNT(AnimOpSetDrawOrder),
-    ANIM_OP_WORD_COUNT(AnimOpHoldFrame),
+    ANIM_OP_WORD_COUNT(ACmd_Look),
 };
 
 /* NOTE(Jace): This is still missing a lot of features, but right now it's more important to focus on removing ASM */
@@ -53,18 +52,18 @@ void AnimEd_Spawn(void)
     gBgControlRegs[0] = BGCNT_256COLOR | BGCNT_AFF256x256 | BGCNT_SCREENBASE(14) | BGCNT_CHARBASE(1) | BGCNT_PRIORITY(3);
     gBgScrollShadow[0][0] = 0;
     gBgScrollShadow[0][1] = 0;
-    bgA->graphics.dest = BG_CHAR_ADDR(1);
-    bgA->graphics.anim = 0;
-    bgA->layoutVram = BG_SCREEN_ADDR(14);
-    bgA->unk18 = 0;
-    bgA->unk1A = 0;
-    bgA->tilemapId = 434;
-    bgA->unk1E = 0;
-    bgA->unk20 = 0;
-    bgA->unk22 = 0;
-    bgA->unk24 = 0;
-    bgA->targetTilesX = 32;
-    bgA->targetTilesY = 32;
+    bgA->tileGfx.dstAddr = BG_CHAR_ADDR(1);
+    bgA->tileGfx.animId = 0;
+    bgA->vramMap = BG_SCREEN_ADDR(14);
+    bgA->reserved18 = 0;
+    bgA->reserved1A = 0;
+    bgA->mapAssetId = 434;
+    bgA->srcTileX = 0;
+    bgA->srcTileY = 0;
+    bgA->destTileX = 0;
+    bgA->destTileY = 0;
+    bgA->viewTilesX = 32;
+    bgA->viewTilesY = 32;
     bgA->paletteOffset = 0;
     bgA->flags = 0;
     BgLayer_RenderTilemap(bgA);
@@ -74,7 +73,6 @@ void AnimEd_Spawn(void)
         AnimIndex anim = ANIMATION_ASCII;
         u8 pattern = 0;
         SPRITE_SETUP_NO_ALLOC(s, anim, pattern, 0, 2, 0);
-        s->tiles = OBJ_VRAM0;
         s->x = DISPLAY_CENTER_X + 32;
         s->y = 32;
         SpriteAnim_Step(s);
@@ -87,8 +85,7 @@ void AnimEd_Spawn(void)
         const s32 indicatorSize = 4;
         AnimIndex anim = ANIMATION_BUZZER_PROJ;
         u8 pattern = 0;
-        sprIndicator->paletteSlot = 2;
-        SPRITE_SETUP_FULL(sprIndicator, indicatorSize, anim, pattern, 3, 3);
+        SPRITE_SETUP_FULL(sprIndicator, anim, pattern, 3, 3);
         SpriteAnim_Step(sprIndicator);
     }
 }
@@ -101,7 +98,7 @@ void AnimEd_TaskPreview()
 
     AnimEd_PollAnimSwitch(ed);
 
-    if (kSpriteTableBundle.animations[s->animId] == NULL) {
+    if (gSpriteTableBase->animations[s->animId] == NULL) {
         // Render "EMPTY" string
     } else {
         SpriteAnim_Step(s);
@@ -141,7 +138,7 @@ void AnimEd_PollAnimSwitch(AnimEdState *ed)
 s32 AnimEd_CountFrames(AnimEdState *ed)
 {
     SpriteInstance *sprPreview = &ed->previewSprite;
-    const AnimOpRecord **patterns = kSpriteTableBundle.animations[sprPreview->animId];
+    const AnimOpRecord **patterns = gSpriteTableBase->animations[sprPreview->animId];
     s32 frameCount = 0;
 
     if (patterns != NULL) {
@@ -177,7 +174,7 @@ void AnimEd_RenderCmdMarkers(AnimEdState *ed)
 {
     SpriteInstance *sprPreview = &ed->previewSprite;
     SpriteInstance *sprIndicator = &ed->markerSprite;
-    const AnimOpRecord **patterns = kSpriteTableBundle.animations[sprPreview->animId];
+    const AnimOpRecord **patterns = gSpriteTableBase->animations[sprPreview->animId];
 
     if (patterns != NULL) {
         const AnimOpRecord *cursorFirst = patterns[sprPreview->variant];
@@ -216,7 +213,7 @@ void AnimEd_RenderCmdMarkers(AnimEdState *ed)
 s32 AnimEd_FindPlayingFrame(SpriteInstance *s)
 {
     s32 frameIndex = 0;
-    const AnimOpRecord **patterns = kSpriteTableBundle.animations[s->animId];
+    const AnimOpRecord **patterns = gSpriteTableBase->animations[s->animId];
 
     if (patterns != NULL) {
         const AnimOpRecord *cursorFirst = patterns[s->variant];

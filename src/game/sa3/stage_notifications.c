@@ -17,6 +17,7 @@ void NotificationText_Init(SpriteInstance *s, u8 textId, NotifTextState *notifTe
     notifText->cursorY = 40;
     notifText->lineStartX = 40;
     notifText->reserved10 = 40;
+    notifText->homeX = 40;
     notifText->scrollSpeedX = 0;
     notifText->scrollSpeedY = 0;
     notifText->textPos = 0;
@@ -27,7 +28,6 @@ void NotificationText_Init(SpriteInstance *s, u8 textId, NotifTextState *notifTe
     notifText->reserved1A = 0;
     notifText->slideDirection = 0;
     notifText->slideFramesLeft = 0;
-    notifText->nextGlyphTiles = OBJ_VRAM0 + 0x2000;
     notifText->ignoreInput = 0;
 
     lang = MIN(ACTIVE_SAVE_PTR->language, LANG_COUNT - 1);
@@ -59,7 +59,6 @@ bool32 NotificationText_Update(NotifTextState *notifText)
             notifText->glyphOffsetY = 0;
             notifText->cursorX = 0x28;
             notifText->cursorY = 0x28;
-            notifText->nextGlyphTiles = (void *)(OBJ_VRAM0 + 0x2000);
         }
     }
 
@@ -78,23 +77,15 @@ bool32 NotificationText_Update(NotifTextState *notifText)
                 s->x = (u16)notifText->lastGlyphX;
                 s->y = (u16)notifText->lastGlyphY;
             }
+            if (notifText->glyphCount >= ARRAY_COUNT(notifText->glyphs)) {
+                return FALSE;
+            }
             charData = &kNotifGlyphMetrics[textChar];
             s = &notifText->glyphs[notifText->glyphCount];
             if ((s16)notifText->cursorX != 0x28) {
                 notifText->cursorX += charData->advanceBefore;
             }
             notifText->slideFramesLeft = 4;
-            s->tiles = notifText->nextGlyphTiles;
-            {
-#ifndef NON_MATCHING
-                // TODO: Fake-match
-                u8 *vram;
-                asm("ldr %0, [%1, #0x24]" : "=r"(vram) : "r"(notifText));
-                notifText->nextGlyphTiles = vram + (4 * TILE_SIZE_4BPP);
-#else
-                notifText->nextGlyphTiles += (4 * TILE_SIZE_4BPP);
-#endif
-            }
             s->animId = charData->glyphAnimId;
             s->variant = charData->glyphVariant;
             s->x = notifText->cursorX;
@@ -121,7 +112,6 @@ bool32 NotificationText_Update(NotifTextState *notifText)
             s->qFrameTimer = 0;
             s->lastVariantId = -1;
             s->playbackRate = 0x10;
-            s->paletteSlot = 0xF;
             s->hitboxSlots[0].index = -1;
             s->frameFlags = 0;
             SpriteAnim_Step(s);
@@ -146,11 +136,10 @@ bool32 NotificationText_Update(NotifTextState *notifText)
                     notifText->charDelay = textChar;
                     break;
                 case 0x153:
-                    notifText->cursorX = (u16)(s8)notifText->lineStartX;
+                    notifText->cursorX = notifText->homeX;
                     notifText->cursorY += 0x10;
                     break;
                 case 0x154:
-                    notifText->nextGlyphTiles = notifText->glyphTilesBase;
                     break;
                 case 0x156:
                     notifText->textPos += 1;

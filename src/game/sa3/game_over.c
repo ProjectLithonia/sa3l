@@ -1,8 +1,8 @@
 #include "global.h"
+#include "platform/shared/color_store.h"
 #include "core.h"
 #include "color.h"
 #include "flags.h"
-#include "malloc_vram.h"
 #include "lib/m4a/m4a.h"
 #include "stage_entry.h"
 #include "mp_link_sync.h"
@@ -22,23 +22,18 @@
 #include "constants/move_states.h"
 #include "constants/songs.h"
 #include "constants/zones.h"
+#include "platform/shared/controls_bridge.h"
+#include "platform/shared/video_config.h"
+#include "platform/shared/mod_events.h"
+#include "platform/shared/mod_campaign.h"
+#include "platform/shared/mod_characters.h"
+#include "platform/shared/mod_lua.h"
+#include "platform/shared/mod_lua_screens.h"
+#include "platform/shared/mod_stage_fx.h"
 #include "game/game.h"
+#include "game/sa3/character_select.h"
 
-typedef struct GameOverScreen {
-    /* 0x00 */ u16 frameCounter;
-    /* 0x04 */ SpriteInstance s;
-    /* 0x2C */ SpriteInstance sprCaption;
-    /* 0x54 */ ScreenFadeState screenFader;
-} GameOverScreen;
-
-typedef struct GameOverMenu {
-    /* 0x00 */ u8 selection;
-    /* 0x01 */ u8 menuKind;
-    /* 0x02 */ u16 input;
-    /* 0x04 */ ColorBits optionAColors[3];
-    /* 0x04 */ ColorBits optionBColors[3];
-    /* 0x10 */ SpriteInstance s;
-} GameOverMenu;
+#include "lauxlib.h"
 
 typedef struct TimeOverScreen {
     /* 0x00 */ u16 frameCounter;
@@ -58,16 +53,10 @@ extern VsWinRecord gVsRivalWinTally[4];
 
 void Water_StartStageTask(s32, s32); /* extern */
 extern ScreenFadeState gGameOverFade;
-extern u8 gUnknown_080CE548[4];
 extern void *kStageControllerWaterData[8];
 
 void SceneSwitch_ResetToCallback(NoArgCallback proc, ColorBits color);
-void GameOver_TaskSlideIn(void);
-void GameOver_OnDestroy(struct TaskNode *t);
 void StageController_TaskSetup();
-void PauseMenu_TaskInit();
-void PauseMenu_TaskUpdate();
-void PauseMenu_OnDestroy(struct TaskNode *t);
 void StageController_StartMusic();
 void StageController_CreateWaterTask(s16);
 void StageController_TaskUpdate();
@@ -80,7 +69,6 @@ void TimeOver_Create();
 void TimeOver_TaskFinish();
 extern void StageController_SetVramHeapForLevel(s16);
 void StageController_PrepareStageEntry();
-void GameOver_TaskFadeOut(void);
 void StageController_ResetPlayer(s16 level, s16 pid);
 void TimeOver_TaskInitSprites(void);
 void TimeOver_TaskSlideIn(void);
@@ -127,44 +115,40 @@ extern void StageStats_AddLives(u16 count);
 #define GAME_OVER_HOLD_FRAMES DURATION_FRAMES(0, 7)
 #define TIME_OVER_HOLD_FRAMES DURATION_FRAMES(0, 5)
 
+static void Task_GameOverLuaBridge(void)
+{
+    bool32 toTitle;
+    bool32 toMainMenu;
+    bool32 toCharSelect;
+    if (ModLuaScreens_IsOpen("game_over")) {
+        return;
+    }
+    toTitle = ModLuaScreens_IsOpen("title");
+    toMainMenu = ModLuaScreens_IsOpen("main_menu");
+    toCharSelect = ModLuaScreens_IsOpen("character_select");
+
+    TASKS_DESTROY_EVERY();
+    BG_UPDATE_QUEUE_STALL();
+    gBgSpriteListCount = 0;
+    VRAM_COPY_QUEUE_STALL();
+
+    SaveGame_LoadFromFlash();
+    MpLobby_ResetLink();
+    if (toTitle) {
+        TitleScreen_Relaunch(1);
+    } else if (toMainMenu) {
+        MainMenu_Create(0, 0);
+    } else if (toCharSelect) {
+        CharSelect_Create(CHARSEL_ENTRY_STORY_SOLO);
+    } else {
+        Game_StartOpening();
+    }
+}
+
 void GameOver_Create(void)
 {
-    GameOverScreen *strc;
-    SpriteInstance *s;
     PlayerActor *p;
     s16 pid;
-
-    strc = TASK_PAYLOAD(Tasks_Spawn(GameOver_TaskSlideIn, sizeof(GameOverScreen), 0x2000U, 0U, GameOver_OnDestroy));
-    strc->frameCounter = 0;
-    s = &strc->s;
-    s->tiles = OBJ_VRAM0 + 0x2800;
-    s->animId = 1427;
-    s->variant = 0;
-    s->oamOrderBits = 0;
-    s->x = 0;
-    s->y = DISPLAY_CENTER_Y;
-    s->scriptPos = 0;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-    s->frameFlags = 0;
-
-    s = &strc->sprCaption;
-    s->tiles = OBJ_VRAM0 + 0x29C0;
-    s->animId = 1427;
-    s->variant = 1;
-    s->oamOrderBits = 0;
-    s->x = 0;
-    s->y = DISPLAY_CENTER_Y;
-    s->scriptPos = 0;
-    s->qFrameTimer = 0;
-    s->lastVariantId = -1;
-    s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
-    s->hitboxSlots[0].index = -1;
-    s->frameFlags = 0;
 
     gStageData.stageState = STAGE_STATE_GAME_OVER;
     for (pid = 0; pid < MULTI_SIO_PLAYERS_MAX; pid++) {
@@ -173,7 +157,17 @@ void GameOver_Create(void)
         p->displayedShield = 0;
     }
     MusManager_StopAndSuspend();
-    m4aSongNumStart(BGM_GAME_OVER);
+    if (ModLuaScreens_OpenSimple("game_over", "game_over", 0, 0x2000U, NULL) != NULL) {
+        Tasks_Spawn(Task_GameOverLuaBridge, 0U, 0x2001U, 0U, NULL);
+    } else {
+        TASKS_DESTROY_EVERY();
+        BG_UPDATE_QUEUE_STALL();
+        gBgSpriteListCount = 0;
+        VRAM_COPY_QUEUE_STALL();
+        SaveGame_LoadFromFlash();
+        MpLobby_ResetLink();
+        Game_StartOpening();
+    }
 }
 
 void StageController_EnterResults(void)
@@ -181,9 +175,10 @@ void StageController_EnterResults(void)
     StageSession *sd = &gStageData; // for matching...
     PlayerActor *p;
     s16 resultsActIndex;
-    s8 character, characterPartner;
+    u16 character, characterPartner;
 
     if (sd->stageState != STAGE_STATE_RESULTS) {
+        ModEvent_StageClear();
         p = PLAYER_FROM_SLOT_A(PLAYER_SLOT_A);
         character = p->identityBits.character;
         characterPartner = PLAYER_FROM_SLOT_A(PLAYER_SLOT_B)->identityBits.character;
@@ -208,6 +203,12 @@ void StageStats_AddRings(s16 count)
     s32 oldLives, newLives;
     u16 oldRings;
 
+    if (count > 0) {
+        count = ModEvent_RingGain(count);
+        if (count == 0) {
+            return; /* a mod cancelled the pickup */
+        }
+    }
     oldRings = PLAYER_RING_TOTAL;
     PLAYER_RING_TOTAL = oldRings + count;
     if (!(LEVEL_IS_EXTRA(ACTIVE_LEVEL_ID))) {
@@ -352,6 +353,9 @@ void StageController_CreateWaterTask(s16 level)
     u16 *data = NULL;
 
     if (sd->playMode != PLAY_MODE_MP_ONE_CART) {
+        if (ModStageFx_InitWater(level, ModStageFx_VanillaStageId(level))) {
+            return;
+        }
         switch (level) {
             case LEVEL_ID_OF(ZONE_INDEX_1, ACT_SLOT_STAGE_1):
                 data = kStageControllerWaterData[0];
@@ -396,7 +400,24 @@ void StageController_TaskSetup(void)
     PlayerActor *p;
     s16 pid;
     StageSession *sd = &gStageData;
-    u8 characters[MULTI_SIO_PLAYERS_MAX] = { CHARACTER_SONIC, CHARACTER_TAILS, CHARACTER_KNUCKLES, CHARACTER_AMY };
+    u16 characters[MULTI_SIO_PLAYERS_MAX];
+    {
+        int total = ModChar_GetCount();
+        int nPlayable = 0;
+        int idx;
+        for (idx = 0; idx < total && nPlayable < MULTI_SIO_PLAYERS_MAX; idx++) {
+            if (ModChar_IsPlayable(idx)) {
+                characters[nPlayable++] = (u16)idx;
+            }
+        }
+        if (nPlayable == 0) {
+            characters[0] = 0;
+            nPlayable = 1;
+        }
+        for (idx = nPlayable; idx < MULTI_SIO_PLAYERS_MAX; idx++) {
+            characters[idx] = characters[idx % nPlayable];
+        }
+    }
 
     Terrain_ResetTileCaches();
     EntitiesManager_Spawn();
@@ -502,6 +523,7 @@ void StageController_TaskUpdate(void)
 
     elapsedTicks = 0;
     gAffineSlotNext = 6;
+    ModStageFx_OnUpdate();
     if ((sd->playMode > 4U) && (sd->playerIndex != 0)) {
         elapsedTicks = (u16)gLinkSioInbox->playerState.x - sd->timer;
         sd->timer = (u16)gLinkSioInbox->playerState.x;
@@ -525,17 +547,17 @@ void StageController_TaskUpdate(void)
                             MpSync_QueueSetLivesEvent(gStageData.lives);
                         }
                         if (gStageData.zone != 8) {
-                            PlayerDeath_ApplyDeathState(localPlayer);
+                            Player_EnterStateNow(localPlayer, "shared.death");
                             if (partnerPlayer->identityBits.inputSource == 2) {
-                                PlayerDeath_ApplyDeathState(partnerPlayer);
+                                Player_EnterStateNow(partnerPlayer, "shared.death");
                             }
                         } else if (gStageData.playerIndex == 0) {
-                            PlayerDeath_ApplyDeathState(localPlayer);
+                            Player_EnterStateNow(localPlayer, "shared.death");
                             if (partnerPlayer->identityBits.inputSource == 2) {
                                 PlayerExtraBoss_StartDeath(partnerPlayer);
                             }
                         } else {
-                            PlayerDeath_ApplyDeathState(partnerPlayer);
+                            Player_EnterStateNow(partnerPlayer, "shared.death");
                             partnerPlayer->moveState |= MOVE_FLAG_DEAD;
                             localPlayer->moveState |= MOVE_FLAG_DEAD;
                             PlayerExtraBoss_StartDeath(localPlayer);
@@ -615,13 +637,7 @@ void StageController_TaskUpdate(void)
             if (gStageData.wheelRaiseLevels[tid] != 0) {
                 prevDrainSpeed = *drainSpeedPtr;
                 if (gStageData.wheelDrainSpeeds[tid] == 0) {
-#ifndef NON_MATCHING
-                    register s32 v asm("r3") = -120;
-                    register s32 drainValue asm("r0") = v;
-                    asm("" ::"r"(v));
-#else
                     s32 drainValue = -120;
-#endif
                     gStageData.wheelDrainSpeeds[tid] = drainValue;
                 } else if (gStageData.wheelDrainSpeeds[tid] < 0) {
                     gStageData.wheelDrainSpeeds[tid]++;
@@ -711,10 +727,6 @@ void StageController_TaskVsSyncOutcome(void)
             gStageData.vsOutcomes = recv->outcomeBits;
             gStageData.stageClock = recv->stageTimer;
             send = &gLinkSioOutbox.stageOutcome;
-#ifndef NON_MATCHING
-            // TODO: Fake-match
-            asm("" ::: "memory");
-#endif
             send->packetId = 0x68E8;
             send->outcomeBits = gStageData.vsOutcomes;
             send->stageTimer = gStageData.stageClock;
@@ -723,14 +735,7 @@ void StageController_TaskVsSyncOutcome(void)
 
     for (slot = 0; slot < 4; slot++) {
         if (BIT_EXTRACT(gMpLinkSyncSession.connectedMask, slot)) {
-#ifndef NON_MATCHING
-            // TODO: Fake-match
-            register s32 off asm("r0") = slot * sizeof(union LinkPacketBlock);
-            register u32 base asm("r1") = (u32)gLinkSioInbox;
-            register union LinkPacketBlock *recv asm("r1") = (union LinkPacketBlock *)(off + base);
-#else
             union LinkPacketBlock *recv = &gLinkSioInbox[slot];
-#endif
             if (recv->stageOutcome.packetId != 0x68E8)
                 return;
         }
@@ -789,38 +794,6 @@ void StageController_TaskVsRoundEndSync(void)
 
     gPlayers[gStageData.playerIndex].moveState |= MOVE_FLAG_IGNORE_INPUT;
     gStageData.stageState = STAGE_STATE_FINISHED;
-#ifndef NON_MATCHING
-    // TODO: Fake-match
-    if (gStageData.playerIndex == 0) {
-        register union LinkPacketBlock *send asm("r2") = &gLinkSioOutbox;
-        send->handshake.packetId = 0x600E;
-        send->handshake.connectedMask = gMpLinkSyncSession.connectedMask;
-        send->handshake.slotIndex = gStageData.vsRivalIndex;
-    } else {
-        register union LinkPacketBlock *recv0 asm("r2") = gLinkSioInbox;
-        register u16 packetValue asm("r3") = recv0->handshake.packetId;
-        if (packetValue == 0x600E) {
-            register union LinkPacketBlock *send asm("r2");
-            gMpLinkSyncSession.connectedMask = recv0->handshake.connectedMask;
-            gStageData.vsRivalIndex = recv0->handshake.slotIndex;
-            send = &gLinkSioOutbox;
-            send->handshake.packetId = packetValue;
-            send->handshake.connectedMask = *(vu8 *)&gMpLinkSyncSession.connectedMask;
-            send->handshake.slotIndex = *(vu8 *)&gStageData.vsRivalIndex;
-        }
-    }
-
-    for (slot = 0; slot < 4; slot++) {
-        if (BIT_EXTRACT(gMpLinkSyncSession.connectedMask, slot)) {
-            register s32 off asm("r0") = slot * sizeof(union LinkPacketBlock);
-            register union LinkPacketBlock *base asm("r1") = gLinkSioInbox;
-            register union LinkPacketBlock *recv asm("r2") = (union LinkPacketBlock *)((u32)off + (u32)base);
-            if ((recv->handshake.packetId != 0x600E) && (recv->handshake.packetId != 0x6001)) {
-                return;
-            }
-        }
-    }
-#else
     if (gStageData.playerIndex == 0) {
         gLinkSioOutbox.handshake.packetId = 0x600E;
         gLinkSioOutbox.handshake.connectedMask = gMpLinkSyncSession.connectedMask;
@@ -841,7 +814,6 @@ void StageController_TaskVsRoundEndSync(void)
             }
         }
     }
-#endif
 
     if (gStageData.vsRivalIndex != 0xFF) {
         if (gVsRivalWinTally[gStageData.vsRivalIndex].wins < 99) {
@@ -900,13 +872,119 @@ static const u16 kPauseMenuAnims[3][LANG_COUNT][3] = { {
                                                                 [LANG_IT] = { 16, ANIMATION_PAUSE_MENU, 1 },
                                                             } };
 
+extern bool32 OverlayMenu_IsOpen(void);
+
+static int PauseHost_IsConfigOpen(lua_State *L)
+{
+    lua_pushboolean(L, (OverlayMenu_IsPauseConfigOpen() || OverlayMenu_IsOpen()) ? 1 : 0);
+    return 1;
+}
+
+static void TaskDestructor_PauseLuaBridge(struct TaskNode *t)
+{
+    if (OverlayMenu_IsPauseConfigOpen()) {
+        OverlayMenu_OnPauseConfigExit();
+    }
+    OverlayMenu_SetPauseMenuActive(FALSE);
+    gCoreFlags &= ~SYS_FLAG_GAME_PAUSED;
+    if (gStageData.taskPauseMenu == t) {
+        gStageData.taskPauseMenu = NULL;
+    }
+    gStageData.pauseOwnerMask = 0;
+}
+
+static void Task_PauseLuaBridge(void)
+{
+    bool32 toTitle;
+    bool32 toMainMenu;
+    if (ModLuaScreens_IsOpen("pause")) {
+        OverlayMenu_SetPauseMenuActive(TRUE);
+        if (OverlayMenu_IsPauseConfigOpen() && OverlayMenu_ConsumePauseConfigExitRequest()) {
+            m4aSongNumStart(SFX_SELECT);
+        }
+        if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
+            s16 mpRes;
+            bool32 shouldUnpause = FALSE;
+            MpSync_BuildPausePacket();
+            mpRes = MpSync_HandleRemoteStageEvents();
+            if (mpRes == -1) {
+                return;
+            }
+            if ((mpRes == 1) || (gStageData.stageState != STAGE_STATE_PLAYING)) {
+                shouldUnpause = TRUE;
+            } else {
+                if (gStageData.pauseOwnerMask != (1 << gStageData.playerIndex)) {
+                    u8 idx;
+                    for (idx = 0; idx < 4; idx++) {
+                        if (gStageData.pauseOwnerMask == (1 << idx)) {
+                            break;
+                        }
+                    }
+                    if (idx < 4 && gLinkSioInbox[idx].handshake.packetId != 0x68D0) {
+                        shouldUnpause = TRUE;
+                    }
+                }
+                if (gPlayers[gStageData.playerIndex].moveState & MOVE_FLAG_DEAD) {
+                    shouldUnpause = TRUE;
+                }
+            }
+            if (shouldUnpause) {
+                ModLuaScreens_Close("pause");
+            } else {
+                return;
+            }
+        } else {
+            return;
+        }
+    }
+    toTitle = ModLuaScreens_IsOpen("title");
+    toMainMenu = ModLuaScreens_IsOpen("main_menu");
+    if (toTitle || toMainMenu) {
+        OverlayMenu_SetPauseMenuActive(FALSE);
+        gCoreFlags &= ~SYS_FLAG_GAME_PAUSED;
+        gStageData.taskPauseMenu = NULL;
+        gStageData.pauseOwnerMask = 0;
+        if (gStageData.act != 10) {
+            PlayerActor *p = &gPlayers[gStageData.playerIndex];
+            Player_DestroyTasks(gStageData.playerIndex);
+            Player_DestroyTasks(p->identityBits.partnerIndex);
+            EntitiesManager_Teardown();
+            Camera_DestroyScrollTasks();
+        }
+        SaveGame_WriteIfChanged();
+        TASKS_DESTROY_EVERY();
+        BG_UPDATE_QUEUE_STALL();
+        gBgSpriteListCount = 0;
+        VRAM_COPY_QUEUE_STALL();
+        if (toTitle) {
+            TitleScreen_Relaunch(1);
+        } else if (ACTIVE_PLAY_MODE == PLAY_MODE_TIME_TRIAL) {
+            MainMenu_Create(0, 2U);
+        } else if (ACTIVE_PLAY_MODE == PLAY_MODE_BOSS_TIME_TRIAL) {
+            MainMenu_Create(0, 3U);
+        } else {
+            MainMenu_Create(0, 0);
+        }
+        return;
+    }
+    OverlayMenu_SetPauseMenuActive(FALSE);
+    gCoreFlags &= ~SYS_FLAG_GAME_PAUSED;
+    gStageData.taskPauseMenu = NULL;
+    gStageData.pauseOwnerMask = 0;
+    m4aMPlayContinue(gMPlayTable->info);
+    m4aSongNumStop(SFX_PAUSE);
+    Tasks_Kill(gRunningTask);
+}
+
 void PauseMenu_Create(void)
 {
     u8 zone, actType;
     s32 menuKind;
-    u16 animId;
-    u8 animVariant;
-    void *vram;
+    const char *mode;
+    struct TaskNode *bt;
+    lua_State *L;
+    int paramsRef = LUA_NOREF;
+    u16 initInput;
 
     if (gStageData.taskPauseMenu != NULL) {
         return;
@@ -925,14 +1003,13 @@ void PauseMenu_Create(void)
 
     if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) {
         if (gStageData.act == 0xA) {
-            if (((((u32)(((ACTIVE_SAVE_PTR->emeraldMask) >> (gStageData.zone)) << 24) >> 24) & 1) || (gStageData.specialStageFromMenu == 1))) {
+            if (ModCampaign_HasWorldCollectible(gStageData.zone) || (gStageData.specialStageFromMenu == 1)) {
                 menuKind = 0;
             } else {
                 menuKind = 2;
             }
         } else if ((gStageData.zone > 6U) || (gStageData.act == 8) || (gStageData.act == 9) || (gStageData.act == 1)
                    || (gStageData.act == 2)) {
-        lbl:
             menuKind = 2;
         } else {
             Game_DecodeStageId(gStageData.mapId, &zone, &actType);
@@ -947,220 +1024,66 @@ void PauseMenu_Create(void)
             }
         }
     } else {
-#ifndef NON_MATCHING
-        goto lbl;
-#else
         menuKind = 2;
-#endif
     }
 
-    vram = VramHeap_Acquire(kPauseMenuAnims[menuKind][ACTIVE_SAVE_PTR->language][0]);
-    animId = kPauseMenuAnims[menuKind][ACTIVE_SAVE_PTR->language][1];
-    animVariant = kPauseMenuAnims[menuKind][ACTIVE_SAVE_PTR->language][2];
-    if (vram != ewram_end) {
-        struct TaskNode *t = Tasks_Spawn(PauseMenu_TaskInit, sizeof(GameOverMenu), 0xFFFEU, 4U, PauseMenu_OnDestroy);
-        GameOverMenu *strc;
-        SpriteInstance *s;
-        gStageData.taskPauseMenu = t;
-        strc = TASK_PAYLOAD(t);
-        strc->selection = 0;
-        strc->menuKind = menuKind;
-        strc->input = (3 & gHeldKeys);
-        s = &strc->s;
-        s->tiles = vram;
-        s->frameFlags = 0;
-        s->animId = animId;
-        s->x = DISPLAY_CENTER_X;
-        s->y = DISPLAY_CENTER_Y;
-        s->oamOrderBits = 0;
-        s->qFrameTimer = 0;
-        s->lastAnimId = 0xFFFF;
-        s->variant = animVariant;
-        s->lastVariantId = -1;
-        s->playbackRate = 0x10;
-        s->paletteSlot = 0;
-        s->hitboxSlots[0].index = -1;
-        SpriteAnim_Step(s);
-
-        DmaCopy16(3, &gObjPaletteShadow[249], &strc->optionAColors[0], sizeof(strc->optionAColors));
-        DmaCopy16(3, &gObjPaletteShadow[252], &strc->optionBColors[0], sizeof(strc->optionBColors));
+    /* Pre-register GBA second-choice palette swap (colors 9-11 <-> 12-14) for pause.lua */
+    if (menuKind != 2) {
+        struct {
+            SpriteInstance s;
+            HitboxSlot extraHitboxes[15];
+        } tmp;
+        u8 lang = ACTIVE_SAVE_PTR->language;
+        if (lang >= LANG_COUNT) {
+            lang = LANG_EN;
+        }
+        memset(&tmp, 0, sizeof(tmp));
+        tmp.s.animId = kPauseMenuAnims[menuKind][lang][1];
+        tmp.s.variant = kPauseMenuAnims[menuKind][lang][2];
+        tmp.s.lastAnimId = 0xFFFF;
+        tmp.s.lastVariantId = -1;
+        tmp.s.playbackRate = 0x10;
+        tmp.s.hitboxSlots[0].index = -1;
+        SpriteAnim_Step(&tmp.s);
+        Sprite_SwappedColors(&tmp.s, "pause.second_choice", 9, 12, 3);
     }
-}
 
-void PauseMenu_TaskInit(void)
-{
-    s16 i;
-
-    gCoreFlags |= SYS_FLAG_GAME_PAUSED;
-    for (i = 0; i < 4; i++) {
-        MPlayStop(gMPlayTable[i].info);
-    }
-    m4aSongNumStart(SFX_PAUSE);
-
-    if (gStageData.pauseOwnerMask == 0) {
-        BIT_ASSIGN_ONLY(gStageData.pauseOwnerMask, gStageData.playerIndex);
-    }
-    gRunningTask->entryFn = PauseMenu_TaskUpdate;
-}
-
-void PauseMenu_TaskUpdate(void)
-{
-    PlayerActor *localPlayer;
-    SpriteInstance *s;
-    s16 syncStatus;
-    s32 releasedNow;
-    s32 menuResult;
-    u16 unusedWord;
-    ColorBits *secondSlotDst;
-    ColorBits *firstSlotDst;
-    u16 unusedWord2;
-    s32 shouldClose;
-    u8 ownerSlot;
-    GameOverMenu *pauseMenu;
-
-    pauseMenu = TASK_PAYLOAD(gRunningTask);
-    s = &pauseMenu->s;
-    menuResult = 0;
-    if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
-        MpSync_BuildPausePacket();
-        syncStatus = MpSync_HandleRemoteStageEvents();
-        if (syncStatus == -1) {
+    mode = (menuKind == 1) ? "time_attack" : ((menuKind == 2) ? "minimal" : "normal");
+    initInput = (u16)(3 & gHeldKeys);
+    /* Priority MUST be < 0xFFFFU (Tasks_IdleMainB->priority) so Tasks_Spawn links it,
+     * and after pause screen (0xFFFCU) so unpause cleanup & config exit run same-frame. */
+    bt = Tasks_Spawn(Task_PauseLuaBridge, 0U, 0xFFFDU, TASK_RUNS_WHILE_PAUSED, TaskDestructor_PauseLuaBridge);
+    if (bt != NULL) {
+        s16 i;
+        gStageData.taskPauseMenu = bt;
+        gCoreFlags |= SYS_FLAG_GAME_PAUSED;
+        for (i = 0; i < 4; i++) {
+            MPlayStop(gMPlayTable[i].info);
+        }
+        if (gStageData.pauseOwnerMask == 0) {
+            BIT_ASSIGN_ONLY(gStageData.pauseOwnerMask, gStageData.playerIndex);
+        }
+        OverlayMenu_SetPauseMenuActive(TRUE);
+        L = ModLua_State();
+        if (L != NULL) {
+            lua_createtable(L, 0, 5);
+            lua_pushstring(L, mode);
+            lua_setfield(L, -2, "mode");
+            lua_pushinteger(L, (lua_Integer)menuKind);
+            lua_setfield(L, -2, "mode_id");
+            lua_pushinteger(L, (lua_Integer)initInput);
+            lua_setfield(L, -2, "init_input");
+            lua_pushboolean(L, PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE) ? 1 : 0);
+            lua_setfield(L, -2, "is_multiplayer");
+            lua_pushcfunction(L, PauseHost_IsConfigOpen);
+            lua_setfield(L, -2, "_is_config_open");
+            paramsRef = luaL_ref(L, LUA_REGISTRYINDEX);
+        }
+        if (ModLuaScreens_Open("pause", paramsRef, 0xFFFCU, NULL) != NULL) {
             return;
         }
-        if ((syncStatus == 1) || (gStageData.stageState != STAGE_STATE_PLAYING)) {
-            gCoreFlags &= ~0x400;
-            gStageData.taskPauseMenu = NULL;
-            gStageData.pauseOwnerMask = 0;
-            m4aMPlayContinue(gMPlayTable->info);
-#ifndef APPLY_ORIGINAL_BUGFIXES
-            // NOTE: That's not how you use this function...
-            MPlayStop((struct MP2KPlayerState *)SFX_PAUSE);
-#else
-            m4aSongNumStop(SFX_PAUSE);
-#endif
-            Tasks_Kill(gRunningTask);
-            return;
-        }
-    }
-
-    if (pauseMenu->menuKind != 2) {
-        u16 xorVal = (pauseMenu->input ^ gKeysUp);
-        u16 released = (3 & gKeysUp);
-        releasedNow = xorVal & released;
-        pauseMenu->input &= gHeldKeys;
-        if (0xC0 & gKeysDown) {
-            pauseMenu->selection = (u8)(pauseMenu->selection ^ 1);
-        }
-        if (pauseMenu->selection == 0) {
-            firstSlotDst = &OBJ_PLTT[15 * PAL_BANK_COLORS + 9];
-            secondSlotDst = &OBJ_PLTT[15 * PAL_BANK_COLORS + 12];
-        } else {
-            secondSlotDst = &OBJ_PLTT[15 * PAL_BANK_COLORS + 9];
-            firstSlotDst = &OBJ_PLTT[15 * PAL_BANK_COLORS + 12];
-        }
-
-        DmaCopy16(3, &pauseMenu->optionBColors, secondSlotDst, sizeof(pauseMenu->optionBColors));
-        DmaCopy16(3, &pauseMenu->optionAColors, firstSlotDst, sizeof(pauseMenu->optionAColors));
-        if (2 & releasedNow) {
-            menuResult = 1;
-        } else if (releasedNow & 1) {
-            if (pauseMenu->selection != 0) {
-                menuResult = 2;
-            } else {
-                menuResult = 1;
-            }
-        }
-    }
-    if (PLAY_MODE_IS_LINKED(ACTIVE_PLAY_MODE)) {
-        shouldClose = 0;
-        if (gStageData.pauseOwnerMask == (1 << gStageData.playerIndex)) {
-            shouldClose = (u32)(0 - (u16)(START_BUTTON & gKeysDown)) >> 0x1F;
-        } else {
-            union LinkPacketBlock *recv;
-            for (ownerSlot = 0, recv = gLinkSioInbox; ownerSlot < 4; ownerSlot++) {
-                if (gStageData.pauseOwnerMask == (1 << ownerSlot)) {
-                    break;
-                }
-            }
-
-            if (recv[ownerSlot].handshake.packetId != 0x68D0) {
-                shouldClose = 1;
-            }
-        }
-        if (gPlayers[gStageData.playerIndex].moveState & MOVE_FLAG_DEAD) {
-            shouldClose = 1;
-        }
-        if (shouldClose == 0) {
-            goto block_51;
-        } else {
-            gCoreFlags &= ~0x400;
-            gStageData.taskPauseMenu = NULL;
-            gStageData.pauseOwnerMask = 0;
-            m4aMPlayContinue(gMPlayTable->info);
-#ifndef APPLY_ORIGINAL_BUGFIXES
-            // NOTE: That's not how you use this function...
-            MPlayStop((struct MP2KPlayerState *)SFX_PAUSE);
-#else
-            m4aSongNumStop(SFX_PAUSE);
-#endif
-            Tasks_Kill(gRunningTask);
-            return;
-        }
-    } else if ((START_BUTTON & gKeysDown) || (menuResult == 1)) {
-        gCoreFlags &= ~0x400;
-        gStageData.taskPauseMenu = NULL;
+        Tasks_Kill(bt);
         m4aMPlayContinue(gMPlayTable->info);
-#ifndef APPLY_ORIGINAL_BUGFIXES
-        // NOTE: That's not how you use this function...
-        MPlayStop((struct MP2KPlayerState *)SFX_PAUSE);
-#else
-        m4aSongNumStop(SFX_PAUSE);
-#endif
-        Tasks_Kill(gRunningTask);
-        return;
-    } else if (menuResult == 2) {
-        gCoreFlags &= ~0x400;
-        m4aSongNumStart(SFX_SELECT);
-        if (gStageData.act == 10) {
-            if (gStageData.specialStageFromMenu == 1) {
-                TASKS_DESTROY_EVERY();
-                BG_UPDATE_QUEUE_STALL();
-                gBgSpriteListCount = 0;
-                VRAM_COPY_QUEUE_STALL();
-                TitleScreen_Relaunch(1);
-                return;
-            }
-        } else {
-            localPlayer = &gPlayers[gStageData.playerIndex];
-            Player_DestroyTasks(gStageData.playerIndex);
-            Player_DestroyTasks(localPlayer->identityBits.partnerIndex);
-            EntitiesManager_Teardown();
-            Camera_DestroyScrollTasks();
-        }
-    block_41:
-        SaveGame_WriteIfChanged();
-        TASKS_DESTROY_EVERY();
-        BG_UPDATE_QUEUE_STALL();
-        gBgSpriteListCount = 0;
-        VRAM_COPY_QUEUE_STALL();
-
-        if (ACTIVE_PLAY_MODE == PLAY_MODE_TIME_TRIAL) {
-            MainMenu_Create(0, 2U);
-        } else if (ACTIVE_PLAY_MODE == PLAY_MODE_BOSS_TIME_TRIAL) {
-            MainMenu_Create(0, 3U);
-        } else if (((u32)gStageData.zone <= 6U) && ((u32)gStageData.act > 2U)) {
-            if (gStageData.act == 10) {
-                StageEntry_WarpToLevel(LEVEL_ID_OF(gStageData.zone, ACT_SLOT_HUB_AREA), 4);
-            } else {
-                StageEntry_WarpToLevel(LEVEL_ID_OF(gStageData.zone, ACT_SLOT_HUB_AREA), gStageData.act - 2);
-            }
-        } else {
-            TitleScreen_Relaunch(1);
-        }
-    } else {
-    block_51:
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
     }
 }
 
@@ -1196,8 +1119,8 @@ void TimeOver_TaskInitSprites()
         return;
     }
 
+    Platform_BeginHudPass();
     s = &timeOver->s;
-    s->tiles = OBJ_VRAM0 + 0x2000;
     s->animId = 1427;
     s->variant = 2;
     s->oamOrderBits = 0;
@@ -1207,12 +1130,10 @@ void TimeOver_TaskInitSprites()
     s->qFrameTimer = 0;
     s->lastVariantId = -1;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
 
     s = &timeOver->sprCaption;
-    s->tiles = OBJ_VRAM0 + 0x29C0;
     s->animId = 1427;
     s->variant = 1;
     s->oamOrderBits = 0;
@@ -1222,9 +1143,9 @@ void TimeOver_TaskInitSprites()
     s->qFrameTimer = 0;
     s->lastVariantId = -1;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
     s->frameFlags = 0;
+    Platform_EndHudPass();
 
     gRunningTask->entryFn = TimeOver_TaskSlideIn;
 }
@@ -1249,35 +1170,29 @@ void TimeOver_TaskSlideIn()
         gRunningTask->entryFn = TimeOver_TaskFinish;
         return;
     }
-    timeTxtX = timeOver->frameCounter;
-    if (timeTxtX > DISPLAY_CENTER_X) {
-        timeTxtX = DISPLAY_CENTER_X;
+    Platform_BeginHudPass();
+    if (DISPLAY_WIDTH == 240) {
+        timeTxtX = timeOver->frameCounter;
+        if (timeTxtX > DISPLAY_CENTER_X) {
+            timeTxtX = DISPLAY_CENTER_X;
+        }
+    } else {
+        u32 scaledX = ((u32)timeOver->frameCounter * (u32)DISPLAY_CENTER_X) / 120u;
+        timeTxtX = (scaledX > (u32)DISPLAY_CENTER_X) ? DISPLAY_CENTER_X : (u16)scaledX;
     }
     if (timeOver->frameCounter > 3U) {
         s = &timeOver->s;
         s->x = timeTxtX;
+        s->y = DISPLAY_CENTER_Y;
         SpriteAnim_Step(s);
         SpriteDraw_Emit(s);
         s = &timeOver->sprCaption;
         s->x = DISPLAY_WIDTH - timeTxtX;
+        s->y = DISPLAY_CENTER_Y;
         SpriteAnim_Step(s);
         SpriteDraw_Emit(s);
     }
-}
-
-void TimeOver_StartFadeOut(void)
-{
-    GameOverScreen *screen;
-
-    screen = TASK_PAYLOAD(gRunningTask);
-    screen->screenFader.windowId = 0;
-    screen->screenFader.flags = 1;
-    screen->screenFader.level = 0;
-    screen->screenFader.speed = Q(0.5);
-    screen->screenFader.blendCtrlValue = 0xBF;
-    screen->screenFader.blendAlphaValue = 0;
-    ScreenFade_ApplyRegisters(&screen->screenFader);
-    gRunningTask->entryFn = TimeOver_TaskFinish;
+    Platform_EndHudPass();
 }
 
 void TimeOver_TaskFinish(void)
@@ -1296,21 +1211,6 @@ void TimeOver_TaskFinish(void)
     Tasks_Kill(gRunningTask);
 }
 
-void GameOver_StartFadeOut(void)
-{
-    GameOverScreen *screen;
-
-    screen = TASK_PAYLOAD(gRunningTask);
-    screen->screenFader.windowId = 0;
-    screen->screenFader.flags = 1;
-    screen->screenFader.level = 0;
-    screen->screenFader.speed = Q(0.5);
-    screen->screenFader.blendCtrlValue = 0xBF;
-    screen->screenFader.blendAlphaValue = 0;
-    ScreenFade_ApplyRegisters(&screen->screenFader);
-    gRunningTask->entryFn = GameOver_TaskFadeOut;
-}
-
 void StageController_WarpToZoneAct1(u8 zone)
 {
     gStageData.zone = zone;
@@ -1319,28 +1219,17 @@ void StageController_WarpToZoneAct1(u8 zone)
     SceneSwitch_ResetToCallback(StageController_PrepareStageEntry, 0x7FFF);
 }
 
-void GameOver_OnDestroy(TaskNode *t) { }
-
 void StageController_DestroyPlayersAndCamera(void)
 {
     PlayerActor *p;
 
     p = &gPlayers[gStageData.playerIndex];
     Player_DestroyTasks(gStageData.playerIndex);
-    Player_DestroyTasks(p->identityBits.partnerIndex);
+    if (p->identityBits.partnerIndex != gStageData.playerIndex) {
+        Player_DestroyTasks(p->identityBits.partnerIndex);
+    }
     EntitiesManager_Teardown();
     Camera_DestroyScrollTasks();
-}
-
-void PauseMenu_OnDestroy(struct TaskNode *t)
-{
-#ifndef APPLY_ORIGINAL_BUGFIXES
-    // I mean like... this works, but it's not "correct".
-    GameOverMenu *strc = TASK_PAYLOAD(gRunningTask);
-#else
-    GameOverMenu *strc = TASK_PAYLOAD(t);
-#endif
-    VramHeap_Release(strc->s.tiles);
 }
 
 void StageController_NoopA(void) { }
@@ -1351,6 +1240,10 @@ void StageController_NoopC(void) { }
 
 void StageStats_AddLives(u16 count)
 {
+    count = (u16)ModEvent_LifeGain((s16)count);
+    if (count == 0) {
+        return; /* a mod cancelled the extra life */
+    }
     if ((u16)(count += gStageData.lives) > 255) {
         gStageData.lives = 255;
     } else {
@@ -1391,35 +1284,7 @@ void StageAudio_StopSong(u16 song)
     }
 }
 
-void StageController_SetVramHeapForLevel(s16 level)
-{
-    void *vramBase;
-
-    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-        vramBase = OBJ_VRAM0 + 0x4D80;
-        if (PLAY_MODE_IS_LINKED_NO_COOP(ACTIVE_PLAY_MODE)) {
-            if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-                vramBase = OBJ_VRAM0 + 0x4DA0;
-            }
-        }
-
-        switch (level) {
-            case 13:
-            case 24:
-            case 25:
-            case 43:
-            case 44:
-            case 45:
-            case 49:
-                vramBase += 2 * TILE_SIZE_4BPP;
-                break;
-        }
-    } else {
-        vramBase = OBJ_VRAM0 + 0x2700;
-    }
-    gVramHeapCapacityTiles = GET_TILE_NUM_FROM_BASE(vramBase, OBJ_VRAM0 + 0x8000);
-    gVramHeapBase = vramBase;
-}
+void StageController_SetVramHeapForLevel(s16 level) { }
 
 void StageController_PrepareStageEntry(void)
 {
@@ -1463,59 +1328,10 @@ void StageController_ResetCameraAndCreate(void)
     StageController_Create();
 }
 
-void GameOver_TaskSlideIn(void)
-{
-    SpriteInstance *s;
-    u16 unusedWord;
-    u16 unusedWord2;
-    u16 timeTxtX;
-
-    GameOverScreen *gameOver = TASK_PAYLOAD(gRunningTask);
-
-    if (++gameOver->frameCounter >= GAME_OVER_HOLD_FRAMES) {
-        GameOver_StartFadeOut();
-        return;
-    }
-    timeTxtX = gameOver->frameCounter;
-    if (timeTxtX > DISPLAY_CENTER_X) {
-        timeTxtX = DISPLAY_CENTER_X;
-    }
-
-    {
-        s = &gameOver->s;
-        s->x = timeTxtX;
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
-        s = &gameOver->sprCaption;
-        s->x = DISPLAY_WIDTH - timeTxtX;
-        SpriteAnim_Step(s);
-        SpriteDraw_Emit(s);
-    }
-}
-
-void GameOver_TaskFadeOut(void)
-{
-    // TODO: Unsure whether this is GameOverScreen or TimeOverScreen struct!
-    GameOverScreen *gameOver = TASK_PAYLOAD(gRunningTask);
-
-    if (ScreenFade_Advance(&gameOver->screenFader) != FADE_STATE_ACTIVE) {
-        TASKS_DESTROY_EVERY();
-        BG_UPDATE_QUEUE_STALL();
-        gBgSpriteListCount = 0;
-        VRAM_COPY_QUEUE_STALL();
-
-        SaveGame_LoadFromFlash();
-        MpLobby_ResetLink();
-        Game_StartOpening();
-    }
-}
-
 void TimeOver_OnDestroy(TaskNode *t)
 {
     TimeOverScreen *timeOver = TASK_PAYLOAD(t);
 
-    VramHeap_Release(timeOver->s.tiles);
-    VramHeap_Release(timeOver->sprCaption.tiles);
 }
 
 void StageController_ResetPlayer(s16 level, s16 pid)

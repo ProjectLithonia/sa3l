@@ -1,7 +1,7 @@
 #ifndef GUARD_PLATFORM_SHARED_OPENGL_H
 #define GUARD_PLATFORM_SHARED_OPENGL_H
 
-#include "sprite.h" // for SpriteInstance
+#include "sprite.h" // for Sprite
 
 void OpenGL_OnInit();
 void OpenGL_DisplaySprite(SpriteInstance *sprite, u8 oamPaletteNum);

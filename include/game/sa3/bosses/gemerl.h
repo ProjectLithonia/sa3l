@@ -11,7 +11,7 @@ typedef bool32 (*GemerlAttackStepFn)(struct GemerlAttackUnit *);
 
 typedef struct GemerlActor {
     /* 0x00 */ GemerlStepFn stepFn;
-    /* 0x04 */ u8 *tilePool;
+    /* 0x04 */ u8 *tilePool; /* unused: was sprite video memory */
     /* 0x08 */ s32 qPosX;
     /* 0x0C */ s32 qPosY;
     /* 0x14 */ s32 qRestY;

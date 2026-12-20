@@ -10,6 +10,8 @@
 #include "mp_link_sync.h"
 #include "constants/characters.h"
 #include "constants/songs.h"
+#include "platform/shared/mod_events.h"
+#include "platform/shared/mod_characters.h"
 
 typedef struct {
     /* 0x000 */ u8 pad00[0x10];
@@ -120,42 +122,56 @@ extern void CharSelectMp_Create(CharSelectLinkData *linkData);
 extern s32 MpLobby_HostSelectCharacter(u8);
 extern s32 MpLobby_PollSlotSelection(u8);
 
-extern u8 kLinkLobbyCharacterDisplayIndex[PLAYABLE_COUNT];
-extern const u16 kCharSelectConfirmVoices[PLAYABLE_COUNT];
+static u8 SioDebug_SelectOrder(int charId)
+{
+    const ModCharDef *def = ModChar_Get(charId);
+    if (def != NULL && def->selectOrder >= 0 && def->selectOrder < 255) {
+        return (u8)def->selectOrder;
+    }
+    return 0;
+}
 
-#ifdef M2C
-void LinkLobby_CreateConnectionCheck(u8 arg0, CharSelectLinkData *strcEC);
-void LinkLobby_TaskModeMenuInput(LinkLobbyModeMenu *strcFCC);
-void LinkLobby_TaskConnectFadeIn(CharSelectLinkData *strcEC);
-void LinkLobby_TaskWaitForPeers(CharSelectLinkData *strcEC);
-void LinkLobby_TaskLinkEstablishedWait(CharSelectLinkData *strcEC);
-void LinkLobby_TaskStartCharacterSelect(CharSelectLinkData *strcEC);
-void LinkLobby_TaskSelectFirstCharacter(CharSelectLinkData *strcEC);
-void LinkLobby_TaskAwaitFirstPickReply(CharSelectLinkData *strcEC);
-void LinkLobby_TaskSyncFirstPicks(CharSelectLinkData *strcEC);
-void LinkLobby_TaskRetryFirstPick(CharSelectLinkData *strcEC);
-void LinkLobby_TaskAwaitPickedCharacters(CharSelectLinkData *strcEC);
-void LinkLobby_TaskAssignFirstPair(CharSelectLinkData *strcEC);
-void LinkLobby_TaskVerifySecondPair(CharSelectLinkData *strcEC);
-void LinkLobby_TaskSelectSecondCharacter(CharSelectLinkData *strcEC);
-void LinkLobby_TaskAwaitSecondPickReply(CharSelectLinkData *strcEC);
-void LinkLobby_TaskSyncSecondPicks(CharSelectLinkData *strcEC);
-void LinkLobby_TaskCommitCharacters(CharSelectLinkData *strcEC);
-void LinkLobby_TaskStageSelectCountdown(CharSelectLinkData *strcEC);
-void LinkLobby_TaskPrepareStageSelect(CharSelectLinkData *strcEC);
-void LinkLobby_TaskInitStageSelect(CharSelectLinkData *strcEC);
-void LinkLobby_TaskStageSelect(CharSelectLinkData *strcEC);
-void LinkLobby_TaskStageConfirmFadeOut(CharSelectLinkData *strcEC);
-void LinkLobby_TaskModeMenuFadeIn(LinkLobbyModeMenu *strcFCC);
-void LinkLobby_TaskModeMenuDispatch(LinkLobbyModeMenu *strcFCC);
-void LinkLobby_TaskAbortToChaoMenu(CharSelectLinkData *strcEC);
-void LinkLobby_TaskAwaitSecondPickAck(CharSelectLinkData *strcEC);
-void LinkLobby_TaskWaitForTeardown(CharSelectLinkData *strcEC);
-void LinkLobby_TaskStartCountdown(CharSelectLinkData *strcEC);
-void LinkLobby_TaskConfirmStage(CharSelectLinkData *strcEC);
-void LinkLobby_TaskStageFadeOut(CharSelectLinkData *strcEC);
-void LinkLobby_TaskLaunchStage(CharSelectLinkData *strcEC);
-#endif
+static void SioDebug_PlaySelectVoice(int charId)
+{
+    u16 cue = ModChar_SoundCueForPair(charId, -1, FALSE, MOD_SND_VOICE_SELECT, 0);
+    if (cue != 0) {
+        m4aSongNumStart(cue);
+    }
+}
+
+static u16 SioDebug_CharAtOrder(int orderIdx)
+{
+    int count = ModChar_GetCount();
+    int bestId = -1;
+    int target = (orderIdx < 0) ? 0 : orderIdx;
+    int step;
+    int lastOrder = -32768;
+    int lastId = -1;
+    for (step = 0; step <= target; step++) {
+        int i;
+        int curOrder = 32767;
+        int curId = -1;
+        for (i = 0; i < count; i++) {
+            const ModCharDef *d = ModChar_Get(i);
+            if (d == NULL || !ModChar_IsPlayable(i)) {
+                continue;
+            }
+            if (d->selectOrder > lastOrder || (d->selectOrder == lastOrder && i > lastId)) {
+                if (d->selectOrder < curOrder || (d->selectOrder == curOrder && (curId < 0 || i < curId))) {
+                    curOrder = d->selectOrder;
+                    curId = i;
+                }
+            }
+        }
+        if (curId < 0) {
+            break;
+        }
+        bestId = curId;
+        lastOrder = curOrder;
+        lastId = curId;
+    }
+    return (bestId >= 0) ? (u16)bestId : 0;
+}
 
 void LinkLobby_TaskModeMenuInput(void)
 {
@@ -206,6 +222,7 @@ void LinkLobby_TaskModeMenuInput(void)
 
 void LinkLobby_CreateConnectionCheck(u8 startMode)
 {
+    ModEvent_Screen("multiplayer_link");
     s32 unusedPad;
     s16 unusedHalfA;
     s16 peerIdx;
@@ -326,10 +343,8 @@ void LinkLobby_TaskWaitForPeers(void)
             for (i = 0; i < 4; i++) {
                 if (!BIT_EXTRACT(connectedMask, i) && (((vu16 *)&REG_SIODATA32)[i] == 0)) {
                     connectedCount = 1;
-#ifdef APPLY_ORIGINAL_BUGFIXES
                     // NOTE: Just a small performance bug, but a bug none-the-less
                     break;
-#endif
                 }
             }
 
@@ -496,7 +511,6 @@ void LinkLobby_DrawPlayerCount(CharSelectLinkData *lobby, s8 linkedPeerCount)
 
     if (linkedPeerCount > 0) {
         s = &lobby->sprPressStart;
-        lobby->sprPressStart.tiles = OBJ_VRAM0 + (kConnectionStatusPressStartTileLoads[lobby->language].tileCount << 5);
         s->animId = kLinkLobbyPlayerCountSprites[linkedPeerCount - 1].animId;
         s->variant = kLinkLobbyPlayerCountSprites[linkedPeerCount - 1].variant;
         s->lastVariantId = -1;
@@ -506,7 +520,6 @@ void LinkLobby_DrawPlayerCount(CharSelectLinkData *lobby, s8 linkedPeerCount)
         s->scriptPos = 0;
         s->qFrameTimer = 0;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->frameFlags = 0;
         s->hitboxSlots[0].index = -1;
         SpriteAnim_Step(s);
@@ -517,7 +530,6 @@ void LinkLobby_DrawPlayerCount(CharSelectLinkData *lobby, s8 linkedPeerCount)
 void LinkLobby_DrawPressStart(CharSelectLinkData *lobby)
 {
     SpriteInstance *s = &lobby->sprStatus;
-    s->tiles = (u8 *)OBJ_VRAM0;
     s->animId = kConnectionStatusPressStartTileLoads[lobby->language].animId;
     s->variant = kConnectionStatusPressStartTileLoads[lobby->language].variant;
     s->lastVariantId = -1;
@@ -527,7 +539,6 @@ void LinkLobby_DrawPressStart(CharSelectLinkData *lobby)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);
@@ -595,9 +606,9 @@ void LinkLobby_TaskSelectFirstCharacter(void)
     union LinkPacketBlock *recvPacket;
     s16 playerIndex = gStageData.playerIndex;
     if (playerIndex == 0) {
-        linkResult = MpLobby_SendSlotRequest(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_SendSlotRequest(SioDebug_CharAtOrder(strcEC->cursorIndex));
     } else {
-        linkResult = MpLobby_ClientTrackHostSlots(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_ClientTrackHostSlots(SioDebug_CharAtOrder(strcEC->cursorIndex));
     }
     if (linkResult < 0) {
         LinkError_Show();
@@ -613,17 +624,17 @@ void LinkLobby_TaskSelectFirstCharacter(void)
     if ((ScreenFade_Advance(fade) != 0) && (strcEC->readyFlag != 0)) {
         if (A_BUTTON & gKeysDown) {
             for (i = 0; i < MULTI_SIO_PLAYERS_MAX; i++) {
-                if (gMpLinkSyncSession.slotCharacters[i] == kCharSelectSlotCharacters[strcEC->cursorIndex]) {
+                if (gMpLinkSyncSession.slotCharacters[i] == SioDebug_CharAtOrder(strcEC->cursorIndex)) {
                     return;
                 }
             }
             if (i >= MULTI_SIO_PLAYERS_MAX) {
                 if (playerIndex == 0) {
-                    gMpLinkSyncSession.slotCharacters[playerIndex] = kCharSelectSlotCharacters[strcEC->cursorIndex];
+                    gMpLinkSyncSession.slotCharacters[playerIndex] = SioDebug_CharAtOrder(strcEC->cursorIndex);
                     strcEC->linkPhase = 0xC;
                     gRunningTask->entryFn = LinkLobby_TaskSyncFirstPicks;
                 } else {
-                    gMpLinkSyncSession.slotCharacters[playerIndex] = kCharSelectSlotCharacters[strcEC->cursorIndex];
+                    gMpLinkSyncSession.slotCharacters[playerIndex] = SioDebug_CharAtOrder(strcEC->cursorIndex);
                     strcEC->linkPhase = 0xC;
                     gRunningTask->entryFn = LinkLobby_TaskAwaitFirstPickReply;
                 }
@@ -656,13 +667,13 @@ void LinkLobby_TaskAwaitFirstPickReply(void)
     s16 peerIdx;
     u16 unusedHalfB;
     s16 localIndex = gStageData.playerIndex;
-    confirmResult = MpLobby_ClientConfirmSlot(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+    confirmResult = MpLobby_ClientConfirmSlot(SioDebug_CharAtOrder(strcEC->cursorIndex));
     if (confirmResult < 0) {
         LinkError_Show();
         return;
     }
     if (confirmResult == 1) {
-        gMpLinkSyncSession.slotCharacters[localIndex] = kCharSelectSlotCharacters[strcEC->cursorIndex];
+        gMpLinkSyncSession.slotCharacters[localIndex] = SioDebug_CharAtOrder(strcEC->cursorIndex);
         gRunningTask->entryFn = LinkLobby_TaskSyncFirstPicks;
     } else if (confirmResult == 2) {
         strcEC->linkPhase = 2;
@@ -687,23 +698,15 @@ void LinkLobby_TaskSyncFirstPicks(void)
     s16 playerIndex = gStageData.playerIndex;
 
     if (playerIndex == 0) {
-        linkResult = MpLobby_HostSelectCharacter(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_HostSelectCharacter(SioDebug_CharAtOrder(strcEC->cursorIndex));
     } else {
-        linkResult = MpLobby_PollSlotSelection(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_PollSlotSelection(SioDebug_CharAtOrder(strcEC->cursorIndex));
     }
     for (i = 0; i < 4; i++) {
         union LinkPacketBlock *recv = gLinkSioInbox;
-#ifndef NON_MATCHING
-        // TODO: Fake-match
-        register s32 off asm("r0") = (s32)(&((union LinkPacketBlock *)0)[i]);
-        register u8 *src asm("r3") = (u8 *)recv + off;
-        u8 *dst = (u8 *)strcEC->peerCharacters;
-        dst[i] = src[4];
-#else
         u8 *src = &recv[i].bytes[4];
         u8 *dst = (u8 *)strcEC->peerCharacters;
         dst[i] = *src;
-#endif
     }
 
     if (linkResult < 0) {
@@ -714,62 +717,34 @@ void LinkLobby_TaskSyncFirstPicks(void)
         strcEC->waitFrames = 0x3C;
         if (playerIndex == 0) {
             u8 index = gMpLinkSyncSession.slotCharacters[0];
-            m4aSongNumStart(kCharSelectConfirmVoices[kLinkLobbyCharacterDisplayIndex[index]]);
+            SioDebug_PlaySelectVoice(index);
             gRunningTask->entryFn = LinkLobby_TaskAwaitPickedCharacters;
             return;
         }
         if (playerIndex == 1) {
-#ifndef NON_MATCHING
-            MpLinkSession *s = &gMpLinkSyncSession;
-            register u8 *unk4C0 asm("r5") = s->slotCharacters;
-            u8 *unk4C1;
-            u8 index;
-            const u16 *voices;
-            asm("" : "+r"(unk4C0));
-            unk4C1 = &s->slotCharacters[1];
-            if (*unk4C1 == gLinkSioInbox[0].menuChoice.cursorCharacter) {
-                strcEC->linkPhase = 2;
-                *unk4C1 = 0xFF;
-                gRunningTask->entryFn = LinkLobby_TaskSelectFirstCharacter;
-                return;
-            }
-            *unk4C1 = kCharSelectSlotCharacters[strcEC->cursorIndex];
-            *unk4C0 = strcEC->peerCharacters[0];
-            index = *unk4C1;
-            voices = kCharSelectConfirmVoices;
-            voice = &voices[kLinkLobbyCharacterDisplayIndex[index]];
-#else
             if (gMpLinkSyncSession.slotCharacters[1] == gLinkSioInbox[0].menuChoice.cursorCharacter) {
                 strcEC->linkPhase = 2;
                 gMpLinkSyncSession.slotCharacters[1] = 0xFF;
                 gRunningTask->entryFn = LinkLobby_TaskSelectFirstCharacter;
                 return;
             }
-            gMpLinkSyncSession.slotCharacters[1] = kCharSelectSlotCharacters[strcEC->cursorIndex];
+            gMpLinkSyncSession.slotCharacters[1] = (u8)SioDebug_CharAtOrder(strcEC->cursorIndex);
             gMpLinkSyncSession.slotCharacters[0] = strcEC->peerCharacters[0];
-            voice = &kCharSelectConfirmVoices[kLinkLobbyCharacterDisplayIndex[gMpLinkSyncSession.slotCharacters[1]]];
-#endif
+            SioDebug_PlaySelectVoice(gMpLinkSyncSession.slotCharacters[1]);
         } else {
             for (i = 0; i < 4; i++) {
                 gMpLinkSyncSession.slotCharacters[i] = strcEC->peerCharacters[i];
             }
-            voice = &kCharSelectConfirmVoices[kLinkLobbyCharacterDisplayIndex[gMpLinkSyncSession.slotCharacters[playerIndex - 2]]];
+            SioDebug_PlaySelectVoice(gMpLinkSyncSession.slotCharacters[playerIndex - 2]);
         }
-        m4aSongNumStart(*voice);
+        (void)voice;
         strcEC->linkPhase = 0xC;
         gRunningTask->entryFn = LinkLobby_TaskAssignFirstPair;
     } else {
         if (playerIndex == 2) {
-            strcEC->displayIndex = kLinkLobbyCharacterDisplayIndex[gLinkSioInbox[0].menuChoice.cursorCharacter];
+            strcEC->displayIndex = SioDebug_SelectOrder(gLinkSioInbox[0].menuChoice.cursorCharacter);
         } else if (playerIndex == 3) {
-#ifndef NON_MATCHING
-            register union LinkPacketBlock *recv asm("r3") = &gLinkSioInbox[1];
-            const u8 *tbl = kLinkLobbyCharacterDisplayIndex;
-            u8 v = recv->menuChoice.cursorCharacter;
-            strcEC->displayIndex = tbl[v];
-#else
-            strcEC->displayIndex = kLinkLobbyCharacterDisplayIndex[gLinkSioInbox[1].menuChoice.cursorCharacter];
-#endif
+            strcEC->displayIndex = SioDebug_SelectOrder(gLinkSioInbox[1].menuChoice.cursorCharacter);
         }
         if (playerIndex > 1) {
             ScreenFade_Advance(fade);
@@ -788,9 +763,9 @@ void LinkLobby_TaskRetryFirstPick(void)
     s16 playerIndex = gStageData.playerIndex;
 
     if (playerIndex == 0) {
-        linkResult = MpLobby_SendSlotRelease(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_SendSlotRelease(SioDebug_CharAtOrder(strcEC->cursorIndex));
     } else {
-        linkResult = MpLobby_ClientPollSlotResult(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_ClientPollSlotResult(SioDebug_CharAtOrder(strcEC->cursorIndex));
     }
 
     if (linkResult < 0) {
@@ -845,9 +820,9 @@ void LinkLobby_TaskAssignFirstPair(void)
     s16 slotIdx;
     s16 playerIndex = gStageData.playerIndex;
     if (playerIndex == 0) {
-        linkResult = MpLobby_SendTeamSelect(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_SendTeamSelect(SioDebug_CharAtOrder(strcEC->cursorIndex));
     } else {
-        linkResult = MpLobby_ClientPollTeamSlots(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_ClientPollTeamSlots(SioDebug_CharAtOrder(strcEC->cursorIndex));
     }
     if (linkResult < 0) {
         LinkError_Show();
@@ -856,16 +831,16 @@ void LinkLobby_TaskAssignFirstPair(void)
 
     if (++strcEC->waitFrames > 0x3B) {
         if (playerIndex < 2) {
-            gPlayers[playerIndex].identityBits.character = kCharSelectSlotCharacters[strcEC->cursorIndex];
+            gPlayers[playerIndex].identityBits.character = SioDebug_CharAtOrder(strcEC->cursorIndex);
             ;
         } else {
-            gPlayers[playerIndex % 2u].identityBits.character = kCharSelectSlotCharacters[strcEC->cursorIndex];
+            gPlayers[playerIndex % 2u].identityBits.character = SioDebug_CharAtOrder(strcEC->cursorIndex);
             ;
         }
 
         for (charIdx = 0; charIdx < 5; charIdx++) {
             for (slotIdx = 0; slotIdx < 2; slotIdx++) {
-                if (gMpLinkSyncSession.slotCharacters[slotIdx] == kCharSelectSlotCharacters[charIdx]) {
+                if (gMpLinkSyncSession.slotCharacters[slotIdx] == SioDebug_CharAtOrder(charIdx)) {
                     break;
                 }
             }
@@ -897,106 +872,17 @@ void LinkLobby_TaskVerifySecondPair(void)
     MpLinkSession *s;
 
     if (playerIndex == 0) {
-        linkResult = MpLobby_SendTeamSelect(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_SendTeamSelect(SioDebug_CharAtOrder(strcEC->cursorIndex));
     } else {
-        linkResult = MpLobby_ClientPollTeamSlots(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_ClientPollTeamSlots(SioDebug_CharAtOrder(strcEC->cursorIndex));
     }
     if (linkResult < 0) {
         LinkError_Show();
         return;
     }
 
-#ifndef NON_MATCHING
-    // TODO: Fake-match
-    {
-        register u8 tc asm("r6");
-        if ((playerIndex << 0x10) == 0) {
-            tc = kCharSelectSlotCharacters[strcEC->cursorIndex];
-        } else {
-            tc = gLinkSioInbox->bytes[4];
-        }
-        {
-            register MpLinkSession *s_init asm("r2") = &gMpLinkSyncSession;
-            register u8 connectedMask asm("r1") = s_init->connectedMask;
-            s = s_init;
-            asm("" : "+r"(s));
-            switch (connectedMask) { /* irregular */
-                case 3:
-                    tableIdx = 0;
-                    break;
-                case 7:
-                    tableIdx = 1;
-                    break;
-                case 15:
-                    tableIdx = 2;
-                    break;
-                default:
-                    LinkError_Show();
-                    return;
-            }
-        }
-        targetChar = tc;
-    }
-
-    {
-        u32 recvBase = (u32)gLinkSioInbox;
-        register u32 r_sl asm("sl");
-        register u32 r_r8 asm("r8");
-        register s32 r_ip asm("ip");
-        u8 *r_r9;
-        s32 tc_slot;
-        i = 0;
-        {
-            register u32 tbl_r0 asm("r0") = (u32)kLinkLobbyPeerSlotOrder;
-            asm("" : "+r"(tbl_r0));
-            r_sl = tbl_r0;
-        }
-        r_r8 = (u32)(tableIdx << 2);
-        {
-            register s32 p_r2 asm("r2");
-            asm("asr %0, %1, #16" : "=r"(p_r2) : "r"(playerIndex << 16));
-            r_ip = p_r2;
-        }
-        {
-            register s32 tc_r0 asm("r0") = targetChar;
-            tc_slot = tc_r0;
-            asm("" : "+m"(tc_slot));
-        }
-        {
-            register u8 *unkAC_r6 asm("r6") = gLinkLobbyPeerCharacters;
-            asm("" : "+r"(unkAC_r6));
-            r_r9 = unkAC_r6;
-            asm("" : "+r"(r_r9));
-        }
-        for (; i < 4;) {
-            slot = *(u8 *)(((s32)i + r_r8) + r_sl);
-            if (slot == r_ip) {
-                count += 1;
-            } else {
-                union LinkPacketBlock *recv = (union LinkPacketBlock *)((slot * 24) + recvBase);
-                register s32 _tc asm("r6");
-                recvChar = recv->bytes[4];
-                _tc = tc_slot;
-                if (recvChar == _tc) {
-                    register u8 *p9 asm("r2") = r_r9;
-                    register u8 u0 asm("r2");
-                    asm("" : "+r"(p9));
-                    u0 = *p9;
-                    if ((recvChar != u0) && (recvChar != s->slotCharacters[1])) {
-                        count += 1;
-                    }
-                }
-            }
-            {
-                s32 next_i;
-                asm("mov r6, #128\n\tlsl r6, r6, #9\n\tadd %0, %1, r6" : "=l"(next_i) : "l"((s32)i << 16) : "r6");
-                i = (s16)((u32)next_i >> 16);
-            }
-        }
-    }
-#else
     if ((playerIndex << 0x10) == 0) {
-        targetChar = kCharSelectSlotCharacters[strcEC->cursorIndex];
+        targetChar = SioDebug_CharAtOrder(strcEC->cursorIndex);
     } else {
         targetChar = gLinkSioInbox->bytes[4];
     }
@@ -1028,7 +914,6 @@ void LinkLobby_TaskVerifySecondPair(void)
             }
         }
     }
-#endif
 
     if (count == 4) {
         if (strcEC->linkPhase < 0xD) {
@@ -1036,16 +921,6 @@ void LinkLobby_TaskVerifySecondPair(void)
         }
         if ((u32)strcEC->linkPhase > 0xDU) {
             if ((playerIndex == 0) || (playerIndex == 2)) {
-#ifndef NON_MATCHING
-                if ((count &= s->connectedMask) && (playerIndex == 0)) {
-                    needsSecondPick = 0;
-                    resultStatus = -1;
-                    asm("");
-                } else {
-                    needsSecondPick = 1;
-                    resultStatus = 2;
-                }
-#else
                 if ((count & s->connectedMask) && (playerIndex == 0)) {
                     needsSecondPick = 0;
                     resultStatus = -1;
@@ -1053,7 +928,6 @@ void LinkLobby_TaskVerifySecondPair(void)
                     needsSecondPick = 1;
                     resultStatus = 2;
                 }
-#endif
             } else if ((8 & s->connectedMask) && (playerIndex == 1)) {
                 needsSecondPick = 0;
                 resultStatus = -1;
@@ -1084,14 +958,10 @@ void LinkLobby_TaskSelectSecondCharacter(void)
     s32 connectedMask = gMpLinkSyncSession.connectedMask;
     union LinkPacketBlock *recv;
 
-#ifndef NON_MATCHING
-    // TODO: Fake-match
-    asm("" :: "r"(connectedMask));
-#endif
     if (playerIndex == 0) {
-        linkResult = MpLobby_SendTeamSelect(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_SendTeamSelect(SioDebug_CharAtOrder(strcEC->cursorIndex));
     } else {
-        linkResult = MpLobby_ClientPollTeamSlots(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_ClientPollTeamSlots(SioDebug_CharAtOrder(strcEC->cursorIndex));
     }
     if (linkResult < 0) {
         LinkError_Show();
@@ -1113,7 +983,7 @@ void LinkLobby_TaskSelectSecondCharacter(void)
     }
     if (A_BUTTON & gKeysDown) {
         for (i = 0; i < 4; i++) {
-            if (gMpLinkSyncSession.slotCharacters[i] == kCharSelectSlotCharacters[strcEC->cursorIndex]) {
+            if (gMpLinkSyncSession.slotCharacters[i] == SioDebug_CharAtOrder(strcEC->cursorIndex)) {
                 return;
             }
         }
@@ -1121,7 +991,7 @@ void LinkLobby_TaskSelectSecondCharacter(void)
         if ((u16)playerIndex <= 1U) {
             playerIndex += 2;
         }
-        gMpLinkSyncSession.slotCharacters[playerIndex] = kCharSelectSlotCharacters[strcEC->cursorIndex];
+        gMpLinkSyncSession.slotCharacters[playerIndex] = SioDebug_CharAtOrder(strcEC->cursorIndex);
         if (!(1 & playerIndex)) {
             strcEC->linkPhase = 0x15;
             gRunningTask->entryFn = LinkLobby_TaskSyncSecondPicks;
@@ -1132,7 +1002,7 @@ void LinkLobby_TaskSelectSecondCharacter(void)
         if ((playerIndex <= 1) && !(gMpLinkSyncSession.connectedMask & (4 << playerIndex))) {
             playerIndex += 2;
         }
-        gMpLinkSyncSession.slotCharacters[playerIndex] = kCharSelectSlotCharacters[strcEC->cursorIndex];
+        gMpLinkSyncSession.slotCharacters[playerIndex] = SioDebug_CharAtOrder(strcEC->cursorIndex);
         return;
     } else if (DPAD_LEFT & gKeysDown) {
         m4aSongNumStart(SFX_CHARSELECT_SLIDE);
@@ -1144,7 +1014,7 @@ void LinkLobby_TaskSelectSecondCharacter(void)
                 strcEC->cursorIndex = 4;
             }
             for (i = 0; i < 2; i++) {
-                if (gLinkLobbyPeerCharacters[i] == kCharSelectSlotCharacters[strcEC->cursorIndex]) {
+                if (gLinkLobbyPeerCharacters[i] == SioDebug_CharAtOrder(strcEC->cursorIndex)) {
                     found = 1;
                     break;
                 }
@@ -1160,7 +1030,7 @@ void LinkLobby_TaskSelectSecondCharacter(void)
                 strcEC->cursorIndex = 0;
             }
             for (i = 0; i < 2; i++) {
-                if (gLinkLobbyPeerCharacters[i] == kCharSelectSlotCharacters[strcEC->cursorIndex]) {
+                if (gLinkLobbyPeerCharacters[i] == SioDebug_CharAtOrder(strcEC->cursorIndex)) {
                     found = 1;
                     break;
                 }
@@ -1181,7 +1051,7 @@ void LinkLobby_TaskAwaitSecondPickReply(void)
     s16 connectedMask = gMpLinkSyncSession.connectedMask;
     s16 playerIdx = gStageData.playerIndex;
 
-    linkResult = MpLobby_ClientConfirmTeamSlot(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+    linkResult = MpLobby_ClientConfirmTeamSlot(SioDebug_CharAtOrder(strcEC->cursorIndex));
     for (i = 0; i < 2; i++) {
         if ((4 << i) & connectedMask) {
             recv = &gLinkSioInbox[i + 2];
@@ -1235,9 +1105,9 @@ void LinkLobby_TaskSyncSecondPicks(void)
     union LinkPacketBlock *recv;
 
     if (playerIndex == 0) {
-        linkResult = MpLobby_PollTeamPartner(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_PollTeamPartner(SioDebug_CharAtOrder(strcEC->cursorIndex));
     } else {
-        linkResult = MpLobby_PollTeamConfirm(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_PollTeamConfirm(SioDebug_CharAtOrder(strcEC->cursorIndex));
     }
     if (linkResult < 0) {
         LinkError_Show();
@@ -1273,11 +1143,11 @@ void LinkLobby_TaskSyncSecondPicks(void)
 
                 c = gMpLinkSyncSession.slotCharacters[playerIndex + 2];
                 if ((s16)effectiveSlot != 2) {
-                    m4aSongNumStart(kCharSelectConfirmVoices[kLinkLobbyCharacterDisplayIndex[c]]);
+                    SioDebug_PlaySelectVoice(c);
                 }
             } else {
                 u8 c = gMpLinkSyncSession.slotCharacters[(s16)effectiveSlot];
-                m4aSongNumStart(kCharSelectConfirmVoices[kLinkLobbyCharacterDisplayIndex[c]]);
+                SioDebug_PlaySelectVoice(c);
             }
             gRunningTask->entryFn = LinkLobby_TaskAwaitSecondPickAck;
         } else {
@@ -1288,7 +1158,7 @@ void LinkLobby_TaskSyncSecondPicks(void)
             }
             if (playerIndex == 3) {
                 u8 c = gMpLinkSyncSession.slotCharacters[(s16)effectiveSlot];
-                m4aSongNumStart(kCharSelectConfirmVoices[kLinkLobbyCharacterDisplayIndex[c]]);
+                SioDebug_PlaySelectVoice(c);
             }
             strcEC->waitFrames = 0;
             gRunningTask->entryFn = LinkLobby_TaskCommitCharacters;
@@ -1304,9 +1174,9 @@ void LinkLobby_TaskSyncSecondPicks(void)
         }
 
         if (playerIndex == 0) {
-            strcEC->displayIndex = kLinkLobbyCharacterDisplayIndex[strcEC->peerCharacters[2]];
+            strcEC->displayIndex = SioDebug_SelectOrder(strcEC->peerCharacters[2]);
         } else if (playerIndex == 1) {
-            strcEC->displayIndex = kLinkLobbyCharacterDisplayIndex[strcEC->peerCharacters[3]];
+            strcEC->displayIndex = SioDebug_SelectOrder(strcEC->peerCharacters[3]);
         }
     }
 }
@@ -1324,9 +1194,9 @@ void LinkLobby_TaskRetrySecondPick(void)
     s16 playerIdx = gStageData.playerIndex;
     s16 connectedMask = gMpLinkSyncSession.connectedMask;
     if (playerIdx == 0) {
-        linkResult = MpLobby_SendTeamRelease(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_SendTeamRelease(SioDebug_CharAtOrder(strcEC->cursorIndex));
     } else {
-        linkResult = MpLobby_ClientPollTeamResult(kCharSelectSlotCharacters[strcEC->cursorIndex]);
+        linkResult = MpLobby_ClientPollTeamResult(SioDebug_CharAtOrder(strcEC->cursorIndex));
     }
     if (linkResult < 0) {
         LinkError_Show();
@@ -1580,28 +1450,16 @@ void LinkLobby_DrawStageSelectText(void)
     stageIndex = gMpLinkSyncSession.syncedLevelId;
     zoneNumber = Div((s32)stageIndex, 10) + 1;
     actNumber = Mod((s32)stageIndex, 10) - 1;
-#if PLATFORM_GBA
-    sprintf(buffer, kLinkLobbySelectStageText);
-#else
     sprintf(buffer, "%s", kLinkLobbySelectStageText);
-#endif
     BgText_DrawString(vram, kLinkDebugAsciiGlyphs, 0xAU, 6U, 2U, buffer, 0U);
     vram += 12 * TILE_SIZE_4BPP;
     sprintf(buffer, kLinkLobbyZoneActFormat, (s16)zoneNumber, (s16)actNumber);
     BgText_DrawString(vram, kLinkDebugAsciiGlyphs, 0xAU, 8U, 2U, buffer, 0U);
     vram += 13 * TILE_SIZE_4BPP;
     if (localPlayerIndex == 0) {
-#if PLATFORM_GBA
-        sprintf(buffer, kLinkLobbyPressAPrompt);
-#else
         sprintf(buffer, "%s", kLinkLobbyPressAPrompt);
-#endif
     } else {
-#if PLATFORM_GBA
-        sprintf(buffer, kLinkLobbyPleaseWaitText);
-#else
         sprintf(buffer, "%s", kLinkLobbyPleaseWaitText);
-#endif
     }
     BgText_DrawString(vram, kLinkDebugAsciiGlyphs, 0xAU, 0x10U, 2U, buffer, 0U);
 }

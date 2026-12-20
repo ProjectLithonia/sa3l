@@ -4,15 +4,16 @@
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/player.h"
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-#include "constants/sa1/zones.h"
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-#include "constants/sa2/zones.h"
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 #include "constants/zones.h"
-#endif
+#include "platform/shared/mod_levels.h"
 
 const TerrainCollisionData *gTerrainActiveCollision = NULL;
+
+void TerrainCollision_SetLevel(int levelId)
+{
+    gTerrainActiveCollision = ModLevel_ResolveCollision(levelId);
+    Terrain_ResetTileCaches();
+}
 
 static ALIGNED(8) u32 sCachedTileXDivMod[3];
 static ALIGNED(8) u32 sCachedTileYDivMod[3];
@@ -63,90 +64,6 @@ s32 Terrain_GetTileAt(s32 worldX, s32 worldY, s32 layer);
     } else {                                                                                                                               \
         return (p0 % 8u) - ((i)*TILE_WIDTH);                                                                                               \
     }
-
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-extern const TerrainCollisionData kStageCollisionZone1Act1;
-extern const TerrainCollisionData kStageCollisionZone1Act2;
-extern const TerrainCollisionData kStageCollisionZone2Act1;
-extern const TerrainCollisionData kStageCollisionZone2Act2;
-extern const TerrainCollisionData kStageCollisionZone3Act1;
-extern const TerrainCollisionData kStageCollisionZone3Act2;
-extern const TerrainCollisionData kStageCollisionZone4Act1;
-extern const TerrainCollisionData kStageCollisionZone4Act2;
-extern const TerrainCollisionData kStageCollisionZone5Act1;
-extern const TerrainCollisionData kStageCollisionZone5Act2;
-extern const TerrainCollisionData kStageCollisionZone6Act1;
-extern const TerrainCollisionData kStageCollisionZone6Act2;
-extern const TerrainCollisionData kStageCollisionZone7Act1;
-extern const TerrainCollisionData kStageCollisionZone7Act2;
-extern const TerrainCollisionData CollHeader_zone_chao_hunt_act_vs_zone_a_fg;
-extern const TerrainCollisionData CollHeader_zone_chao_hunt_act_vs_zone_b_fg;
-extern const TerrainCollisionData CollHeader_zone_chao_hunt_act_vs_zone_c_fg;
-extern const TerrainCollisionData CollHeader_zone_chao_hunt_act_vs_zone_d_fg;
-
-const TerrainCollisionData *const kTerrainCollisionByLevel[LEVEL_ID_COUNT] = {
-    &kStageCollisionZone1Act1,
-    &kStageCollisionZone1Act2,
-    &kStageCollisionZone2Act1,
-    &kStageCollisionZone2Act2,
-    &kStageCollisionZone3Act1,
-    &kStageCollisionZone3Act2,
-    &kStageCollisionZone4Act1,
-    &kStageCollisionZone4Act2,
-    &kStageCollisionZone5Act1,
-    &kStageCollisionZone5Act2,
-    &kStageCollisionZone6Act1,
-    &kStageCollisionZone6Act2,
-    &kStageCollisionZone7Act1,
-    &kStageCollisionZone7Act2,
-    &CollHeader_zone_chao_hunt_act_vs_zone_a_fg,
-    &CollHeader_zone_chao_hunt_act_vs_zone_b_fg,
-    &CollHeader_zone_chao_hunt_act_vs_zone_c_fg,
-    &CollHeader_zone_chao_hunt_act_vs_zone_d_fg,
-};
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-extern const TerrainCollisionData kStageCollisionZone1Act1;
-extern const TerrainCollisionData kStageCollisionZone1Act2;
-extern const TerrainCollisionData kStageCollisionZone1ActBoss;
-extern const TerrainCollisionData CollHeader_zone_1_act_dummy_fg;
-extern const TerrainCollisionData kStageCollisionZone2Act1;
-extern const TerrainCollisionData kStageCollisionZone2Act2;
-extern const TerrainCollisionData kStageCollisionZone2ActBoss;
-extern const TerrainCollisionData kStageCollisionZone3Act1;
-extern const TerrainCollisionData kStageCollisionZone3Act2;
-extern const TerrainCollisionData kStageCollisionZone3ActBoss;
-extern const TerrainCollisionData kStageCollisionZone4Act1;
-extern const TerrainCollisionData kStageCollisionZone4Act2;
-extern const TerrainCollisionData kStageCollisionZone4ActBoss;
-extern const TerrainCollisionData kStageCollisionZone5Act1;
-extern const TerrainCollisionData kStageCollisionZone5Act2;
-extern const TerrainCollisionData kStageCollisionZone5ActBoss;
-extern const TerrainCollisionData kStageCollisionZone6Act1;
-extern const TerrainCollisionData kStageCollisionZone6Act2;
-extern const TerrainCollisionData kStageCollisionZone6ActBoss;
-extern const TerrainCollisionData kStageCollisionZone7Act1;
-extern const TerrainCollisionData kStageCollisionZone7Act2;
-extern const TerrainCollisionData kStageCollisionZone7ActBoss;
-extern const TerrainCollisionData CollHeader_zone_final_act_xx_fg;
-extern const TerrainCollisionData CollHeader_zone_final_act_ta53_fg;
-extern const TerrainCollisionData CollHeader_zone_final_act_unused_fg;
-
-#ifndef COLLECT_RINGS_ROM
-const TerrainCollisionData *const kTerrainCollisionByLevel[] = {
-    &kStageCollisionZone1Act1,          &kStageCollisionZone1Act2,      &kStageCollisionZone1ActBoss,
-    &CollHeader_zone_1_act_dummy_fg,      &kStageCollisionZone2Act1,      &kStageCollisionZone2Act2,
-    &kStageCollisionZone2ActBoss,       &CollHeader_zone_1_act_dummy_fg,  &kStageCollisionZone3Act1,
-    &kStageCollisionZone3Act2,          &kStageCollisionZone3ActBoss,   &CollHeader_zone_1_act_dummy_fg,
-    &kStageCollisionZone4Act1,          &kStageCollisionZone4Act2,      &kStageCollisionZone4ActBoss,
-    &CollHeader_zone_1_act_dummy_fg,      &kStageCollisionZone5Act1,      &kStageCollisionZone5Act2,
-    &kStageCollisionZone5ActBoss,       &CollHeader_zone_1_act_dummy_fg,  &kStageCollisionZone6Act1,
-    &kStageCollisionZone6Act2,          &kStageCollisionZone6ActBoss,   &CollHeader_zone_1_act_dummy_fg,
-    &kStageCollisionZone7Act1,          &kStageCollisionZone7Act2,      &kStageCollisionZone7ActBoss,
-    &CollHeader_zone_1_act_dummy_fg,      &CollHeader_zone_final_act_xx_fg, &CollHeader_zone_final_act_ta53_fg,
-    &CollHeader_zone_final_act_unused_fg,
-};
-#endif
-#endif
 
 s32 Terrain_ScanSurfaceDistance(s32 p0, s32 p1, s32 p2, s32 p3, u8 *data, TerrainTileAngleProbeFn func)
 {
@@ -237,7 +154,6 @@ s32 Terrain_ScanSurfaceDistance(s32 p0, s32 p1, s32 p2, s32 p3, u8 *data, Terrai
 }
 
 // NOTE: Not in SA1!
-#if (GAME_TITLE_ACTIVE > GAME_TITLE_SA1)
 // TODO:
 // - Wrap this in macros where possible
 // - Remove gotos
@@ -473,7 +389,6 @@ s32 Terrain_ScanSurfaceDistanceFar(s32 p0, s32 p1, s32 p2, s32 p3, u8 *data, Ter
         }
     }
 }
-#endif
 
 s32 Terrain_ProbeTileAlongX(s32 worldX, s32 worldY, s32 layer)
 {
@@ -676,25 +591,8 @@ s32 Terrain_ProbeTileAngleAlongY(s32 p0in, s32 p1in, s32 p2in, u8 *p3in)
 {
     // NOTE: I'm surprised it is using UNsigned ints in SA2.
     // TODO: Should we consider the SA2 type a bugfix in SA1?
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-    typedef s32 r0r1_t;
-#elif ((GAME_TITLE_ACTIVE == GAME_TITLE_SA2) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA3))
     typedef u32 r0r1_t;
-#endif
 
-#ifndef NON_MATCHING
-    register r0r1_t scratch asm("r0");
-    register r0r1_t maxCoord asm("r1");
-    register s32 extent asm("r3");
-    register s32 p0 asm("r4") = p0in;
-    register s32 p1 asm("r5") = p1in;
-    register s32 pixelMask asm("r6");
-    register s32 p2 asm("r8") = p2in;
-    u32 tileIndex;
-    register s32 lowBitMask asm("sb");
-    register u8 *p3 asm("sl") = p3in;
-    register s32 res asm("r4");
-#else
     r0r1_t scratch;
     r0r1_t maxCoord;
     s32 extent;
@@ -706,7 +604,6 @@ s32 Terrain_ProbeTileAngleAlongY(s32 p0in, s32 p1in, s32 p2in, u8 *p3in)
     s32 lowBitMask;
     u8 *p3 = p3in;
     s32 res;
-#endif
     u8 rotation;
 
     if (p1 >= 0) {
@@ -752,7 +649,7 @@ s32 Terrain_ProbeTileAngleAlongY(s32 p0in, s32 p1in, s32 p2in, u8 *p3in)
     }
     // _0801EEDC
 
-    // height-map sample of this tile column
+    // r3 = tileHeight
     extent = gTerrainActiveCollision->heightProfiles[(tileIndex << 3) + extent];
 
     if ((extent >>= 4) == -8) {
@@ -803,12 +700,7 @@ s32 Terrain_ProbeTileAngleAlongY(s32 p0in, s32 p1in, s32 p2in, u8 *p3in)
     // _0801EF7E
 
     {
-#ifndef NON_MATCHING
-        register u8 *outRotation asm("r1") = p3;
-        *outRotation = rotation;
-#else
         *p3 = rotation;
-#endif
     }
 
     return extent;
@@ -821,21 +713,12 @@ s32 Terrain_ProbeTileAngleAlongY(s32 p0in, s32 p1in, s32 p2in, u8 *p3in)
 s32 Terrain_GetTileAt(s32 worldX, s32 worldY, s32 layer)
 {
     s32 cachedMetaX;
-#ifndef NON_MATCHING
-    register s32 tileInMeta asm("r1");
-    register s32 metaYOrOffset asm("r3");
-    register s32 tileCoord asm("r4");
-    register s32 tileInMetaY asm("r5");
-    s32 tileInMetaX;
-    register s32 metaX asm("r8");
-#else
     s32 tileInMeta;
     s32 metaYOrOffset;
     s32 tileCoord;
     s32 tileInMetaY;
     s32 tileInMetaX;
     s32 metaX;
-#endif
     const TerrainCollisionData *coll;
     u32 mtIndex;
     s32 i;
@@ -880,12 +763,8 @@ s32 Terrain_GetTileAt(s32 worldX, s32 worldY, s32 layer)
     coll = gTerrainActiveCollision;
     mtIndex = (coll->layerMaps[layer])[(metaYOrOffset * coll->mapColumns) + metaX];
 
-    // ((y << 3) + (y << 2)) == y * METATILE_EDGE_TILES
+    // ((r5 << 3) + (r5 << 2)) == r5 * METATILE_EDGE_TILES
     tileInMeta = ((tileInMetaY << 3) + (tileInMetaY << 2) + tileInMetaX);
-
-#ifndef NON_MATCHING
-    asm("" ::"r"(tileInMetaY));
-#endif
 
     metaYOrOffset = mtIndex * 256;
     mtIndex *= 32;

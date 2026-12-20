@@ -10,6 +10,7 @@
 #include "game/shared/stage/terrain_collision.h"
 #include "constants/move_states.h"
 #include "constants/songs.h"
+#include "platform/shared/mod_characters.h"
 #include "constants/animations.h"
 
 void RingBurst_TaskSinglePlayer(void);
@@ -57,9 +58,7 @@ void RingBurst_CreateTask(void)
     s->x = 0;
     s->y = 0;
     if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-        s->tiles = OBJ_VRAM1 + 0x180;
     } else {
-        s->tiles = OBJ_VRAM1 + 0x1A0;
     }
     s->oamOrderBits = 0x400;
     s->animId = ANIMATION_RING;
@@ -68,7 +67,6 @@ void RingBurst_CreateTask(void)
     s->qFrameTimer = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x20;
-    s->paletteSlot = 0;
     s->frameFlags = 0x41200;
     ctx->checkCeiling = 0;
     ctx->pickupMaxFramesLeft = 0x94;
@@ -111,7 +109,13 @@ void RingBurst_ScatterFromPlayer(PlayerActor *p, s16 ringCount)
     } else {
         ringCount = (ringCount > 0x20) ? 0x20 : ringCount;
     }
-    m4aSongNumStart(SFX_LOST_RINGS);
+    {
+        /* R8: the player's ring_loss sound; started for any player, as the game does */
+        u16 ringLossCue = ModChar_SoundCue(p, MOD_SND_RING_LOSS, SFX_LOST_RINGS);
+        if (ringLossCue != 0) {
+            m4aSongNumStart(ringLossCue);
+        }
+    }
 
     angleState = 0x488;
     ctx->gravityFlipped = BIT_EXTRACT(p->moveState, 16);
@@ -155,33 +159,142 @@ void RingBurst_ScatterFromPlayer(PlayerActor *p, s16 ringCount)
     }
 }
 
+#define RING_BURST_FLAG_IN_SOLID (1u << 3)
+
+/* Returns TRUE if (worldX, worldY) lies inside the solid part of a tile on `layer`.
+ * Floor slopes (hv in 1..7) fill rows (8 - hv)..7; ceiling slopes (hv in -7..-1) fill 0..(-hv - 1). */
+static bool32 RingBurst_IsSolidAtY(s32 worldY, s32 worldX, s32 layer)
+{
+    if (gTerrainActiveCollision == NULL || worldY < 0 || worldY >= gTerrainActiveCollision->heightPx) {
+        return FALSE;
+    }
+    s32 hv = Terrain_ProbeTileAlongY(worldY, worldX, layer);
+    s32 py = worldY & 7;
+    if (hv == 0) {
+        return FALSE;
+    }
+    if (hv == 8) {
+        return TRUE;
+    }
+    if (hv > 0) {
+        return py >= (8 - hv);
+    }
+    return py < (-hv);
+}
+
+/* Finds a downward floor bounce surface at (worldX, worldY). Returns FALSE for ceiling underside
+ * slopes (hv < 0) and solid interiors (walls/ceilings) so rings never snap upward tile-by-tile
+ * like an elevator; scans upward by this 4-frame interval's fall distance so fast rings do not
+ * tunnel through foreground floors. */
+static bool32 RingBurst_FindFloorSurface(s32 worldY, s32 worldX, s32 layer, s32 qVelY, s32 *outSurfaceY)
+{
+    if (gTerrainActiveCollision == NULL || worldY < 0 || worldY >= gTerrainActiveCollision->heightPx) {
+        return FALSE;
+    }
+    s32 hv = Terrain_ProbeTileAlongY(worldY, worldX, layer);
+    if (hv <= 0) {
+        return FALSE;
+    }
+    s32 floorDist = Terrain_MeasureTileDistance(worldY, worldX, layer, 8, Terrain_ProbeTileAlongY);
+    if (floorDist > 0) {
+        return FALSE;
+    }
+    s32 surfaceY = worldY + floorDist;
+    if (surfaceY >= 0 && !RingBurst_IsSolidAtY(surfaceY, worldX, layer)) {
+        *outSurfaceY = surfaceY;
+        return TRUE;
+    }
+    s32 maxProbe = ((qVelY * 4) >> 8) + 2;
+    if (maxProbe < 8) {
+        maxProbe = 8;
+    }
+    for (s32 d = 1; d <= maxProbe; d++) {
+        s32 y = worldY - d;
+        if (y < 0) {
+            return FALSE;
+        }
+        if (!RingBurst_IsSolidAtY(y, worldX, layer)) {
+            *outSurfaceY = y;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/* Mirror of RingBurst_FindFloorSurface for upward ceiling bounces (probe is ring top, worldY - 16). */
+static bool32 RingBurst_FindCeilingSurface(s32 probeY, s32 worldX, s32 layer, s32 qVelY, s32 *outSurfaceY)
+{
+    if (gTerrainActiveCollision == NULL || probeY < 0 || probeY >= gTerrainActiveCollision->heightPx) {
+        return FALSE;
+    }
+    s32 hv = Terrain_ProbeTileAlongY(probeY, worldX, layer);
+    if (hv >= 0 && hv < 8) {
+        return FALSE;
+    }
+    s32 ceilingDist = Terrain_MeasureTileDistance(probeY, worldX, layer, -8, Terrain_ProbeTileAlongY);
+    if (ceilingDist > 0) {
+        return FALSE;
+    }
+    s32 surfaceY = probeY - ceilingDist;
+    if (surfaceY < gTerrainActiveCollision->heightPx && !RingBurst_IsSolidAtY(surfaceY, worldX, layer)) {
+        *outSurfaceY = surfaceY;
+        return TRUE;
+    }
+    s32 maxProbe = (((-qVelY) * 4) >> 8) + 2;
+    if (maxProbe < 8) {
+        maxProbe = 8;
+    }
+    for (s32 d = 1; d <= maxProbe; d++) {
+        s32 y = probeY + d;
+        if (y >= gTerrainActiveCollision->heightPx) {
+            return FALSE;
+        }
+        if (!RingBurst_IsSolidAtY(y, worldX, layer)) {
+            *outSurfaceY = y;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 void RingBurst_StepNormalGravity(RingBurstContext *ctx, RingBurstParticle *particle, s32 worldX, s32 worldY)
 {
-    s16 qVelY;
-    s32 floorDist;
-    s32 ceilingDist;
-    s32 qGravity;
-    s32 qNewY;
-    u16 unusedVelBits;
+    s32 qGravity = ctx->qGravity;
+    s16 qVelY = particle->qVelY;
+    s32 layer = (s32)(s16)particle->layer;
 
-    qGravity = ctx->qGravity;
-    qVelY = particle->qVelY;
-    if ((s32)qVelY > 0) {
-        if (!(7 & particle->phaseFlags)) {
-            floorDist = Terrain_MeasureTileDistance(worldY, worldX, (s32)(s16)particle->layer, 8, Terrain_ProbeTileAlongY);
-            if (floorDist <= 0) {
-                qNewY = particle->qWorldY + (floorDist << 8);
-                particle->qWorldY = qNewY;
-                particle->qVelY = (particle->qVelY >> 2) - particle->qVelY; // *= -75%
+    if (!(particle->phaseFlags & 4)) {
+        if ((s32)qVelY > 0) {
+            if (particle->phaseFlags & RING_BURST_FLAG_IN_SOLID) {
+                if (!RingBurst_IsSolidAtY(worldY, worldX, layer)) {
+                    particle->phaseFlags &= ~RING_BURST_FLAG_IN_SOLID;
+                }
+            } else if (!(particle->phaseFlags & 3)) {
+                s32 surfaceY;
+                if (RingBurst_FindFloorSurface(worldY, worldX, layer, (s32)qVelY, &surfaceY)) {
+                    particle->qWorldY += (surfaceY - worldY) << 8;
+                    particle->qVelY = (particle->qVelY >> 2) - particle->qVelY; // *= -75%
+                } else if (RingBurst_IsSolidAtY(worldY, worldX, layer)) {
+                    particle->phaseFlags |= RING_BURST_FLAG_IN_SOLID;
+                }
             }
-        }
-    } else if (((s32)qVelY < 0) && (1 & (u16)ctx->checkCeiling) && !(7 & particle->phaseFlags)) {
-        ceilingDist = Terrain_MeasureTileDistance(worldY - 0x10, worldX, (s32)(s16)particle->layer, -8, Terrain_ProbeTileAlongY);
-        if (ceilingDist <= 0) {
-            qNewY = particle->qWorldY - (ceilingDist << 8);
-        block_9:
-            particle->qWorldY = qNewY;
-            particle->qVelY = (particle->qVelY >> 2) - particle->qVelY; // *= -75%
+        } else {
+            if (((s32)qVelY < 0) && (1 & (u16)ctx->checkCeiling) && !(particle->phaseFlags & 3)
+                && !(particle->phaseFlags & RING_BURST_FLAG_IN_SOLID)) {
+                s32 probeY = worldY - 0x10;
+                s32 surfaceY;
+                if (RingBurst_FindCeilingSurface(probeY, worldX, layer, (s32)qVelY, &surfaceY)) {
+                    particle->qWorldY += (surfaceY - probeY) << 8;
+                    particle->qVelY = (particle->qVelY >> 2) - particle->qVelY; // *= -75%
+                }
+            }
+            /* Track solid entry on rising/apex frames (spawns inside walls or rising into ceilings)
+             * so turning downward inside solid never snaps upward through tiles. */
+            if (RingBurst_IsSolidAtY(worldY, worldX, layer)) {
+                particle->phaseFlags |= RING_BURST_FLAG_IN_SOLID;
+            } else {
+                particle->phaseFlags &= ~RING_BURST_FLAG_IN_SOLID;
+            }
         }
     }
     particle->qVelY += qGravity;
@@ -189,26 +302,42 @@ void RingBurst_StepNormalGravity(RingBurstContext *ctx, RingBurstParticle *parti
 
 void RingBurst_StepFlippedGravity(RingBurstContext *ctx, RingBurstParticle *particle, s32 worldX, s32 worldY)
 {
-    s32 ceilingDist;
-    s32 floorDist;
-    u16 velBitsUp;
-    u16 velBitsDown;
     s32 qGravity = ctx->qGravity;
+    s16 qVelY = particle->qVelY;
+    s32 layer = (s32)(s16)particle->layer;
+    s32 probeY = worldY - 0x10;
 
-    if (((s32)particle->qVelY < 0) && !(7 & particle->phaseFlags)) {
-        ceilingDist = Terrain_MeasureTileDistance(worldY - 0x10, worldX, (s32)(s16)particle->layer, -8, Terrain_ProbeTileAlongY);
-        if (ceilingDist <= 0) {
-            particle->qWorldY -= ceilingDist << 8;
-            velBitsUp = (u16)particle->qVelY;
-            particle->qVelY = ((s32)(velBitsUp << 0x10) >> 0x12) - velBitsUp;
-        }
-    }
-    if ((1 & (u16)ctx->checkCeiling) && ((s32)particle->qVelY > 0) && !(7 & particle->phaseFlags)) {
-        floorDist = Terrain_MeasureTileDistance(worldY, worldX, (s32)(s16)particle->layer, 8, Terrain_ProbeTileAlongY);
-        if (floorDist <= 0) {
-            particle->qWorldY += floorDist << 8;
-            velBitsDown = (u16)particle->qVelY;
-            particle->qVelY = ((s32)(velBitsDown << 0x10) >> 0x12) - velBitsDown;
+    if (!(particle->phaseFlags & 4)) {
+        if ((s32)qVelY < 0) {
+            if (particle->phaseFlags & RING_BURST_FLAG_IN_SOLID) {
+                if (!RingBurst_IsSolidAtY(probeY, worldX, layer)) {
+                    particle->phaseFlags &= ~RING_BURST_FLAG_IN_SOLID;
+                }
+            } else if (!(particle->phaseFlags & 3)) {
+                s32 surfaceY;
+                if (RingBurst_FindCeilingSurface(probeY, worldX, layer, (s32)qVelY, &surfaceY)) {
+                    particle->qWorldY += (surfaceY - probeY) << 8;
+                    u16 velBitsUp = (u16)particle->qVelY;
+                    particle->qVelY = ((s32)(velBitsUp << 0x10) >> 0x12) - velBitsUp;
+                } else if (RingBurst_IsSolidAtY(probeY, worldX, layer)) {
+                    particle->phaseFlags |= RING_BURST_FLAG_IN_SOLID;
+                }
+            }
+        } else {
+            if ((1 & (u16)ctx->checkCeiling) && ((s32)qVelY > 0) && !(particle->phaseFlags & 3)
+                && !(particle->phaseFlags & RING_BURST_FLAG_IN_SOLID)) {
+                s32 surfaceY;
+                if (RingBurst_FindFloorSurface(worldY, worldX, layer, (s32)qVelY, &surfaceY)) {
+                    particle->qWorldY += (surfaceY - worldY) << 8;
+                    u16 velBitsDown = (u16)particle->qVelY;
+                    particle->qVelY = ((s32)(velBitsDown << 0x10) >> 0x12) - velBitsDown;
+                }
+            }
+            if (RingBurst_IsSolidAtY(probeY, worldX, layer)) {
+                particle->phaseFlags |= RING_BURST_FLAG_IN_SOLID;
+            } else {
+                particle->phaseFlags &= ~RING_BURST_FLAG_IN_SOLID;
+            }
         }
     }
     particle->qVelY -= qGravity;
@@ -216,8 +345,10 @@ void RingBurst_StepFlippedGravity(RingBurstContext *ctx, RingBurstParticle *part
 
 void RingBurst_DrawParticle(RingBurstContext *ctx, RingBurstParticle *particle, s32 screenX, s32 screenY)
 {
-    if (((u32)(screenX + 7) < 255) && (screenY > -8) && (screenY < 0xA8) && (((u32)particle->framesLeft > 0x1FU) || !(gStageData.timer & 2))) {
-        ctx->s.oamFirstSlot = 0xFF;
+    /* the view the player has, with the game's margins (x -7..W+7, y -7..H+7); at 240x160 this is the GBA's
+     * 255 and 0xA8 (RING_FIX_PLAN.md 1.2) */
+    if (((u32)(screenX + 7) < (u32)DISPLAY_WIDTH + 15) && (screenY > -8) && (screenY < DISPLAY_HEIGHT + 8) && (((u32)particle->framesLeft > 0x1FU) || !(gStageData.timer & 2))) {
+        ctx->s.oamFirstSlot = OAM_INDEX_NONE;
         ctx->s.x = screenX;
         ctx->s.y = (s16)screenY;
         SpriteDraw_Emit(&ctx->s);
@@ -245,7 +376,7 @@ void RingBurst_TryCollect(RingBurstContext *ctx, RingBurstParticle *particle, s3
         bodyInfo = p->bodyDraw;
         if (((p->identityBits.inputSource != 2) || !(gPlayers[p->identityBits.partnerIndex].moveState & MOVE_FLAG_DEAD)) && ((s32)particle->framesLeft <= pickupMaxFrames)
             && ((p->identityBits.animState != PAS_HURT) || (p->hurtGraceFrames == 0)) && !(p->moveState & MOVE_FLAG_DEAD)) {
-            HitRect8 *hitbox = &bodyInfo->s.hitboxSlots[0].bounds;
+            Rect16 *hitbox = &bodyInfo->s.hitboxSlots[0].bounds;
             if ((worldX - 8) <= (I(p->qWorldX) + hitbox->xMin)) {
                 if ((worldX + 8) < (I(p->qWorldX) + hitbox->xMin)) {
                     if ((worldX - 8) < (I(p->qWorldX) + hitbox->xMin)) {

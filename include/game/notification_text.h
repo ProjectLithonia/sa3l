@@ -24,9 +24,10 @@ typedef struct {
     /* 0x1D */ u8 slideDirection;
     /* 0x1E */ u8 slideFramesLeft;
     /* 0x1F */ u8 ignoreInput;
+    /* 0x20 */ u16 homeX;
     /* 0x24 */ u16 *messageChars;
-    /* 0x24 */ void *nextGlyphTiles;
-    /* 0x28 */ void *glyphTilesBase;
+    /* 0x24 */ void *nextGlyphTiles; /* unused: was sprite video memory */
+    /* 0x28 */ void *glyphTilesBase; /* unused: was sprite video memory */
     /* 0x2C */ SpriteInstance glyphs[80];
 } NotifTextState; /* 0xCAC */
 

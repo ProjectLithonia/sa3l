@@ -108,23 +108,9 @@ void ConnectionStatus_Create(u8 errorCode)
 
 void ConnectionStatus_InitPromptSprite(ConnectionStatusState *strc)
 {
-#ifndef APPLY_ORIGINAL_BUGFIXES
-    typedef u8 numtiles_t;
-#else
-    typedef u32 numtiles_t;
-#endif
-
     SpriteInstance *s;
-    u8 *vram = (u8 *)OBJ_VRAM0;
-
-    // BUG: This will overflow, in all cases, with kConnectionStatusPressStartTileLoads's entries.
-    //      That is why numtiles_t was added, to increase numTiles size to 32bit.
-    numtiles_t numTiles = kConnectionStatusPressStartTileLoads[strc->language].tileCount * TILE_SIZE_4BPP;
-
-    CpuFastFill(0, vram, numTiles);
 
     s = &strc->sprPrompt;
-    s->tiles = vram;
     s->animId = kConnectionStatusPressStartTileLoads[strc->language].animId;
     s->variant = kConnectionStatusPressStartTileLoads[strc->language].variant;
     s->lastVariantId = -1;
@@ -134,7 +120,6 @@ void ConnectionStatus_InitPromptSprite(ConnectionStatusState *strc)
     s->scriptPos = 0;
     s->qFrameTimer = 0;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);

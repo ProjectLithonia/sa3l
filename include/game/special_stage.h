@@ -18,7 +18,7 @@ typedef struct {
     /* 0x114 */ SpriteInstance sprMenuRight;
     /* 0x114 */ SpriteInstance sprEmeraldOrbit[8];
     /* 0x27C */ u8 zone;
-    /* 0x27D */ u8 character;
+    /* 0x27D */ u16 character;
     /* 0x27E */ u8 gotEmerald;
     /* 0x27F */ u8 emeraldFlags;
     /* 0x280 */ u8 holdTimer;
@@ -61,10 +61,7 @@ typedef struct {
     /* 0x03C */ u8 pad3C[0x40];
     /* 0x07C */ ScreenFadeState screenFader;
     /* 0x088 */ SpriteInstance sprZoneEmerald;
-    /* 0x0B0 */ PointS32 rowTable[8]; // TODO: type AND size unknown!!!
-    /* 0x4BC */ u8 reservedF0[0x4BC];
-    /* 0x5AC */ s32 rowDepthMin;
-    /* 0x5B0 */ u8 reserved5B0[0x300];
+    /* 0x0B0 */ PointS32 rowTable[256];
     /* 0x8B0 */ s32 qCamX;
     /* 0x8B4 */ s32 qCamDepth;
     /* 0x8B8 */ s32 reserved8B8;
@@ -73,7 +70,7 @@ typedef struct {
     /* 0x8C0 */ s16 ringCount;
     /* 0x8C2 */ s16 ringQuota;
     /* 0x8C4 */ u16 phase;
-    /* 0x8C6 */ u8 character;
+    /* 0x8C6 */ u16 character;
     /* 0x8C7 */ u8 zone;
     /* 0x8C8 */ u8 frozen;
     /* 0x8C9 */ u8 emeraldFlags;
@@ -99,7 +96,7 @@ typedef struct {
     /* 0x8E0 */ u8 searchStep;
     /* 0x8E1 */ u8 searchStart;
     /* 0x8E2 */ u8 pad8E2[2];
-    /* 0x8E4 */ void *savedVramCursor; // TODO: type
+    /* 0x8E4 */ void *savedVramCursor; /* unused: was sprite video memory */
 } SpecialStageSession; /* 0x8E8 */
 
 typedef struct {
@@ -116,7 +113,7 @@ typedef struct {
     /* 0x16C */ SpriteInstance sprBannerAux;
     /* 0x16C */ SpriteInstance sprBannerDigits[5];
     /* 0x25C */ SpriteInstance sprResultGlyph;
-    /* 0x284 */ void *savedVramCursor; // VRAM ptr?
+    /* 0x284 */ void *savedVramCursor; /* unused: was sprite video memory */
     /* 0x288 */ s8 startBannerActive;
     /* 0x289 */ s8 paletteSaved;
     /* 0x28A */ s8 goalBannerStage;
@@ -196,7 +193,7 @@ typedef struct {
     /* 0x30 */ u8 pad30[0x8];
     /* 0x38 */ SpriteAffineParams playerTransform;
     /* 0x44 */ u8 pad44[0x40];
-    /* 0x84 */ void *playerTileBase;
+    /* 0x84 */ void *playerTileBase; /* unused: was sprite video memory */
     /* 0x88 */ s32 qPosX;
     /* 0x8C */ s32 qPosDepth;
     /* 0x90 */ s32 qAltitude;
@@ -218,6 +215,7 @@ typedef struct {
     /* 0xB8 */ s8 boostEndTimer;
     /* 0xB9 */ s8 multiplierBadgeTimer;
     /* 0xBC */ const SpecialStagePlayerAnim *animTable;
+    SpecialStagePlayerAnim tornadoAnimBuf[22];
     /* 0xC0 */ SpriteInstance sprPlayerFx;
     /* 0xE8 */ SpriteInstance sprMultiplierBadge;
 } SpecialStagePlayerState; /* 0x110 */
@@ -247,6 +245,7 @@ typedef struct {
     s16 swayX;
     s16 swayHeight;
     s8 kind;
+    u8 pad[3];
 } SpecialStageObjectEntry;
 
 // Basically identical to SpecialStageObjectEntry, just a couple more bytes (post 0x0C)
@@ -282,28 +281,20 @@ extern void SpecialStage_Create(s16 param0, s16 param1, u8 param2);
 
 extern void BgLayer_QueueSprite(SpriteInstance *s);
 
-extern void *gSpecialStageGroupVram, *gSpecialStageVramCursor; // VRAM Pointers
 
 extern const TileLoadEntryAnimFirst16 kSpecialStageDigitTiles[11];
 extern const TileLoadEntryU16AnimFirst kSpecialStageBannerTiles[];
-extern const TileLoadEntryU16AnimFirst gUnknown_080DBF48[];
 extern const s16 kSpecialStageBannerSlideCurve[22];
 extern const s16 kSpecialStageIntroRollCurve[8];
 extern const s16 kSpecialStageIntroLateralCurve[8];
 extern const s16 kSpecialStageIntroAltitudeCurve[8];
 extern const s16 kSpecialStageIntroScaleCurve[8];
-extern const s16 gUnknown_080DC428[7];
 extern const s16 kSpecialStageBannerOffsets[][5];
 extern const u16 kSpecialStagePauseTiles[6][3];
 extern const u16 kSpecialStageBgSpriteCounts[];
 extern const u16 kSpecialStageGroundTilemaps[];
 extern const s16 kSpecialStageBannerY[];
-extern const SpecialStagePlayerAnim gUnknown_080DBFFC[22];
-extern const SpecialStagePlayerAnim *const gUnknown_080DC36C[5];
 extern const SpecialStagePlayerAnim sAnimList_SpStageMultiplier;
-extern const TaskEntryFn gUnknown_080DC388[24];
-extern const s16 gUnknown_080DC436[8];
-extern const SpecialStageProjectFn gUnknown_080DC448[27];
 extern const TileLoadEntryAnimFirst16 kSpecialStageResultEmeraldTiles[5];
 extern const TileLoadEntryAnimFirst16 kSpecialStageResultEmeraldSprites[8];
 extern const s16 kSpecialStageResultOrbitXInit[12];

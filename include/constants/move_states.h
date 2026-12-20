@@ -4,38 +4,38 @@
 // NOTE(Jace): Movestates are different across games.
 
 /* Sonic Advance 3 */
-#define MOVE_FLAG_FACING_LEFT         0x00000001
-#define MOVE_FLAG_SPINNING                   0x00000002
-#define MOVE_FLAG_IN_AIR              0x00000004 // differs from SA2!
+#define MOVE_FLAG_FACING_LEFT          0x00000001
+#define MOVE_FLAG_SPINNING             0x00000002
+#define MOVE_FLAG_IN_AIR               0x00000004 // differs from SA2!
 #define MOVE_FLAGS_JUMPING             (MOVE_FLAG_IN_AIR | MOVE_FLAG_SPINNING)
-#define MOVE_FLAG_NO_AIR_CONTROL                   0x00000008
-#define MOVE_FLAG_SPINDASH_CHARGING                  0x00000010
-#define MOVE_FLAG_ON_ENTITY       0x00000020 // Touching switch?
-#define MOVE_FLAG_PUSHING                  0x00000040 // Touching wheel?
-#define MOVE_FLAG_UNDERWATER                  0x00000080
-#define MOVE_FLAG_DEAD                0x00000100
-#define MOVE_FLAG_EXITING_ACT                 0x00000200
-#define MOVE_FLAG_RESERVED_BIT10                 0x00000400
-#define MOVE_FLAG_FREEZE_GROUND_STATE                 0x00000800
-#define MOVE_FLAG_ON_WATER_SURFACE                0x00001000
-#define MOVE_FLAG_AIR_TURN_LOCKED                0x00002000
-#define MOVE_FLAG_ATTACK_REBOUND                0x00004000
-#define MOVE_FLAG_ATTACK_ACTION                0x00008000
-#define MOVE_FLAG_GRAVITY_FLIPPED    0x00010000
-#define MOVE_FLAG_GRINDING            0x00020000
-#define MOVE_FLAG_SPECIAL_LOCOMOTION               0x00040000
-#define MOVE_FLAG_NO_WALL_COLLISION               0x00080000
-#define MOVE_FLAG_UNUSED_100000              0x00100000
-#define MOVE_FLAG_RESERVED_BIT21              0x00200000
-#define MOVE_FLAG_TAG_ACTION_CHARGING 0x00400000
-#define MOVE_FLAG_TAG_ACTION_CHARGED  0x00800000
-#define MOVE_FLAG_TAG_SUMMONED             0x01000000
-#define MOVE_FLAG_TAG_PAIRED             0x02000000
-#define MOVE_FLAG_INVISIBLE             0x04000000
-#define MOVE_FLAG_IGNORE_INPUT        0x08000000 // does not ignore Start-Button
-#define MOVE_FLAG_OBJECT_CONTROLLED            0x10000000 // set when text boxes appear (TODO: only then?)
-#define MOVE_FLAG_NO_PLAYER_BUMP            0x20000000
-#define MOVE_FLAG_MP_NOT_READY            0x40000000
-#define MOVE_FLAG_KEEP_CAMERA_ON_DEATH            0x80000000
+#define MOVE_FLAG_NO_AIR_CONTROL       0x00000008
+#define MOVE_FLAG_SPINDASH_CHARGING    0x00000010
+#define MOVE_FLAG_ON_ENTITY            0x00000020 // Touching switch?
+#define MOVE_FLAG_PUSHING              0x00000040 // Touching wheel?
+#define MOVE_FLAG_UNDERWATER           0x00000080
+#define MOVE_FLAG_DEAD                 0x00000100
+#define MOVE_FLAG_EXITING_ACT          0x00000200
+#define MOVE_FLAG_RESERVED_BIT10       0x00000400
+#define MOVE_FLAG_FREEZE_GROUND_STATE  0x00000800
+#define MOVE_FLAG_ON_WATER_SURFACE     0x00001000
+#define MOVE_FLAG_AIR_TURN_LOCKED      0x00002000
+#define MOVE_FLAG_ATTACK_REBOUND       0x00004000
+#define MOVE_FLAG_ATTACK_ACTION        0x00008000
+#define MOVE_FLAG_GRAVITY_FLIPPED      0x00010000
+#define MOVE_FLAG_GRINDING             0x00020000
+#define MOVE_FLAG_SPECIAL_LOCOMOTION   0x00040000
+#define MOVE_FLAG_NO_WALL_COLLISION    0x00080000
+#define MOVE_FLAG_UNUSED_100000        0x00100000
+#define MOVE_FLAG_RESERVED_BIT21       0x00200000
+#define MOVE_FLAG_TAG_ACTION_CHARGING  0x00400000
+#define MOVE_FLAG_TAG_ACTION_CHARGED   0x00800000
+#define MOVE_FLAG_TAG_SUMMONED         0x01000000
+#define MOVE_FLAG_TAG_PAIRED           0x02000000
+#define MOVE_FLAG_INVISIBLE            0x04000000
+#define MOVE_FLAG_IGNORE_INPUT         0x08000000 // does not ignore Start-Button
+#define MOVE_FLAG_OBJECT_CONTROLLED    0x10000000 // set when text boxes appear (TODO: only then?)
+#define MOVE_FLAG_NO_PLAYER_BUMP       0x20000000
+#define MOVE_FLAG_MP_NOT_READY         0x40000000
+#define MOVE_FLAG_KEEP_CAMERA_ON_DEATH 0x80000000
 
 #endif // INC_CONSTANTS_MOVE_STATES_H

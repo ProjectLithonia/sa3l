@@ -2,12 +2,11 @@
 #include <limits.h> // UINT_MAX, USHRT_MAX
 #include "global.h"
 #include "flags.h"
-#include "malloc_vram.h"
 #include "core.h"
 #include "color.h"
 #include "palette_filter.h"
 
-// TODO: Merge this module with code_z_1.c!
+// TODO: Merge this module with palette_filter.c!
 
 bool32 SpriteRig_CheckRectOverlap(SpriteRigNode **nodes, u8 nodeCount, u8 hitboxIdx, HitRect8 *otherRect, s16 screenX, s16 screenY)
 {
@@ -70,7 +69,6 @@ void SpriteRig_FreeNodes(SpriteRigNode **arr, u8 arrCount)
 
         if (data->partSprite != NULL) {
             if (data->curSpriteEntry[1] == 0) {
-                VramHeap_Release(data->partSprite->tiles);
             }
             IwramHeap_Release(data->partSprite);
         }

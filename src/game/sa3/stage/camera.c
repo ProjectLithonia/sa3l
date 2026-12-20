@@ -11,6 +11,24 @@
 #include "constants/tilemaps.h"
 #include "constants/zones.h"
 #include "animation_commands_bg.h"
+#include "platform/shared/mod_loader.h"
+#include "platform/shared/video_config.h"
+#include "platform/shared/mod_events.h"
+#include "platform/shared/mod_characters.h"
+#include "platform/shared/mod_stage_fx.h"
+#include "platform/shared/mod_levels.h"
+#include "platform/shared/mod_bosses.h"
+#include "platform/shared/mod_objects.h"
+#include "platform/shared/tilemap_store.h"
+
+extern void ModStageFx_ApplyCameraDefaults(void);
+extern void Background_SetSubZeroScrollOffset(u32 bgId, s16 offX, s16 offY);
+extern void Background_ResetSubZeroScrollOffsets(void);
+
+static void Task_StageFxBgScroll(void)
+{
+    ModStageFx_OnBgScroll(gCameraState.x, gCameraState.y);
+}
 
 // From SA2 - Start
 #define BG_DIMS_ENTRY(w, h, charBase, screenBase)                                                                                         \
@@ -24,26 +42,16 @@
 
 #define CAM_LAYER_MAP_FRONT 0
 #define CAM_LAYER_MAP_BACK  1
-#define CAM_LAYER_FAR_A    2
-#define CAM_LAYER_FAR_B    3
+#define CAM_LAYER_FAR_A     2
+#define CAM_LAYER_FAR_B     3
 
-#if !WIDESCREEN_HACK
-#define SCRNBLK_CANYON_CLOUDS 27
-#define CAM_SCRNBLK_FAR_A        28
-#define CAM_SCRNBLK_FAR_B        29
-#define CAM_SCRNBLK_FAR_C        26
-#define CAM_SCRNBLK_MAP_FRONT     30
-#define CAM_SCRNBLK_MAP_BACK      31
-
-#else
 #define SCRNBLK_CANYON_CLOUDS 27
 
-#define CAM_SCRNBLK_FAR_A    48
-#define CAM_SCRNBLK_FAR_B    50
-#define CAM_SCRNBLK_FAR_C    58
+#define CAM_SCRNBLK_FAR_A     48
+#define CAM_SCRNBLK_FAR_B     50
+#define CAM_SCRNBLK_FAR_C     58
 #define CAM_SCRNBLK_MAP_FRONT 52
 #define CAM_SCRNBLK_MAP_BACK  56
-#endif
 // From SA2 - End
 
 enum {
@@ -194,7 +202,7 @@ const BgLayerState kCameraLayerTemplates[4] = {
             .byteCount = 0,  
             .animId = 0,
         },
-        .vramMap = (void*)BG_SCREEN_ADDR(CAM_SCRNBLK_MAP_FRONT),
+        .vramMap = (void*)gExtendedStageMaps[0],
         .mapSrc = NULL,
         .srcMapTilesX = 0,
         .srcMapTilesY = 0,
@@ -205,13 +213,8 @@ const BgLayerState kCameraLayerTemplates[4] = {
         .srcTileY = 0,
         .destTileX = 0,
         .destTileY = 0,
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2) || ((GAME_TITLE_ACTIVE == GAME_TITLE_SA3) && WIDESCREEN_HACK)
-        .viewTilesX = (DISPLAY_WIDTH / TILE_WIDTH) + 1,
-        .viewTilesY = (DISPLAY_HEIGHT / TILE_WIDTH) + 1,
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
-        .viewTilesX = (256 / TILE_WIDTH),
-        .viewTilesY = (256 / TILE_WIDTH),
-#endif
+        .viewTilesX = 0,
+        .viewTilesY = 0,
         .paletteOffset = 0,
         .animFrameIdx = 0,
         .animTicksLeft = 0,
@@ -231,7 +234,7 @@ const BgLayerState kCameraLayerTemplates[4] = {
             .byteCount = 0,  
             .animId = 0,
         },
-        .vramMap = (void*)BG_SCREEN_ADDR(CAM_SCRNBLK_MAP_BACK),
+        .vramMap = (void*)gExtendedStageMaps[1],
         .mapSrc = NULL,
         .srcMapTilesX = 0,
         .srcMapTilesY = 0,
@@ -242,13 +245,8 @@ const BgLayerState kCameraLayerTemplates[4] = {
         .srcTileY = 0,
         .destTileX = 0,
         .destTileY = 0,
-#if (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2) || ((GAME_TITLE_ACTIVE == GAME_TITLE_SA3) && WIDESCREEN_HACK)
-        .viewTilesX = (DISPLAY_WIDTH / TILE_WIDTH) + 1,
-        .viewTilesY = (DISPLAY_HEIGHT / TILE_WIDTH) + 1,
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
-        .viewTilesX = (256 / TILE_WIDTH),
-        .viewTilesY = (256 / TILE_WIDTH),
-#endif
+        .viewTilesX = 0,
+        .viewTilesY = 0,
         .paletteOffset = 0,
         .animFrameIdx = 0,
         .animTicksLeft = 0,
@@ -492,29 +490,99 @@ const s8 kStageBgZone6BandSpeeds[] = { 0x01, 0x02, 0x02, 0x03, 0x03, 0x03, 0x02,
 const s8 kStageBgZone7BandModes[] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0x01, 0x02, 0x03,
                                  0x03, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 };
 
+static const char *StageCamera_StageId(int level)
+{
+    const char *id = ModLevels_GetId(level);
+    return (id != NULL && id[0] != '\0') ? id : ModStageFx_VanillaStageId(level);
+}
+
+void StageCamera_ResolveMaxCoords(int level, u16 *outMaxX, u16 *outMaxY)
+{
+    u16 maxX = 0;
+    u16 maxY = 0;
+    ModLevel_ResolveCameraMax(level, &maxX, &maxY);
+    if (level >= 0 && level < LEVEL_ID_COUNT) {
+        const ModStageMeta *meta = ModStage_GetMeta(level);
+        const TerrainCollisionData *coll = StageContentStore_GetCollision(level);
+        bool32 isVanillaDefault = (meta == NULL || !meta->isCustom)
+            && (coll != NULL && maxX == (u16)coll->widthPx && maxY == (u16)coll->heightPx);
+        if (isVanillaDefault || (maxX == 0 && maxY == 0)) {
+            maxX = kCameraMapLimits[level][0];
+            maxY = kCameraMapLimits[level][1];
+        }
+    }
+    *outMaxX = maxX;
+    *outMaxY = maxY;
+}
+
+static bool32 StageCamera_SetupStageBgLayer(int level, u32 bgSlot, bool32 isBg1)
+{
+    const BgPicture *customPic = isBg1 ? ModLevel_ResolveBg1Picture(level) : ModLevel_ResolveBg0Picture(level);
+    BgLayerState *bg = &gStageBgLayers[bgSlot];
+    u32 bgId = bg->flags & BGLAYER_FLAGS_SLOT_MASK;
+
+    if (customPic != NULL) {
+        bg->srcMapTilesX = (u16)((customPic->width + TILE_WIDTH - 1) / TILE_WIDTH);
+        bg->srcMapTilesY = (u16)((customPic->height + TILE_WIDTH - 1) / TILE_WIDTH);
+        if (!(bg->flags & BGLAYER_SKIP_TILE_UPLOAD)) {
+            bg->flags ^= BGLAYER_SKIP_TILE_UPLOAD;
+        }
+        gBgPictureLayers[bgId].pic = customPic;
+        gBgPictureLayers[bgId].frameIdx = 0;
+        return TRUE;
+    }
+    if (level >= 0 && level < LEVEL_ID_COUNT) {
+        u16 tmId = isBg1 ? TILEMAP_LEVEL_BG1(level) : TILEMAP_LEVEL_BG0(level);
+        if (kTilemapRegistry[tmId] != NULL) {
+            bg->mapAssetId = tmId;
+            BgLayer_RenderTilemap(bg);
+            return TRUE;
+        }
+    }
+    gBgPictureLayers[bgId].pic = NULL;
+    gBgPictureLayers[bgId].frameIdx = 0;
+    return FALSE;
+}
+
+s32 gCameraPlayerMinX = CAMERA_PLAYER_MIN_X_NONE;
+
 void Camera_Setup(s32 level, u8 UNUSED entryIndex)
 {
+    gCameraPlayerMinX = CAMERA_PLAYER_MIN_X_NONE;
     s16 layer;
     StageBgState *strcC;
 
     struct CameraState *cam = &gCameraState;
     StageSession *sd = &gStageData;
 
+    VideoConfig_SetInGameplayStage(TRUE);
+    gIntroBg0Override = FALSE;
+    gParallaxBgMask = 0;
+    gUiOverlayBgMask = 0;
+    gUiOverlayCenterY = FALSE;
+    Background_ResetSubZeroScrollOffsets();
+    memset(gExtendedStageMaps, 0, sizeof(gExtendedStageMaps));
+    memset(gExtendedStageMapValid, 0, sizeof(gExtendedStageMapValid));
+
     gDisplayControl = DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
     sd->mapLayerDispCnt = 0x1600;
     if (gStageData.act != ACT_SLOT_BOSS) {
+        gParallaxBgMask = (1 << 3);
+        if (gStageData.act == ACT_SLOT_BONUS_CAPSULE || gStageData.act == ACT_SLOT_BONUS_ENEMIES) {
+            gUiOverlayBgMask = (1 << 0);
+            gUiOverlayCenterY = TRUE;
+        } else if (level == LEVEL_ID_OF(ZONE_INDEX_1, ACT_SLOT_SPECIAL_AREA)) {
+            gUiOverlayBgMask = (1 << 0);
+            gUiOverlayCenterY = FALSE;
+        } else if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART && level != LEVEL_ID_OF(ZONE_INDEX_FINALE, ACT_SLOT_EXTRA_STAGE)
+                   && level != LEVEL_ID_OF(ZONE_INDEX_FINALE, ACT_SLOT_ALTAR)) {
+            gParallaxBgMask |= (1 << 0);
+        }
         /* Regular stages (non-boss) */
-#if !WIDESCREEN_HACK
-        gBgControlRegs[1]
-            = BGCNT_TXT256x256 | BGCNT_PRIORITY(0) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_FRONT) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-        gBgControlRegs[2]
-            = BGCNT_TXT256x256 | BGCNT_PRIORITY(1) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-#else
         gBgControlRegs[1]
             = BGCNT_TXT512x512 | BGCNT_PRIORITY(0) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_FRONT) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
         gBgControlRegs[2]
             = BGCNT_TXT512x512 | BGCNT_PRIORITY(1) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-#endif
         if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
             gBgFillTiles[0] = 0;
             gBgFillRects[0][0] = 0;
@@ -549,28 +617,14 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
         }
 
         if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-            if (kStageBgProcsByLevel[level].setup) {
-                kStageBgProcsByLevel[level].setup();
-            }
-            if (kStageBgProcsByLevel[level].tick) {
-                cam->stageBgTask = Tasks_Spawn(kStageBgProcsByLevel[level].tick, sizeof(StageBgState), 0x1002U, 0U, StageBg_OnDestroy);
-                strcC = TASK_PAYLOAD(cam->stageBgTask);
-                strcC->x = 0;
-                strcC->y = 0;
-                strcC->data = 0;
-            } else {
-                cam->stageBgTask = NULL;
-            }
+            ModStageFx_OnStageLoad(level, StageCamera_StageId(level));
+            cam->stageBgTask = Tasks_Spawn(Task_StageFxBgScroll, 0, 0x1002U, 0U, NULL);
 
-            if (kTilemapRegistry[TILEMAP_LEVEL_BG0(level)] != NULL) {
-                gStageBgLayers[STAGE_BG_SLOT_FAR_LO].mapAssetId = TILEMAP_LEVEL_BG0(level);
-                BgLayer_RenderTilemap(&gStageBgLayers[STAGE_BG_SLOT_FAR_LO]);
+            if (StageCamera_SetupStageBgLayer(level, STAGE_BG_SLOT_FAR_LO, FALSE)) {
                 sd->mapLayerDispCnt |= 0x800;
             }
 
-            if (kTilemapRegistry[TILEMAP_LEVEL_BG1(level)] != NULL) {
-                gStageBgLayers[STAGE_BG_SLOT_FAR_HI].mapAssetId = TILEMAP_LEVEL_BG1(level);
-                BgLayer_RenderTilemap(&gStageBgLayers[STAGE_BG_SLOT_FAR_HI]);
+            if (StageCamera_SetupStageBgLayer(level, STAGE_BG_SLOT_FAR_HI, TRUE)) {
                 sd->mapLayerDispCnt |= 0x100;
             }
         } else {
@@ -592,16 +646,12 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
         // TODO: It's a bit odd, because ZONE_LOOP_VAR 7 Boss's higher stage-layer is empty.
         switch (gStageData.zone) {
             default: {
+                gParallaxBgMask = (1 << 0);
                 gStageData.mapLayerDispCnt = 0x1301;
                 gBgControlRegs[0]
                     = BGCNT_TXT256x256 | BGCNT_PRIORITY(3) | BGCNT_SCREENBASE(CAM_SCRNBLK_FAR_B) | BGCNT_16COLOR | BGCNT_CHARBASE(2);
-#if !WIDESCREEN_HACK
-                gBgControlRegs[1]
-                    = BGCNT_TXT256x256 | BGCNT_PRIORITY(2) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-#else
                 gBgControlRegs[1]
                     = BGCNT_TXT512x512 | BGCNT_PRIORITY(2) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-#endif
                 gBgControlRegs[2] = BGCNT_TXT256x256 | BGCNT_PRIORITY(1) | BGCNT_SCREENBASE(26) | BGCNT_256COLOR | BGCNT_CHARBASE(1);
                 gBgFillTiles[0] = 0;
                 gBgFillRects[0][0] = 0;
@@ -628,25 +678,21 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
                 gStageBgLayers[0].flags = 0x10;
                 gStageBgLayers[1].flags = 0x61;
                 gStageBgLayers[2].flags = 0x16;
-                gStageBgLayers[0].mapAssetId = TILEMAP_LEVEL_BG0(level);
-                BgLayer_RenderTilemap(&gStageBgLayers[0]);
+                StageCamera_SetupStageBgLayer(level, 0, FALSE);
                 gStageBgLayers[1].mapAssetId = TILEMAP_LEVEL_METATILES_1(level);
                 BgLayer_RenderTilemap(&gStageBgLayers[1]);
 
-                cam->stageBgTask = NULL;
                 gBgScrollShadow[0][0] = 0;
                 gBgScrollShadow[0][1] = 0;
+                ModStageFx_OnStageLoad(level, StageCamera_StageId(level));
+                cam->stageBgTask = Tasks_Spawn(Task_StageFxBgScroll, 0, 0x1002U, 0U, NULL);
             } break;
 
             case ZONE_INDEX_4: {
+                gParallaxBgMask = 0;
                 gStageData.mapLayerDispCnt = 0x1200;
-#if !WIDESCREEN_HACK
-                gBgControlRegs[1]
-                    = BGCNT_TXT256x256 | BGCNT_PRIORITY(2) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-#else
                 gBgControlRegs[1]
                     = BGCNT_TXT512x512 | BGCNT_PRIORITY(2) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-#endif
                 gBgFillTiles[0] = 0;
                 gBgFillRects[0][0] = 0;
                 gBgFillRects[0][1] = 0;
@@ -669,40 +715,22 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
                 gStageBgLayers[STAGE_BG_SLOT_MAP_HI].mapAssetId = TILEMAP_LEVEL_METATILES_1(level);
                 BgLayer_RenderTilemap(&gStageBgLayers[STAGE_BG_SLOT_MAP_HI]);
 
-                if (kStageBgProcsByLevel[level].setup != NULL) {
-                    kStageBgProcsByLevel[level].setup();
-                }
+                ModStageFx_OnStageLoad(level, StageCamera_StageId(level));
 
-                if (kTilemapRegistry[TILEMAP_LEVEL_BG0(level)]) {
-                    gStageBgLayers[STAGE_BG_SLOT_FAR_LO].mapAssetId = TILEMAP_LEVEL_BG0(level);
-                    BgLayer_RenderTilemap(&gStageBgLayers[STAGE_BG_SLOT_FAR_LO]);
+                if (StageCamera_SetupStageBgLayer(level, STAGE_BG_SLOT_FAR_LO, FALSE)) {
                     sd->mapLayerDispCnt |= 0x800;
                 }
 
-                if (kStageBgProcsByLevel[level].tick != NULL) {
-                    cam->stageBgTask = Tasks_Spawn(kStageBgProcsByLevel[level].tick, sizeof(StageBgState), 0x1002U, 0U, StageBg_OnDestroy);
-                    strcC = TASK_PAYLOAD(cam->stageBgTask);
-                    strcC->x = 0;
-                    strcC->y = 0;
-                    strcC->data = 0;
-                } else {
-                    cam->stageBgTask = NULL;
-                }
+                cam->stageBgTask = Tasks_Spawn(Task_StageFxBgScroll, 0, 0x1002U, 0U, NULL);
 
             } break;
 
             case ZONE_INDEX_6: {
-#if !WIDESCREEN_HACK
-                gBgControlRegs[1]
-                    = BGCNT_TXT256x256 | BGCNT_PRIORITY(0) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_FRONT) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-                gBgControlRegs[2]
-                    = BGCNT_TXT256x256 | BGCNT_PRIORITY(1) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-#else
+                gParallaxBgMask = (1 << 3);
                 gBgControlRegs[1]
                     = BGCNT_TXT512x512 | BGCNT_PRIORITY(0) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_FRONT) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
                 gBgControlRegs[2]
                     = BGCNT_TXT512x512 | BGCNT_PRIORITY(1) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
-#endif
                 gBgFillTiles[0] = 0;
                 gBgFillRects[0][0] = 0;
                 gBgFillRects[0][1] = 0;
@@ -733,36 +761,20 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
                     BgLayer_RenderTilemap(&gStageBgLayers[layer + STAGE_BG_SLOT_MAP_HI]);
                 }
 
-                if (kStageBgProcsByLevel[level].setup != NULL) {
-                    kStageBgProcsByLevel[level].setup();
-                }
+                ModStageFx_OnStageLoad(level, StageCamera_StageId(level));
+                cam->stageBgTask = Tasks_Spawn(Task_StageFxBgScroll, 0, 0x1002U, 0U, NULL);
 
-                if (kStageBgProcsByLevel[level].tick != NULL) {
-                    cam->stageBgTask = Tasks_Spawn(kStageBgProcsByLevel[level].tick, sizeof(StageBgState), 0x1002U, 0U, StageBg_OnDestroy);
-                    strcC = TASK_PAYLOAD(cam->stageBgTask);
-                    strcC->x = 0;
-                    strcC->y = 0;
-                    strcC->data = 0;
-                } else {
-                    cam->stageBgTask = NULL;
-                }
-
-                if (kTilemapRegistry[TILEMAP_LEVEL_BG0(level)] != NULL) {
-                    gStageBgLayers[STAGE_BG_SLOT_FAR_LO].mapAssetId = TILEMAP_LEVEL_BG0(level);
-                    BgLayer_RenderTilemap(&gStageBgLayers[STAGE_BG_SLOT_FAR_LO]);
+                if (StageCamera_SetupStageBgLayer(level, STAGE_BG_SLOT_FAR_LO, FALSE)) {
                     sd->mapLayerDispCnt |= 0x800;
                 }
 
-                if (kTilemapRegistry[TILEMAP_LEVEL_BG1(level)] != NULL) {
-                    gStageBgLayers[STAGE_BG_SLOT_FAR_HI].mapAssetId = TILEMAP_LEVEL_BG1(level);
-                    BgLayer_RenderTilemap(&gStageBgLayers[STAGE_BG_SLOT_FAR_HI]);
-                }
+                StageCamera_SetupStageBgLayer(level, STAGE_BG_SLOT_FAR_HI, TRUE);
             } break;
         }
     }
 
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-        gTerrainActiveCollision = kTerrainCollisionByLevel[level];
+        TerrainCollision_SetLevel(level);
     } else {
         gTerrainActiveCollision = &kStageCollisionSinglePak;
     }
@@ -777,8 +789,10 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
         cam->y = 0;
     }
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-        cam->limitBottom = kCameraMapLimits[level][1];
-        cam->maxX = kCameraMapLimits[level][0];
+        u16 maxX, maxY;
+        StageCamera_ResolveMaxCoords(level, &maxX, &maxY);
+        cam->limitBottom = maxY;
+        cam->maxX = maxX;
     } else {
         cam->limitBottom = ((DISPLAY_CENTER_Y + 4) << 4);
         cam->maxX = (DISPLAY_CENTER_X << 4);
@@ -789,6 +803,7 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
     cam->targetY = cam->y;
     cam->deadZoneX = 8;
     cam->easedSpriteOffsetY = 0xFFFC;
+    ModStageFx_ApplyCameraDefaults();
 
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
         if (gStageData.zone == ZONE_INDEX_EXTRA) {
@@ -808,12 +823,75 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
         }
     } else {
         cam->updateTask = Tasks_Spawn(Camera_TaskFollowWhileAlive, 0U, 0x1000U, 0U, NULL);
-        cam->mapDrawTask = Tasks_Spawn(Camera_TaskShowMapLayers, 0U, 0x1001U, 0U, NULL);
+        cam->mapDrawTask = Tasks_Spawn(Camera_TaskShowMapLayers, 0U, 0x1001U, 0U, Camera_OnDestroy);
+    }
+
+    Camera_UpdateStageBgTargetTiles();
+    ModLoader_FireOnStageLoad((u16)level);
+}
+
+void Camera_UpdateStageBgTargetTiles(void)
+{
+    s32 i;
+    u16 tilesX = (u16)((DISPLAY_WIDTH + TILE_WIDTH - 1) / TILE_WIDTH + 2);
+    u16 tilesY = (u16)((DISPLAY_HEIGHT + TILE_WIDTH - 1) / TILE_WIDTH + 2);
+    if (tilesX > EXTENDED_BG_MAP_TILES_W)
+        tilesX = EXTENDED_BG_MAP_TILES_W;
+    if (tilesY > EXTENDED_BG_MAP_TILES_H)
+        tilesY = EXTENDED_BG_MAP_TILES_H;
+
+    for (i = 0; i < STAGE_BG_SLOT_COUNT; i++) {
+        if (gStageBgLayers[i].flags & BGLAYER_FLAG_STAGE_METATILES) {
+            gStageBgLayers[i].viewTilesX = tilesX;
+            gStageBgLayers[i].viewTilesY = tilesY;
+            gStageBgLayers[i].lastScrollX = 32767;
+            gStageBgLayers[i].lastScrollY = 32767;
+        }
+    }
+}
+
+void Camera_ResolveViewClamp(s32 minVal, s32 maxVal, s32 viewSpan, s32 levelMax, bool32 centerNarrow, bool32 preEase, s32 *outLo,
+                             s32 *outHi)
+{
+    s32 effMax = (levelMax > 0 && maxVal > levelMax) ? levelMax : maxVal;
+    s32 span = effMax - minVal;
+    if (span >= viewSpan) {
+        s32 hi = effMax - (preEase ? (viewSpan + 1) : viewSpan);
+        if (hi < minVal) {
+            hi = minVal;
+        }
+        *outLo = minVal;
+        *outHi = hi;
+    } else {
+        s32 pos;
+        if (centerNarrow) {
+            s32 sum = minVal + effMax - viewSpan;
+            pos = (sum >= 0) ? (sum / 2) : -(((-sum) + 1) / 2);
+        } else {
+            pos = effMax - viewSpan;
+        }
+        if (levelMax > 0) {
+            s32 lvlHi = levelMax - viewSpan;
+            if (lvlHi < 0) {
+                lvlHi = 0;
+            }
+            if (pos > lvlHi) {
+                pos = lvlHi;
+            }
+        }
+        if (pos < 0) {
+            pos = 0;
+        }
+        *outLo = pos;
+        *outHi = pos;
     }
 }
 
 void Camera_FollowLocalPlayer(s16 skipDelta)
 {
+    if (ModStageFx_UpdateCamera(skipDelta)) {
+        return;
+    }
     s32 excessDown;
     s32 excessLeft;
     s32 excessUp;
@@ -823,19 +901,21 @@ void Camera_FollowLocalPlayer(s16 skipDelta)
     s32 stepUp;
     s32 stepRight;
     s32 stepDown;
-    s32 levelMaxX;
-    s32 levelMaxY;
+    s32 levelMaxX = 0;
+    s32 levelMaxY = 0;
     struct CameraState *cam = &gCameraState;
     PlayerActor *p = &gPlayers[gStageData.playerIndex];
     s32 newX = cam->x;
     s32 newY = cam->y;
 
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-        levelMaxY = kCameraMapLimits[gStageData.mapId][1];
+        u16 maxX, maxY;
+        StageCamera_ResolveMaxCoords(gStageData.mapId, &maxX, &maxY);
+        levelMaxY = maxY;
         if (cam->limitBottom > levelMaxY) {
             cam->limitBottom = levelMaxY;
         }
-        levelMaxX = kCameraMapLimits[gStageData.mapId][0];
+        levelMaxX = maxX;
         if (cam->maxX > levelMaxX) {
             cam->maxX = levelMaxX;
         }
@@ -851,15 +931,27 @@ void Camera_FollowLocalPlayer(s16 skipDelta)
     cam->lookOffsetX = (p->qLookShiftX >> 4);
     cam->lookOffsetY = (p->qLookShiftY >> 4);
 
-    newX = CLAMP(newX, cam->limitLeft, cam->maxX - (DISPLAY_WIDTH + 1));
-    newY = CLAMP(newY, cam->limitTop, cam->limitBottom - (DISPLAY_HEIGHT + 1));
+    {
+        s32 loCamX1, hiCamX1, loCamY1, hiCamY1;
+        Camera_ResolveViewClamp(cam->limitLeft, cam->maxX, (s32)DISPLAY_WIDTH, levelMaxX, TRUE, TRUE, &loCamX1, &hiCamX1);
+        Camera_ResolveViewClamp(cam->limitTop, cam->limitBottom, (s32)DISPLAY_HEIGHT, levelMaxY, FALSE, TRUE, &loCamY1, &hiCamY1);
+        newX = CLAMP(newX, loCamX1, hiCamX1);
+        newY = CLAMP(newY, loCamY1, hiCamY1);
+    }
+
+    /* What the camera follows: the controlled player, unless a mod set another target
+     * (sa3.camera.follow / set_target). The easing below is the same either way. */
+    s32 targetX = I(p->qWorldX);
+    s32 targetY = I(p->qWorldY);
+    s16 targetSpeedX = p->qSpeedAirX;
+    bool32 pointTarget = ModCamera_GetTarget(&targetX, &targetY, &targetSpeedX);
 
     if (cam->followPauseFrames != 0) {
         cam->followPauseFrames--;
     } else {
         if (!(cam->targetLockFlags & 1)) {
-            s16 qSpeedX = p->qSpeedAirX;
-            cam->targetX = I(p->qWorldX) + cam->lookOffsetX - DISPLAY_CENTER_X;
+            s16 qSpeedX = targetSpeedX;
+            cam->targetX = targetX + cam->lookOffsetX - DISPLAY_CENTER_X;
             cam->qLookAheadSpeedX = (qSpeedX + (cam->qLookAheadSpeedX * 15)) >> 4;
             cam->targetX += (cam->qLookAheadSpeedX >> 5);
         }
@@ -868,6 +960,9 @@ void Camera_FollowLocalPlayer(s16 skipDelta)
             s32 goalOffsetY = p->spriteOffsetY - 4;
             if (p->moveState & MOVE_FLAG_GRAVITY_FLIPPED) {
                 goalOffsetY = -goalOffsetY;
+            }
+            if (pointTarget) {
+                goalOffsetY = 0; /* a fixed point has no sprite to centre on */
             }
             if (easedOffsetY != goalOffsetY) {
                 if (easedOffsetY < goalOffsetY) {
@@ -883,7 +978,7 @@ void Camera_FollowLocalPlayer(s16 skipDelta)
                 }
                 cam->easedSpriteOffsetY = easedOffsetY;
             }
-            cam->targetY = I(p->qWorldY) + cam->lookOffsetY - DISPLAY_CENTER_Y + cam->targetBiasY + easedOffsetY;
+            cam->targetY = targetY + cam->lookOffsetY - DISPLAY_CENTER_Y + cam->targetBiasY + easedOffsetY;
         }
 
         if (cam->targetX - newX > cam->deadZoneX) {
@@ -901,17 +996,24 @@ void Camera_FollowLocalPlayer(s16 skipDelta)
             }
             newX += stepLeft;
         }
-        newX = CLAMP(newX, cam->limitLeft, cam->maxX - DISPLAY_WIDTH);
+        {
+            s32 loCamX, hiCamX;
+            Camera_ResolveViewClamp(cam->limitLeft, cam->maxX, (s32)DISPLAY_WIDTH, levelMaxX, TRUE, FALSE, &loCamX, &hiCamX);
+            newX = CLAMP(newX, loCamX, hiCamX);
+        }
 
         if (cam->qMaxScrollSpeedX < Q(16)) {
             cam->qMaxScrollSpeedX += Q(0.125);
         }
-        if ((p->moveState & MOVE_FLAG_IN_AIR) && ((p->identityBits.character != CHARACTER_KNUCKLES) || (p->identityBits.airActionPhase != 9))) {
-            cam->deadZoneY += 4;
-            cam->deadZoneY = MIN(cam->deadZoneY, 24);
-        } else {
-            cam->deadZoneY -= 4;
-            cam->deadZoneY = MAX(cam->deadZoneY, 0);
+        {
+            const ModCharDef *cdef = ModChar_GetForPlayer(p);
+            if ((p->moveState & MOVE_FLAG_IN_AIR) && (!(cdef != NULL && cdef->abilities.canClimb) || (p->identityBits.airActionPhase != 9))) {
+                cam->deadZoneY += 4;
+                cam->deadZoneY = MIN(cam->deadZoneY, 24);
+            } else {
+                cam->deadZoneY -= 4;
+                cam->deadZoneY = MAX(cam->deadZoneY, 0);
+            }
         }
 
         if ((cam->targetY - newY) > cam->deadZoneY) {
@@ -930,16 +1032,20 @@ void Camera_FollowLocalPlayer(s16 skipDelta)
             newY += stepUp;
         }
 
-        // NOTE: HUH!?
-        if (skipDelta == 0) {
-            newY = CLAMP(newY, cam->limitTop, cam->limitBottom - DISPLAY_HEIGHT);
-        } else {
-            newY = CLAMP(newY, cam->limitTop, cam->limitBottom - DISPLAY_HEIGHT);
+        {
+            s32 loCamY, hiCamY;
+            Camera_ResolveViewClamp(cam->limitTop, cam->limitBottom, (s32)DISPLAY_HEIGHT, levelMaxY, FALSE, FALSE, &loCamY, &hiCamY);
+            newY = CLAMP(newY, loCamY, hiCamY);
         }
     }
 
-    newX = CLAMP(newX, cam->limitLeft, cam->maxX - DISPLAY_WIDTH);
-    newY = CLAMP(newY, cam->limitTop, cam->limitBottom - DISPLAY_HEIGHT);
+    {
+        s32 loCamX, hiCamX, loCamY, hiCamY;
+        Camera_ResolveViewClamp(cam->limitLeft, cam->maxX, (s32)DISPLAY_WIDTH, levelMaxX, TRUE, FALSE, &loCamX, &hiCamX);
+        Camera_ResolveViewClamp(cam->limitTop, cam->limitBottom, (s32)DISPLAY_HEIGHT, levelMaxY, FALSE, FALSE, &loCamY, &hiCamY);
+        newX = CLAMP(newX, loCamX, hiCamX);
+        newY = CLAMP(newY, loCamY, hiCamY);
+    }
 
     newX += cam->rumbleOffsetX;
     newY += cam->shakeOffsetY;
@@ -960,6 +1066,9 @@ void Camera_FollowLocalPlayer(s16 skipDelta)
 // TODO: Gravity checks were removed here, so maybe just Single-Pak mode?
 void Camera_FollowLinkedPlayer()
 {
+    if (ModStageFx_UpdateCameraMultiplayer()) {
+        return;
+    }
     s32 excessDown;
     s32 excessLeft;
     s32 excessUp;
@@ -969,20 +1078,47 @@ void Camera_FollowLinkedPlayer()
     s32 stepUp;
     s32 stepRight;
     s32 stepDown;
-    s32 unusedMaxX;
-    s32 unusedMaxY;
+    s32 unusedMaxX = 0;
+    s32 unusedMaxY = 0;
     struct CameraState *cam = &gCameraState;
     PlayerActor *p = &gPlayers[gStageData.playerIndex];
     s32 newX = cam->x;
     s32 newY = cam->y;
+    s32 effMaxLvlX = unusedMaxX;
+
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+        u16 maxX, maxY;
+        StageCamera_ResolveMaxCoords(gStageData.mapId, &maxX, &maxY);
+        unusedMaxX = maxX;
+        unusedMaxY = maxY;
+        effMaxLvlX = unusedMaxX;
+    }
+    if (!(cam->targetLockFlags & 1) && effMaxLvlX > 0 && effMaxLvlX < (s32)(0xA50 + DISPLAY_WIDTH)) {
+        effMaxLvlX = 0xA50 + (s32)DISPLAY_WIDTH;
+    }
+    /* While the stage scrolls by itself the camera runs the whole loop, 0 up to 0xA50, whatever the view's width:
+     * held to the GBA map's right edge (0xA50 + 240), a wider view stops short of the wrap point each lap. */
+    s32 camMaxX = cam->maxX;
+    if (!(cam->targetLockFlags & 1) && camMaxX < (s32)(0xA50 + DISPLAY_WIDTH)) {
+        camMaxX = 0xA50 + (s32)DISPLAY_WIDTH;
+    }
 
     cam->dx = newX;
     cam->dy = newY;
     cam->lookOffsetX = (p->qLookShiftX >> 4);
     cam->lookOffsetY = (p->qLookShiftY >> 4);
 
-    newX = CLAMP(newX, cam->limitLeft, cam->maxX - (DISPLAY_WIDTH + 1));
-    newY = CLAMP(newY, cam->limitTop, cam->limitBottom - (DISPLAY_HEIGHT + 1));
+    {
+        s32 loCamX1, hiCamX1, loCamY1, hiCamY1;
+        Camera_ResolveViewClamp(cam->limitLeft, camMaxX, (s32)DISPLAY_WIDTH, effMaxLvlX, TRUE, TRUE, &loCamX1, &hiCamX1);
+        Camera_ResolveViewClamp(cam->limitTop, cam->limitBottom, (s32)DISPLAY_HEIGHT, unusedMaxY, FALSE, TRUE, &loCamY1, &hiCamY1);
+        if (gStageData.zone == ZONE_INDEX_EXTRA && (s32)DISPLAY_HEIGHT > 240) {
+            loCamY1 = (240 - (s32)DISPLAY_HEIGHT) / 2;
+            hiCamY1 = loCamY1;
+        }
+        newX = CLAMP(newX, loCamX1, hiCamX1);
+        newY = CLAMP(newY, loCamY1, hiCamY1);
+    }
 
     if (cam->followPauseFrames != 0) {
         cam->followPauseFrames--;
@@ -1034,17 +1170,24 @@ void Camera_FollowLinkedPlayer()
             }
             newX += stepLeft;
         }
-        newX = CLAMP(newX, cam->limitLeft, cam->maxX - DISPLAY_WIDTH);
+        {
+            s32 loCamX, hiCamX;
+            Camera_ResolveViewClamp(cam->limitLeft, camMaxX, (s32)DISPLAY_WIDTH, effMaxLvlX, TRUE, FALSE, &loCamX, &hiCamX);
+            newX = CLAMP(newX, loCamX, hiCamX);
+        }
 
         if (cam->qMaxScrollSpeedX < Q(16)) {
             cam->qMaxScrollSpeedX += Q(0.125);
         }
-        if ((p->moveState & MOVE_FLAG_IN_AIR) && ((p->identityBits.character != CHARACTER_KNUCKLES) || (p->identityBits.airActionPhase != 9))) {
-            cam->deadZoneY += 4;
-            cam->deadZoneY = MIN(cam->deadZoneY, 24);
-        } else {
-            cam->deadZoneY -= 4;
-            cam->deadZoneY = MAX(cam->deadZoneY, 0);
+        {
+            const ModCharDef *cdef = ModChar_GetForPlayer(p);
+            if ((p->moveState & MOVE_FLAG_IN_AIR) && (!(cdef != NULL && cdef->abilities.canClimb) || (p->identityBits.airActionPhase != 9))) {
+                cam->deadZoneY += 4;
+                cam->deadZoneY = MIN(cam->deadZoneY, 24);
+            } else {
+                cam->deadZoneY -= 4;
+                cam->deadZoneY = MAX(cam->deadZoneY, 0);
+            }
         }
 
         if ((cam->targetY - newY) > cam->deadZoneY) {
@@ -1063,11 +1206,28 @@ void Camera_FollowLinkedPlayer()
             newY += stepUp;
         }
 
-        newY = CLAMP(newY, cam->limitTop, cam->limitBottom - DISPLAY_HEIGHT);
+        {
+            s32 loCamY, hiCamY;
+            Camera_ResolveViewClamp(cam->limitTop, cam->limitBottom, (s32)DISPLAY_HEIGHT, unusedMaxY, FALSE, FALSE, &loCamY, &hiCamY);
+            if (gStageData.zone == ZONE_INDEX_EXTRA && (s32)DISPLAY_HEIGHT > 240) {
+                loCamY = (240 - (s32)DISPLAY_HEIGHT) / 2;
+                hiCamY = loCamY;
+            }
+            newY = CLAMP(newY, loCamY, hiCamY);
+        }
     }
 
-    newX = CLAMP(newX, cam->limitLeft, cam->maxX - DISPLAY_WIDTH);
-    newY = CLAMP(newY, cam->limitTop, cam->limitBottom - DISPLAY_HEIGHT);
+    {
+        s32 loCamX, hiCamX, loCamY, hiCamY;
+        Camera_ResolveViewClamp(cam->limitLeft, camMaxX, (s32)DISPLAY_WIDTH, effMaxLvlX, TRUE, FALSE, &loCamX, &hiCamX);
+        Camera_ResolveViewClamp(cam->limitTop, cam->limitBottom, (s32)DISPLAY_HEIGHT, unusedMaxY, FALSE, FALSE, &loCamY, &hiCamY);
+        if (gStageData.zone == ZONE_INDEX_EXTRA && (s32)DISPLAY_HEIGHT > 240) {
+            loCamY = (240 - (s32)DISPLAY_HEIGHT) / 2;
+            hiCamY = loCamY;
+        }
+        newX = CLAMP(newX, loCamX, hiCamX);
+        newY = CLAMP(newY, loCamY, hiCamY);
+    }
 
     newX += cam->rumbleOffsetX;
     newY += cam->shakeOffsetY;
@@ -1080,19 +1240,27 @@ void Camera_FollowLinkedPlayer()
 void Camera_DrawMapLayersAt(u32 x, u32 y)
 {
     BgLayerState *bg = &gStageBgLayers[STAGE_BG_SLOT_MAP_HI];
+    s32 rx = (s32)x;
+    s32 ry = (s32)y;
+    u32 sx = (rx < 0) ? 0u : (u32)rx;
+    u32 sy = (ry < 0) ? 0u : (u32)ry;
+    s16 offX = (rx < 0) ? (s16)rx : 0;
+    s16 offY = (ry < 0) ? (s16)ry : 0;
 
-    gBgScrollShadow[STAGE_BG_SLOT_MAP_HI][0] = x % 8u;
-    gBgScrollShadow[STAGE_BG_SLOT_MAP_HI][1] = y % 8u;
-    bg->scrollX = x;
-    bg->scrollY = y;
+    Background_SetSubZeroScrollOffset(STAGE_BG_SLOT_MAP_HI, offX, offY);
+    gBgScrollShadow[STAGE_BG_SLOT_MAP_HI][0] = (s16)((sx & 7u) + offX);
+    gBgScrollShadow[STAGE_BG_SLOT_MAP_HI][1] = (s16)((sy & 7u) + offY);
+    bg->scrollX = sx;
+    bg->scrollY = sy;
     BgLayer_RenderTilemap(bg);
     BgLayer_StreamAnimFrames(bg);
 
     bg++;
-    gBgScrollShadow[STAGE_BG_SLOT_MAP_LO][0] = x % 8u;
-    gBgScrollShadow[STAGE_BG_SLOT_MAP_LO][1] = y % 8u;
-    bg->scrollX = x;
-    bg->scrollY = y;
+    Background_SetSubZeroScrollOffset(STAGE_BG_SLOT_MAP_LO, offX, offY);
+    gBgScrollShadow[STAGE_BG_SLOT_MAP_LO][0] = (s16)((sx & 7u) + offX);
+    gBgScrollShadow[STAGE_BG_SLOT_MAP_LO][1] = (s16)((sy & 7u) + offY);
+    bg->scrollX = sx;
+    bg->scrollY = sy;
     BgLayer_RenderTilemap(bg);
 }
 
@@ -1111,6 +1279,7 @@ void StageBg_InitChaoPlayground(void)
 
     bg0->tileGfx.dstAddr = BG_CHAR_ADDR(2);
     bg0->vramMap = BG_SCREEN_ADDR(28);
+    DmaFill32(3, 0, BG_SCREEN_ADDR(28), 0x800);
     gStageBgLayers[0].mapAssetId = TILEMAP_CHAO_PLAYGROUND_LANG_0 + gStageData.language;
     gBgControlRegs[0] = BGCNT_SCREENBASE(28) | BGCNT_CHARBASE(2) | BGCNT_PRIORITY(0);
     BgLayer_RenderTilemap(&gStageBgLayers[0]);
@@ -1122,22 +1291,24 @@ void StageBg_SetupBonusCapsuleLayers(void)
 {
     gStageBgLayers[0].tileGfx.dstAddr = BG_CHAR_ADDR(2);
     gStageBgLayers[0].vramMap = BG_SCREEN_ADDR(20);
-    gStageBgLayers[0].viewTilesX = DISPLAY_WIDTH / TILE_WIDTH;
-    gStageBgLayers[0].viewTilesY = DISPLAY_HEIGHT / TILE_WIDTH;
+    DmaFill32(3, 0, BG_SCREEN_ADDR(20), 0x800);
+    gStageBgLayers[0].viewTilesX = BG_NATIVE_WIDTH / TILE_WIDTH;
+    gStageBgLayers[0].viewTilesY = BG_NATIVE_HEIGHT / TILE_WIDTH;
     gBgControlRegs[0] = BGCNT_SCREENBASE(20) | BGCNT_CHARBASE(2) | BGCNT_PRIORITY(0);
 
     gStageBgLayers[3].tileGfx.dstAddr = BG_CHAR_ADDR(3);
     gStageBgLayers[3].vramMap = BG_SCREEN_ADDR(18);
     gStageBgLayers[3].viewTilesX = 256 / TILE_WIDTH;
     gStageBgLayers[3].viewTilesY = 256 / TILE_WIDTH;
-    gBgControlRegs[3] = BGCNT_SCREENBASE(18) | BGCNT_CHARBASE(3) | BGCNT_TXT512x512 | BGCNT_PRIORITY(3);
+    gBgControlRegs[3] = BGCNT_SCREENBASE(18) | BGCNT_CHARBASE(3) | BGCNT_TXT256x256 | BGCNT_PRIORITY(3);
 }
 
 void StageBg_SetupBonusEnemiesLayers(void)
 {
     gStageBgLayers[0].tileGfx.dstAddr = BG_CHAR_ADDR(2);
     gStageBgLayers[0].vramMap = BG_SCREEN_ADDR(20);
-    gStageBgLayers[0].viewTilesX = DISPLAY_WIDTH / TILE_WIDTH;
+    DmaFill32(3, 0, BG_SCREEN_ADDR(20), 0x800);
+    gStageBgLayers[0].viewTilesX = BG_NATIVE_WIDTH / TILE_WIDTH;
     gStageBgLayers[0].viewTilesY = 64 / TILE_WIDTH;
     gBgControlRegs[0] = BGCNT_SCREENBASE(20) | BGCNT_CHARBASE(2) | BGCNT_PRIORITY(0);
 
@@ -1145,7 +1316,7 @@ void StageBg_SetupBonusEnemiesLayers(void)
     gStageBgLayers[3].vramMap = BG_SCREEN_ADDR(18);
     gStageBgLayers[3].viewTilesX = 256 / TILE_WIDTH;
     gStageBgLayers[3].viewTilesY = 256 / TILE_WIDTH;
-    gBgControlRegs[3] = 0xD20E;
+    gBgControlRegs[3] = BGCNT_SCREENBASE(18) | BGCNT_CHARBASE(3) | BGCNT_TXT256x256 | BGCNT_PRIORITY(2);
 }
 
 void StageBg_InitBonusCapsule(void)
@@ -1245,9 +1416,16 @@ void StageBg_BuildZone1ParallaxLines(void)
     lineHofs = gHBlankScrollFront;
     scrollY = gBgScrollShadow[3][1];
 
-    for (line = 0; line < DISPLAY_HEIGHT; line++) {
+    for (line = 0; line < BG_NATIVE_HEIGHT; line++) {
         bgRow = line + scrollY;
-        *lineHofs = (gCameraState.x >> (7 - bandSpeeds[bgRow >> 3])) & 0xFF;
+        {
+            s32 spIdx = bgRow >> 3;
+            if (spIdx < 0)
+                spIdx = 0;
+            if (spIdx >= (s32)ARRAY_COUNT(bandSpeeds))
+                spIdx = (s32)ARRAY_COUNT(bandSpeeds) - 1;
+            *lineHofs = (gCameraState.x >> (7 - bandSpeeds[spIdx])) & 0xFF;
+        }
         if (bgRow > 0x90) {
             if (!(shimmerPhase & 1)) {
                 *lineHofs += 1;
@@ -1320,7 +1498,7 @@ void StageBg_BuildZone3WaveLines(void)
     gHBlankDmaDest = (void *)&REG_BG3HOFS;
     gHBlankDmaBytes = 2;
     lineHofs = gHBlankScrollFront;
-    for (line = 0; line < DISPLAY_HEIGHT; line++) {
+    for (line = 0; line < BG_NATIVE_HEIGHT; line++) {
         *lineHofs = ((gCameraState.x >> 3) & 0xFF);
         *lineHofs = ((gCameraState.x >> 3) & 0xFF) + (SIN(wavePhase << 6) >> 13);
         nextPhaseHi = (wavePhase + 1);
@@ -1388,9 +1566,12 @@ void StageBg_BuildZone4SwayLines(void)
     lineHofs = gHBlankScrollFront;
     scrollY = gBgScrollShadow[0][1];
 
-    for (i = 0; i < DISPLAY_HEIGHT; i++) {
-        bgRow = scrollY + i;
-        *lineHofs++ = ((SIN(swayAngle) * bandAmplitudes[(bgRow >> 3) & 0x1F]) >> 9);
+    {
+        s16 hblankLines = (!(gParallaxBgMask & (1 << 0))) ? (s16)DISPLAY_HEIGHT : BG_NATIVE_HEIGHT;
+        for (i = 0; i < hblankLines; i++) {
+            bgRow = scrollY + i;
+            *lineHofs++ = ((SIN(swayAngle) * bandAmplitudes[(bgRow >> 3) & 0x1F]) >> 9);
+        }
     }
 }
 
@@ -1449,13 +1630,16 @@ void StageBg_BuildZone5WaveLines(void)
     lineHofs = gHBlankScrollFront;
     scrollY = gBgScrollShadow[0][1];
 
-    for (line = 0; line < DISPLAY_HEIGHT; line++) {
-        bgRow = (scrollY + line);
-        if (bgRow > 112) {
-            *lineHofs++ = 8;
-        } else {
-            s16 sinVal = SIN(((timer + (bgRow * 2)) * 4) & 0x3FF) >> 11;
-            *lineHofs++ = sinVal + 8;
+    {
+        s16 hblankLines = (!(gParallaxBgMask & (1 << 0))) ? (s16)DISPLAY_HEIGHT : BG_NATIVE_HEIGHT;
+        for (line = 0; line < hblankLines; line++) {
+            bgRow = (scrollY + line);
+            if (bgRow > 112) {
+                *lineHofs++ = 8;
+            } else {
+                s16 sinVal = SIN(((timer + (bgRow * 2)) * 4) & 0x3FF) >> 11;
+                *lineHofs++ = sinVal + 8;
+            }
         }
     }
 }
@@ -1525,28 +1709,13 @@ void StageBg_BuildZone6DriftLines(void)
     gHBlankDmaBytes = 2;
     lineHofs = gHBlankScrollFront;
 
-#ifndef NON_MATCHING
-    {
-        register s16 *regs asm("r0") = (s16 *)gBgScrollShadow;
-        line = 0;
-        scrollY0 = regs[7];
-    }
-
-    for (; line < DISPLAY_HEIGHT; line++) {
-        s16 scrollY = (((scrollY0 + line) << 16) >> 19);
-        s32 prod = timer * bandSpeeds[scrollY];
-        register u32 mask asm("r1") = 0xFF;
-        *lineHofs = prod & mask;
-        lineHofs++;
-    }
-#else
     // TODO: Fake-match
-    for (line = 0, scrollY0 = gBgScrollShadow[3][1]; line < DISPLAY_HEIGHT; line++) {
+    for (line = 0, scrollY0 = gBgScrollShadow[3][1]; line < BG_NATIVE_HEIGHT; line++) {
         s16 scrollY = (((scrollY0 + line) << 16) >> 19);
-        *lineHofs = (timer * bandSpeeds[scrollY]) & 0xFF;
+        s32 spIdx = CLAMP(scrollY, 0, (s32)ARRAY_COUNT(bandSpeeds) - 1);
+        *lineHofs = (timer * bandSpeeds[spIdx]) & 0xFF;
         lineHofs++;
     }
-#endif
 }
 
 void StageBg_InitZone7(void)
@@ -1591,9 +1760,6 @@ void StageBg_ScrollZone7LowerHalf(void)
     gBgScrollShadow[3][0] = (gCameraState.x >> 4) & 0xFF;
     gBgScrollShadow[3][1] = ((gCameraState.y >> 0xA) < 0x60) ? (u32)gCameraState.y >> 9 : 0x60;
     oldScrollY = gBgScrollShadow[3][1];
-#ifndef NON_MATCHING // TODO: Fake-match
-    asm("" :: "r"(oldScrollY));
-#endif
     gBgScrollShadow[3][1] += 256;
 
     gBgScrollShadow[0][0] = (gCameraState.x >> 3) & 0xFF;
@@ -1607,24 +1773,12 @@ void StageBg_ScrollZone7LowerHalf(void)
     gHBlankDmaBytes = 2;
     lineHofs = gHBlankScrollFront;
 
-    for (line = 0; line < DISPLAY_HEIGHT; line++) {
+    for (line = 0; line < BG_NATIVE_HEIGHT; line++) {
         s16 index = (oldScrollY + line);
         s8 val;
-#ifndef NON_MATCHING // TODO: Fake-match
-        s32 v;
-#endif
         index >>= 3;
+        index = CLAMP(index, 0, (s32)ARRAY_COUNT(bandModes) - 1);
         val = bandModes[index];
-#ifndef NON_MATCHING
-        v = val;
-        if ((s8)v == 0) {
-            *lineHofs = 0;
-        } else if ((s8)v == -1) {
-            *lineHofs = (gCameraState.x >> 6) & 0xFF;
-        } else {
-            *lineHofs = (frameClock >> (4 - val)) & 0xFF;
-        }
-#else
         if (val == 0) {
             *lineHofs = 0;
         } else if (val == -1) {
@@ -1632,7 +1786,6 @@ void StageBg_ScrollZone7LowerHalf(void)
         } else {
             *lineHofs = (frameClock >> (4 - val)) & 0xFF;
         }
-#endif
 
         lineHofs++;
     }
@@ -1656,15 +1809,18 @@ void StageBg_ScrollZone7UpperHalf(void)
         u16 unwrappedVofs = gBgScrollShadow[0][1];
         s32 oldScroll = gBgScrollShadow[0][1];
         s32 wrappedVofs = (oldScroll - 0x100);
-        for (line = 0; line < DISPLAY_HEIGHT; line++) {
-            s32 bgRow = oldScroll + line;
+        {
+            s16 hblankLines = (!(gParallaxBgMask & (1 << 0))) ? (s16)DISPLAY_HEIGHT : BG_NATIVE_HEIGHT;
+            for (line = 0; line < hblankLines; line++) {
+                s32 bgRow = oldScroll + line;
 
-            if (bgRow >= 0x100) {
-                *lineVofs = wrappedVofs;
-            } else {
-                *lineVofs = unwrappedVofs;
+                if (bgRow >= 0x100) {
+                    *lineVofs = wrappedVofs;
+                } else {
+                    *lineVofs = unwrappedVofs;
+                }
+                lineVofs++;
             }
-            lineVofs++;
         }
     }
 }
@@ -1725,6 +1881,11 @@ void Camera_OnDestroy(struct TaskNode *t)
     }
 
     gCoreFlags &= ~4;
+
+    ModStageFx_OnStageUnload();
+    ModBosses_OnStageUnload();
+    ModObjects_OnStageUnload();
+    VideoConfig_SetInGameplayStage(FALSE);
 }
 
 void StageBg_OnDestroy(struct TaskNode *t)
@@ -2044,12 +2205,17 @@ void Camera_TaskDrawMapLayers(void) { Camera_DrawMapLayersAt(gCameraState.x, gCa
 void Camera_DrawBossMapLayerAt(s32 camX, s32 camY)
 {
     BgLayerState *mapLayer;
+    u32 sx = (camX < 0) ? 0u : (u32)camX;
+    u32 sy = (camY < 0) ? 0u : (u32)camY;
+    s16 offX = (camX < 0) ? (s16)camX : 0;
+    s16 offY = (camY < 0) ? (s16)camY : 0;
 
     mapLayer = &gStageBgLayers[1];
-    gBgScrollShadow[1][0] = camX & 7;
-    gBgScrollShadow[1][1] = camY & 7;
-    mapLayer->scrollX = camX;
-    mapLayer->scrollY = camY;
+    Background_SetSubZeroScrollOffset(1, offX, offY);
+    gBgScrollShadow[1][0] = (s16)((sx & 7u) + offX);
+    gBgScrollShadow[1][1] = (s16)((sy & 7u) + offY);
+    mapLayer->scrollX = sx;
+    mapLayer->scrollY = sy;
     BgLayer_RenderTilemap(mapLayer);
 }
 
@@ -2065,12 +2231,17 @@ void Camera_TaskDrawBossMapLayer(void) { Camera_DrawBossMapLayerAt(gCameraState.
 void Camera_DrawExtraMapLayerAt(s32 camX, s32 camY)
 {
     BgLayerState *mapLayer;
+    u32 sx = (camX < 0) ? 0u : (u32)camX;
+    u32 sy = (camY < 0) ? 0u : (u32)camY;
+    s16 offX = (camX < 0) ? (s16)camX : 0;
+    s16 offY = (camY < 0) ? (s16)camY : 0;
 
     mapLayer = &gStageBgLayers[1];
-    gBgScrollShadow[1][0] = camX & 7;
-    gBgScrollShadow[1][1] = camY & 7;
-    mapLayer->scrollX = camX;
-    mapLayer->scrollY = camY;
+    Background_SetSubZeroScrollOffset(1, offX, offY);
+    gBgScrollShadow[1][0] = (s16)((sx & 7u) + offX);
+    gBgScrollShadow[1][1] = (s16)((sy & 7u) + offY);
+    mapLayer->scrollX = sx;
+    mapLayer->scrollY = sy;
     BgLayer_RenderTilemap(mapLayer);
 }
 

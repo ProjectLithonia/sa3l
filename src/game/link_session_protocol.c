@@ -14,13 +14,7 @@
 // TODO: Unsure whether this is the same as SA1/SA2, but it is used the same way, kinda.
 //       If it is the same, rename this module to mp_event_mgr.c (but it seems *very* different)
 //       Maybe all the extra stuff is just for the Story Coop Mode?
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA1)
-#define LINK_PACKET_TAG_MASK 0x1000
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-#define LINK_PACKET_TAG_MASK 0x5000
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 #define LINK_PACKET_TAG(v) (0x6C00 | (v))
-#endif
 
 typedef struct {
     ScreenFadeState screenFader;
@@ -267,11 +261,7 @@ s16 CoopLink_PollClientReady(void)
                 MpLinkSession *lobbyState = &gMpLinkSyncSession;
                 send->saveShare.connectedMask = recvMask = gLinkSioInbox->saveShare.connectedMask;
 
-#ifndef NON_MATCHING
-                asm("mov %0, #0xFF" : "=r"(lowByteMask));
-#else
                 lowByteMask = 0xFF;
-#endif
                 result = lobbyState->connectedMask = lowByteMask & recvMask;
             }
             if (recv->saveShare.packetId == LINK_PACKET_TAG(3)) {
@@ -599,11 +589,7 @@ s16 CoopLink_SendStageDoneSlot1(u8 stageChoice)
     if (linkStatus < 0) {
         return linkStatus;
     } else {
-#ifndef APPLY_ORIGINAL_BUGFIXES
-        s16 result;
-#else
         s16 result = 0;
-#endif
         if (0xC0C & gLinkSioStatus) {
             return -4;
         }
@@ -820,12 +806,7 @@ s16 MpLobby_PollClientNames(void)
         union LinkPacketBlock *send = &gLinkSioOutbox;
         union LinkPacketBlock *recv = &gLinkSioInbox[0];
         s16 result = 0;
-#ifndef NON_MATCHING
-        // TODO: Fake-match
-        register u16 rxPacketId asm("r3") = recv->handshake.packetId;
-#else
         u16 rxPacketId = recv->handshake.packetId;
-#endif
         if (((rxPacketId & 0xFF00) != 0x6600) && (rxPacketId != 0)) {
             return -5;
         }
@@ -833,11 +814,7 @@ s16 MpLobby_PollClientNames(void)
             send->handshake.connectedMask = recv->handshake.connectedMask;
             result = recv->handshake.connectedMask;
         }
-#ifndef NON_MATCHING
-        if (((volatile union LinkPacketBlock *)recv)->handshake.packetId == 0x6602) {
-#else
         if (recv->handshake.packetId == 0x6602) {
-#endif
             result |= 0x10;
         }
         MpLobby_SetPacketNames();
@@ -899,30 +876,21 @@ u16 MpLobby_ResolveSlotClaims(void)
     s16 i;
 
     for (i = 0; i < 4; i++) {
-        u8 *sendUnkF = send->menuChoice.slotCharacters;
-        u8 *ptr = &sendUnkF[i];
+        u8 *sendSlotCharacters = send->menuChoice.slotCharacters;
+        u8 *ptr = &sendSlotCharacters[i];
         if (*ptr != 0xFF) {
             claimedCharMask |= 1 << *ptr;
         }
     }
 
     for (i = 0; i < 4; i++) {
-        u8 *sendUnkF = send->menuChoice.slotCharacters;
-#ifndef NON_MATCHING
-        // TODO: Fake-match
-        u32 unkAC = (u32)gLinkLobbyPeerCharacters;
-#else
-        u8 *unkAC = gLinkLobbyPeerCharacters;
-#endif
+        u8 *sendSlotCharacters = send->menuChoice.slotCharacters;
+        u8 *peerCharacters = gLinkLobbyPeerCharacters;
         u32 mask = 0xFF;
         if ((activeMask >> i) & 1) {
             union LinkPacketBlock *recv;
             u8 slot;
-#ifndef NON_MATCHING
-            register u16 rxPacketId asm("r3");
-#else
             u16 rxPacketId;
-#endif
             if (i == 0) {
                 recv = send;
             } else {
@@ -931,47 +899,15 @@ u16 MpLobby_ResolveSlotClaims(void)
             slot = recv->handshake.slotIndex;
             rxPacketId = recv->handshake.packetId;
             if (rxPacketId == 0x6604 || rxPacketId == 0x6608) {
-#ifndef NON_MATCHING
-                u8 *dst = (u8 *)(slot + unkAC);
-                u8 *dst2 = &sendUnkF[slot];
-                u8 *src = recv->menuChoice.slotCharacters;
-                src += slot;
-#else
-                u8 *dst = &unkAC[slot];
-                u8 *dst2 = &sendUnkF[slot];
+                u8 *dst = &peerCharacters[slot];
+                u8 *dst2 = &sendSlotCharacters[slot];
                 u8 *src = &recv->menuChoice.slotCharacters[slot];
-#endif
                 *dst2 = *src;
                 *dst = mask & *src;
             } else {
-#ifndef NON_MATCHING
-                s32 idx = slot;
-                u8 *unkF;
-                u8 *ptr;
-                asm("" : "+r"(idx));
-                unkF = recv->menuChoice.slotCharacters;
-                ptr = &unkF[idx];
-                if (*ptr == 0xFF) {
-                    u8 *dst2 = &sendUnkF[idx];
-                    *dst2 |= mask;
-                } else {
-                    u8 val = *ptr;
-                    if (((s32)claimedCharMask >> val) & 1) {
-                        conflictBits |= 0x10 << idx;
-                    } else {
-                        u8 *dst;
-                        u8 *dst2;
-                        conflictBits |= 1 << idx;
-                        dst = (u8 *)(idx + unkAC);
-                        dst2 = &sendUnkF[idx];
-                        *dst2 = val;
-                        *dst = mask & *ptr;
-                    }
-                }
-#else
                 u8 *ptr = &recv->menuChoice.slotCharacters[slot];
                 if (*ptr == 0xFF) {
-                    u8 *dst2 = &sendUnkF[slot];
+                    u8 *dst2 = &sendSlotCharacters[slot];
                     *dst2 |= mask;
                 } else {
                     u8 val = *ptr;
@@ -981,13 +917,12 @@ u16 MpLobby_ResolveSlotClaims(void)
                         u8 *dst;
                         u8 *dst2;
                         conflictBits |= 1 << slot;
-                        dst = &unkAC[slot];
-                        dst2 = &sendUnkF[slot];
+                        dst = &peerCharacters[slot];
+                        dst2 = &sendSlotCharacters[slot];
                         *dst2 = val;
                         *dst = mask & *ptr;
                     }
                 }
-#endif
             }
         }
     }
@@ -1029,13 +964,7 @@ s16 MpLobby_HostSelectCharacter(u8 cursorChar)
     gLinkSioOutbox.menuChoice.slotCharacters[playerIndex] = cursorChar;
     gMpLinkSyncSession.slotCharacters[0] = cursorChar;
     for (i = 0; i < 4; i++) {
-#ifndef NON_MATCHING
-        u8 *p;
-        asm("add %0, %1, %2" : "=l"(p) : "l"(gLinkSioOutbox.menuChoice.slotCharacters), "l"((s32)i));
-        *p = gMpLinkSyncSession.slotCharacters[i];
-#else
         gLinkSioOutbox.menuChoice.slotCharacters[i] = gMpLinkSyncSession.slotCharacters[i];
-#endif
     }
     gLinkSioOutbox.handshake.payloadWords[2] = 0;
     gLinkSioOutbox.handshake.payloadWords[2] |= MpLobby_ResolveSlotClaims();
@@ -1123,12 +1052,12 @@ s16 MpLobby_ClientPollSlotResult(u16 cursorChar)
             union LinkPacketBlock *recv = &gLinkSioInbox[0];
             if (recv->handshake.packetId == 0x6603 || recv->handshake.packetId == 0x6604) {
                 for (i = 0; i < 4; i++) {
-                    u8 *unkAC = gLinkLobbyPeerCharacters;
-                    u8 *sendUnkF = send->menuChoice.slotCharacters;
+                    u8 *peerCharacters = gLinkLobbyPeerCharacters;
+                    u8 *sendSlotCharacters = send->menuChoice.slotCharacters;
                     u8 *recvUnkF = recv->menuChoice.slotCharacters;
                     u32 mask = 0xFF;
-                    u8 *dst = &unkAC[i];
-                    u8 *dst2 = &sendUnkF[i];
+                    u8 *dst = &peerCharacters[i];
+                    u8 *dst2 = &sendSlotCharacters[i];
                     u8 *src = &recvUnkF[i];
                     *dst2 = *src;
                     *dst = mask & *src;
@@ -1201,12 +1130,7 @@ s16 MpLobby_PollSlotSelection(u16 cursorChar)
                 return 2;
             }
             {
-#ifndef NON_MATCHING
-                // TODO: Fake-match
-                register union LinkPacketBlock *recv1 asm("r2") = &gLinkSioInbox[1];
-#else
                 union LinkPacketBlock *recv1 = &gLinkSioInbox[1];
-#endif
                 if (recv1->handshake.packetId == 0x6604 || recv1->handshake.packetId == 0x6606) {
                     return 1;
                 }
@@ -1259,30 +1183,6 @@ s16 MpLobby_PollTeamPartner(u8 cursorChar)
         MpLobby_SetPacketTeamConfirm(cursorChar);
         if (slotMask == 3 || slotMask == 7 || slotMask == 0xF) {
             if (playerIndex <= 1 && effectiveSlot != playerIndex) {
-#ifndef NON_MATCHING
-                union LinkPacketBlock *recv;
-                if (effectiveSlot == 2) {
-                    s32 bit = (slotMask >> 3) & 1;
-                    register union LinkPacketBlock *r asm("r1") = &gLinkSioInbox[1];
-                    if (bit != 0) {
-                        r += 2;
-                    }
-                    recv = r;
-                } else {
-                    s32 bit = (slotMask >> 2) & 1;
-                    register union LinkPacketBlock *r asm("r1") = &gLinkSioInbox[0];
-                    if (bit != 0) {
-                        r += 2;
-                    }
-                    recv = r;
-                }
-                {
-                    register u16 rxPacketId asm("r1") = recv->handshake.packetId;
-                    if (rxPacketId == 0x6608 || rxPacketId == 0x660B) {
-                        goto ret1;
-                    }
-                }
-#else
                 s32 bit;
                 union LinkPacketBlock *recv;
                 if (effectiveSlot == 2) {
@@ -1298,26 +1198,7 @@ s16 MpLobby_PollTeamPartner(u8 cursorChar)
                 if (recv->handshake.packetId == 0x6608 || recv->handshake.packetId == 0x660B) {
                     return 1;
                 }
-#endif
             } else {
-#ifndef NON_MATCHING
-                register union LinkPacketBlock *recv asm("r1") = &gLinkSioInbox[3];
-                register u16 rxPacketId asm("r2");
-                if (effectiveSlot == 0) {
-                    recv -= 1;
-                }
-                rxPacketId = recv->handshake.packetId;
-                if (rxPacketId == 0x660B) {
-                    s32 bit2 = (slotMask >> 3) & 1;
-                    register union LinkPacketBlock *recv2 asm("r1") = &gLinkSioInbox[1];
-                    if (bit2) {
-                        recv2 += 2;
-                    }
-                    if (recv2->handshake.packetId == rxPacketId) {
-                        goto ret1;
-                    }
-                }
-#else
                 union LinkPacketBlock *recv = &gLinkSioInbox[3];
                 u16 rxPacketId;
                 if (effectiveSlot == 0) {
@@ -1333,14 +1214,9 @@ s16 MpLobby_PollTeamPartner(u8 cursorChar)
                         return 1;
                     }
                 }
-#endif
             }
         }
         return 0;
-#ifndef NON_MATCHING
-    ret1:
-        return 1;
-#endif
     }
 }
 
@@ -1369,13 +1245,8 @@ s16 MpLobby_SendTeamRelease(u8 cursorChar)
 
 s16 MpLobby_ClientPollTeamSlots(u8 cursorChar)
 {
-#ifndef NON_MATCHING
-    u8 playerIndex;
-    union LinkPacketBlock *send;
-#else
     u8 playerIndex = gStageData.playerIndex;
     union LinkPacketBlock *send = &gLinkSioOutbox;
-#endif
     s16 linkStatus = MpLobby_CheckLink();
     s16 i;
 
@@ -1452,14 +1323,8 @@ s16 MpLobby_PollTeamConfirm(u8 cursorChar)
         }
         if (gLinkSioStatus & 1) {
             if (effectiveSlot == 2 || effectiveSlot == 3) {
-#ifndef NON_MATCHING
-                register union LinkPacketBlock *recv asm("r1");
-                u16 rxPacketId;
-                register u16 rxPacketIdCopy asm("r2");
-#else
                 union LinkPacketBlock *recv;
                 u16 rxPacketId;
-#endif
                 if (effectiveSlot == 3) {
                     recv = &gLinkSioInbox[2];
                     if (playerIndex <= 1 && !(slotMask & (4 << playerIndex))) {
@@ -1475,21 +1340,13 @@ s16 MpLobby_PollTeamConfirm(u8 cursorChar)
                     }
                 }
                 rxPacketId = recv->handshake.packetId;
-#ifndef NON_MATCHING
-                if (rxPacketId == 0x6607 || rxPacketId == 0x6608 || (rxPacketIdCopy = rxPacketId) == 0x660B || rxPacketIdCopy == 0x660A) {
-#else
                 if (rxPacketId == 0x6607 || rxPacketId == 0x6608 || rxPacketId == 0x660B || rxPacketId == 0x660A) {
-#endif
                     if (rxPacketId == 0x6608 || rxPacketId == 0x660B) {
                         result = 1;
                     }
                 }
             } else {
-#ifndef NON_MATCHING
-                register union LinkPacketBlock *recv2 asm("r1");
-#else
                 union LinkPacketBlock *recv2;
-#endif
                 if (playerIndex == 0) {
                     recv2 = &gLinkSioInbox[2];
                     if (recv2->handshake.packetId == 0x660B) {
@@ -1527,12 +1384,12 @@ s16 MpLobby_ClientPollTeamResult(u16 cursorChar)
             union LinkPacketBlock *recv = &gLinkSioInbox[0];
             if (recv->handshake.packetId == 0x6607 || recv->handshake.packetId == 0x6608) {
                 for (i = 0; i < 4; i++) {
-                    u8 *unkAC = gLinkLobbyPeerCharacters;
-                    u8 *sendUnkF = send->menuChoice.slotCharacters;
+                    u8 *peerCharacters = gLinkLobbyPeerCharacters;
+                    u8 *sendSlotCharacters = send->menuChoice.slotCharacters;
                     u8 *recvUnkF = recv->menuChoice.slotCharacters;
                     u32 mask = 0xFF;
-                    u8 *dst = &unkAC[i];
-                    u8 *dst2 = &sendUnkF[i];
+                    u8 *dst = &peerCharacters[i];
+                    u8 *dst2 = &sendSlotCharacters[i];
                     u8 *src = &recvUnkF[i];
                     *dst2 = *src;
                     *dst = mask & *src;
@@ -1774,16 +1631,7 @@ void MpLobby_FillNamePacket(void)
     send->handshake.packetId = 0;
     send->handshake.connectedMask = 0;
     send->handshake.playerId = ACTIVE_SAVE_PTR->playerId;
-#ifndef NON_MATCHING
-    send->handshake.payloadWords[0] = ACTIVE_SAVE_PTR->profileName[0];
-    send->handshake.payloadWords[1] = ACTIVE_SAVE_PTR->profileName[1];
-    send->handshake.payloadWords[2] = ACTIVE_SAVE_PTR->profileName[2];
-    send->handshake.payloadWords[3] = ACTIVE_SAVE_PTR->profileName[3];
-    send->handshake.payloadWords[4] = ACTIVE_SAVE_PTR->profileName[4];
-    send->handshake.payloadWords[5] = ACTIVE_SAVE_PTR->profileName[5];
-#else
     memcpy(send->handshake.payloadWords, ACTIVE_SAVE_PTR->profileName, sizeof(ACTIVE_SAVE_PTR->profileName));
-#endif
 }
 
 void MpLobby_SetPacketSlotConfirm(u8 cursorChar)
@@ -2343,14 +2191,6 @@ void LinkError_TaskFadeToTitle(void)
 // TODO: Fake-match
 void MpLobby_ResetPacketState(void)
 {
-    struct MpLobbyPlayerResetView {
-        u8 pad00[0x28];
-        u32 reservedWord28;
-        u32 reservedBits2C0 : 3;
-        u32 resetState : 3;
-        u32 reservedBits2C6 : 2;
-        u8 pad30[sizeof(PlayerActor) - 0x28 - 8];
-    };
     s16 i;
 
     gMpLinkSyncEventQueue[0][0] = (gMpLinkSyncEventQueue[0][0] + 1) & 3;
@@ -2359,18 +2199,13 @@ void MpLobby_ResetPacketState(void)
         gMpLinkSyncEventQueue[i][2] |= 0xFF;
     }
     for (i = 0; i < 4; i++) {
-        ((struct MpLobbyPlayerResetView *)gPlayers)[i].resetState = 4;
+        gPlayers[i].identityBits.reserved2CBit3 = 0;
+        gPlayers[i].identityBits.reserved2CBit4 = 0;
+        gPlayers[i].identityBits.reserved2CBit5 = 1;
     }
     gLinkSioOutbox.playerState.eventHeader = 0xFF;
     for (i = 0; i < 4; i++) {
-#ifndef NON_MATCHING
-        register s32 off asm("r1") = (s32)i * sizeof(union LinkPacketBlock);
-        register union LinkPacketBlock *recv asm("r2");
-        asm("" : "=r"(off) : "0"(off));
-        recv = (union LinkPacketBlock *)((u8 *)gLinkSioInbox + off);
-#else
         union LinkPacketBlock *recv = &gLinkSioInbox[i];
-#endif
         recv->playerState.eventHeader |= 0xFF;
     }
 }

@@ -598,7 +598,7 @@ typedef enum {
 
 #define CHAR_ANIM_DIVE_STRIKE_ALT 107
 
-#define CHAR_ANIM_POLE_SPIN      133
+#define CHAR_ANIM_POLE_SPIN 133
 #define CHAR_ANIM_DEPTH_RUN 161 // Char running front-facing, sidewards-facing AND back-facing
 
 // Rescued animals
@@ -608,9 +608,9 @@ typedef enum {
 #define ANIMATION_CHAOS_EMERALD_BIG 854
 #define ANIMATION_ARROWUP           855
 
-#define ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS             856
-#define ANIMATION_EMERALD_OVERVIEW_NUMBERS             857
-#define ANIMATION_CHAOMAP_EMERALD 858
+#define ANIMATION_EMERALD_OVERVIEW_EMERALD_GOT_ICONS 856
+#define ANIMATION_EMERALD_OVERVIEW_NUMBERS           857
+#define ANIMATION_CHAOMAP_EMERALD                    858
 
 #define ANIMATION_ACT_EMBLEM 860
 /*ANIMATION_ACT_EMBLEM:
@@ -744,7 +744,7 @@ typedef enum {
 #define ANIMATION_BOSS_7_TUNNEL             962
 #define ANIMATION_PLATFORM_4_1              963
 #define ANIMATION_PLATFORM_SQUARE_4         964
-#define ANIMATION_PLATFORM_HUBWORLD                       965
+#define ANIMATION_PLATFORM_HUBWORLD         965
 #define ANIMATION_BREAKABLE_WALL_6          966
 #define ANIMATION_PLATFORM_CRUMBLE_6        967
 #define ANIMATION_SEESAW_3                  968
@@ -850,7 +850,7 @@ typedef enum {
 #define ANIMATION_SP_STAGE_UI_RESULT_MESSAGES    1133
 #define ANIMATION_SP_STAGE_UI_CHARACTER_NAMES    1134
 #define ANIMATION_SP_STAGE_UI_CLOCK              1135
-#define ANIMATION_UNUSED_1136          1136
+#define ANIMATION_UNUSED_1136                    1136
 #define ANIMATION_SP_STAGE_START                 1137
 #define ANIMATION_SP_STAGE_BONUSES               1138
 #define ANIMATION_SP_STAGE_IRON_BALL             1139
@@ -1043,13 +1043,13 @@ typedef enum {
 #define ANIMATION_CONDOR_PROJ_EXPLOSION    1339
 #define ANIMATION_TAG_ACTION_CHARGE        1340
 
-#define ANIMATION_KNUCKLES_WATER_FLOAT_FX            1343
-#define ANIMATION_ICE_SHIVER      1344
-#define ANIMATION_ICE_SHIVER_2    1345
-#define ANIMATION_MINI_SPARKLE    1346
-#define ANIMATION_GRIND_SPARKS_ALT            1347
-#define ANIMATION_SPECIAL_KEY     1348
-#define ANIMATION_DEBUG_CONV_TEXT 1349
+#define ANIMATION_KNUCKLES_WATER_FLOAT_FX 1343
+#define ANIMATION_ICE_SHIVER              1344
+#define ANIMATION_ICE_SHIVER_2            1345
+#define ANIMATION_MINI_SPARKLE            1346
+#define ANIMATION_GRIND_SPARKS_ALT        1347
+#define ANIMATION_SPECIAL_KEY             1348
+#define ANIMATION_DEBUG_CONV_TEXT         1349
 
 #define ANIMATION_CHARSELECT_SINGLE_NAMETAG_BACKDROP   1392
 #define ANIMATION_CHARSELECT_HEADER_BACKDROP           1393
@@ -1091,7 +1091,7 @@ typedef enum {
 #define ANIMATION_CHAO_NERVOUS                         1429 // NOTE: No bowtie, so it's not CheeseFollower?
 #define ANIMATION_MP_TXT_CHARS_AND_ACTS                1430
 #define ANIMATION_TIME_RECORD_RANKS                    1431
-#define ANIMATION_VS_WINS_DIGITS                         1432
+#define ANIMATION_VS_WINS_DIGITS                       1432
 #define ANIMATION_PRESS_START                          1433
 #define ANIMATION_MP_PLAYER_AVATAR_AMY                 1434
 #define ANIMATION_MP_PLAYER_AVATAR_KNUCKLES            1435

@@ -16,7 +16,7 @@ typedef struct {
     /* 0x0D */ int8_t unkD;
     /* 0x0E */ uint16_t anim;
     /* 0x10 */ uint8_t pattern;
-} GemerlStateDef;
+} GemerlState;
 
 int main(int argCount, char **args)
 {
@@ -41,26 +41,26 @@ int main(int argCount, char **args)
 void export_callback_prototypes(RawFile file)
 {
     RomPtr gGemerlStatesPtr = ROM_BASE + 0xD527C;
-    RomPtrArray kGemerlStateTable = {
+    RomPtrArray gGemerlStates = {
         .base = gGemerlStatesPtr,
         .count = 56,
     };
 
     printf("\n");
     // NOTE: No need to print the last one, as it's 0xFFFFFFFF
-    for(int i = 0 ; i < kGemerlStateTable.count-1; i++)
+    for(int i = 0 ; i < gGemerlStates.count-1; i++)
     {
-        GemerlStateDef *state = ptr_from_romptr(file, gGemerlStatesPtr + i * sizeof(GemerlStateDef));
+        GemerlState *state = ptr_from_romptr(file, gGemerlStatesPtr + i * sizeof(GemerlState));
 
         if(!IS_DUPLICATE(i)) {
-            // TODO: Add GemerlActor struct type to parameter?
+            // TODO: Add Gemerl struct type to parameter?
             printf("extern bool32 Gemerl_State_%d(void *gemerl);\n", i);
         } else {
             // Only print shared prototypes once.
             if(i == 10) {
-                printf("extern bool32 Gemerl_StateIntroFall(void *gemerl);\n");
+                printf("extern bool32 Gemerl_State_10_12_14(void *gemerl);\n");
             } else if (i == 11) {
-                printf("extern bool32 Gemerl_StateIntroLanded(void *gemerl);\n");
+                printf("extern bool32 Gemerl_State_11_13_15(void *gemerl);\n");
             }
         }
     }
@@ -76,30 +76,30 @@ void export_includes()
 
 void export_struct()
 {
-    printf("typedef bool32 (*GemerlStepFn)(void *);\n");
+    printf("typedef bool32 (*GemerlCallback)(void *);\n");
     printf("\n");
     printf("typedef struct {\n");
-        printf("    GemerlStepFn callback;\n");
+        printf("    GemerlCallback callback;\n");
         printf("    s16 unk4[4];\n");
         printf("    s8 unkC;\n");
         printf("    s8 unkD;\n");
-        printf("    AnimIndex anim;\n");
+        printf("    AnimId anim;\n");
         printf("    u8 pattern;\n");
-    printf("} GemerlStateDef;\n");
+    printf("} GemerlState;\n");
 }
 
 void export_gemerl_states_c(RawFile file)
 {
     RomPtr gGemerlStatesPtr = ROM_BASE + 0xD527C;
-    RomPtrArray kGemerlStateTable = {
+    RomPtrArray gGemerlStates = {
         .base = gGemerlStatesPtr,
         .count = 56,
     };
 
-    printf("const GemerlStateDef kGemerlStateTable[] = {\n");
-    for(int i = 0; i < kGemerlStateTable.count; i++)
+    printf("const GemerlState gGemerlStates[] = {\n");
+    for(int i = 0; i < gGemerlStates.count; i++)
     {
-        GemerlStateDef *state = ptr_from_romptr(file, gGemerlStatesPtr + i * sizeof(GemerlStateDef));
+        GemerlState *state = ptr_from_romptr(file, gGemerlStatesPtr + i * sizeof(GemerlState));
         RomPtr callbackPtr = (state->callback-1); // NOTE: Thumb pointers have the LSB set, so we have to -1 to clear it
         printf("    {\n");
         if(callbackPtr != (RomPtr)-1) {
@@ -109,14 +109,14 @@ void export_gemerl_states_c(RawFile file)
             case 12:
             case 14: {
                 // NOTE: These are shared
-                printf("        Gemerl_StateIntroFall,\n");
+                printf("        Gemerl_State_10_12_14,\n");
             } break;
 
             case 11:
             case 13:
             case 15: {
                 // NOTE: These are shared
-                printf("        Gemerl_StateIntroLanded,\n");
+                printf("        Gemerl_State_11_13_15,\n");
             } break;
 
             default: {

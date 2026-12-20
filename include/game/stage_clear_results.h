@@ -28,10 +28,13 @@ typedef enum {
 
 typedef struct {
     /* 0x000 */ SpriteInstance sprLead;
+    HitboxSlot sprite0Extra[15];
     /* 0x028 */ SpriteInstanceHb2 sprPartner;
+    HitboxSlot sprite28Extra[14];
     /* 0x058 */ u8 pad58[0x78];
     /* 0x0D0 */ SpriteAffineParams tf[2];
     /* 0x0E8 */ SpriteInstance sprCheeseCompanion;
+    HitboxSlot sprCheeseExtra[15];
     /* 0x110 */ BgLayerState bgFloor;
     /* 0x150 */ ScreenFadeState screenFader;
     /* 0x15C */ BossClearFloorAffine *floorAffineRows;

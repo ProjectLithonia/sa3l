@@ -30,7 +30,7 @@
 // Rumble Off : 0x04
 // Rumble On  : 0x2A (0b00101010)
 
-#define GBP_HELLO_TERMINATOR_ID  0x8002
+#define GBP_HELLO_TERMINATOR_ID 0x8002
 #define GBP_REPLY_TERMINATOR_ID 0x8000
 
 typedef struct GbPlayerHandshake {
@@ -68,8 +68,8 @@ static const u16 kGbpIdentWords[4] ALIGNED(4) = { 0x494E, 0x544E, 0x4E45, 0x4F44
 // It is curious that it is located here...
 extern const u8 kLinkDebugAsciiGlyphs[];
 
-extern const ColorBits kGbPlayerLogoPalette[0x100];
-extern const u8 kGbPlayerLogoTiles[0x4000];
+extern ColorBits kGbPlayerLogoPalette[0x100]; /* read from extracted/assets at start (palette_store.c) */
+extern u8 kGbPlayerLogoTiles[0x4000];
 extern const u16 kGbPlayerLogoTilemap[0x280];
 
 void GbPlayer_StartHandshake(void);
@@ -163,13 +163,8 @@ void GbPlayer_HandleSioInterrupt(void)
     s32 prevRecvLo;
     u16 expectedEcho;
     u16 unusedWord;
-#ifndef NON_MATCHING
-    register u32 echoedChecksum asm("r0");
-    register u32 echoedChecksumCopy asm("r1");
-#else
     u32 echoedChecksum;
     u32 echoedChecksumCopy;
-#endif
     bool8 applyHwordShift; // always 0
     s32 sioCntValue;
 
@@ -340,11 +335,7 @@ s32 GbPlayer_BuildResponse(GbPlayerHandshakeStage stateIndex)
     u32 checksum;
     u32 message;
 
-#ifndef APPLY_ORIGINAL_BUGFIXES
-    s32 result;
-#else
     s32 result = 0;
-#endif
 
     switch (stateIndex) {
         case GBP_STAGE_STEP_1:
@@ -359,14 +350,7 @@ s32 GbPlayer_BuildResponse(GbPlayerHandshakeStage stateIndex)
         case GBP_STAGE_STEP_2:
             message = ((sGbPlayerMsgLatch & 0xFFFFFF) << 4) | 0x20000000;
             topNibble = (message >> 28);
-#ifndef NON_MATCHING
-            asm("lsl %1, %1, #24\n"
-                "lsr %0, %1, #24\n"
-                : "=r"(checksum)
-                : "r"(topNibble));
-#else
             checksum = (u8)topNibble;
-#endif
             for (nibbleIdx = 6; nibbleIdx != 0; nibbleIdx--) {
                 checksum ^= (message >> (nibbleIdx * 4)) & 0xF;
             }
@@ -375,14 +359,7 @@ s32 GbPlayer_BuildResponse(GbPlayerHandshakeStage stateIndex)
         case GBP_STAGE_STEP_3:
             message = (gGbPlayerRumbleCommand << 4) | 0x40000000;
             topNibble = message >> 28;
-#ifndef NON_MATCHING
-            asm("lsl %1, %1, #24\n"
-                "lsr %0, %1, #24\n"
-                : "=r"(checksum)
-                : "r"(topNibble));
-#else
             checksum = (u8)topNibble;
-#endif
             for (nibbleIdx = 6; nibbleIdx != 0; nibbleIdx--) {
                 checksum ^= (message >> (nibbleIdx * 4)) & 0xF;
             }
@@ -397,10 +374,8 @@ s32 GbPlayer_BuildResponse(GbPlayerHandshakeStage stateIndex)
             }
             result = (0xF & checksum) | message;
             break;
-#ifdef NON_MATCHING
         case GBP_STAGE_IDENT_SWAP:
             break;
-#endif
     }
     return result;
 }

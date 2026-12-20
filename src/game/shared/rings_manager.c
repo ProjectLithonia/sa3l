@@ -1,3 +1,4 @@
+#include <string.h>
 #include "global.h"
 #include "core.h"
 #include "malloc_ewram.h"
@@ -5,12 +6,14 @@
 #include "trig.h"
 #include "sprite.h"
 #include "lib/m4a/m4a.h"
+#include "constants/songs.h"
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/entity.h"
 #include "game/shared/stage/player.h"
 #include "game/sa3/stage/stage.h"
 #include "game/assets/compressed/entities.h"
 #include "game/shared/rings_manager.h"
+#include "platform/shared/mod_levels.h"
 #include "constants/animations.h"
 #include "constants/move_states.h"
 #include "constants/zones.h"
@@ -18,11 +21,10 @@
 void Rings_OnDestroy(TaskNode *);
 void Rings_TaskExtraZoneScan();
 void Rings_TaskStageScan();
-void Rings_SpawnAttractedRing(s16 worldX, s16 worldY, PlayerActor *p);
+void Rings_SpawnAttractedRing(s16 arg0, s16 arg1, PlayerActor *p);
 void Rings_TaskAttractedRing();
 void Rings_TaskCollectEffect();
 extern const u8 *const kRingsLayoutByLevel[];
-extern struct MP2KSongHeader kSong117;
 
 typedef struct RingsLayoutState {
     /* 0x00 */ SpriteInstance s;
@@ -61,83 +63,7 @@ typedef struct RingsAttractedRing {
         POS_TO_REGION(b + a + offset);                                                                                                         \
     })
 
-#ifndef COLLECT_RINGS_ROM
-const u8 *const kRingsLayoutByLevel[LEVEL_ID_COUNT] = {
-    NULL,
-    kSonicFactoryRings,
-    kZone1ZoneMapRings,
-    kZone1Act1Rings,
-    kZone1Act2Rings,
-    kZone1Act3Rings,
-    NULL,
-    kZone1BossRings,
-    kZone1BonusCapsuleRings,
-    kZone1BonusEnemiesRings,
-    NULL,
-    kChaoPlaygroundRings,
-    kZone2ZoneMapRings,
-    kZone2Act1Rings,
-    kZone2Act2Rings,
-    kZone2Act3Rings,
-    NULL,
-    kZone2BossRings,
-    kZone1BonusCapsuleRings,
-    kZone2BonusEnemiesRings,
-    NULL,
-    NULL,
-    kZone3ZoneMapRings,
-    kZone3Act1Rings,
-    kZone3Act2Rings,
-    kZone3Act3Rings,
-    NULL,
-    kZone3BossRings,
-    kZone1BonusCapsuleRings,
-    kZone3BonusEnemiesRings,
-    NULL,
-    NULL,
-    kZone4ZoneMapRings,
-    kZone4Act1Rings,
-    kZone4Act2Rings,
-    kZone4Act3Rings,
-    NULL,
-    kZone4BossRings,
-    kZone1BonusCapsuleRings,
-    kZone4BonusEnemiesRings,
-    NULL,
-    NULL,
-    kZone5ZoneMapRings,
-    kZone5Act1Rings,
-    kZone5Act2Rings,
-    kZone5Act3Rings,
-    NULL,
-    kZone5BossRings,
-    kZone1BonusCapsuleRings,
-    kZone5BonusEnemiesRings,
-    NULL,
-    NULL,
-    kZone6ZoneMapRings,
-    kZone6Act1Rings,
-    kZone6Act2Rings,
-    kZone6Act3Rings,
-    NULL,
-    kZone6BossRings,
-    kZone1BonusCapsuleRings,
-    kZone6BonusEnemiesRings,
-    NULL,
-    NULL,
-    kZone7ZoneMapRings,
-    kZone7Act1Rings,
-    kZone7Act2Rings,
-    kZone7Act3Rings,
-    NULL,
-    kZone7BossRings,
-    kZone1BonusCapsuleRings,
-    kZone7BonusEnemiesRings,
-    NULL,
-    kAltarEmeraldRings,
-    kNonaggressionRings,
-};
-#endif
+/* kRingsLayoutByLevel[LEVEL_ID_COUNT] is populated in RAM by stage_content_store.c (Step T4). */
 
 void Rings_StartLayoutTask(void)
 {
@@ -151,29 +77,30 @@ void Rings_StartLayoutTask(void)
     void (*unusedFuncPtr)();
     RingsLayoutState *mgr;
     s16 mapIndex = gStageData.mapId;
-    void *ringLayout;
+    void *ringLayout = NULL;
     SpriteInstance *s;
 
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+        const u8 *ringSrc;
         if (mapIndex != 72) {
             t = Tasks_Spawn(Rings_TaskStageScan, sizeof(RingsLayoutState), 0x2800U, 0U, Rings_OnDestroy);
         } else {
             t = Tasks_Spawn(Rings_TaskExtraZoneScan, sizeof(RingsLayoutState), 0x2800U, 0U, Rings_OnDestroy);
         }
 
-        // NOTE: First 4 byte of RL-compressed data contains uncompressed size.
-        ringsArray = (u32 **)kRingsLayoutByLevel;
-        ringsCompressed = &ringsArray[mapIndex];
-        ringLayout = EwramHeap_Acquire(**ringsCompressed >> 8);
-        RLUnCompWram(*ringsCompressed, ringLayout);
+        // NOTE: First 4 bytes hold `(payloadBytes << 8)`, followed by uncompressed region data (Step T4).
+        ringSrc = ModLevel_ResolveRings(mapIndex);
+        if (ringSrc != NULL) {
+            u32 ringSize = (u32)(ringSrc[1] | (ringSrc[2] << 8) | (ringSrc[3] << 16));
+            ringLayout = EwramHeap_Acquire(ringSize);
+            memcpy(ringLayout, ringSrc + 4, ringSize);
+        }
     }
     mgr = TASK_PAYLOAD(t);
     mgr->layoutData = ringLayout;
     s = &mgr->s;
     if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-        s->tiles = OBJ_VRAM0 + 0x4180;
     } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-        s->tiles = OBJ_VRAM0 + 0x41A0;
     }
 
     s->frameFlags = 0x41200;
@@ -186,7 +113,6 @@ void Rings_StartLayoutTask(void)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->hitboxSlots[0].index = -1;
 }
 
@@ -195,16 +121,21 @@ void Rings_PlayPickupSound(void)
     if ((ACTIVE_PLAY_MODE != GAME_MODE_CREDITS_DEMO)
         && (((gStageData.stageState != STAGE_STATE_CUTSCENE) && (gStageData.stageState != STAGE_STATE_FROZEN) && (gStageData.stageState != STAGE_STATE_FINISHED) && (gStageData.stageState != STAGE_STATE_RESULTS))
             || (gStageData.zone != 7))) {
+        // The original starts kSong117 (SFX_RING_OLD_2) on the player directly. Here it goes
+        // through the cue registry like every other sound, so it can be replaced and reported;
+        // with nothing replacing it this is MPlayStart(player, &kSong117) as before.
         if (gStageData.ringCount & 1) {
-            MPlayStart(&gMPlayInfo_SE2, &kSong117);
-            m4aMPlayImmInit(&gMPlayInfo_SE2);
-            m4aMPlayVolumeControl(&gMPlayInfo_SE2, 0xFFFFU, 128);
-            m4aMPlayPanpotControl(&gMPlayInfo_SE2, 0xFFFFU, -64);
+            if (m4aSongNumStartOn(&gMPlayInfo_SE2, SFX_RING_OLD_2, -64)) {
+                m4aMPlayImmInit(&gMPlayInfo_SE2);
+                m4aMPlayVolumeControl(&gMPlayInfo_SE2, 0xFFFFU, 128);
+                m4aMPlayPanpotControl(&gMPlayInfo_SE2, 0xFFFFU, -64);
+            }
         } else {
-            MPlayStart(&gMPlayInfo_SE1, &kSong117);
-            m4aMPlayImmInit(&gMPlayInfo_SE1);
-            m4aMPlayVolumeControl(&gMPlayInfo_SE1, 0xFFFFU, 128);
-            m4aMPlayPanpotControl(&gMPlayInfo_SE1, 0xFFFFU, +64);
+            if (m4aSongNumStartOn(&gMPlayInfo_SE1, SFX_RING_OLD_2, +64)) {
+                m4aMPlayImmInit(&gMPlayInfo_SE1);
+                m4aMPlayVolumeControl(&gMPlayInfo_SE1, 0xFFFFU, 128);
+                m4aMPlayPanpotControl(&gMPlayInfo_SE1, 0xFFFFU, +64);
+            }
         }
     }
 }
@@ -233,9 +164,7 @@ void Rings_SpawnCollectFx(s32 inWorldX, s32 inWorldY)
         effect->reserved28 = (s8)(1 & gStageData.ringCount);
         s = &effect->s;
         if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-            s->tiles = OBJ_VRAM0 + 0x4380;
         } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-            s->tiles = OBJ_VRAM0 + 0x43A0;
         }
         s->frameFlags = 0x41200;
         s->animId = ANIMATION_RING_COLLECT_EFFECT;
@@ -248,7 +177,6 @@ void Rings_SpawnCollectFx(s32 inWorldX, s32 inWorldY)
         s->variant = 0;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
         gStageData.ringCollectFxCount++;
         Rings_PlayPickupSound();
@@ -269,9 +197,7 @@ void Rings_SpawnCollectFxSilent(s16 worldX, s16 worldY)
         effect->reserved28 = (s8)(1 & gStageData.ringCount);
         s = &effect->s;
         if (PLAY_MODE_IS_SOLO_OR_COOP(ACTIVE_PLAY_MODE)) {
-            s->tiles = OBJ_VRAM0 + 0x4380;
         } else if (ACTIVE_PLAY_MODE == GAME_MODE_MP_MULTI_PACK) {
-            s->tiles = OBJ_VRAM0 + 0x43A0;
         }
         s->frameFlags = 0x41200;
         s->animId = ANIMATION_RING_COLLECT_EFFECT;
@@ -284,7 +210,6 @@ void Rings_SpawnCollectFxSilent(s16 worldX, s16 worldY)
         s->variant = 0;
         s->lastVariantId = -1;
         s->playbackRate = 0x10;
-        s->paletteSlot = 0;
         s->hitboxSlots[0].index = -1;
         gStageData.ringCollectFxCount++;
     }
@@ -292,10 +217,10 @@ void Rings_SpawnCollectFxSilent(s16 worldX, s16 worldY)
 
 void Rings_TaskStageScan(void)
 {
-    s8 rect[4];
+    s16 rect[4]; /* the player's collision box (Step 3C2: 16 bits) */
     SpriteInstance *s;
     u32 *rings;
-    const SpriteFrameInfo *dimensions;
+    const SpriteFrame *dimensions;
     s32 rx, ry;
     RingsLayoutState *mgr;
     u16 h_regionCount, v_regionCount;
@@ -308,29 +233,15 @@ void Rings_TaskStageScan(void)
     mgr = TASK_PAYLOAD(gRunningTask);
     s = &mgr->s;
     rings = mgr->layoutData;
+    if (rings == NULL) {
+        return;
+    }
     drawCount = 0;
-#ifndef NON_MATCHING
-    // TODO: Fake-match — shift agbcc GCSE expr_hash_table_size (473 -> 479) so spill slots 0x34..0x44 match
-    rx = 0;
-    rx = 1;
-    rx = 2;
-    rx = 3;
-    rx = 4;
-    rx = 5;
-    rx = 6;
-    rx = 7;
-    rx = 8;
-    rx = 9;
-    rx = 10;
-    rx = 11;
-#endif
     SpriteAnim_Step(s);
-    if ((s->frameIdx >> 28) == 0) {
-        // Default behavior from SA1 / SA2
-        dimensions = &gSpriteTableBase->dimensions[s->animId][s->frameIdx];
-    } else {
-        // Extended SpriteFrameInfoRef lookup when frameNum top nibble is non-zero
-        dimensions = (const SpriteFrameInfo *)&((const SpriteFrameInfoRef *)gSpriteTableBase->dimensions[s->animId])[s->frameIdx];
+    dimensions = SpriteGetFrame(s);
+    if (dimensions == NULL) {
+        static const SpriteFrame sNoFrame;
+        dimensions = &sNoFrame;
     }
     rings++;
 
@@ -367,7 +278,7 @@ void Rings_TaskStageScan(void)
                                     rx = WORLD_FROM_REGION_TILE(meRing->x, regionX);
                                     ry = WORLD_FROM_REGION_TILE(meRing->y, regionY);
 
-                                    if (RING_HITS_RECT(I(p->qWorldX), I(p->qWorldY), rx, ry, (HitRect8 *)rect)) {
+                                    if (RING_HITS_RECT(I(p->qWorldX), I(p->qWorldY), rx, ry, (Rect16 *)rect)) {
                                         if ((i == 0) || (p->identityBits.inputSource == 2)) {
                                             StageStats_AddRings(1);
                                         }
@@ -382,14 +293,9 @@ void Rings_TaskStageScan(void)
                         }
                     }
 
-                    // if(p->unk13C & 0x20)
                     regionY = POS_TO_REGION(gCameraState.y);
                     if (p->shieldFlags & 0x20) {
                         for (; WORLD_FROM_REGION_TILE(0, regionY) < gCameraState.y + DISPLAY_HEIGHT && regionY < v_regionCount; regionY++) {
-#if (!defined(NON_MATCHING) && (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2))
-                            while (0)
-                                ;
-#endif
                             for (regionX = POS_TO_REGION(gCameraState.x); WORLD_FROM_REGION_TILE(0, regionX) < gCameraState.x + DISPLAY_WIDTH; regionX++) {
                                 u32 offset = RING_REGION_OFFSET(rings, h_regionCount, regionX, regionY);
 
@@ -419,8 +325,8 @@ void Rings_TaskStageScan(void)
                                         } else {
                                             meRing++;
 
-                                            if ((drawCount == 0) || s->oamFirstSlot == 0xFF) {
-                                                s->oamFirstSlot = 0xFF;
+                                            if ((drawCount == 0) || s->oamFirstSlot == OAM_INDEX_NONE) {
+                                                s->oamFirstSlot = OAM_INDEX_NONE;
                                                 s->x = rx - gCameraState.x;
                                                 s->y = ry - gCameraState.y;
                                                 SpriteDraw_Emit(s);
@@ -432,15 +338,18 @@ void Rings_TaskStageScan(void)
                                                     return;
 
                                                 DmaCopy16(3, oamDat, oamAllocated, sizeof(OamDataShort));
+                                                OamCopyExtPicture(oamAllocated, oamDat);
 
 #if !EXTENDED_OAM
                                                 oamAllocated->all.attr1 &= 0xFE00;
                                                 oamAllocated->all.attr0 &= 0xFF00;
-                                                oamAllocated->all.attr0 += ((ry - gCameraState.y) - dimensions->offsetY) & 0xFF;
-                                                oamAllocated->all.attr1 += ((rx - gCameraState.x) - dimensions->offsetX) & 0x1FF;
+                                                oamAllocated->all.attr0 += ((ry - gCameraState.y) - dimensions->originY) & 0xFF;
+                                                oamAllocated->all.attr1 += ((rx - gCameraState.x) - dimensions->originX) & 0x1FF;
+                                                OamSetExtXY(oamAllocated, (rx - gCameraState.x) - dimensions->originX,
+                                                            (ry - gCameraState.y) - dimensions->originY);
 #else
-                                                oamAllocated->split.x = ((rx - gCameraState.x) - dimensions->offsetX);
-                                                oamAllocated->split.y = ((ry - gCameraState.y) - dimensions->offsetY);
+                                                oamAllocated->split.x = ((rx - gCameraState.x) - dimensions->originX);
+                                                oamAllocated->split.y = ((ry - gCameraState.y) - dimensions->originY);
 #endif
                                             }
 
@@ -487,7 +396,7 @@ void Rings_TaskStageScan(void)
                                     rx = WORLD_FROM_REGION_TILE(meRing->x, regionX);
                                     ry = WORLD_FROM_REGION_TILE(meRing->y, regionY);
 
-                                    if (RING_HITS_RECT(I(p->qWorldX), I(p->qWorldY), rx, ry, (HitRect8 *)rect)) {
+                                    if (RING_HITS_RECT(I(p->qWorldX), I(p->qWorldY), rx, ry, (Rect16 *)rect)) {
                                         if (isLocalTeam != 0) {
                                             if (gStageData.playerIndex == i) {
                                                 StageStats_AddRings(1);
@@ -512,10 +421,6 @@ void Rings_TaskStageScan(void)
     }
 
     for (regionY = POS_TO_REGION(gCameraState.y); WORLD_FROM_REGION_TILE(0, regionY) < gCameraState.y + DISPLAY_HEIGHT && regionY < v_regionCount; regionY++) {
-#if (!defined(NON_MATCHING) && (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2))
-        while (0)
-            ;
-#endif
         for (regionX = POS_TO_REGION(gCameraState.x); WORLD_FROM_REGION_TILE(0, regionX) < gCameraState.x + DISPLAY_WIDTH && regionX < h_regionCount; regionX++) {
             u32 offset = RING_REGION_OFFSET(rings, h_regionCount, regionX, regionY);
 
@@ -536,8 +441,8 @@ void Rings_TaskStageScan(void)
                     } else {
                         meRing++;
 
-                        if ((drawCount == 0) || s->oamFirstSlot == 0xFF) {
-                            s->oamFirstSlot = 0xFF;
+                        if ((drawCount == 0) || s->oamFirstSlot == OAM_INDEX_NONE) {
+                            s->oamFirstSlot = OAM_INDEX_NONE;
                             s->x = rx - gCameraState.x;
                             s->y = ry - gCameraState.y;
                             SpriteDraw_Emit(s);
@@ -549,15 +454,18 @@ void Rings_TaskStageScan(void)
                                 return;
 
                             DmaCopy16(3, oamDat, oamAllocated, sizeof(OamDataShort));
+                            OamCopyExtPicture(oamAllocated, oamDat);
 
 #if !EXTENDED_OAM
                             oamAllocated->all.attr1 &= 0xFE00;
                             oamAllocated->all.attr0 &= 0xFF00;
-                            oamAllocated->all.attr0 += ((ry - gCameraState.y) - dimensions->offsetY) & 0xFF;
-                            oamAllocated->all.attr1 += ((rx - gCameraState.x) - dimensions->offsetX) & 0x1FF;
+                            oamAllocated->all.attr0 += ((ry - gCameraState.y) - dimensions->originY) & 0xFF;
+                            oamAllocated->all.attr1 += ((rx - gCameraState.x) - dimensions->originX) & 0x1FF;
+                            OamSetExtXY(oamAllocated, (rx - gCameraState.x) - dimensions->originX,
+                                        (ry - gCameraState.y) - dimensions->originY);
 #else
-                            oamAllocated->split.x = ((rx - gCameraState.x) - dimensions->offsetX);
-                            oamAllocated->split.y = ((ry - gCameraState.y) - dimensions->offsetY);
+                            oamAllocated->split.x = ((rx - gCameraState.x) - dimensions->originX);
+                            oamAllocated->split.y = ((ry - gCameraState.y) - dimensions->originY);
 #endif
                         }
 
@@ -576,7 +484,7 @@ void Rings_TaskExtraZoneScan(void)
     u16 regionX, regionY;
     bool32 canCollect = TRUE; // not sp+8 in SA3!
     u32 *rings;
-    const SpriteFrameInfo *dimensions;
+    const SpriteFrame *dimensions;
     RingsLayoutState *mgr;
     u32 h_regionCount, v_regionCount;
     OamData *oamAllocated;
@@ -594,10 +502,17 @@ void Rings_TaskExtraZoneScan(void)
     s = &mgr->s;
 
     rings = mgr->layoutData;
+    if (rings == NULL) {
+        return;
+    }
     mapIndex = gStageData.mapId;
     drawCount = 0;
     if (gCameraState.wrapDeltaX != 0) {
-        RLUnCompWram(kRingsLayoutByLevel[mapIndex], rings);
+        const u8 *ringSrc = ModLevel_ResolveRings(mapIndex);
+        if (ringSrc != NULL) {
+            u32 ringSize = (u32)(ringSrc[1] | (ringSrc[2] << 8) | (ringSrc[3] << 16));
+            memcpy(rings, ringSrc + 4, ringSize);
+        }
     }
     if ((gStageData.zone == 8) && (gStageData.stageState != STAGE_STATE_PLAYING)) {
         return;
@@ -607,12 +522,10 @@ void Rings_TaskExtraZoneScan(void)
     rect[2] = +10;
     rect[3] = +10;
     SpriteAnim_Step(s);
-    if ((s->frameIdx >> 28) == 0) {
-        // Default behavior from SA1 / SA2
-        dimensions = &gSpriteTableBase->dimensions[s->animId][s->frameIdx];
-    } else {
-        // TODO: WTF!?!?
-        dimensions = (const SpriteFrameInfo *)&((const SpriteFrameInfoRef *)gSpriteTableBase->dimensions[s->animId])[s->frameIdx];
+    dimensions = SpriteGetFrame(s);
+    if (dimensions == NULL) {
+        static const SpriteFrame sNoFrame;
+        dimensions = &sNoFrame;
     }
 
     rings++;
@@ -623,14 +536,10 @@ void Rings_TaskExtraZoneScan(void)
     for (pid = 0; pid < SOLO_TEAM_SIZE; pid++) {
         p = PLAYER_FROM_SLOT_A(pid);
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
         if (p->moveState & MOVE_FLAG_DEAD)
             continue;
-#endif
 
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
         if ((p->identityBits.animState != PAS_HURT) && (p->ringCollectBlocked == 0))
-#endif // (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
         {
             // Handle collisions
             for (regionY = REGION_SPAN_MIN(I(p->qWorldY), rect[1], 0);
@@ -655,36 +564,9 @@ void Rings_TaskExtraZoneScan(void)
                             ry = WORLD_FROM_REGION_TILE(meRing->y, regionY);
 
                             if (canCollect != FALSE
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA2)
-                                || (gCurrentLevel != LEVEL_ID_OF(ZONE_INDEX_FINALE, ACT_FINALE_EXTRA_SA2) && !(p->moveState & MOVE_FLAG_SPINNING))
-#endif
                             ) {
                                 if (RING_HITS_RECT(I(p->qWorldX), I(p->qWorldY), rx, ry, (HitRect8 *)rect)) {
-#if (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
                                     StageStats_AddRings(1);
-#else
-#ifndef COLLECT_RINGS_ROM
-                                    RINGS_ADD(1);
-#else
-                                    {
-                                        s32 prevLives, newLives;
-                                        s32 oldRings = gRingCount;
-                                        gRingCount += 1;
-                                        if (!(LEVEL_IS_EXTRA(ACTIVE_LEVEL_ID(0)))) {
-                                            newLives = Div(gRingCount, 100);
-                                            prevLives = Div(oldRings, 100);
-                                            if ((newLives != prevLives) && (gGameMode == PLAY_MODE_SOLO)) {
-                                                if (gNumLives < 255) {
-                                                    gNumLives++;
-                                                };
-                                            }
-                                        }
-                                    }
-#endif // COLLECT_RINGS_ROM
-                                    if (gGameMode == GAME_MODE_MULTI_PLAYER_COLLECT_RINGS && gRingCount > 255) {
-                                        gRingCount = 255;
-                                    }
-#endif // (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
 
                                     Rings_SpawnCollectFx((s16)rx, (s16)ry);
                                     meRing->x = (u8)PLACEMENT_MARK_SPAWNED;
@@ -700,10 +582,6 @@ void Rings_TaskExtraZoneScan(void)
     }
 
     for (regionY = POS_TO_REGION(gCameraState.y); WORLD_FROM_REGION_TILE(0, regionY) < gCameraState.y + DISPLAY_HEIGHT && regionY < v_regionCount; regionY++) {
-#if (!defined(NON_MATCHING) && (GAME_TITLE_ACTIVE <= GAME_TITLE_SA2))
-        while (0)
-            ;
-#endif
         for (regionX = POS_TO_REGION(gCameraState.x); WORLD_FROM_REGION_TILE(0, regionX) < gCameraState.x + DISPLAY_WIDTH && regionX < h_regionCount; regionX++) {
             u32 offset = RING_REGION_OFFSET(rings, h_regionCount, regionX, regionY);
 
@@ -724,8 +602,8 @@ void Rings_TaskExtraZoneScan(void)
                     } else {
                         meRing++;
 
-                        if ((drawCount == 0) || s->oamFirstSlot == 0xFF) {
-                            s->oamFirstSlot = 0xFF;
+                        if ((drawCount == 0) || s->oamFirstSlot == OAM_INDEX_NONE) {
+                            s->oamFirstSlot = OAM_INDEX_NONE;
                             s->x = rx - gCameraState.x;
                             s->y = ry - gCameraState.y;
                             SpriteDraw_Emit(s);
@@ -737,15 +615,18 @@ void Rings_TaskExtraZoneScan(void)
                                 return;
 
                             DmaCopy16(3, oamDat, oamAllocated, sizeof(OamDataShort));
+                            OamCopyExtPicture(oamAllocated, oamDat);
 
 #if !EXTENDED_OAM
                             oamAllocated->all.attr1 &= 0xFE00;
                             oamAllocated->all.attr0 &= 0xFF00;
-                            oamAllocated->all.attr0 += ((ry - gCameraState.y) - dimensions->offsetY) & 0xFF;
-                            oamAllocated->all.attr1 += ((rx - gCameraState.x) - dimensions->offsetX) & 0x1FF;
+                            oamAllocated->all.attr0 += ((ry - gCameraState.y) - dimensions->originY) & 0xFF;
+                            oamAllocated->all.attr1 += ((rx - gCameraState.x) - dimensions->originX) & 0x1FF;
+                            OamSetExtXY(oamAllocated, (rx - gCameraState.x) - dimensions->originX,
+                                        (ry - gCameraState.y) - dimensions->originY);
 #else
-                            oamAllocated->split.x = ((rx - gCameraState.x) - dimensions->offsetX);
-                            oamAllocated->split.y = ((ry - gCameraState.y) - dimensions->offsetY);
+                            oamAllocated->split.x = ((rx - gCameraState.x) - dimensions->originX);
+                            oamAllocated->split.y = ((ry - gCameraState.y) - dimensions->originY);
 #endif
                         }
 
@@ -769,7 +650,6 @@ void Rings_SpawnAttractedRing(s16 worldX, s16 worldY, PlayerActor *p)
     ring->pullDistance = 0;
     s->x = worldX;
     s->y = worldY;
-    s->tiles = OBJ_VRAM0 + 0x4180;
     s->oamOrderBits = 0x280;
     s->animId = ANIMATION_RING;
     s->variant = 0;
@@ -777,7 +657,6 @@ void Rings_SpawnAttractedRing(s16 worldX, s16 worldY, PlayerActor *p)
     s->qFrameTimer = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0x41200;
 }
 
@@ -797,29 +676,53 @@ void Rings_TaskAttractedRing(void)
     ring = TASK_PAYLOAD(gRunningTask);
     p = ring->p;
     s = &ring->s;
+    if (p->moveState & MOVE_FLAG_DEAD) {
+        Tasks_Kill(gRunningTask);
+        return;
+    }
     dx = I(p->qWorldX) - s->x;
     dy = I(p->qWorldY) - s->y;
     angle = Sprite_CalcVectorAngle(dy, dx);
-    ring->pullDistance += 64;
-    s->x += (ring->pullDistance * COS(angle)) >> 0x16;
-    s->y += (ring->pullDistance * SIN(angle)) >> 0x16;
+    if (ring->pullDistance < (12 << 8)) {
+        ring->pullDistance += 64;
+    }
+    {
+        s32 stepX = (ring->pullDistance * COS(angle)) >> 0x16;
+        s32 stepY = (ring->pullDistance * SIN(angle)) >> 0x16;
+        if (ABS(stepX) >= ABS(dx)) {
+            s->x = I(p->qWorldX);
+        } else {
+            s->x += (s16)stepX;
+        }
+        if (ABS(stepY) >= ABS(dy)) {
+            s->y = I(p->qWorldY);
+        } else {
+            s->y += (s16)stepY;
+        }
+    }
     tempY = s->y;
     tempX = s->x;
 
-    if (((((s->x - 8) <= DBOX_EDGE_MIN_X(I(p->qWorldX), p->bodyDraw->s.hitboxSlots[0].bounds))
-          && ((s->x + 8) >= DBOX_EDGE_MIN_X(I(p->qWorldX), p->bodyDraw->s.hitboxSlots[0].bounds)))
-         || (((s->x - 8) >= DBOX_EDGE_MIN_X(I(p->qWorldX), p->bodyDraw->s.hitboxSlots[0].bounds))
-             && (DBOX_EDGE_MAX_X(I(p->qWorldX), p->bodyDraw->s.hitboxSlots[0].bounds) >= (s->x - 8))))
-        && (((tempY - 16 <= DBOX_EDGE_MIN_Y(I(p->qWorldY), p->bodyDraw->s.hitboxSlots[0].bounds))
-             && (tempY >= DBOX_EDGE_MIN_Y(I(p->qWorldY), p->bodyDraw->s.hitboxSlots[0].bounds)))
-            || ((tempY - 16 >= DBOX_EDGE_MIN_Y(I(p->qWorldY), p->bodyDraw->s.hitboxSlots[0].bounds))
-                && (DBOX_EDGE_MAX_Y(I(p->qWorldY), p->bodyDraw->s.hitboxSlots[0].bounds) >= tempY - 16)))) {
-        if (!(p->moveState & MOVE_FLAG_DEAD)) {
+    {
+        s16 px = I(p->qWorldX);
+        s16 py = I(p->qWorldY);
+        Rect16 hb = p->bodyDraw->s.hitboxSlots[0].bounds;
+        bool32 hasHb = (p->bodyDraw->s.hitboxSlots[0].index != HITBOX_SLOT_EMPTY)
+                       && (hb.xMin != 0 || hb.xMax != 0 || hb.yMin != 0 || hb.yMax != 0);
+        s16 hbLeft = hasHb ? DBOX_EDGE_MIN_X(px, hb) : (s16)(px - p->spriteOffsetX);
+        s16 hbRight = hasHb ? DBOX_EDGE_MAX_X(px, hb) : (s16)(px + p->spriteOffsetX);
+        s16 hbTop = hasHb ? DBOX_EDGE_MIN_Y(py, hb) : (s16)(py - p->spriteOffsetY);
+        s16 hbBottom = hasHb ? DBOX_EDGE_MAX_Y(py, hb) : (s16)(py + p->spriteOffsetY);
+
+        if (((((s->x - 8) <= hbLeft) && ((s->x + 8) >= hbLeft))
+             || (((s->x - 8) >= hbLeft) && (hbRight >= (s->x - 8))))
+            && (((tempY - 16 <= hbTop) && (tempY >= hbTop))
+                || ((tempY - 16 >= hbTop) && (hbBottom >= tempY - 16)))) {
             StageStats_AddRings(1);
             Rings_SpawnCollectFx(tempX, tempY);
+            Tasks_Kill(gRunningTask);
+            return;
         }
-        Tasks_Kill(gRunningTask);
-        return;
     }
 
     s->x -= gCameraState.x;
@@ -853,5 +756,8 @@ void Rings_TaskCollectEffect(void)
 void Rings_OnDestroy(TaskNode *t)
 {
     RingsLayoutState *mgr = TASK_PAYLOAD(t);
-    EwramHeap_Release(mgr->layoutData);
+    if (mgr->layoutData != NULL) {
+        EwramHeap_Release(mgr->layoutData);
+        mgr->layoutData = NULL;
+    }
 }

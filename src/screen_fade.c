@@ -38,19 +38,6 @@ u8 ScreenFade_Advance(ScreenFadeState *fade)
 {
     ScreenFade_LoadBlendRegs(fade);
 
-#if ((GAME_TITLE_ACTIVE == GAME_TITLE_SA1) || (GAME_TITLE_ACTIVE == GAME_TITLE_SA2))
-    {
-        // Almost the same as the else block in the SA3 version.
-        fade->brightness += fade->speed;
-
-        if (fade->brightness >= Q_8_8(FADE_BRIGHTNESS_LIMIT)) {
-            fade->brightness = Q_8_8(FADE_BRIGHTNESS_LIMIT);
-            return FADE_STATE_DONE;
-        } else {
-            return FADE_STATE_ACTIVE;
-        }
-    }
-#elif (GAME_TITLE_ACTIVE == GAME_TITLE_SA3)
     if (fade->level >= Q(32)) {
         fade->level = Q(32);
 
@@ -70,7 +57,6 @@ u8 ScreenFade_Advance(ScreenFadeState *fade)
 
         return FADE_STATE_ACTIVE;
     }
-#endif
 }
 
 // static

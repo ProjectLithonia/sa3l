@@ -610,148 +610,8 @@ void MathGeom_InvertMatrix(struct MathGeomMatrix *m)
     ((s16 *)&m->translateX)[2] = -((s64)copy.translateX * copy.qBasis[2] + (s64)copy.translateY * copy.qBasis[5] + (s64)copy.translateZ * copy.qBasis[8]) >> 10;
 }
 
-#ifndef NON_MATCHING
-// TODO: Fake-match
-extern s64 __muldi3(s32 a_lo, s32 a_hi, s32 b_lo, s32 b_hi);
-#endif
-
 void MathGeom_InvertRigidMatrix(struct MathGeomMatrix *matrix)
 {
-#ifndef NON_MATCHING
-    register s32 z asm("r9");
-    register s32 z_hi asm("r10");
-    register s64 acc asm("r5");
-    s32 x;
-    s64 x64, y64;
-
-    MathGeom_TransposeMatrix(matrix);
-    {
-        register s32 y asm("r4");
-        x = -matrix->translateX;
-        matrix->translateX = x;
-        y = -matrix->translateY;
-        matrix->translateY = y;
-        z = matrix->translateZ;
-        {
-            register s32 negZ asm("r3");
-            asm("mov %0, %1" : "=r"(negZ) : "r"(z));
-            negZ = -negZ;
-            z = negZ;
-            matrix->translateZ = negZ;
-        }
-
-        x64 = x;
-        acc = x64 * matrix->qBasis[0];
-        y64 = y;
-    }
-    {
-        register s32 m asm("r0");
-        asm("mov r3, %1\n"
-            "mov r1, #8\n"
-            "ldrsh %0, [r3, r1]"
-            : "=r"(m)
-            : "r"(matrix)
-            : "r1", "r3");
-        acc += y64 * m;
-    }
-    {
-        register s32 zForSign asm("r2");
-        asm("mov %0, %1" : "=r"(zForSign) : "r"(z));
-        z_hi = zForSign >> 31;
-    }
-    {
-        register s64 prod asm("r0");
-        asm("mov r0, %1\n"
-            "mov r1, %2\n"
-            "mov r3, %3\n"
-            "mov r2, #14\n"
-            "ldrsh r4, [r3, r2]\n"
-            "add r2, r4, #0\n"
-            "asr r3, r4, #31\n"
-            "bl __muldi3\n"
-            : "=r"(prod)
-            : "r"(z), "r"(z_hi), "r"(matrix)
-            : "r2", "r3", "r4", "lr");
-        {
-            register s32 val asm("r0") = (prod + acc) >> 10;
-            asm("mov r3, %1\n"
-                "str %0, [r3, #20]\n"
-                "mov r1, #4\n"
-                "ldrsh %0, [r3, r1]"
-                : "=r"(val)
-                : "r"(matrix), "0"(val)
-                : "r1", "r3");
-            acc = x64 * val;
-        }
-    }
-    {
-        register s32 m asm("r0");
-        asm("mov r2, %1\n"
-            "mov r3, #10\n"
-            "ldrsh %0, [r2, r3]"
-            : "=r"(m)
-            : "r"(matrix)
-            : "r2", "r3");
-        acc += y64 * m;
-    }
-    {
-        register s64 prod asm("r0");
-        asm("mov r0, %1\n"
-            "mov r1, %2\n"
-            "mov r2, %3\n"
-            "mov r3, #16\n"
-            "ldrsh r4, [r2, r3]\n"
-            "add r2, r4, #0\n"
-            "asr r3, r4, #31\n"
-            "bl __muldi3\n"
-            : "=r"(prod)
-            : "r"(z), "r"(z_hi), "r"(matrix)
-            : "r2", "r3", "r4", "lr");
-        {
-            register s32 val asm("r0") = (prod + acc) >> 10;
-            asm("mov r2, %1\n"
-                "str %0, [r2, #24]\n"
-                "mov r3, #6\n"
-                "ldrsh %0, [r2, r3]"
-                : "=r"(val)
-                : "r"(matrix), "0"(val)
-                : "r2", "r3");
-            acc = x64 * val;
-        }
-    }
-    {
-        register s32 m asm("r0");
-        asm("mov r1, %1\n"
-            "mov r2, #12\n"
-            "ldrsh %0, [r1, r2]"
-            : "=r"(m)
-            : "r"(matrix)
-            : "r1", "r2");
-        acc += y64 * m;
-    }
-    {
-        register s64 prod asm("r0");
-        asm("mov r0, %1\n"
-            "mov r1, %2\n"
-            "mov r3, %3\n"
-            "mov r2, #18\n"
-            "ldrsh r4, [r3, r2]\n"
-            "add r2, r4, #0\n"
-            "asr r3, r4, #31\n"
-            "bl __muldi3\n"
-            : "=r"(prod)
-            : "r"(z), "r"(z_hi), "r"(matrix)
-            : "r2", "r3", "r4", "lr");
-        {
-            s32 val = (prod + acc) >> 10;
-            asm("mov r3, %1\n"
-                "str %0, [r3, #28]"
-                :
-                : "r"(val), "r"(matrix)
-                : "r3");
-        }
-    }
-#else
     s32 x, y, z;
     MathGeom_TransposeMatrix(matrix);
     x = -matrix->translateX;
@@ -763,64 +623,10 @@ void MathGeom_InvertRigidMatrix(struct MathGeomMatrix *matrix)
     matrix->translateX = ((s64)x * matrix->qBasis[0] + (s64)y * matrix->qBasis[3] + (s64)z * matrix->qBasis[6]) >> 10;
     matrix->translateY = ((s64)x * matrix->qBasis[1] + (s64)y * matrix->qBasis[4] + (s64)z * matrix->qBasis[7]) >> 10;
     matrix->translateZ = ((s64)x * matrix->qBasis[2] + (s64)y * matrix->qBasis[5] + (s64)z * matrix->qBasis[8]) >> 10;
-#endif
 }
 
 void MathGeom_SetMatrixFromQuaternion(struct MathGeomMatrix *matrix, MathGeomVecQuatMatrix *quat)
 {
-#ifndef NON_MATCHING
-    // TODO: Fake-match
-    s32 twoX = quat->x * 2;
-    s32 twoY = quat->yOrM00 * 2;
-    s32 twoZ = quat->zOrM01 * 2;
-    s32 xw, yw, zw, xx, xy, xz, yy, yz, zz;
-    s32 tmp;
-    asm("" ::: "memory");
-    xw = (twoX * quat->wOrM02) << 6;
-    yw = twoY * quat->wOrM02;
-    yw <<= 6;
-    zw = twoZ * quat->wOrM02;
-    zw <<= 6;
-    xx = twoX * quat->x;
-    xx <<= 6;
-    xy = twoY * quat->x;
-    xy <<= 6;
-    xz = twoZ * quat->x;
-    xz <<= 6;
-    yy = twoY * quat->yOrM00;
-    yy <<= 6;
-    yz = twoZ * quat->yOrM00;
-    yz <<= 6;
-    zz = twoZ * quat->zOrM01;
-    zz <<= 6;
-
-    {
-        s32 zero = 0;
-        s32 c400;
-        tmp = (yy >> 16) + (zz >> 16);
-        asm("mov r7, #128\n"
-            "lsl r7, r7, #3\n"
-            "add %0, r7, #0"
-            : "=l"(c400));
-        tmp = c400 - tmp;
-        matrix->translateX = zero;
-        matrix->qBasis[0] = tmp;
-        matrix->qBasis[1] = (xy >> 16) - (zw >> 16);
-        matrix->qBasis[2] = (xz >> 16) + (yw >> 16);
-        matrix->qBasis[3] = (xy >> 16) + (zw >> 16);
-        matrix->qBasis[4] = c400 - ((zz >> 16) + (xx >> 16));
-        matrix->qBasis[5] = (yz >> 16) - (xw >> 16);
-        matrix->qBasis[6] = (xz >> 16) - (yw >> 16);
-        matrix->qBasis[7] = (yz >> 16) + (xw >> 16);
-        matrix->qBasis[8] = c400 - ((xx >> 16) + (yy >> 16));
-        asm("ldr r4, [%0, #20]\n"
-            "str r4, [%0, #28]\n"
-            "str r4, [%0, #24]"
-            :
-            : "l"(matrix), "g"(zero)
-            : "r4");
-    }
-#else
     s32 twoX = quat->x * 2;
     s32 twoY = quat->yOrM00 * 2;
     s32 twoZ = quat->zOrM01 * 2;
@@ -847,46 +653,7 @@ void MathGeom_SetMatrixFromQuaternion(struct MathGeomMatrix *matrix, MathGeomVec
     asm("" ::: "memory");
     matrix->translateZ = matrix->translateX;
     matrix->translateY = matrix->translateX;
-#endif
 }
-
-// void sub_8085314(struct MathGeomMatrix *p1, struct MathGeomMatrix *p2)
-// {
-//     s32 unk0 = p2->unk0 * 2;
-//     s32 unk2 = p2->unk2[0] * 2;
-//     s32 unk4 = p2->unk2[1] * 2;
-//     s32 temp0 = (p2->unk2[0] * unk2 * 0x40) >> 0x10;
-//     s32 temp1 = (p2->unk2[1] * unk4 * 0x40) >> 0x10;
-
-//     s16 temp2, temp3, temp4, temp5, temp6;
-
-//     p1->unk14 = 0;
-//     p1->unk2[0] = 0x400 - (temp0 + temp1);
-
-//     temp2 = (p2->unk2[2] * unk4 * 0x40) >> 0x10;
-//     temp3 = (p2->unk0 * unk2 * 0x40) >> 0x10;
-
-//     p1->unk2[1] = temp3 - temp2;
-
-//     temp4 = (p2->unk0 * unk4 * 0x40) >> 0x10;
-//     temp5 = (p2->unk2[2] * unk2 * 0x40) >> 0x10;
-
-//     p1->unk2[2] = temp4 + temp5;
-//     p1->unk2[3] = temp3 + temp2;
-
-//     temp3 = (p2->unk0 * unk0 * 0x40) >> 0x10;
-//     p1->unk2[4] = 0x400 - (temp1 + temp3);
-
-//     temp1 = (p2->unk2[2] * unk0 * 0x40) >> 0x10;
-//     temp6 = (p2->unk2[0] * unk4 * 0x40) >> 0x10;
-
-//     p1->unk2[5] = temp6 - temp1;
-//     p1->unk2[6] = temp4 - temp5;
-//     p1->unk2[7] = temp6 + temp1;
-//     p1->unk2[8] = 0x400 - (temp3 + temp0);
-//     p1->unk1C = p1->unk14;
-//     p1->unk18 = p1->unk14;
-// }
 
 void MathGeom_SetMatrixFromEuler(struct MathGeomMatrix *, u16, u16, u16);
 
@@ -1282,14 +1049,10 @@ void MathGeom_ClearMatrix(MathGeomVecQuatMatrix *matrix)
     MathGeomVecQuatMatrix *curr = matrix;
     // memset
     for (i = 0; i < 32; i += 4) {
-#ifndef NON_MATCHING
-        *((u32 *)curr)++ = 0;
-#else
         u32 *p = (u32 *)curr;
         *p = 0;
         p++;
         curr = (MathGeomVecQuatMatrix *)p;
-#endif
     }
 }
 
@@ -1299,14 +1062,10 @@ void MathGeom_SetMatrixIdentity(MathGeomVecQuatMatrix *matrix)
     MathGeomVecQuatMatrix *curr = matrix;
     // memset
     for (i = 0; i < 32; i += 4) {
-#ifndef NON_MATCHING
-        *((u32 *)curr)++ = 0;
-#else
         u32 *p = (u32 *)curr;
         *p = 0;
         p++;
         curr = (MathGeomVecQuatMatrix *)p;
-#endif
     }
     curr->m22 = 0x400;
     curr->m11 = 0x400;
@@ -1319,14 +1078,10 @@ void MathGeom_SetMatrixTranslation(MathGeomVecQuatMatrix *matrix, u32 x, u32 y, 
     MathGeomVecQuatMatrix *curr = matrix;
     // memset
     for (i = 0; i < 32; i += 4) {
-#ifndef NON_MATCHING
-        *((u32 *)curr)++ = 0;
-#else
         u32 *p = (u32 *)curr;
         *p = 0;
         p++;
         curr = (MathGeomVecQuatMatrix *)p;
-#endif
     }
     curr->m22 = 0x400;
     curr->m11 = 0x400;
@@ -1343,14 +1098,10 @@ void MathGeom_SetMatrixScale(MathGeomVecQuatMatrix *matrix, u32 scaleX, u32 scal
     MathGeomVecQuatMatrix *curr = matrix;
     // memset
     for (i = 0; i < 32; i += 4) {
-#ifndef NON_MATCHING
-        *((u32 *)curr)++ = 0;
-#else
         u32 *p = (u32 *)curr;
         *p = 0;
         p++;
         curr = (MathGeomVecQuatMatrix *)p;
-#endif
     }
     curr->m22 = 0x400;
     curr->m11 = 0x400;
@@ -1465,14 +1216,10 @@ void MathGeom_SetNodeLocalIdentity(struct MathGeomNode *node)
     // memset 0
     curr = &node->localMatrix;
     for (i = 0; i < 0x20; i += 4) {
-#ifndef NON_MATCHING
-        *((u32 *)curr)++ = 0;
-#else
         u32 *p = (u32 *)curr;
         *p = 0;
         p++;
         curr = (struct MathGeomMatrix *)p;
-#endif
     }
 
     curr->qBasis[8] = 0x400;

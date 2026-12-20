@@ -1,11 +1,11 @@
 #ifndef INC_CONSTANTS_INTERACTABLES_H
 #define INC_CONSTANTS_INTERACTABLES_H
 
-#define IA_UNUSED_0        0
-#define IA_ID_BLUE_BUTTON 28
-#define IA_ID_CHECKPOINT_POST   54
-#define IA_ID_MUD_EFFECT       95
-#define IA_UNUSED_105        105
-#define IA_ID_SPECIAL_KEY  141
+#define IA_UNUSED_0           0
+#define IA_ID_BLUE_BUTTON     28
+#define IA_ID_CHECKPOINT_POST 54
+#define IA_ID_MUD_EFFECT      95
+#define IA_UNUSED_105         105
+#define IA_ID_SPECIAL_KEY     141
 
 #endif // INC_CONSTANTS_INTERACTABLES_H

@@ -72,28 +72,22 @@ typedef struct SpriteRigNode {
     s32 *keyframes;
     s32 *curSpriteEntry;
     s32 *defaultSpriteEntry;
-#if PLATFORM_GBA
-    s32 keyframeExtraData;
-#else
-    intptr_t unk28;
-#endif
+    intptr_t keyframeExtraData;
     u16 worldRotation;
-    struct SpriteRigNode *children[0]; // array size either unk14 or unk18; allocated in SpriteRig_CreateNode
+    struct SpriteRigNode *children[0]; // childCount entries; allocated in SpriteRig_CreateNode
 } SpriteRigNode;
 
 typedef struct {
     SpriteInstance s;
 } SpriteRigSprite;
 
-// Copy colors (srcPalette -> gObjPaletteShadow) and mask them using gColorChannelMap
-void PaletteFilter_UploadObjThroughMap(const ColorBits *srcPalette, u8 destObjPaletteColorOffset, u16 numColors);
 // Copy colors (srcPalette -> gBgPaletteShadow) and mask them using gColorChannelMap
 void PaletteFilter_UploadBgThroughMap(const ColorBits *srcPalette, u8 destBgPaletteOffset, u16 numColors);
 
 void *SpriteRig_CreateNode(const SpriteRigNodeDef **defCursor, u8 hitboxCount);
 void SpriteRig_BindAnimation(SpriteRigNode **nodes, u8 nodeCount, s32 **trackCursor);
 s32 SpriteRig_AdvanceSmooth(SpriteRigNode **nodes, u8 nodeCount, u32 mask);
-void SpriteRig_ApplyKeyframeSprite(SpriteRigNode *data);
+void SpriteRig_ApplyKeyframeSprite(SpriteRigNode *arg0);
 s32 SpriteRig_SeekSmooth(SpriteRigNode **nodes, u8 nodeCount, u32 mask, u16 frame);
 s32 SpriteRig_AdvanceLinear(SpriteRigNode **nodes, u8 nodeCount, u32 mask);
 void SpriteRig_DrawTransformed(SpriteRigNode **nodes, u8 nodeCount, PointS32 *screenPos, s16 *scale, s16 rotation);

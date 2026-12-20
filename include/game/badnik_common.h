@@ -28,7 +28,7 @@ typedef struct {
 bool32 Badnik_CheckDefeatOrDespawn(BadnikHitContext *);
 bool32 Badnik_IsHitByCheese(SpriteInstance *s);
 bool32 Badnik_HandlePlayerContact(BadnikHitContext *);
-bool32 Badnik_HandleShieldedPlayerContact(BadnikHitContext *ctx, s8 facingDir);
+bool32 Badnik_HandleShieldedPlayerContact(BadnikHitContext *param0, s8 param1);
 
 PlayerActor *Badnik_GetPlayer(u8);
 

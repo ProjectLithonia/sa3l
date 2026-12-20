@@ -111,7 +111,6 @@ void SinglePakChao_Spawn(PlayerActor *p, s16 worldX, s16 worldY)
 
 void SinglePakChao_InitSprite(SpriteInstance *s)
 {
-    s->tiles = (OBJ_VRAM0 + 0x2580);
     s->animId = ANIMATION_CHEESE_IDLE;
     s->variant = 0;
     s->oamOrderBits = 0x280;
@@ -119,7 +118,6 @@ void SinglePakChao_InitSprite(SpriteInstance *s)
     s->qFrameTimer = 0;
     s->lastVariantId = -1;
     s->playbackRate = 0x10;
-    s->paletteSlot = 0;
     s->frameFlags = 0x1000;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);

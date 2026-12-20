@@ -1,6 +1,5 @@
 #include "global.h"
 #include "core.h"
-#include "malloc_vram.h"
 #include "lib/m4a/m4a.h"
 #include "stage_entry.h" // StageEntry_WarpToLevel, StageEntry_InitSessionState
 #include "game/game.h"
@@ -11,6 +10,7 @@
 #include "game/sa3/stage/stage.h"
 #include "constants/animations.h"
 #include "constants/zones.h"
+#include "platform/shared/mod_characters.h"
 
 #define DEMO_LABEL_POS_X DISPLAY_CENTER_X
 #define DEMO_LABEL_POS_Y (DISPLAY_CENTER_Y + 16)
@@ -18,11 +18,11 @@
 #define DEMO_PROMPT_POS_X DISPLAY_CENTER_X
 #define DEMO_PROMPT_POS_Y (DISPLAY_CENTER_Y + 40)
 
-#define DEMO_TOTAL_FRAMES                    DURATION_FRAMES(0, 30)
-#define DEMO_FADE_BEGIN_FRAMES              DURATION_FRAMES(0, 1.2)
-#define DEMO_PROMPT_HIDDEN_FRAMES   DURATION_FRAMES(0, 0.5)
-#define DEMO_PROMPT_SHOWN_FRAMES    DURATION_FRAMES(0, 1.0)
-#define DEMO_PROMPT_CYCLE_FRAMES (DEMO_PROMPT_HIDDEN_FRAMES + DEMO_PROMPT_SHOWN_FRAMES)
+#define DEMO_TOTAL_FRAMES         DURATION_FRAMES(0, 30)
+#define DEMO_FADE_BEGIN_FRAMES    DURATION_FRAMES(0, 1.2)
+#define DEMO_PROMPT_HIDDEN_FRAMES DURATION_FRAMES(0, 0.5)
+#define DEMO_PROMPT_SHOWN_FRAMES  DURATION_FRAMES(0, 1.0)
+#define DEMO_PROMPT_CYCLE_FRAMES  (DEMO_PROMPT_HIDDEN_FRAMES + DEMO_PROMPT_SHOWN_FRAMES)
 
 typedef struct DemoPlayOverlay {
     /* 0x00 */ s16 framesLeft;
@@ -72,14 +72,34 @@ void DemoPlay_BeginAttractSession(void)
     ACTIVE_LEVEL_ID = LEVEL_ID_OF(ZONE_INDEX_0, ACT_SLOT_STAGE_1);
     StageEntry_InitSessionState();
 
-    gPlayers[PLAYER_SLOT_A].identityBits.partnerIndex = PLAYER_SLOT_B;
-    gPlayers[PLAYER_SLOT_A].identityBits.character = CHARACTER_SONIC;
-    gPlayers[PLAYER_SLOT_A].identityBits.inputSource = 4;
-    gPlayers[PLAYER_SLOT_B].identityBits.partnerIndex = PLAYER_SLOT_A;
-    gPlayers[PLAYER_SLOT_B].identityBits.character = CHARACTER_TAILS;
-    gPlayers[PLAYER_SLOT_B].identityBits.inputSource = 2;
-    gPlayers[PLAYER_SLOT_C].identityBits.inputSource = 0;
-    gPlayers[PLAYER_SLOT_D].identityBits.inputSource = 0;
+    {
+        int demoLeader = ModChar_Find("sonic");
+        int demoPartner = ModChar_Find("tails");
+        if (demoLeader < 0 || !ModChar_IsPlayable(demoLeader) || demoPartner < 0 || !ModChar_IsPlayable(demoPartner)) {
+            int fallbackLeader = 0;
+            int fallbackPartner = 0;
+            if (ModChar_StartingTeam(&fallbackLeader, &fallbackPartner)) {
+                if (demoLeader < 0 || !ModChar_IsPlayable(demoLeader)) {
+                    demoLeader = fallbackLeader;
+                }
+                if (demoPartner < 0 || !ModChar_IsPlayable(demoPartner)) {
+                    demoPartner = fallbackPartner;
+                }
+            } else {
+                if (demoLeader < 0) demoLeader = 0;
+                if (demoPartner < 0) demoPartner = 0;
+            }
+        }
+        ModChar_ClearPlayerChars();
+        gPlayers[PLAYER_SLOT_A].identityBits.partnerIndex = PLAYER_SLOT_B;
+        gPlayers[PLAYER_SLOT_A].identityBits.character = (u16)demoLeader;
+        gPlayers[PLAYER_SLOT_A].identityBits.inputSource = 4;
+        gPlayers[PLAYER_SLOT_B].identityBits.partnerIndex = PLAYER_SLOT_A;
+        gPlayers[PLAYER_SLOT_B].identityBits.character = (u16)demoPartner;
+        gPlayers[PLAYER_SLOT_B].identityBits.inputSource = 2;
+        gPlayers[PLAYER_SLOT_C].identityBits.inputSource = 0;
+        gPlayers[PLAYER_SLOT_D].identityBits.inputSource = 0;
+    }
 
     StageEntry_WarpToLevel(ACTIVE_LEVEL_ID, 0);
 }
@@ -97,7 +117,6 @@ void DemoPlay_SpawnOverlayTask(void)
     demo->blinkFrame = 0;
 
     s = &demo->sprPressStart;
-    s->tiles = OBJ_VRAM0 + 0x3800;
     s->animId = kDemoPlayPromptAnims[gStageData.language].animId;
     s->x = DEMO_PROMPT_POS_X;
     s->y = DEMO_PROMPT_POS_Y;
@@ -107,13 +126,11 @@ void DemoPlay_SpawnOverlayTask(void)
     s->variant = kDemoPlayPromptAnims[gStageData.language].variant;
     s->lastVariantId = -1;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 15;
     s->frameFlags = 0;
     s->hitboxSlots[0].index = -1;
     SpriteAnim_Step(s);
 
     s = &demo->labelSprite;
-    s->tiles = ANIM_VRAM_RESERVE(ANIMATION_DEMO_PLAY);
     s->animId = ANIMATION_DEMO_PLAY;
     s->x = DEMO_LABEL_POS_X;
     s->y = DEMO_LABEL_POS_Y;
@@ -123,7 +140,6 @@ void DemoPlay_SpawnOverlayTask(void)
     s->variant = 0;
     s->lastVariantId = -1;
     s->playbackRate = SPRITE_PLAYBACK_RATE(1.0);
-    s->paletteSlot = 0;
     s->frameFlags = 0;
     s->hitboxSlots[0].index = HITBOX_SLOT_EMPTY;
     SpriteAnim_Step(s);
@@ -199,7 +215,6 @@ void DemoPlay_InitCreditsFadeout(void)
 void DemoPlay_OnDestroy(struct TaskNode *t)
 {
     DemoPlayOverlay *demo = TASK_PAYLOAD(t);
-    VramHeap_Release(demo->labelSprite.tiles);
 }
 
 void DemoPlay_TaskCreditsFadeout(void)
