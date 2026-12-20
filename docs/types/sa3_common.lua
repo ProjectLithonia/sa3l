@@ -586,11 +586,11 @@ function Sa3Ui.load_image(path) end
 ---@return Sa3Font
 function Sa3Ui.load_font(path, opts) end
 
---- Build a font from a sprite animation.
----@param anim string
----@param opts? table
+--- Build a font from sprite animations: `{ anim =, chars =, first_variant = }` (one animation, consecutive
+--- variants) or `{ glyphs = { { char =, anim =, variant =, advance =, offset_x =, offset_y = }, ... } }`.
+---@param opts table
 ---@return Sa3Font
-function Sa3Ui.sprite_font(anim, opts) end
+function Sa3Ui.sprite_font(opts) end
 
 --- Retrieve a built-in game font (e.g. `"ascii"`).
 ---@param name? string
@@ -616,6 +616,12 @@ function Sa3Ui.open_engine_settings() end
 
 --- Populate `"options.row*"` colour lists and PC options custom row pictures (`"options/display_row"`, `"options/mods_row"`).
 function Sa3Ui.options_init_assets() end
+
+--- Label one of the two Options rows the port adds, in the current language's font; without `text`, the English row.
+---@param row "display"|"mods"
+---@param text? string
+---@return boolean
+function Sa3Ui.options_row_label(row, text) end
 
 --- Populate `"options.row15"` with the Sound Test ASCII font palette.
 function Sa3Ui.options_fill_sound_test_pal() end

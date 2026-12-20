@@ -2204,11 +2204,14 @@ static void DrawWrappedText(u16 *fb, int fbW, int fbH, int x, int y, int maxW, i
                 lastSpacePos = pos + len;
                 lastSpaceLen = len;
             }
-            if (UiDraw_MeasureText(lineBuf) > maxW && len > 0) {
+            if (ModLuaUi_TextWidth(lineBuf) > maxW && len > 0) {
                 if (lastSpaceLen > 0) {
                     lineBuf[lastSpaceLen] = '\0';
                     pos = lastSpacePos + 1;
                 } else {
+                    while (len > 1 && ((unsigned char)text[pos + len] & 0xC0) == 0x80) {
+                        len--; /* break between whole UTF-8 characters */
+                    }
                     lineBuf[len] = '\0';
                     pos += len;
                 }
@@ -2223,7 +2226,18 @@ static void DrawWrappedText(u16 *fb, int fbW, int fbH, int x, int y, int maxW, i
         }
 
     draw_line:
-        UiDraw_Text(fb, fbW, fbH, x, lineY, x + maxW, lineBuf, color, color, UI_DRAW_RGB(0, 0, 0), true, UI_DRAW_OPAQUE);
+        /* the typewriter reveals bytes: never show part of a UTF-8 character */
+        for (int end = (int)strlen(lineBuf), back = 1; back <= 3 && back <= end; back++) {
+            unsigned char c = (unsigned char)lineBuf[end - back];
+            if ((c & 0xC0) != 0x80) {
+                int need = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
+                if (need > back) {
+                    lineBuf[end - back] = '\0';
+                }
+                break;
+            }
+        }
+        ModLuaUi_Text(fb, fbW, fbH, x, lineY, x + maxW, lineBuf, color, color, UI_DRAW_RGB(0, 0, 0), TRUE, UI_DRAW_OPAQUE);
         lineY += UI_DRAW_FONT_HEIGHT + 2;
         linesDrawn++;
     }
@@ -2295,7 +2309,7 @@ void ModCutscenes_DrawOverlay(u16 *fb, int w, int h)
 
         /* Speaker name */
         if (cs->saySpeaker[0] != '\0') {
-            UiDraw_Text(fb, w, h, textX, textY, textX + textMaxW, cs->saySpeaker, cs->saySpeakerColor,
+            ModLuaUi_Text(fb, w, h, textX, textY, textX + textMaxW, cs->saySpeaker, cs->saySpeakerColor,
                         cs->saySpeakerColor, UI_DRAW_RGB(0, 0, 0), true, UI_DRAW_OPAQUE);
             textY += UI_DRAW_FONT_HEIGHT + 2;
         }
@@ -2317,7 +2331,7 @@ void ModCutscenes_DrawOverlay(u16 *fb, int w, int h)
                 u16 col = sel ? UI_DRAW_RGB(255, 240, 96) : cs->sayTextColor;
                 char rowBuf[280];
                 snprintf(rowBuf, sizeof(rowBuf), "%s %s", sel ? ">" : " ", lbl);
-                UiDraw_Text(fb, w, h, textX, textY, textX + textMaxW, rowBuf, col, col, UI_DRAW_RGB(0, 0, 0), true,
+                ModLuaUi_Text(fb, w, h, textX, textY, textX + textMaxW, rowBuf, col, col, UI_DRAW_RGB(0, 0, 0), true,
                             UI_DRAW_OPAQUE);
                 textY += UI_DRAW_FONT_HEIGHT + 3;
             }

@@ -384,6 +384,47 @@ typedef struct {
     int gap;
 } RowGlyphSlice;
 
+/* The two port rows as first composed (English), the empty row they are built on, and the palette
+ * index the game's rows are lettered with: kept so the rows can be relabelled per language. */
+static u8 sRowTemplate[SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_ROW_WIDTH];
+static u8 sRowDefault[2][SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_ROW_WIDTH];
+static u8 sRowLetterIdx;
+static bool8 sRowsReady;
+
+static void PutRow(u32 canvas, const u8 img[SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_ROW_WIDTH])
+{
+    Picture *c = Picture_GetMutable(canvas);
+    for (int y = 0; c != NULL && y < SA3_OPTIONS_ROW_HEIGHT; y++) {
+        for (int x = 0; x < SA3_OPTIONS_ROW_WIDTH; x++) {
+            Canvas_Put(c, x, y, img[y][x]);
+        }
+    }
+}
+
+bool32 Sa3UiAssets_SetOptionsRowLabel(int row, const u8 *label, int labelW, int labelH)
+{
+    if (!sRowsReady || row < 0 || row > 1) {
+        return FALSE;
+    }
+    u32 canvas = (row == 0) ? gSa3OptionsDisplayPicture : gSa3OptionsModsPicture;
+    if (label == NULL) {
+        PutRow(canvas, sRowDefault[row]);
+        return TRUE;
+    }
+    u8 img[SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_ROW_WIDTH];
+    memcpy(img, sRowTemplate, sizeof(img));
+    for (int y = 1; y < SA3_OPTIONS_ROW_HEIGHT - 1 && y < labelH; y++) {
+        for (int x = 0; x < labelW && 10 + x < 195; x++) {
+            u8 v = label[y * labelW + x];
+            if (v != 0) {
+                img[y][10 + x] = sRowLetterIdx;
+            }
+        }
+    }
+    PutRow(canvas, img);
+    return TRUE;
+}
+
 static void ComposeOptionsRow(const u8 tmpl[SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_ROW_WIDTH],
                               const u8 srcs[3][SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_ROW_WIDTH], const RowGlyphSlice *slices, int sliceCount,
                               u32 canvas)
@@ -407,14 +448,8 @@ static void ComposeOptionsRow(const u8 tmpl[SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_
         }
         cx += span + slices[i].gap;
     }
-    {
-        Picture *c = Picture_GetMutable(canvas);
-        for (int y = 0; c != NULL && y < SA3_OPTIONS_ROW_HEIGHT; y++) {
-            for (int x = 0; x < SA3_OPTIONS_ROW_WIDTH; x++) {
-                Canvas_Put(c, x, y, img[y][x]);
-            }
-        }
-    }
+    memcpy(sRowDefault[(canvas == gSa3OptionsModsPicture) ? 1 : 0], img, sizeof(img));
+    PutRow(canvas, img);
 }
 
 bool32 Sa3UiAssets_InitFromGameData(const u8 *optionsPalBytes, const u8 *optionsBgPalBytes)
@@ -480,6 +515,30 @@ bool32 Sa3UiAssets_InitFromGameData(const u8 *optionsPalBytes, const u8 *options
     Picture_GetMutable(gSa3OptionsDisplayPicture)->list = rowPic->list;
     Picture_GetMutable(gSa3OptionsModsPicture)->list = rowPic->list;
 
+    /* the empty row, and the colour the game letters a row with: the one that most often borders
+     * the fill in the EXIT row's letter band */
+    memcpy(sRowTemplate, rowV7, sizeof(sRowTemplate));
+    {
+        int edge[16] = { 0 };
+        int letter = 0;
+        for (int y = 4; y < 12; y++) {
+            for (int x = 8; x < 195; x++) {
+                u8 v = rowV7[y][x] & 0xF;
+                sRowTemplate[y][x] = 0xF;
+                if (v != 0xF
+                    && (rowV7[y][x - 1] == 0xF || rowV7[y][x + 1] == 0xF || rowV7[y - 1][x] == 0xF || rowV7[y + 1][x] == 0xF)) {
+                    edge[v]++;
+                }
+            }
+        }
+        for (int v = 1; v < 15; v++) {
+            if (edge[v] > edge[letter]) {
+                letter = v;
+            }
+        }
+        sRowLetterIdx = (u8)letter;
+    }
+
     u8 displaySrcs[3][SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_ROW_WIDTH];
     memcpy(displaySrcs[0], rowSrcs[1], sizeof(displaySrcs[0])); /* idx 0 = v1 */
     memcpy(displaySrcs[1], rowV6, sizeof(displaySrcs[0]));      /* idx 1 = v6 */
@@ -504,6 +563,8 @@ bool32 Sa3UiAssets_InitFromGameData(const u8 *optionsPalBytes, const u8 *options
     };
     ComposeOptionsRow((const u8 (*)[SA3_OPTIONS_ROW_WIDTH])rowV7, (const u8 (*)[SA3_OPTIONS_ROW_HEIGHT][SA3_OPTIONS_ROW_WIDTH])modsSrcs,
                       kModsSlices, 4, gSa3OptionsModsPicture);
+
+    sRowsReady = TRUE;
 
     memcpy(gSa3UiFont, loadedFont, sizeof(gSa3UiFont));
     gSa3UiPal.yellowStripeLight = ReadPalColor(optionsBgPalBytes, 14, 7);

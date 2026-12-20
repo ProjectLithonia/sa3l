@@ -1661,6 +1661,7 @@ function Sa3CutsceneGbaSprite:display() end
 ---@field fallback? string Fallback language code (defaults to `"en"`).
 ---@field slot? integer Vanilla GBA language slot (`0..5`), if applicable.
 ---@field fallback_slot? integer Fallback vanilla GBA language slot (`0..5`, defaults to `1` / `"en"`).
+---@field font? Sa3Font Font of the engine's own text boxes (menus, mod cutscene dialogue, notifications) in this language.
 
 ---@class Sa3Languages : Sa3GenericRegistry
 ---@field add fun(code: string, def: Sa3LanguageDef)

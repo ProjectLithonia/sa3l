@@ -112,6 +112,25 @@ local function is_row_visible(y)
     return y >= 26 and y <= 145
 end
 
+-- The two rows the port adds are labelled from sa3.strings ("menu:DISPLAY", "menu:MODS") in the
+-- language's font; a language without that text keeps the English rows.
+local PORT_ROW_LABELS = { display = "menu:DISPLAY", mods = "menu:MODS" }
+
+local function refresh_port_row_labels(st)
+    if not (sa3.ui and sa3.ui.options_row_label and sa3.strings and sa3.languages) then
+        return
+    end
+    local lang = sa3.languages.current()
+    if st.port_rows_lang == lang then
+        return
+    end
+    st.port_rows_lang = lang
+    for row, key in pairs(PORT_ROW_LABELS) do
+        local text = sa3.strings.t(key)
+        sa3.ui.options_row_label(row, (text ~= key) and text or nil)
+    end
+end
+
 local function get_language()
     local l = (sa3.save and tonumber(sa3.save.language)) or 1
     if l < 0 or l > 5 then l = 1 end
@@ -379,6 +398,7 @@ local function draw_main_sprites(ctx, st, show_badges, show_name_chars, exiting_
     end
 
     -- PC-port custom rows (Display / FOV and Mods)
+    refresh_port_row_labels(st)
     for _, spec in ipairs({
         { item = ENTRY_DISPLAY, anim = "options/display_row", key = "opt_row_display" },
         { item = ENTRY_MODS,    anim = "options/mods_row",    key = "opt_row_mods" },

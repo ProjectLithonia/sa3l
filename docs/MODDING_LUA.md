@@ -57,6 +57,8 @@ into your mod and change it.
 | `cues/<id>.lua`, `.wav`, `.ogg`, `.aif` | A sound cue: `cues/mymod/boing.wav` is cue `mymod.boing`, that file as it is. |
 | `screens/<id>.lua`, `objects/<id>.lua`, `enemies/<id>.lua`, `bosses/<id>.lua`, `stage_fx/<id>.lua`, `special_stages/<id>.lua`, `bonus_games/<id>.lua`, `mp_modes/<id>.lua`, `worlds/<id>.lua`, `hubs/<id>.lua`, `cutscenes/<id>.lua`, `endings/<id>.lua`, `credits/<id>.lua`, `campaigns/<id>.lua`, `partner_ai/<id>.lua`, `companions/<id>.lua` | Auto-loaded game content definitions ([section 16](#16-game-content-registries-objects-bosses-screens-cutscenes-localization--sdk)). Vanilla scripts under `vanilla/` are the live examples. |
 | any other path of the game's files | Replaces the game's file at that path ([section 10](#the-games-files)): `backgrounds/zone_1_act_1_bg0/layer.png`, `stages/zone_1_act_1_fg/entities.tmj`, `tables/credits.lua`, `data_1_4/kNewGameOpeningResultPaletteSlot0.pal`, ... |
+| `languages/<code>.lua` | A language: `languages/pt_br.lua` adds language `pt_br`, or adds fields to one that exists ([Multi-Language Localization](#multi-language-localization-sa3languages-sa3strings-libi18nlua)). |
+| `strings/<code>.lua` | That language's text, `{ [key] = "text" }`, added to what earlier folders gave it. |
 | `main.lua` | The folder's script: runs once, after its definition files. Optional. |
 
 **Ids** come from paths: the path under the kind's folder without its extension, with `/`
@@ -833,6 +835,12 @@ right, top to bottom:
   builds a font from the animation whose id is `anim` (`"ascii"`): the first character of `chars` is drawn with variant
   `first_variant`, the next with the following variant, and so on. Characters whose variant
   does not exist are left out of the font.
+
+- `sa3.ui.sprite_font({ glyphs = { { char =, anim =, variant =, advance =, offset_x =, offset_y = }, ... }, spacing =, space_width =, line_height = })`
+  builds a font whose glyphs come from any number of animations: each entry draws one character
+  with one variant. `advance` defaults to the glyph's width plus `spacing`; `offset_x` /
+  `offset_y` shift where the glyph is drawn. The game's own text lettering is such a font: see
+  `lib/game_text_font.lua` in the vanilla scripts.
 
 Every font has `font.height`, `font.line_height` and `font:has(char)`.
 
@@ -2415,6 +2423,9 @@ at runtime with `sa3.screens.open(id [, params [, priority]])`, `sa3.screens.clo
 - **Engine settings & Options/Record helpers on `sa3.ui`:**
   - `sa3.ui.open_engine_settings() -> bool` — opens the native PC engine settings overlay (or pause
     config overlay when paused).
+  - `sa3.ui.options_row_label("display" | "mods" [, text])` — labels one of the two Options rows the
+    port adds in the current language's font (the screen passes `sa3.strings.t("menu:DISPLAY")` /
+    `"menu:MODS"`); without `text`, the English row,
   - `sa3.ui.options_init_assets()`, `sa3.ui.options_fill_sound_test_pal()`,
     `sa3.ui.options_overlay(action [, arg])` (`"set_slide_offset"`, `"button_enter"`,
     `"button_exit"`, `"button_is_open"`, `"button_consume_exit"`, `"display_enter"`,
@@ -2695,6 +2706,42 @@ for custom or vanilla characters:
   `local i18n = require("lib/i18n")` (`i18n.current_lang()`, `i18n.resolve_text(val [, lang])`,
   `i18n.resolve_sprite(val [, lang])`, `i18n.char_name(def_or_id [, lang])`,
   `i18n.char_nametag(def_or_id [, lang])`).
+
+- **Files instead of calls:** `languages/<code>.lua` returns a language definition and
+  `strings/<code>.lua` returns its `{ [key] = "text" }` table. Both merge into what is already
+  there, so a mod can add a language, or add its own text to `jp`, without replacing anything.
+- **A language's font:** a language definition may carry `font`, a font from `sa3.ui.load_font`
+  or `sa3.ui.sprite_font`. The engine's own text boxes (the Display / FOV, Button Config and Mods
+  menus, mod cutscene dialogue, notifications) are drawn with the font of the current language,
+  or of the first language in its fallback chain that has one; a character the font lacks is
+  drawn with the built-in font when that has it. `jp`, `de`, `fr`, `es` and `it` use the game's
+  text lettering (katakana, hiragana, accented Latin; no kanji), `sa3.languages.get("es").font`.
+  A language whose script the game has no letters for brings its own:
+
+  ```lua
+  -- languages/ko.lua
+  return {
+      name = "한국어",
+      fallback = "en",
+      fallback_slot = 1,
+      font = sa3.ui.load_font("fonts/ko.png", { cell_w = 12, cell_h = 12, chars = "가나다..." }),
+  }
+  ```
+- **The engine's menus:** their text is looked up as `"menu:" .. <the English text in capitals>`
+  (`["menu:ASPECT RATIO"] = "FORMATO"`); text without an entry is shown in English. The vanilla
+  `strings/*.lua` files list every key. `"menu:DISPLAY"` and `"menu:MODS"` also label the two rows
+  the port adds to the Options screen.
+- **Dialogue and names by language:** a cutscene picks its lines with `sa3.strings.t(key)` (or
+  branches on `sa3.languages.current()`), and a character gives `name_by_lang`.
+- **Several language mods together:** a language is its code, and nothing else is shared. A
+  language mod ships `languages/<code>.lua` (name, fallback, font) and `strings/<code>.lua` (the
+  `menu:` keys); a content mod ships `strings/<code>.lua` with its own lines for every language
+  it knows, whether or not that language is installed and in any load order. Text for a language
+  nobody installed is never shown. Two mods that give the same code merge field by field and key
+  by key, the later mod in the load order winning, so name your keys after your mod
+  (`"mymod.intro.1"`) and only translators of the same text meet. The language list scrolls and
+  shows each added language under its `name` in its own font. The save keeps the chosen code;
+  when that language's mod is gone the game uses the language's `fallback_slot` instead.
 
 ```lua
 -- Register a custom language + localized strings + localized character name

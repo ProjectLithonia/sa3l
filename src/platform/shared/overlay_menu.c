@@ -14,6 +14,8 @@
 #include "platform/shared/input_config.h"
 #include "platform/shared/mod_loader.h"
 #include "platform/shared/mod_content.h"
+#include "platform/shared/mod_lua.h"
+#include "platform/shared/mod_rules_api.h"
 #include "platform/shared/overlay_menu.h"
 #include "platform/shared/sa3_ui_assets.h"
 #include "platform/shared/settings.h"
@@ -101,6 +103,42 @@ static const char *const sBtnTabNames[BTN_TAB_COUNT] = { "Keyboard", "Controller
 static const char *const sDisplayTabNames[DISPLAY_TAB_COUNT] = { "Display / FOV" };
 static const char *const sModsTabNames[MODS_TAB_COUNT] = { "Mod Loader" };
 
+/* ---------- Menu text: translated by sa3.strings, drawn in the language's font ---------- */
+
+/* The menu's text in the current language: sa3.strings key "menu:<English text>". Text without a
+ * translation (a mod's name, a number) stays as it is. */
+static const char *MenuText(const char *str)
+{
+    char key[160];
+    if (str == NULL || str[0] == '\0' || snprintf(key, sizeof(key), "menu:%s", str) >= (int)sizeof(key)) {
+        return str;
+    }
+    const char *t = ModRulesApi_GetString(key);
+    if (t == NULL || t == key || strcmp(t, key) == 0) {
+        /* labels are keyed in capitals, whatever case the menu holds them in */
+        bool changed = false;
+        for (char *c = key + 5; *c != '\0'; c++) {
+            if (*c >= 'a' && *c <= 'z') {
+                *c = (char)(*c - 'a' + 'A');
+                changed = true;
+            }
+        }
+        t = changed ? ModRulesApi_GetString(key) : NULL;
+    }
+    return (t == NULL || t == key || strcmp(t, key) == 0) ? str : t;
+}
+
+static int MenuText_Measure(const char *str) { return ModLuaUi_TextWidth(MenuText(str)); }
+
+static void MenuText_Draw(u16 *fb, int fbW, int fbH, int x, int y, int maxRightX, const char *str, u16 bodyTop, u16 bodyBot, u16 outlineCol,
+                          bool drawOutline, u16 opaqueMask)
+{
+    ModLuaUi_Text(fb, fbW, fbH, x, y, maxRightX, MenuText(str), bodyTop, bodyBot, outlineCol, drawOutline, opaqueMask);
+}
+
+#define UiDraw_MeasureText MenuText_Measure
+#define UiDraw_Text        MenuText_Draw
+
 /* ---------- Low-level BGR555 SA3 PPU Drawing Primitives ---------- */
 
 static void FormatFittingUpper(const char *raw, int maxWidthPx, char *outBuf, size_t outSize)
@@ -113,11 +151,19 @@ static void FormatFittingUpper(const char *raw, int maxWidthPx, char *outBuf, si
         outBuf[len] = (char)toupper((unsigned char)raw[len]);
     }
     outBuf[len] = '\0';
+    const char *text = MenuText(outBuf);
+    if (text != outBuf) {
+        snprintf(outBuf, outSize, "%s", text);
+        len = strlen(outBuf);
+    }
     if (maxWidthPx <= 0 || UiDraw_MeasureText(outBuf) <= maxWidthPx) {
         return;
     }
     int dotsW = UiDraw_MeasureText("..");
     while (len > 0) {
+        while (len > 0 && ((unsigned char)outBuf[len] & 0xC0) == 0x80) {
+            len--; /* never cut inside a UTF-8 character */
+        }
         outBuf[len] = '\0';
         if (UiDraw_MeasureText(outBuf) + dotsW <= maxWidthPx && len + 2 < outSize) {
             outBuf[len] = '.';

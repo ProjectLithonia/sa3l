@@ -1187,6 +1187,8 @@ static const struct {
     { "special_stages", NULL, "special_stage", { ".lua" } },
     { "bonus_games", NULL, "bonus_games", { ".lua" } },
     { "mp_modes", NULL, "mp_modes", { ".lua" } },
+    { "languages", NULL, "languages", { ".lua" } }, /* languages/<code>.lua: a language (merged into one that exists) */
+    { "strings", NULL, "strings", { ".lua" } },     /* strings/<code>.lua: that language's text (merged likewise) */
 };
 
 typedef struct {
@@ -1364,7 +1366,9 @@ static int LoadDefinitionFile(lua_State *L)
         } else {
             lua_pop(L, 1);
         }
-        const char *verb = exists ? "replace" : "add";
+        /* a language and its text are shared by every folder: a later file adds to them */
+        bool32 merges = strcmp(d->sa3Registry, "languages") == 0 || strcmp(d->sa3Registry, "strings") == 0;
+        const char *verb = !exists ? "add" : merges ? "overwrite" : "replace";
         lua_getfield(L, regIdx, verb);
         if (!lua_isfunction(L, -1)) {
             return luaL_error(L, "%s: registry sa3.%s missing %s()", where, d->sa3Registry, verb);

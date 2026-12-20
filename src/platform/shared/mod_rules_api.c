@@ -818,6 +818,33 @@ u8 ModLanguages_FallbackSlot(const char *code)
     return 1;
 }
 
+bool32 ModLanguages_PushField(lua_State *L, const char *field)
+{
+    if (L == NULL || field == NULL || !sRegs[GREG_LANGUAGES].ready) {
+        return FALSE;
+    }
+    char cur[LANG_CODE_MAX];
+    snprintf(cur, sizeof(cur), "%s", ModLanguages_CurrentCode());
+    for (int hop = 0; hop < LANG_MAX_HOPS; hop++) {
+        int idx = FindGeneric(&sRegs[GREG_LANGUAGES], cur);
+        if (idx >= 0 && !GENTRY(&sRegs[GREG_LANGUAGES], idx)->disabled) {
+            lua_rawgeti(L, LUA_REGISTRYINDEX, GENTRY(&sRegs[GREG_LANGUAGES], idx)->defRef);
+            lua_getfield(L, -1, field);
+            lua_remove(L, -2);
+            if (!lua_isnil(L, -1)) {
+                return TRUE;
+            }
+            lua_pop(L, 1);
+        }
+        const char *next = ModLanguages_FallbackCode(cur);
+        if (next == NULL || next[0] == '\0' || strcmp(next, cur) == 0) {
+            break;
+        }
+        snprintf(cur, sizeof(cur), "%s", next);
+    }
+    return FALSE;
+}
+
 bool32 ModLanguages_HasCustom(void)
 {
     if (!sRegs[GREG_LANGUAGES].ready) {

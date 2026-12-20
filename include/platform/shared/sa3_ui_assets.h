@@ -51,6 +51,10 @@ void Sa3UiAssets_InitFallback(void);
 bool32 Sa3UiAssets_InitFromGameData(const u8 *optionsPalBytes, const u8 *optionsBgPalBytes);
 void Sa3UiAssets_EnsureInitialized(void);
 bool32 Sa3UiAssets_IsUsingFallbackFont(void);
+/* Relabels one of the two Options rows the port adds (0: Display, 1: Mods). label is labelW x labelH
+ * cells, 0 empty / other a letter's pixel, drawn from the row's left text margin; NULL restores
+ * the English row. */
+bool32 Sa3UiAssets_SetOptionsRowLabel(int row, const u8 *label, int labelW, int labelH);
 const Sa3UiGlyph *Sa3UiAssets_GetFallbackFont(void);
 
 #endif // GUARD_PLATFORM_SHARED_SA3_UI_ASSETS_H

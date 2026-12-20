@@ -54,6 +54,10 @@ u8 ModLanguages_FallbackSlot(const char *code);
 /* Returns the direct fallback language code for `code` (e.g. "es" or "en"; never NULL). */
 const char *ModLanguages_FallbackCode(const char *code);
 
+/* Pushes field `field` of the current language's definition, or of the first language in its
+ * fallback chain that has it. Returns FALSE (and pushes nothing) when none does. */
+bool32 ModLanguages_PushField(lua_State *L, const char *field);
+
 /* Returns TRUE if any custom/modded language was added, or a vanilla language was disabled/modified. */
 bool32 ModLanguages_HasCustom(void);
 

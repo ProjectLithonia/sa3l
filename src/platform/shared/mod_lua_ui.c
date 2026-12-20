@@ -11,6 +11,7 @@
 #include "constants/animations.h"
 #include "game/save.h"
 #include "game/sa3/stage/stage.h"
+#include "platform/shared/mod_rules_api.h"
 #include "platform/shared/controls_bridge.h"
 #include "platform/shared/mod_events.h"
 #include "platform/shared/mod_lua.h"
@@ -66,7 +67,14 @@ typedef struct {
     u16 *frame;
     s16 *offX, *offY;
     u16 *glyphW, *glyphH;
+    /* glyph-list sprite font: every glyph names its own animation and variant */
+    int *glyphAnim;
+    u16 *glyphVariant;
+    s16 *padX, *padY; /* where the glyph is drawn, relative to the pen */
 } UiFont;
+
+static inline int FontGlyphAnim(const UiFont *f, int g) { return (f->glyphAnim != NULL) ? f->glyphAnim[g] : f->anim; }
+static inline int FontGlyphVariant(const UiFont *f, int g) { return (f->glyphVariant != NULL) ? f->glyphVariant[g] : g; }
 
 static Canvas sCanvas;
 static u16 *sScratch;
@@ -591,6 +599,13 @@ static void FreeFontTables(UiFont *f)
     free(f->offY);
     free(f->glyphW);
     free(f->glyphH);
+    free(f->glyphAnim);
+    free(f->glyphVariant);
+    free(f->padX);
+    free(f->padY);
+    f->padX = f->padY = NULL;
+    f->glyphAnim = NULL;
+    f->glyphVariant = NULL;
     f->codes = NULL;
     f->advance = f->frame = f->glyphW = f->glyphH = NULL;
     f->offX = f->offY = NULL;
@@ -797,10 +812,96 @@ static int BuildSpriteFont(lua_State *L, int anim, const char *chars, size_t nCh
     return 1;
 }
 
+/*
+ * sa3.ui.sprite_font({ glyphs = { { char =, anim =, variant =, advance =, offset_x =, offset_y = }, ... }, spacing =, space_width =, line_height = })
+ * A font whose glyphs come from any number of animations: each entry draws one character with one
+ * variant. advance defaults to the glyph's width plus spacing; offset_x / offset_y shift where it
+ * is drawn.
+ */
+static int BuildGlyphListFont(lua_State *L, int listIdx)
+{
+    int spacing = OptInt(L, 1, "spacing", 0);
+    int spaceWidth = OptInt(L, 1, "space_width", -1);
+    int lineHeight = OptInt(L, 1, "line_height", 0);
+    lua_Integer count = luaL_len(L, listIdx);
+    if (count <= 0 || count > UI_FONT_MAX_CODE) {
+        return luaL_error(L, "sprite_font: glyphs needs 1 to %d entries", UI_FONT_MAX_CODE);
+    }
+    UiFont *font = (UiFont *)lua_newuserdatauv(L, sizeof(UiFont), 0);
+    memset(font, 0, sizeof(*font));
+    luaL_setmetatable(L, MT_FONT);
+    font->isSprite = TRUE;
+    font->anim = -1;
+    font->spacing = spacing;
+    AllocFontTables(L, font, (u32)count, (u32)count, TRUE);
+    font->glyphAnim = (int *)calloc((size_t)count, sizeof(int));
+    font->glyphVariant = (u16 *)calloc((size_t)count, sizeof(u16));
+    font->padX = (s16 *)calloc((size_t)count, sizeof(s16));
+    font->padY = (s16 *)calloc((size_t)count, sizeof(s16));
+    if (font->glyphAnim == NULL || font->glyphVariant == NULL || font->padX == NULL || font->padY == NULL) {
+        return luaL_error(L, "out of memory for a font of %d glyphs", (int)count);
+    }
+    int found = 0;
+    for (lua_Integer i = 1; i <= count; i++) {
+        u32 g = (u32)(i - 1);
+        lua_rawgeti(L, listIdx, i);
+        if (!lua_istable(L, -1)) {
+            return luaL_error(L, "sprite_font: glyphs[%d] is not a table", (int)i);
+        }
+        int ent = lua_gettop(L);
+        size_t n = 0, at = 0;
+        lua_getfield(L, ent, "char");
+        const char *c = luaL_checklstring(L, -1, &n);
+        u32 code = (n > 0) ? NextCode(c, n, &at) : 0;
+        lua_getfield(L, ent, "anim");
+        int anim = SpriteStore_FindAnim(luaL_checkstring(L, -1));
+        int variant = OptInt(L, ent, "variant", 0);
+        int frame = 0;
+        const SpriteFrame *f = NULL;
+        if (n == 0 || code > UI_FONT_MAX_CODE || anim < 0 || variant < 0 || variant > 0xFFFF
+            || !ModSprite_VariantFirstFrame(anim, variant, &frame, &f) || f == NULL) {
+            lua_settop(L, ent - 1);
+            continue; /* this character has no glyph */
+        }
+        MapCode(font, code, g);
+        font->glyphAnim[g] = anim;
+        font->glyphVariant[g] = (u16)variant;
+        font->frame[g] = (u16)frame;
+        font->offX[g] = f->originX;
+        font->padX[g] = (s16)OptInt(L, ent, "offset_x", 0);
+        font->padY[g] = (s16)OptInt(L, ent, "offset_y", 0);
+        font->offY[g] = f->originY;
+        font->glyphW[g] = f->width;
+        font->glyphH[g] = f->height;
+        int adv = OptInt(L, ent, "advance", f->width + spacing);
+        font->advance[g] = (u16)((adv < 0) ? 0 : (adv > 0xFFFF) ? 0xFFFF : adv);
+        if (f->width > font->cellW) {
+            font->cellW = f->width;
+        }
+        if (f->height > font->cellH) {
+            font->cellH = f->height;
+        }
+        found++;
+        lua_settop(L, ent - 1);
+    }
+    if (found == 0) {
+        return luaL_error(L, "sprite_font: none of the glyphs name an existing animation variant");
+    }
+    FinishCodes(font);
+    font->spaceWidth = (spaceWidth >= 0) ? spaceWidth : (font->cellW + 1) / 2;
+    font->lineHeight = (lineHeight > 0) ? lineHeight : font->cellH + 1;
+    return 1;
+}
+
 /* sa3.ui.sprite_font({ anim = id, chars =, first_variant = 0, spacing = 0, space_width =, line_height = }) */
 static int Ui_SpriteFont(lua_State *L)
 {
     luaL_checktype(L, 1, LUA_TTABLE);
+    lua_getfield(L, 1, "glyphs");
+    if (lua_istable(L, -1)) {
+        return BuildGlyphListFont(L, lua_gettop(L));
+    }
+    lua_pop(L, 1);
     int anim = -1;
     if (OptField(L, 1, "anim")) {
         const char *id = luaL_checkstring(L, -1);
@@ -988,11 +1089,13 @@ static void DrawLine(const char *s, size_t n, int line, void *ctxv)
                 x += f->spaceWidth + f->spacing;
                 continue;
             }
-            int gy = y + (f->cellH - f->glyphH[g]); /* glyphs sit on a common baseline */
+            int gy = y + (f->cellH - f->glyphH[g]) + ((f->padY != NULL) ? f->padY[g] : 0); /* glyphs sit on a common baseline */
+            int pen = x;
+            x += (f->padX != NULL) ? f->padX[g] : 0;
             if (x < sCanvas.clipX1 && x + f->glyphW[g] > sCanvas.clipX0) {
                 ClearScratchRows(gy - 1, gy + f->glyphH[g] + 1);
-                ModSprite_BlitFrameVariant(sScratch, sCanvas.w, sCanvas.h, x + f->offX[g], gy + f->offY[g], f->anim, g, f->frame[g],
-                                           UI_DRAW_OPAQUE);
+                ModSprite_BlitFrameVariant(sScratch, sCanvas.w, sCanvas.h, x + f->offX[g], gy + f->offY[g], FontGlyphAnim(f, g),
+                                           FontGlyphVariant(f, g), f->frame[g], UI_DRAW_OPAQUE);
                 if (ctx->outline) {
                     /* outline: the glyph's silhouette shifted by one pixel in four directions */
                     static const s8 kOff[4][2] = { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } };
@@ -1009,6 +1112,7 @@ static void DrawLine(const char *s, size_t n, int line, void *ctxv)
                 }
                 CompositeScratchTint(x, gy, x + f->glyphW[g], gy + f->glyphH[g], ctx->alpha, ctx->color);
             }
+            x = pen;
             x += f->advance[g];
         }
         return;
@@ -1053,6 +1157,182 @@ static void DrawLine(const char *s, size_t n, int line, void *ctxv)
         n -= part;
     }
     CompositeScratch(x - 1, y - 1, cx + 1, y + UI_DRAW_FONT_HEIGHT + 1, ctx->alpha);
+}
+
+/* ---------- system text: the engine's own menus, in the current language's font ---------- */
+
+/* The font of the current language (sa3.languages: its `font`, else its fallback's), or NULL. */
+static const UiFont *SystemFont(void)
+{
+    lua_State *L = ModLua_State();
+    const UiFont *font = NULL;
+    if (L != NULL && ModLanguages_PushField(L, "font")) {
+        font = (const UiFont *)luaL_testudata(L, -1, MT_FONT);
+        lua_pop(L, 1); /* the language's definition keeps it alive */
+    }
+    return font;
+}
+
+bool32 ModLuaUi_SystemTextMeasure(const char *str, int *outWidth)
+{
+    const UiFont *f = SystemFont();
+    if (f == NULL || str == NULL) {
+        return FALSE;
+    }
+    size_t n = strlen(str);
+    int total = 0;
+    for (size_t i = 0; i < n;) {
+        u32 code = NextCode(str, n, &i);
+        int g = GlyphOf(f, code);
+        if (g >= 0) {
+            total += f->advance[g];
+        } else if (code > ' ' && code <= SA3_UI_FONT_LAST) {
+            char one[2] = { (char)code, '\0' };
+            total += UiDraw_MeasureText(one);
+        } else {
+            total += f->spaceWidth + f->spacing;
+        }
+    }
+    *outWidth = total;
+    return TRUE;
+}
+
+#define SYS_GLYPH_MAX 48
+
+/* One glyph, recoloured like the built-in font: the colour that borders the glyph is its outline,
+ * everything else its body. A glyph of many colours (a painted font) keeps its own. */
+static void SystemGlyph(u16 *fb, int fbW, int fbH, int x, int y, const u16 *px, const u8 *al, int w, int h, int stride, u16 bodyTop,
+                        u16 bodyBot, u16 outlineCol, bool drawOutline, u16 opaqueMask)
+{
+    u16 colors[4];
+    int edge[4] = { 0, 0, 0, 0 };
+    int nColors = 0;
+    bool32 painted = FALSE;
+    for (int py = 0; py < h && !painted; py++) {
+        for (int pxx = 0; pxx < w; pxx++) {
+            if (!al[py * stride + pxx]) {
+                continue;
+            }
+            u16 c = px[py * stride + pxx] & 0x7FFF;
+            int k = 0;
+            while (k < nColors && colors[k] != c) {
+                k++;
+            }
+            if (k == nColors) {
+                if (nColors == 4) {
+                    painted = TRUE;
+                    break;
+                }
+                colors[nColors++] = c;
+            }
+            if (pxx == 0 || py == 0 || pxx == w - 1 || py == h - 1 || !al[py * stride + pxx - 1] || !al[py * stride + pxx + 1]
+                || !al[(py - 1) * stride + pxx] || !al[(py + 1) * stride + pxx]) {
+                edge[k]++;
+            }
+        }
+    }
+    int outlineIdx = -1;
+    if (!painted && nColors >= 2) {
+        outlineIdx = 0;
+        for (int k = 1; k < nColors; k++) {
+            if (edge[k] > edge[outlineIdx]) {
+                outlineIdx = k;
+            }
+        }
+    }
+    for (int py = 0; py < h; py++) {
+        for (int pxx = 0; pxx < w; pxx++) {
+            if (!al[py * stride + pxx]) {
+                continue;
+            }
+            u16 c = px[py * stride + pxx] & 0x7FFF;
+            if (painted) {
+                UiDraw_PutPx(fb, fbW, fbH, x + pxx, y + py, c, opaqueMask);
+            } else if (outlineIdx >= 0 && c == colors[outlineIdx]) {
+                if (drawOutline) {
+                    UiDraw_PutPx(fb, fbW, fbH, x + pxx, y + py, outlineCol, opaqueMask);
+                }
+            } else {
+                UiDraw_PutPx(fb, fbW, fbH, x + pxx, y + py, (py * 2 >= h) ? bodyBot : bodyTop, opaqueMask);
+            }
+        }
+    }
+}
+
+bool32 ModLuaUi_SystemTextDraw(u16 *fb, int fbW, int fbH, int x, int y, int maxRightX, const char *str, u16 bodyTop, u16 bodyBot,
+                               u16 outlineCol, bool32 drawOutline, u16 opaqueMask)
+{
+    const UiFont *f = SystemFont();
+    if (f == NULL || str == NULL) {
+        return FALSE;
+    }
+    static u16 tile[SYS_GLYPH_MAX * SYS_GLYPH_MAX];
+    static u8 mask[SYS_GLYPH_MAX * SYS_GLYPH_MAX];
+    size_t n = strlen(str);
+    /* the menus lay out for the built-in font's height: centre this font's line on it */
+    int top = y - (f->cellH - UI_DRAW_FONT_HEIGHT) / 2;
+    for (size_t i = 0; i < n;) {
+        u32 code = NextCode(str, n, &i);
+        int g = GlyphOf(f, code);
+        if (g < 0) {
+            if (code > ' ' && code <= SA3_UI_FONT_LAST) {
+                char one[2] = { (char)code, '\0' };
+                int w = UiDraw_MeasureText(one);
+                if (x + w > maxRightX) {
+                    break;
+                }
+                UiDraw_Text(fb, fbW, fbH, x, y, maxRightX, one, bodyTop, bodyBot, outlineCol, drawOutline != 0, opaqueMask);
+                x += w;
+            } else {
+                x += f->spaceWidth + f->spacing;
+            }
+            continue;
+        }
+        if (x + f->advance[g] > maxRightX) {
+            break;
+        }
+        if (f->isSprite) {
+            int w = f->glyphW[g], h = f->glyphH[g];
+            if (w > 0 && h > 0 && w <= SYS_GLYPH_MAX && h <= SYS_GLYPH_MAX) {
+                memset(tile, 0, sizeof(tile));
+                ModSprite_BlitFrameVariant(tile, SYS_GLYPH_MAX, SYS_GLYPH_MAX, f->offX[g], f->offY[g], FontGlyphAnim(f, g),
+                                           FontGlyphVariant(f, g), f->frame[g], UI_DRAW_OPAQUE);
+                for (int k = 0; k < SYS_GLYPH_MAX * SYS_GLYPH_MAX; k++) {
+                    mask[k] = (tile[k] & UI_DRAW_OPAQUE) ? 1 : 0;
+                }
+                SystemGlyph(fb, fbW, fbH, x + ((f->padX != NULL) ? f->padX[g] : 0), top + (f->cellH - h) + ((f->padY != NULL) ? f->padY[g] : 0), tile, mask, w, h, SYS_GLYPH_MAX, bodyTop,
+                            bodyBot, outlineCol, drawOutline != 0, opaqueMask);
+            }
+        } else if (f->img.pixels != NULL && f->cellW <= SYS_GLYPH_MAX && f->cellH <= SYS_GLYPH_MAX) {
+            int gx = (g % f->columns) * f->cellW;
+            int gy = (g / f->columns) * f->cellH;
+            for (int py = 0; py < f->cellH; py++) {
+                for (int pxx = 0; pxx < f->cellW; pxx++) {
+                    size_t src = (size_t)(gy + py) * f->img.w + gx + pxx;
+                    tile[py * SYS_GLYPH_MAX + pxx] = f->img.pixels[src];
+                    mask[py * SYS_GLYPH_MAX + pxx] = (f->img.alpha != NULL && f->img.alpha[src] < 128) ? 0 : 1;
+                }
+            }
+            SystemGlyph(fb, fbW, fbH, x, top, tile, mask, f->cellW, f->cellH, SYS_GLYPH_MAX, bodyTop, bodyBot, outlineCol,
+                        drawOutline != 0, opaqueMask);
+        }
+        x += f->advance[g];
+    }
+    return TRUE;
+}
+
+int ModLuaUi_TextWidth(const char *str)
+{
+    int w = 0;
+    return ModLuaUi_SystemTextMeasure(str, &w) ? w : UiDraw_MeasureText(str);
+}
+
+void ModLuaUi_Text(u16 *fb, int fbW, int fbH, int x, int y, int maxRightX, const char *str, u16 bodyTop, u16 bodyBot, u16 outlineCol,
+                   bool32 drawOutline, u16 opaqueMask)
+{
+    if (!ModLuaUi_SystemTextDraw(fb, fbW, fbH, x, y, maxRightX, str, bodyTop, bodyBot, outlineCol, drawOutline, opaqueMask)) {
+        UiDraw_Text(fb, fbW, fbH, x, y, maxRightX, str, bodyTop, bodyBot, outlineCol, drawOutline != 0, opaqueMask);
+    }
 }
 
 static const UiFont *OptFont(lua_State *L, int tbl)

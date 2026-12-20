@@ -14,6 +14,7 @@
 #include "platform/shared/mod_lua.h"
 #include "platform/shared/mod_rules_api.h"
 #include "platform/shared/mod_save.h"
+#include "platform/shared/ui_draw.h"
 #include "platform/shared/sa3_ui_assets.h"
 #include "platform/shared/sprite_store.h"
 
@@ -72,6 +73,43 @@ static int Ui_OptionsInitAssets(lua_State *L)
     SpriteStore_PictureAnim("options/display_row", gSa3OptionsDisplayPicture, 0, 0, "");
     SpriteStore_PictureAnim("options/mods_row", gSa3OptionsModsPicture, 0, 0, "");
     return 0;
+}
+
+/* sa3.ui.options_row_label("display" | "mods" [, text]): the label of one of the two rows the port
+ * adds, in the current language's font; without text, the English row. */
+static int Ui_OptionsRowLabel(lua_State *L)
+{
+    enum { W = 184, H = 16 };
+    static u16 fb[W * H];
+    static u8 cells[W * H];
+    const char *which = luaL_checkstring(L, 1);
+    const char *text = luaL_optstring(L, 2, NULL);
+    int row = (strcmp(which, "mods") == 0) ? 1 : 0;
+    if (text == NULL || text[0] == '\0') {
+        lua_pushboolean(L, Sa3UiAssets_SetOptionsRowLabel(row, NULL, 0, 0));
+        return 1;
+    }
+    memset(fb, 0, sizeof(fb));
+    /* the game's rows are lettered in bold strokes of one colour: the letters alone, drawn twice */
+    int x = 1;
+    for (const char *p = text; *p != '\0';) {
+        char one[5];
+        int n = 1;
+        while (n < 4 && ((unsigned char)p[n] & 0xC0) == 0x80) {
+            n++; /* one whole UTF-8 character */
+        }
+        memcpy(one, p, (size_t)n);
+        one[n] = '\0';
+        p += n;
+        ModLuaUi_Text(fb, W, H, x, 2, W, one, 1, 1, 1, FALSE, UI_DRAW_OPAQUE);
+        ModLuaUi_Text(fb, W, H, x + 1, 2, W, one, 1, 1, 1, FALSE, UI_DRAW_OPAQUE);
+        x += ModLuaUi_TextWidth(one) + 2; /* the bold stroke and the rows' wider letter spacing */
+    }
+    for (int i = 0; i < W * H; i++) {
+        cells[i] = (fb[i] & UI_DRAW_OPAQUE) ? 1 : 0;
+    }
+    lua_pushboolean(L, Sa3UiAssets_SetOptionsRowLabel(row, cells, W, H));
+    return 1;
 }
 
 static int Ui_OptionsFillSoundTestPal(lua_State *L)
@@ -285,6 +323,7 @@ void ModLuaScreensOpts_Install(lua_State *L)
     if (lua_istable(L, -1)) {
         static const luaL_Reg kUiOpts[] = {
             { "options_init_assets", Ui_OptionsInitAssets },
+            { "options_row_label", Ui_OptionsRowLabel },
             { "options_fill_sound_test_pal", Ui_OptionsFillSoundTestPal },
             { "options_overlay", Ui_OptionsOverlay },
             { "sound_test", Ui_SoundTest },

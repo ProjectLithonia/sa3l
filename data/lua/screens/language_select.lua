@@ -89,7 +89,10 @@ local function load_languages()
                 local name = (def and type(def.name) == "string" and def.name ~= "") and def.name or tostring(code):upper()
                 local fallback = (def and type(def.fallback) == "string" and def.fallback ~= "") and def.fallback or "en"
                 local is_vanilla = (def and def.slot ~= nil)
-                list[#list + 1] = { id = code, name = name, fallback = fallback, is_vanilla = is_vanilla }
+                list[#list + 1] = {
+                    id = code, name = name, fallback = fallback, is_vanilla = is_vanilla,
+                    font = def and def.font or nil,
+                }
             end
         end
     end
@@ -104,6 +107,25 @@ local function load_languages()
         }
     end
     return list
+end
+
+-- A language a mod added is listed under its own name in its own letters when it brings a font
+-- (its own, or the nearest one down its fallback chain).
+local function native_font(entries, entry)
+    if VANILLA_ASCII_NAMES[entry.id] or not entry.name:find("[\128-\255]") then
+        return nil
+    end
+    local seen, e = {}, entry
+    while e and not seen[e.id] do
+        if e.font then return e.font end
+        seen[e.id] = true
+        local nxt = nil
+        for i = 1, #entries do
+            if entries[i].id == e.fallback then nxt = entries[i] break end
+        end
+        e = nxt
+    end
+    return nil
 end
 
 local function apply_custom_language(code, save_to_disk)
@@ -413,8 +435,21 @@ return {
                 hud:fill_rect(box_x + 8, ry, box_w - 16, ROW_HEIGHT - 2, c_hi_bg, 235)
                 hud:draw_rect(box_x + 8, ry, box_w - 16, ROW_HEIGHT - 2, c_hi_bd, 255)
             end
-            local label = (sel and "> " or "  ") .. to_ascii_display(entry.id, entry.name)
-            hud:draw_text(box_x + 12, ry + 3, label, { color = sel and c_gold or c_text, outline = c_black })
+            local font = native_font(st.entries, entry)
+            if font then
+                local _, th = hud:measure_text(entry.name, { font = font })
+                local ty = ry + 3
+                if type(th) == "number" and th > 0 then
+                    ty = ry + math.max(0, (ROW_HEIGHT - 2 - th) // 2)
+                end
+                hud:draw_text(box_x + 12, ry + 3, sel and "> " or "  ", { color = c_gold, outline = c_black })
+                hud:draw_text(box_x + 12 + hud:text_width("> "), ty, entry.name, {
+                    color = sel and c_gold or c_text, outline = c_black, font = font,
+                })
+            else
+                local label = (sel and "> " or "  ") .. to_ascii_display(entry.id, entry.name)
+                hud:draw_text(box_x + 12, ry + 3, label, { color = sel and c_gold or c_text, outline = c_black })
+            end
             if box_w >= 160 then
                 hud:draw_text(box_x + box_w - 14 - 64, ry + 3, "[" .. to_ascii_display(entry.id, entry.id) .. "]", {
                     color = sel and c_text or c_dim, outline = c_black, width = 64, align = "right",

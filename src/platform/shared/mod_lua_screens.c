@@ -1576,7 +1576,7 @@ void ModLuaScreens_DrawAll(u16 *fb, int w, int h, bool *ioHas)
             if (ioHas != NULL && !*ioHas) {
                 memset(fb, 0, (size_t)w * (size_t)h * sizeof(u16));
             }
-            int textW = UiDraw_MeasureText(notif);
+            int textW = ModLuaUi_TextWidth(notif);
             int boxW = textW + 16;
             if (boxW > w - 16) {
                 boxW = w - 16;
@@ -1589,7 +1589,7 @@ void ModLuaScreens_DrawAll(u16 *fb, int w, int h, bool *ioHas)
             int boxY = 6;
             UiDraw_FillRectAlpha(fb, w, h, boxX, boxY, boxW, boxH, UI_DRAW_RGB(16, 24, 48), 208);
             UiDraw_Rect(fb, w, h, boxX, boxY, boxW, boxH, UI_DRAW_RGB(128, 192, 255), UI_DRAW_OPAQUE);
-            UiDraw_Text(fb, w, h, boxX + 8, boxY + 4, boxX + boxW - 6, notif, UI_DRAW_RGB(255, 255, 255),
+            ModLuaUi_Text(fb, w, h, boxX + 8, boxY + 4, boxX + boxW - 6, notif, UI_DRAW_RGB(255, 255, 255),
                         UI_DRAW_RGB(224, 240, 255), UI_DRAW_RGB(0, 0, 0), TRUE, UI_DRAW_OPAQUE);
             if (ioHas != NULL) {
                 *ioHas = true;

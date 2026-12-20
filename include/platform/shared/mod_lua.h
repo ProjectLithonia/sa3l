@@ -139,6 +139,16 @@ void ModLuaUi_Install(lua_State *L);
 void ModLuaUi_Reset(void);
 void ModLuaUi_BeginCanvas(u16 *fb, int w, int h);
 bool32 ModLuaUi_HudGet(lua_State *L, const char *k);
+/* The engine's own menu text in the current language's font (sa3.languages `font`). Both return
+ * FALSE when that language has none: draw with the built-in font instead. */
+/* Text of the engine's own boxes (menus, mod cutscene dialogue, notifications): the current
+ * language's font when it has one, else the built-in font. */
+int ModLuaUi_TextWidth(const char *str);
+void ModLuaUi_Text(u16 *fb, int fbW, int fbH, int x, int y, int maxRightX, const char *str, u16 bodyTop, u16 bodyBot, u16 outlineCol,
+                   bool32 drawOutline, u16 opaqueMask);
+bool32 ModLuaUi_SystemTextMeasure(const char *str, int *outWidth);
+bool32 ModLuaUi_SystemTextDraw(u16 *fb, int fbW, int fbH, int x, int y, int maxRightX, const char *str, u16 bodyTop, u16 bodyBot,
+                               u16 outlineCol, bool32 drawOutline, u16 opaqueMask);
 /* Core_PollInput(): returns the keys the game should see (none while a mod has captured input). */
 u16 ModInput_Process(u16 keys);
 bool32 ModInput_IsCaptured(void);
