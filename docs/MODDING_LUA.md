@@ -219,6 +219,8 @@ non-`nil` value decides and later hooks are not called.
 | `save_write` | `save, meta` | Fired right before a save slot is serialized to disk (`meta = { campaign, slot }`). |
 | `save_delete` | `meta` | A save slot was deleted (`meta = { campaign, slot }`). |
 | `shutdown` | | The mods are being torn down: Reset Game, or the game is quitting. |
+| `cutscene_complete` | `id, skipped` | A cutscene ended; `skipped` is `true` when the player skipped it or it was stopped as a skip. |
+| `cutscene_flag` | `key, value` | A cutscene flag was set (`cs:set_flag` / `sa3.cutscenes.set_flag`). `value` arrives as text, `""` when the flag was cleared. |
 
 `sa3.screen()` returns the current screen name: `"intro"`, `"title"`, `"main_menu"`,
 `"character_select"`, `"character_select_mp"`, `"stage"`, `"special_stage"`, `"chao_map"`,
@@ -318,7 +320,21 @@ exact width (`s8`, `u8`, `s16`, `u16`, `s32`, `u32`).
   `reserved_2b_bit5`, `force_anim_restart`, `launched_into_air` (`bool` or `0`/`1`), `state_step`, `grind_rail_id`, `air_action_phase`,
   `reserved_99`, `reserved_9a`, `dust_spawn_counter`, `sfx_timer`, `cheese_lent`, `air_timer_a`, `air_timer_b`, `homing_target` (`u32`), `homing_angle` (`u16`),
   `scratch8` (1-based `1..16` `s8` array proxy), `move_u8_1`..`4`, `move_s16_1`..`2`, `move2_u8_1`..`4`, `move2_s16_1`..`2`.
-- **Read-only:** `ability_bits` (`u32`), `half_width`, `half_height`, `anim_state` (set via `player:set_anim(slot)`),
+- **More engine state, read/write** (the game's own bookkeeping; change it only when copying what
+  a vanilla move does):
+  - *Drawing:* `sprite_offset_y` (pixels), `sprite_scale_x_q`, `sprite_scale_y_q` (raw scale).
+  - *Homing and partner assist:* `homing_x_q`, `homing_y_q`, `homing_dist`, `homing_target_x_q`,
+    `homing_target_y_q` (`-1` for none).
+  - *Tag team:* `tag_join_x_q`, `tag_join_y_q`, `tag_join_timer`, `anchor_x_q`, `anchor_y_q`.
+  - *Timers and flags:* `timer_confusion`, `timer_invisibility`, `goal_pose_delay`,
+    `ring_collect_blocked`, `gimmick_arg`.
+  - *The Nonaggression fight* (`0` anywhere else): `super_sonic_charge_frames`,
+    `super_sonic_tag_power_frames`, `super_sonic_out_of_lives`, `super_sonic_paralysis_timer`,
+    `super_sonic_boost_engage_delay`, `eggmobile_is_attacking`.
+  - *Unnamed bytes of the player record,* kept so a Lua move can carry every byte the original
+    did: `reserved_58`, `reserved_59`, `reserved_64`, `reserved_68`, `reserved_69`, `pad_5d`,
+    `pad_98`, `pad_9b`.
+- **Read-only:** `input_source` (which pad drives the player), `ability_bits` (`u32`), `half_width`, `half_height`, `anim_state` (set via `player:set_anim(slot)`),
   `air_accel_q`, `friction_q`, `roll_friction_q`, `spindash_initial_q`, `spindash_tap_boost_q`,
   `spindash_max_q`, `knockback_x_q`, `knockback_y_q`.
 - **Stage-object & interactable parity fields (`mod_objects.c`):**
@@ -370,6 +386,7 @@ deterministic C physics kernel primitives below:
 | `player:move()` | Advance `x_q`, `y_q` by air speed (respecting gravity flip; Y speed capped at 15 px/frame). |
 | `player:apply_gravity()` | Add the character's gravity (or `underwater_gravity`) to `speed_y_q`. |
 | `player:collide_air()` → `ev` or `nil` | Air terrain collision by travel direction; returns a physics event string on landing or `nil`. |
+| `player:collide_air_all()` | Air terrain collision on all four sides, whatever the travel direction. |
 | `player:collide_ground()` → `ev` or `nil` | Water-run check + floor following; returns `"left_ground"`, `"water_float"`, `"water_float_alt"`, or `nil`. |
 | `player:follow_ground()` → `int` | Floor following only (raw C return value). |
 | `player:collide_walls()` | Ground wall-push collision. |
@@ -591,6 +608,8 @@ How a Lua move runs:
 | --- | --- |
 | `sa3.stage.warp(level, warp_id = 0)` | Load a level. |
 | `sa3.stage.level_id(zone, act)` | |
+| `sa3.stage.add_rings(delta)` → `rings` | Add or take rings, kept within 0..999; in single player every 100 rings passed gives a life, as picking rings up does. |
+| `sa3.stage.add_lives(delta)` → `lives` | Add or take lives, kept within 0..99. |
 | `sa3.stage.water_ranges()` | List of `{min_x, min_y, max_x, max_y}` water areas. |
 | `sa3.stage.is_water(x, y)` | |
 | `sa3.stage.water_at(x, y)` → `in_water, surface_y` | Water query in pixels returning whether `(x, y)` is submerged and the surface Y. |
@@ -1612,7 +1631,7 @@ A slot a slot field names must be filled in `animations`.
 | --- | --- | --- |
 | `colors.normal` | The colour list its indexed poses are drawn in. | `"sonic.normal"` |
 | `colors.underwater` | Its colours under water: one colour list, or `{ ocean_base =, toy_kingdom =, twinkle_snow =, cyber_track =, cyber_track_act9 = }`, or `false` (the zone's water look). | one list per zone, `"sonic.underwater.ocean_base"`, ... |
-| `looks.normal`, `looks.underwater`, `looks.tag_flash`, `looks.afterimage`, `looks.super` | Its look in each state where the game changes its colours: a look's id, a table of effects, or `false` (none; for `tag_flash` and `super`, the game's derived look). Full-colour poses take these where the game would change the colour list. | `false` |
+| `looks.normal`, `looks.underwater`, `looks.tag_flash`, `looks.afterimage`, `looks.super`, `looks.hit_flash` | Its look in each state where the game changes its colours: a look's id, a table of effects, or `false` (none; for `tag_flash` and `super`, the game's derived look; `hit_flash` is the look while it flashes after a hit, which the game's characters leave at `false`). Full-colour poses take these where the game would change the colour list. | `false` |
 
 #### Interactions
 
@@ -2002,6 +2021,8 @@ hum:stop(1.0) -- fade out over a second
 | `bus` | the cue's | Play on another bus. |
 | `fade_in`, `delay` | `0` | Seconds, `0` .. `600`. |
 | `position` | none | `{ x, y }` in world pixels: panned by the horizontal distance from the centre of the screen (half a screen width = full pan) and faded with distance (full level within half a screen width, silent from two screen widths on). |
+| `min_distance`, `max_distance` | half a screen width, two screen widths | For a sound with a `position`: full level within `min_distance` pixels of the centre of the screen, silent from `max_distance` (0 .. 65,535). With only `min_distance`, silence is at four times it. |
+| `ambient` | `false` | Count the sound as one of the stage's loops (below). |
 
 As many free sounds play at once as are started, up to 65,535 ([Limits](#limits-and-memory)). A
 stream cue started some other way than `sa3.audio.play` (or any cue started in place of music)
@@ -2019,8 +2040,29 @@ A handle:
 | `h.cue` | Name of the cue that was asked for; `nil` if that cue no longer exists. |
 | `h.volume`, `h.pan`, `h.pitch` | Read and write (clamped to the ranges above). A handle that is over reads `0`, `0`, `1` and ignores writes. |
 
+| `h.positional` | Whether the sound has a world position. |
+| `h.x`, `h.y`, `h:get_position()` → `x, y` | That position in world pixels. |
+| `h:set_position(x, y)` | Move it (a sound without a position gets one). Call it every frame to follow something. |
+| `h:set_range(min_distance, max_distance)` | Change where it is at full level and where it is silent. |
+| `h.spatial_pan`, `h.spatial_gain` | What the position works out to right now: balance `-1` .. `1` and level `0` .. `1`, on top of `h.pan` and `h.volume`. |
+
 A handle on a sound that never started (a silent cue, or every voice taken by more important
 sounds) is valid and behaves like one that is over.
+
+**Stage loops** are looping sounds that belong to the place rather than to an event: a waterfall,
+a machine hum.
+
+| | |
+| --- | --- |
+| `sa3.audio.play_ambient(cue [, opts])` → handle | Start a looping sound heard everywhere. Options as for `play`. |
+| `sa3.audio.play_positional(cue, x, y [, opts])` → handle | Start a looping sound at a world position, panned and faded by where the camera is. |
+| `sa3.audio.stage_loop_count()` | How many stage loops are sounding. |
+| `sa3.audio.stop_stage_loops([fade])` | Stop all of them, with an optional fade in seconds. Call it when your stage ends (`stage_exit`); nothing else singles these sounds out. |
+
+```lua
+local falls = sa3.audio.play_positional("mymod.waterfall", 1200, 640, { min_distance = 80, max_distance = 400 })
+sa3.on("stage_exit", function() sa3.audio.stop_stage_loops(0.5) end)
+```
 
 | | |
 | --- | --- |
@@ -2527,7 +2569,7 @@ A boss definition table supports `hp` (`nil` for custom win conditions or intege
 `on_fall_behind(self, player)`, `on_despawn(self)`, and `on_mp_sync(self, event, data)`.
 
 - **Registry & global helpers (`sa3.bosses`):** Rule 13 verbs (`add`, `overwrite`, `replace`,
-  `disable`, `get`, `list`, `info`), `spawn(id, x_or_opts [, y])`, `active()`, `count()`,
+  `disable`, `get`, `list`, `info`), `spawn(id, x_or_opts [, y, trigger_phase])`, `set_trigger_phase(boss, phase)` (also `boss:set_trigger_phase(phase)`: `1` the camera is panning to the arena, `2` the arena is ready, `3` abort and remove the boss; `false` when the boss is gone), `active()`, `count()`,
   `set_loop_region(loop_x0, loop_x1)`, `clear_loop_region()`, `get_loop_region()`, and
   `get_autorun_state()`.
 - **Boss instance fields (`self`):** `id`, `x`, `y`, `screen_x`, `screen_y`, `hp`, `max_hp`,
@@ -2591,7 +2633,7 @@ The `ss` context (`Sa3SpecialStageContext`) exposes read-only properties (`ss.va
 | --- | --- |
 | Viewport & status | `ss:viewport() -> w, h, cx, cy`, `ss:set_status({ mode2_active?, can_pause?, in_results?, stage_state? })`, `ss:get_status()`, `ss:set_stage_state(v)` |
 | Display, BG & Mode-7 | `ss:set_mode(disp_cnt)`, `ss:get_mode()`, `ss:set_bgcnt(layer, bg_cnt)`, `ss:set_bg_scroll(layer, sx, sy)`, `ss:clear_bg_screen(screen_base, size_bytes)`, `ss:set_bg_sprite_bounds(layer, fill, x0, y0, x1, y1)`, `ss:set_bg(layer, tilemap_id, char_base, screen_base, tiles_x, tiles_y, flags [, bg_cnt [, sx [, sy [, pal_offset]]]])`, `ss:pad_affine_tilemap_edges(screen_base)`, `ss:set_bg_affine(bg_slot, rot10, sx_q8, sy_q8, tex_cx, tex_cy, scr_x, scr_y)`, `ss:set_bg_affine_raw(bg_slot, pa, pb, pc, pd, rx, ry)`, `ss:update_floor_hblank(cam_x_q16, scroll_z_q16, angle10, cam_y_q8 [, fov_scale])`, `ss:set_hblank_row(y, pa, pb, pc, pd, rx, ry)`, `ss:enable_hblank_affine()`, `ss:clear_floor_hblank()`, `ss:project_3d(x_q16, y_q16, z_q12, cam_x_q16, cam_y_q16, angle10, half_w, half_h, depth_bias, horizon_shift_y) -> sx, sy, z_off, pa, pb, pc, pd, row` |
-| Blend & fades | `ss:set_blend(bld_cnt, bld_alpha, bld_y)`, `ss:set_winout(val)`, `ss:start_fade(window, flags, brightness, speed, bld_cnt [, bld_alpha])`, `ss:update_fade() -> "running"\|"complete"` |
+| Blend & fades | `ss:set_blend(bld_cnt, bld_alpha, bld_y)`, `ss:set_winin(win0_mask [, win1_mask])`, `ss:set_winout(val)`, `ss:start_fade(window, flags, brightness, speed, bld_cnt [, bld_alpha])`, `ss:update_fade() -> "running"\|"complete"` |
 | Sprites (`Sa3SpSprite`) | `ss:sprite(anim_id_or_name [, variant [, opts]])` returning a sprite handle with `:set_anim(...)`, `:reset_anim()`, `:set_flags(f)`, `:get_flags()`, `:set_oam_order(ord)`, `:set_oam_flags(f)`, `:set_colors(name)`, `:set_look(name)`, `:update() -> anim_over`, `:draw(x, y [, oam_order])`, `:draw_transform(x, y, rot10, sx_q8, sy_q8 [, frame_flags [, oam_order]])`, `:draw_affine(slot, x, y, pa, pb, pc, pd [, oam_order [, frame_flags]])`; plus `ss:apply_palette_anim(anim_id_or_name)` |
 | Data, input, audio & math | `ss:course_objects(zone)`, `ss:hud_data()`, `ss:character_info(char_idx_or_id)`, `ss:input()`, `ss:open_pause()`, `ss:is_paused()`, `ss:play_sound(cue)`, `ss:play_music(cue)`, `ss:stop_sound(cue)`, `ss:sin(angle10)`, `ss:cos(angle10)`, `ss:spline(tbl, t_u16)` |
 | Clean deferred exit | `ss:finish({ action = "hub"\|"extra_unlock"\|"next_zone"\|"retry"\|"title"\|"stop", next_screen?, zone?, character?, collected_emeralds?, level?, warp_id?, save? })` |
