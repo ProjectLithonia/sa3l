@@ -329,7 +329,7 @@ local function draw_stage_hud(ctx, state, hud_state)
     local icon_y = slide_y + view_h - 19
     local has_partner = (state.team_size or 2) >= 2
     state.p1_life:draw(5, icon_y)
-    if has_partner and state.p2_life then
+    if (has_partner or state.partner_icon) and state.p2_life then
         state.p2_life:draw(15, icon_y)
     end
 
@@ -447,7 +447,9 @@ local function init_stage_hud_sprites(state, hud_state)
         oam_order = OAM_ORDER_ICON_FRONT,
     })
 
-    if state.team_size >= 2 then
+    -- The Extra Zone is flown by one player, but Dr. Eggman is at Super Sonic's side: his icon shows as on the GBA.
+    state.partner_icon = (hud_state.zone == 8)
+    if state.team_size >= 2 or state.partner_icon then
         state.p2_life = create_updated_hud_sprite(hud_state.p2_life_anim, hud_state.p2_life_variant, {
             oam_order = OAM_ORDER_HUD_DEFAULT,
         })

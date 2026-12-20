@@ -566,6 +566,9 @@ return {
         s.oy = (s.dh - 160) // 2
         s.level = rs.level
         s.team_size = resolve_team_size(params, rs)
+        if rs.zone == 8 then
+            s.team_size = 2 -- "SONIC & Dr.EGGMAN": the Extra Zone names the pair though one player flies it
+        end
         s.timer = 0
         s.names_x = math.max(300 + s.ox, s.dw + 60)
         s.names_y = 80 + s.oy
