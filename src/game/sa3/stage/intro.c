@@ -84,6 +84,7 @@ void StageIntroBanner_TaskFadeIn(void);
 void StageIntro_TaskSlideOut(void);
 void StageIntroFade_TaskFromBlack(void);
 void StageIntro_TaskShowActInfo(void);
+void StageIntroFade_CreateFromWhite(void);
 void StageIntro_ApplyBandWindow(void);
 void StageIntroWarp_TaskInit(void);
 void StageIntroWarp_TaskFadeFromWhite(void);
@@ -275,6 +276,11 @@ void StageIntro_Create(void)
         }
         zone = gStageData.zone;
         act = gStageData.act;
+    }
+
+    if (zone >= 9) {
+        StageIntroFade_CreateFromWhite();
+        return;
     }
 
     card = TASK_PAYLOAD(Tasks_Spawn(StageIntro_TaskNarrowBand, sizeof(StageIntroTitleCard), 0x2100U, 0U, StageIntro_OnDestroy));

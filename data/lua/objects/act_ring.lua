@@ -76,6 +76,7 @@ return {
                 self.custom_triggered = false
                 if sa3.hubs and sa3.hubs.enter_portal and self.hub_id then
                     sa3.hubs.enter_portal(self.hub_id, self.portal_id, 0)
+                    return
                 end
             end
         elseif p then

@@ -1456,26 +1456,19 @@ void GpuRecordBgPass(u8 parMask, const uint16_t *plttBefore, const uint16_t *plt
     const uint8_t *src = hdma->src;
     memcpy(curH, initH, sizeof(curH));
     memcpy(curV, initV, sizeof(curV));
-    sBgNativeMode = false;
+    u8 enabledMask = 0;
     for (int b = 0; b < 4; b++) {
         bgcnts[b] = *(uint16_t *)(REG_ADDR_BG0CNT + b * 2);
         sGpuBgPrio[b] = (u8)(bgcnts[b] & 3);
         if ((parMask & (1 << b)) && isbgEnabled(b)) {
-            u8 sm = BG_SCALE_GBA_STRETCH;
-            if (gBgLayerRuntimeOpts[b].hasScaleMode) {
-                sm = gBgLayerRuntimeOpts[b].scaleMode;
-            } else if (gBgPictureLayers[b].pic != NULL) {
-                sm = gBgPictureLayers[b].pic->scaleMode;
-            }
-            if (sm == BG_SCALE_NATIVE) {
-                sBgNativeMode = true;
-            }
+            enabledMask |= (u8)(1u << b);
         }
     }
-    int bgW = sBgNativeMode ? (int)DISPLAY_WIDTH : BG_NATIVE_WIDTH;
-    int bgH = sBgNativeMode ? (int)DISPLAY_HEIGHT : BG_NATIVE_HEIGHT;
-    bgW = CLAMP(bgW, 1, MAX_DISPLAY_WIDTH);
-    bgH = CLAMP(bgH, 1, MAX_DISPLAY_HEIGHT);
+    int bgW = BG_NATIVE_WIDTH;
+    int bgH = BG_NATIVE_HEIGHT;
+    bool8 nativeMode = FALSE;
+    TilemapStore_ResolveBgSurfaceSize(parMask, enabledMask, &bgW, &bgH, &nativeMode);
+    sBgNativeMode = (nativeMode != 0);
     sBgWidth = bgW;
     sBgHeight = bgH;
     sGpuBgW = bgW;
@@ -1492,7 +1485,10 @@ void GpuRecordBgPass(u8 parMask, const uint16_t *plttBefore, const uint16_t *plt
     (void)blendMode;
     int rowBefore = GpuPalRow(plttBefore);
     int rowAfter = GpuPalRow(plttAfter);
-    int bgWaterY = (waterLine >= 0) ? (sBgNativeMode ? waterLine : VideoConfig_WorldYToBgY(waterLine)) : -1;
+    int bgWaterY = (waterLine >= 0)
+        ? (sBgNativeMode ? ((DISPLAY_HEIGHT > 0) ? (int)(((long long)waterLine * bgH) / DISPLAY_HEIGHT) : waterLine)
+                         : VideoConfig_WorldYToBgY(waterLine))
+        : -1;
     for (int y = 0; y < bgH; y++) {
         int palRow = (bgWaterY >= 0 && y >= bgWaterY) ? rowAfter : rowBefore;
         ps->line[y][7] = (u8)palRow;
@@ -2861,8 +2857,14 @@ void GpuRenderFrame(void)
     sItemN = 0;
     if (sGpuParBg && sGpuBgW > 0 && sGpuBgH > 0) {
         if (sBgNativeMode) {
-            sParXf[0] = sParXf[1] = 1.f;
-            sParXf[2] = sParXf[3] = 0.f;
+            sParXf[0] = (float)w / (float)sGpuBgW;
+            sParXf[1] = (float)h / (float)sGpuBgH;
+            sParXf[2] = 0.f;
+            sParXf[3] = 0.f;
+            if (headless && (sGpuBgW != w || sGpuBgH != h)) {
+                sParXf[2] += 0.5f - 1.f / 64.f;
+                sParXf[3] += 0.5f - 1.f / 64.f;
+            }
         } else {
             int bx = 0, by = 0, bw = sGpuBgW, bh = sGpuBgH;
             VideoConfig_GetBgSrcRect(gBaseDisplayWidth, gBaseDisplayHeight, &bx, &by, &bw, &bh);

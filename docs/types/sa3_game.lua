@@ -181,13 +181,13 @@
 ---@field on_unload? fun(stage: Sa3Stage)
 
 ---@class Sa3Stages
----@field add fun(id: string, def: Sa3StageDef)
+---@field add fun(id: string, def: Sa3StageDef): integer
 ---@field overwrite fun(id: string, changes: table)
 ---@field replace fun(id: string, def: Sa3StageDef)
 ---@field disable fun(id: string)
 ---@field get fun(id: string): Sa3StageDef?
 ---@field list fun(): string[]
----@field info fun(id: string): Sa3ContentInfo?
+---@field info fun(id: string): table?
 
 --- Stage tile descriptor returned by `sa3.tiles.get_tile` and `sa3.tiles.get_chunk_tiles`.
 ---@class Sa3TileInfo
@@ -252,6 +252,8 @@
 ---@field set_hblank fun(target: "bg0_x"|"bg0_y"|"bg1_x"|"bg1_y"|"bg2_x"|"bg2_y"|"bg3_x"|"bg3_y"|"win0_h"|"win1_h", values: (integer|{ [1]: number, [2]: number })[]) Arm HBlank copy (`"win0_h"`/`"win1_h"` accept `{left, right}` pairs or `WIN_RANGE` integers, clearing unused rows to `0`).
 ---@field get_hblank_lines fun(bg: integer|"bg0"|"bg1"|"fg"|"bg"|"hi"|"lo"|"stage_fg"|"stage_bg"): integer
 ---@field clear_hblank fun()
+---@field set_bg_parallax fun(def?: { layer?: 0|3, scale_mode?: "gba_stretch"|"native"|"pixel_1x"|"fit_height", coord?: "image"|"screen", clamp_y?: boolean, y_ratio?: number, y_offset?: number, y_min?: integer, y_max?: integer, x_ratio?: number, auto_x?: number, bands?: { y_start?: integer, y_end?: integer, x_ratio?: number, auto_x?: number, grad_x?: number, x_offset?: number, ripple_amp?: number, ripple_freq?: number, ripple_speed?: number }[] }) Configure or clear multi-band HBlank horizontal parallax scrolling on BG0/BG3 (aspect-ratio & FOV agnostic).
+---@field clear_bg_parallax fun() Clear active multi-band background parallax and HBlank scroll copy.
 ---@field set_bg_color fun(idx: integer, color: integer|string)
 ---@field get_bg_color fun(idx: integer): integer
 ---@field copy_bg_palette fun(offset: integer, colors: (integer|string)[], force_masked?: boolean)

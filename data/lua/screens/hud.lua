@@ -303,7 +303,7 @@ local function draw_stage_hud(ctx, state, hud_state)
         draw_ring_counter(ctx, digits, hud_state, view_w, slide_y)
     else
         -- Hub / Chao Playground HUD
-        if mode ~= GAME_MODE_MP_STORY_COOP then
+        if mode ~= GAME_MODE_MP_STORY_COOP and state.sp_key then
             show_special_key = true
             digits[hud_state.special_keys]:draw(36 - slide_y * 2, 40)
         else
@@ -455,7 +455,9 @@ local function init_stage_hud_sprites(state, hud_state)
         })
     end
 
-    if hud_state.game_mode ~= GAME_MODE_MP_STORY_COOP then
+    local is_vanilla_camp = (not sa3.campaigns) or (not sa3.campaigns.active) or (sa3.campaigns.active() == "vanilla_sa3")
+    local has_sp_key_obj = (not sa3.objects) or (not sa3.objects.get) or (sa3.objects.get("special_key") ~= nil)
+    if hud_state.game_mode ~= GAME_MODE_MP_STORY_COOP and is_vanilla_camp and has_sp_key_obj and (hud_state.level == nil or hud_state.level < 73) then
         state.sp_key = create_updated_hud_sprite(ANIMATION_UI_SPECIAL_KEY, 0, { oam_order = OAM_ORDER_HUD_DEFAULT })
     end
 
@@ -467,7 +469,7 @@ local function init_stage_hud_sprites(state, hud_state)
 
     state.time_label = create_updated_hud_sprite(ANIMATION_UI_TIME_LABEL, 0, { oam_order = OAM_ORDER_HUD_DEFAULT })
 
-    if (hud_state.act < 3) and (hud_state.zone < 7) then
+    if is_vanilla_camp and (hud_state.level == nil or hud_state.level < 73) and (hud_state.act < 3) and (hud_state.zone < 7) then
         state.zone_name = create_updated_hud_sprite(ANIMATION_ZONE_NAME, hud_state.zone, {
             oam_order = OAM_ORDER_HUD_DEFAULT,
         })

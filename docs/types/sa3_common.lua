@@ -265,10 +265,10 @@ function Sa3Terrain.probe_far(a, b, layer, dir) end
 ---@field team_size? 1|2 Resolved team size (`1` = solo, `2` = duo) for the active gameplay stage (`nil` outside stages, read-only).
 local Sa3Stage = {}
 
---- Warp to a stage by level ID or `(zone, act)`.
----@param level_or_zone integer
----@param act? integer
-function Sa3Stage:warp(level_or_zone, act) end
+--- Warp to a stage by numeric level ID or string stage ID.
+---@param level_or_stage_id integer|string
+---@param warp_id? integer
+function Sa3Stage:warp(level_or_stage_id, warp_id) end
 
 --- Compute the level ID for a given `(zone, act)`.
 ---@param zone integer
@@ -292,7 +292,7 @@ function Sa3Stage:water_ranges() end
 
 --- Background picture layer options accepted by `sa3.stage.set_bg_layer_opts` and returned by `get_bg_layer_opts`.
 ---@class Sa3BgLayerOpts
----@field scale_mode? "gba_stretch"|"native"|"pixel_1x" `"gba_stretch"` (default) or `"native"`/`"pixel_1x"` for full-viewport rendering without 240x160 scaling.
+---@field scale_mode? "gba_stretch"|"native"|"pixel_1x"|"fit_height" `"gba_stretch"` (default), `"native"`/`"pixel_1x"` for 1:1 viewport rendering, or `"fit_height"` for aspect-preserving full-height background rendering across any aspect ratio or FOV (1:1 native when viewport height <= picture height; fits picture height cleanly when zoomed out).
 ---@field wrap_x? boolean Horizontal wrapping (default `true`; `false` clips outside bounds).
 ---@field wrap_y? boolean Vertical wrapping (default `true`; `false` clips outside bounds).
 ---@field clamp_left_x? boolean When `true` and `srcX < 0`, repeat leftmost 8px pattern (`srcX & 7`).

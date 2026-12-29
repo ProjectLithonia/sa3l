@@ -105,6 +105,7 @@ typedef struct {
     bool8 hasBg0Pic;
     BgPicture bg1Pic;
     bool8 hasBg1Pic;
+    ModBgParallaxDef bgParallax;
 
     /* Runtime region-bucketed entity buffers (owned when non-NULL) */
     u8 *interactables;
@@ -565,7 +566,8 @@ static u16 DecodeTiledGidToGbaTile(u32 rawGid, u32 firstGid)
 
 /* ======================== Runtime Tiled .tmj + .png Loader ======================== */
 
-static bool32 LoadBgPictureFile(int modIdx, const char *baseDir, const char *relPath, BgPicture *outPic, char *err, size_t errSize)
+static bool32 LoadBgPictureFile(int modIdx, const char *baseDir, const char *relPath, u16 stagePalette[256], bool8 hasStagePalette,
+                                 BgPicture *outPic, char *err, size_t errSize)
 {
     char fullPath[1400], reason[256];
     size_t sz = 0;
@@ -590,14 +592,87 @@ static bool32 LoadBgPictureFile(int modIdx, const char *baseDir, const char *rel
     }
     free(bytes);
 
-    if (pic.pixels == NULL) {
+    if (pic.pixels != NULL) {
+        outPic->frames[0] = pic.pixels;
+        pic.pixels = NULL; /* transferred ownership */
+    } else if (pic.rgba != NULL) {
+        /* 32-bit RGBA PNG background: quantize into stagePalette[1..255] (reusing existing colors,
+         * filling unused zeroed slots above 128 first, then nearest RGB555 match). */
+        size_t pixelCount = (size_t)pic.width * (size_t)pic.height;
+        u8 *indexed = (u8 *)calloc(pixelCount, 1);
+        int freeCursor = 128;
+        if (indexed == NULL) {
+            AssetFiles_FreePicture(&pic);
+            snprintf(err, errSize, "background image '%s': out of memory", relPath);
+            return FALSE;
+        }
+        if (!hasStagePalette) {
+            freeCursor = 1;
+        } else {
+            /* Advance freeCursor past any non-zero entries in upper half of stagePalette */
+            int lastUsed = 0;
+            for (int c = 255; c >= 1; c--) {
+                if (stagePalette[c] != 0) {
+                    lastUsed = c;
+                    break;
+                }
+            }
+            freeCursor = (lastUsed < 255) ? (lastUsed + 1) : 256;
+            if (freeCursor < 1) {
+                freeCursor = 1;
+            }
+        }
+        for (size_t i = 0; i < pixelCount; i++) {
+            u32 rgba = pic.rgba[i];
+            u8 a = (u8)((rgba >> 24) & 0xFFu);
+            if (a < 128u) {
+                indexed[i] = 0;
+                continue;
+            }
+            u8 r5 = (u8)(((rgba >> 0) & 0xFFu) >> 3);
+            u8 g5 = (u8)(((rgba >> 8) & 0xFFu) >> 3);
+            u8 b5 = (u8)(((rgba >> 16) & 0xFFu) >> 3);
+            u16 c555 = (u16)(r5 | ((u16)g5 << 5) | ((u16)b5 << 10));
+            int found = -1;
+            int searchLimit = (freeCursor <= 255) ? freeCursor : 256;
+            for (int c = 1; c < searchLimit; c++) {
+                if (stagePalette[c] == c555) {
+                    found = c;
+                    break;
+                }
+            }
+            if (found < 0 && freeCursor < 256) {
+                found = freeCursor++;
+                stagePalette[found] = c555;
+            }
+            if (found < 0) {
+                int best = 1;
+                int bestDist = 0x7FFFFFFF;
+                for (int c = 1; c < 256; c++) {
+                    u16 pc = stagePalette[c];
+                    int dr = (int)r5 - (int)(pc & 31);
+                    int dg = (int)g5 - (int)((pc >> 5) & 31);
+                    int db = (int)b5 - (int)((pc >> 10) & 31);
+                    int dist = dr * dr + dg * dg + db * db;
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        best = c;
+                        if (dist == 0) {
+                            break;
+                        }
+                    }
+                }
+                found = best;
+            }
+            indexed[i] = (u8)found;
+        }
+        outPic->frames[0] = indexed;
+    } else {
         AssetFiles_FreePicture(&pic);
-        snprintf(err, errSize, "background image '%s': must be an indexed PNG (Rule 11)", relPath);
+        snprintf(err, errSize, "background image '%s': unsupported PNG format", relPath);
         return FALSE;
     }
 
-    outPic->frames[0] = pic.pixels;
-    pic.pixels = NULL; /* transferred ownership */
     outPic->width = (u16)pic.width;
     outPic->height = (u16)pic.height;
     outPic->frameCount = 1;
@@ -803,7 +878,13 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
         }
     }
 
-    /* 1. Decode tileset PNG + optional .pal */
+    /* 1. Decode tileset PNG + optional .pal.
+     * Custom stages default to 8bpp (full 256-color indexed OR RGBA PNG, zero GBA 4bpp restriction).
+     * Only if a .tmj explicitly supplies `sa3.chunk_palrows` AND the tileset fits in 4-bit indices
+     * (0..15) do we decode as 4bpp with per-tile palette banks. */
+    sa3Obj = Json_Get(root, "sa3");
+    layers = Json_Get(root, "layers");
+
     if (tsImage == NULL || tsImage[0] == '\0') {
         Json_Free(root);
         snprintf(err, errSize, "map '%s': missing tileset PNG (tilesets[0].image or def.tileset)", tmjRelPath);
@@ -820,12 +901,26 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
         snprintf(err, errSize, "tileset '%s': cannot read file", tsImage);
         return FALSE;
     }
-    memset(&at, 0, sizeof(at));
-    if (!AssetFiles_DecodePngTilesReason(pngBytes, pngSz, 8, &at, reason, sizeof(reason))) {
-        free(pngBytes);
-        Json_Free(root);
-        snprintf(err, errSize, "tileset '%s': %s", tsImage, reason);
-        return FALSE;
+    {
+        bool32 hasPalRows = (sa3Obj != NULL && sa3Obj->type == JSON_OBJECT && Json_Get(sa3Obj, "chunk_palrows") != NULL);
+        bool32 decoded4bpp = FALSE;
+        memset(&at, 0, sizeof(at));
+        if (hasPalRows && AssetFiles_DecodePngTilesReason(pngBytes, pngSz, 4, &at, reason, sizeof(reason))) {
+            decoded4bpp = TRUE;
+        }
+        if (!decoded4bpp) {
+            AssetFiles_FreeTiles(&at);
+            memset(&at, 0, sizeof(at));
+            if (!AssetFiles_DecodePngTilesReason(pngBytes, pngSz, 8, &at, reason, sizeof(reason))) {
+                free(pngBytes);
+                Json_Free(root);
+                snprintf(err, errSize, "tileset '%s': %s", tsImage, reason);
+                return FALSE;
+            }
+            e->meta.is8bppTiles = TRUE;
+        } else {
+            e->meta.is8bppTiles = FALSE;
+        }
     }
     free(pngBytes);
 
@@ -862,14 +957,12 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
     }
 
     /* 2. Parse foreground 12x12 metatiles & collision */
-    sa3Obj = Json_Get(root, "sa3");
-    layers = Json_Get(root, "layers");
-
     if (sa3Obj != NULL && sa3Obj->type == JSON_OBJECT && Json_Get(sa3Obj, "fg0") != NULL) {
         /* SA3-native .tmj format (Step T3 format) */
         const JsonValue *fg0Arr = Json_Get(sa3Obj, "fg0");
         const JsonValue *fg1Arr = Json_Get(sa3Obj, "fg1");
         const JsonValue *chunkGids = Json_Get(sa3Obj, "chunk_gids");
+        const JsonValue *chunkPalRows = Json_Get(sa3Obj, "chunk_palrows");
         const JsonValue *collObj = Json_Get(sa3Obj, "collision");
         u16 mapW = (u16)Json_GetInt(sa3Obj, "mapWidth", 1);
         u16 mapH = (u16)Json_GetInt(sa3Obj, "mapHeight", 1);
@@ -894,7 +987,12 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
 
         for (size_t i = 0; i < e->metatileCount * METATILE_TILES; i++) {
             u32 rawGid = (u32)chunkGids->items[i]->numVal;
-            e->metatiles[i] = DecodeTiledGidToGbaTile(rawGid, firstGid);
+            u16 entry = DecodeTiledGidToGbaTile(rawGid, firstGid);
+            if (!e->meta.is8bppTiles && chunkPalRows != NULL && chunkPalRows->type == JSON_ARRAY && i < chunkPalRows->count) {
+                u16 palRow = (u16)((int)chunkPalRows->items[i]->numVal & 0xF);
+                entry |= (u16)(palRow << 12);
+            }
+            e->metatiles[i] = entry;
         }
         for (size_t i = 0; i < mapCells; i++) {
             e->fg0Map[i] = (u16)fg0Arr->items[i]->numVal;
@@ -1344,7 +1442,7 @@ static void DeepCopyValue(lua_State *L, int idx, int depth)
     while (lua_next(L, idx) != 0) {
         DeepCopyValue(L, -2, depth + 1);
         DeepCopyValue(L, -2, depth + 1);
-        lua_rawset(L, -4);
+        lua_rawset(L, -5);
         lua_pop(L, 1);
     }
 }
@@ -1409,6 +1507,8 @@ static void PushVanillaStageDef(lua_State *L, const ModStageEntry *e)
     lua_newtable(L);
     lua_pushstring(L, e->meta.id);
     lua_setfield(L, -2, "id");
+    lua_pushinteger(L, e->meta.levelId);
+    lua_setfield(L, -2, "level_id");
     lua_pushinteger(L, e->meta.zone);
     lua_setfield(L, -2, "zone");
     lua_pushinteger(L, e->meta.act);
@@ -1458,6 +1558,245 @@ static void PushVanillaStageDef(lua_State *L, const ModStageEntry *e)
 }
 
 /* ======================== Applying a Stage Definition ======================== */
+
+static bool32 ParseScaleModeString(const char *s, u8 *outMode)
+{
+    if (s == NULL) return FALSE;
+    if (strcmp(s, "gba_stretch") == 0) {
+        *outMode = BG_SCALE_GBA_STRETCH;
+        return TRUE;
+    }
+    if (strcmp(s, "native") == 0 || strcmp(s, "pixel_1x") == 0) {
+        *outMode = BG_SCALE_NATIVE;
+        return TRUE;
+    }
+    if (strcmp(s, "fit_height") == 0) {
+        *outMode = BG_SCALE_FIT_HEIGHT;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+static bool32 ApplyBgPictureOptsTable(lua_State *L, int tblIdx, BgPicture *pic, const char *fieldName, char *err, size_t errSize)
+{
+    int absIdx = lua_absindex(L, tblIdx);
+    if (!lua_istable(L, absIdx)) {
+        snprintf(err, errSize, "%s must be a table", fieldName);
+        return FALSE;
+    }
+    lua_getfield(L, absIdx, "scale_mode");
+    if (!lua_isnil(L, -1)) {
+        u8 sm = BG_SCALE_GBA_STRETCH;
+        if (!lua_isstring(L, -1) || !ParseScaleModeString(lua_tostring(L, -1), &sm)) {
+            snprintf(err, errSize, "%s.scale_mode must be \"gba_stretch\", \"native\", or \"fit_height\"", fieldName);
+            lua_pop(L, 1);
+            return FALSE;
+        }
+        pic->scaleMode = sm;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "wrap_x");
+    if (lua_isboolean(L, -1)) pic->noWrapX = lua_toboolean(L, -1) ? 0 : 1;
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "wrap_y");
+    if (lua_isboolean(L, -1)) pic->noWrapY = lua_toboolean(L, -1) ? 0 : 1;
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "wrap_width");
+    if (lua_isnumber(L, -1)) {
+        lua_Number v = lua_tonumber(L, -1);
+        if (v >= 0.0 && v <= 65535.0) pic->wrapWidth = (u16)v;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "wrap_height");
+    if (lua_isnumber(L, -1)) {
+        lua_Number v = lua_tonumber(L, -1);
+        if (v >= 0.0 && v <= 65535.0) pic->wrapHeight = (u16)v;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "scroll_scale_x");
+    if (lua_isnumber(L, -1)) {
+        if (!pic->hasScrollScale) {
+            pic->hasScrollScale = TRUE;
+            pic->scrollScaleX = 1.0f;
+            pic->scrollScaleY = 1.0f;
+        }
+        pic->scrollScaleX = (f32)lua_tonumber(L, -1);
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "scroll_scale_y");
+    if (lua_isnumber(L, -1)) {
+        if (!pic->hasScrollScale) {
+            pic->hasScrollScale = TRUE;
+            pic->scrollScaleX = 1.0f;
+            pic->scrollScaleY = 1.0f;
+        }
+        pic->scrollScaleY = (f32)lua_tonumber(L, -1);
+    }
+    lua_pop(L, 1);
+    return TRUE;
+}
+
+bool32 ModLevels_ParseBgParallax(lua_State *L, int tblIdx, ModBgParallaxDef *out, char *err, size_t errSize)
+{
+    int absIdx = lua_absindex(L, tblIdx);
+    memset(out, 0, sizeof(*out));
+    if (!lua_istable(L, absIdx)) {
+        snprintf(err, errSize, "bg_parallax must be a table");
+        return FALSE;
+    }
+    out->active = TRUE;
+    out->layer = 3;
+    out->imageCoords = TRUE;
+    out->clampY = TRUE;
+    out->yRatio = 0.0625f;
+    out->yOffset = 0.0f;
+
+    lua_getfield(L, absIdx, "layer");
+    if (lua_isnumber(L, -1)) {
+        int lyr = (int)lua_tointeger(L, -1);
+        if (lyr != 0 && lyr != 3) {
+            snprintf(err, errSize, "bg_parallax.layer must be 0 or 3");
+            lua_pop(L, 1);
+            return FALSE;
+        }
+        out->layer = (u8)lyr;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "scale_mode");
+    if (!lua_isnil(L, -1)) {
+        u8 sm = BG_SCALE_GBA_STRETCH;
+        if (!lua_isstring(L, -1) || !ParseScaleModeString(lua_tostring(L, -1), &sm)) {
+            snprintf(err, errSize, "bg_parallax.scale_mode must be \"gba_stretch\", \"native\", or \"fit_height\"");
+            lua_pop(L, 1);
+            return FALSE;
+        }
+        out->hasScaleMode = TRUE;
+        out->scaleMode = sm;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "coord");
+    if (lua_isstring(L, -1)) {
+        const char *cs = lua_tostring(L, -1);
+        if (strcmp(cs, "screen") == 0) {
+            out->imageCoords = FALSE;
+        } else if (strcmp(cs, "image") == 0) {
+            out->imageCoords = TRUE;
+        } else {
+            snprintf(err, errSize, "bg_parallax.coord must be \"image\" or \"screen\"");
+            lua_pop(L, 1);
+            return FALSE;
+        }
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "clamp_y");
+    if (lua_isboolean(L, -1)) out->clampY = lua_toboolean(L, -1) ? TRUE : FALSE;
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "y_ratio");
+    if (lua_isnumber(L, -1)) out->yRatio = (f32)lua_tonumber(L, -1);
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "y_offset");
+    if (lua_isnumber(L, -1)) out->yOffset = (f32)lua_tonumber(L, -1);
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "y_min");
+    if (lua_isnumber(L, -1)) {
+        out->hasYMin = TRUE;
+        out->yMin = (s16)lua_tointeger(L, -1);
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "y_max");
+    if (lua_isnumber(L, -1)) {
+        out->hasYMax = TRUE;
+        out->yMax = (s16)lua_tointeger(L, -1);
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "bands");
+    if (lua_istable(L, -1)) {
+        lua_Integer n = luaL_len(L, -1);
+        if (n > MOD_BG_PARALLAX_MAX_BANDS) n = MOD_BG_PARALLAX_MAX_BANDS;
+        for (lua_Integer i = 0; i < n; i++) {
+            lua_rawgeti(L, -1, i + 1);
+            if (lua_istable(L, -1)) {
+                ModBgParallaxBand *b = &out->bands[out->bandCount];
+                memset(b, 0, sizeof(*b));
+                b->yStart = 0;
+                b->yEnd = 512;
+                b->xRatio = 0.25f;
+                b->rippleFreq = 0.25f;
+                b->rippleSpeed = 0.12f;
+
+                lua_getfield(L, -1, "y_start");
+                if (lua_isnumber(L, -1)) b->yStart = (s16)lua_tointeger(L, -1);
+                lua_pop(L, 1);
+
+                lua_getfield(L, -1, "y_end");
+                if (lua_isnumber(L, -1)) b->yEnd = (s16)lua_tointeger(L, -1);
+                lua_pop(L, 1);
+
+                lua_getfield(L, -1, "x_ratio");
+                if (lua_isnumber(L, -1)) b->xRatio = (f32)lua_tonumber(L, -1);
+                lua_pop(L, 1);
+
+                lua_getfield(L, -1, "auto_x");
+                if (lua_isnumber(L, -1)) b->autoX = (f32)lua_tonumber(L, -1);
+                lua_pop(L, 1);
+
+                lua_getfield(L, -1, "grad_x");
+                if (lua_isnumber(L, -1)) b->gradX = (f32)lua_tonumber(L, -1);
+                lua_pop(L, 1);
+
+                lua_getfield(L, -1, "x_offset");
+                if (lua_isnumber(L, -1)) b->xOffset = (f32)lua_tonumber(L, -1);
+                lua_pop(L, 1);
+
+                lua_getfield(L, -1, "ripple_amp");
+                if (lua_isnumber(L, -1)) b->rippleAmp = (f32)lua_tonumber(L, -1);
+                lua_pop(L, 1);
+
+                lua_getfield(L, -1, "ripple_freq");
+                if (lua_isnumber(L, -1)) b->rippleFreq = (f32)lua_tonumber(L, -1);
+                lua_pop(L, 1);
+
+                lua_getfield(L, -1, "ripple_speed");
+                if (lua_isnumber(L, -1)) b->rippleSpeed = (f32)lua_tonumber(L, -1);
+                lua_pop(L, 1);
+
+                out->bandCount++;
+            }
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+
+    if (out->bandCount == 0) {
+        ModBgParallaxBand *b = &out->bands[0];
+        memset(b, 0, sizeof(*b));
+        b->yStart = 0;
+        b->yEnd = 1024;
+        b->xRatio = 0.25f;
+        lua_getfield(L, absIdx, "x_ratio");
+        if (lua_isnumber(L, -1)) b->xRatio = (f32)lua_tonumber(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, absIdx, "auto_x");
+        if (lua_isnumber(L, -1)) b->autoX = (f32)lua_tonumber(L, -1);
+        lua_pop(L, 1);
+        out->bandCount = 1;
+    }
+    return TRUE;
+}
 
 static bool32 ParseStageDefFromTable(lua_State *L, int defIdx, int modIdx, bool32 requireMap, ModStageEntry *e, char *err, size_t errSize)
 {
@@ -1744,19 +2083,70 @@ static bool32 ParseStageDefFromTable(lua_State *L, int defIdx, int modIdx, bool3
     }
 
     if (bg0Path != NULL && bg0Path[0] != '\0') {
-        if (!LoadBgPictureFile(modIdx, baseDir, bg0Path, &e->bg0Pic, err, errSize)) {
+        if (!LoadBgPictureFile(modIdx, baseDir, bg0Path, e->palette, e->hasCustomPalette, &e->bg0Pic, err, errSize)) {
             FreeStageRuntimeData(e);
             return FALSE;
         }
         e->hasBg0Pic = TRUE;
     }
     if (bg1Path != NULL && bg1Path[0] != '\0') {
-        if (!LoadBgPictureFile(modIdx, baseDir, bg1Path, &e->bg1Pic, err, errSize)) {
+        if (!LoadBgPictureFile(modIdx, baseDir, bg1Path, e->palette, e->hasCustomPalette, &e->bg1Pic, err, errSize)) {
             FreeStageRuntimeData(e);
             return FALSE;
         }
         e->hasBg1Pic = TRUE;
     }
+
+    lua_getfield(L, defIdx, "bg_scale_mode");
+    if (!lua_isnil(L, -1)) {
+        u8 sm = BG_SCALE_GBA_STRETCH;
+        if (!lua_isstring(L, -1) || !ParseScaleModeString(lua_tostring(L, -1), &sm)) {
+            snprintf(err, errSize, "bg_scale_mode must be \"gba_stretch\", \"native\", or \"fit_height\"");
+            lua_pop(L, 1);
+            FreeStageRuntimeData(e);
+            return FALSE;
+        }
+        if (e->hasBg0Pic) e->bg0Pic.scaleMode = sm;
+        if (e->hasBg1Pic) e->bg1Pic.scaleMode = sm;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, defIdx, "bg0_opts");
+    if (!lua_isnil(L, -1) && e->hasBg0Pic) {
+        if (!ApplyBgPictureOptsTable(L, -1, &e->bg0Pic, "bg0_opts", err, errSize)) {
+            lua_pop(L, 1);
+            FreeStageRuntimeData(e);
+            return FALSE;
+        }
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, defIdx, "bg1_opts");
+    if (!lua_isnil(L, -1) && e->hasBg1Pic) {
+        if (!ApplyBgPictureOptsTable(L, -1, &e->bg1Pic, "bg1_opts", err, errSize)) {
+            lua_pop(L, 1);
+            FreeStageRuntimeData(e);
+            return FALSE;
+        }
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, defIdx, "bg_parallax");
+    if (!lua_isnil(L, -1)) {
+        if (!ModLevels_ParseBgParallax(L, -1, &e->bgParallax, err, errSize)) {
+            lua_pop(L, 1);
+            FreeStageRuntimeData(e);
+            return FALSE;
+        }
+        if (e->bgParallax.hasScaleMode) {
+            if (e->bgParallax.layer == 3 && e->hasBg0Pic) {
+                e->bg0Pic.scaleMode = e->bgParallax.scaleMode;
+            } else if (e->bgParallax.layer == 0 && e->hasBg1Pic) {
+                e->bg1Pic.scaleMode = e->bgParallax.scaleMode;
+            }
+        }
+    }
+    lua_pop(L, 1);
 
     return TRUE;
 }
@@ -1818,7 +2208,8 @@ static int Stages_AddL(lua_State *L)
     e->defRef = luaL_ref(L, LUA_REGISTRYINDEX);
     sRefVm = L;
     NameIndex_Put(&sStageIndex, e->meta.id, (u32)e->meta.levelId, StageIdOf, NULL);
-    return 0;
+    lua_pushinteger(L, e->meta.levelId);
+    return 1;
 }
 
 static int Stages_OverwriteL(lua_State *L)
@@ -1968,6 +2359,8 @@ static int Stages_InfoL(lua_State *L)
     lua_newtable(L);
     lua_pushstring(L, e->meta.id);
     lua_setfield(L, -2, "id");
+    lua_pushinteger(L, e->meta.levelId);
+    lua_setfield(L, -2, "level_id");
     lua_pushstring(L, Content_FolderName(e->addedBy));
     lua_setfield(L, -2, "added_by");
     if (e->replacedBy >= 0) {
@@ -2137,20 +2530,22 @@ const TerrainCollisionData *ModLevel_ResolveCollision(int levelId)
 
 const struct StageMapHeader *ModLevel_ResolveFg0(int levelId)
 {
-    const ModStageEntry *e = EntryForLevel(levelId);
-    if (e == NULL || e->meta.disabled) {
+    ModStageEntry *e = (ModStageEntry *)EntryForLevel(levelId);
+    if (e == NULL || e->meta.disabled || !e->hasCustomMaps) {
         return NULL;
     }
-    return e->hasCustomMaps ? &e->fg0 : NULL;
+    e->fg0.baseTilemap.paletteSrc = e->palette;
+    return &e->fg0;
 }
 
 const struct StageMapHeader *ModLevel_ResolveFg1(int levelId)
 {
-    const ModStageEntry *e = EntryForLevel(levelId);
-    if (e == NULL || e->meta.disabled) {
+    ModStageEntry *e = (ModStageEntry *)EntryForLevel(levelId);
+    if (e == NULL || e->meta.disabled || !e->hasCustomMaps) {
         return NULL;
     }
-    return e->hasCustomMaps ? &e->fg1 : NULL;
+    e->fg1.baseTilemap.paletteSrc = e->palette;
+    return &e->fg1;
 }
 
 const TilemapAsset *ModLevel_ResolveBg0(int levelId)
@@ -2181,6 +2576,15 @@ const BgPicture *ModLevel_ResolveBg1Picture(int levelId)
         return NULL;
     }
     return &e->bg1Pic;
+}
+
+const ModBgParallaxDef *ModLevel_ResolveBgParallax(int levelId)
+{
+    const ModStageEntry *e = EntryForLevel(levelId);
+    if (e == NULL || e->meta.disabled || !e->bgParallax.active) {
+        return NULL;
+    }
+    return &e->bgParallax;
 }
 
 void ModLevel_ResolveCameraMax(int levelId, u16 *outMaxX, u16 *outMaxY)

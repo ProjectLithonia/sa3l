@@ -32,6 +32,8 @@
 #include "platform/shared/mod_sprites.h"
 #include "platform/shared/mod_characters.h"
 #include "platform/shared/mod_events.h"
+#include "platform/shared/mod_levels.h"
+#include "platform/shared/mod_worlds.h"
 #include "platform/shared/mod_player_states.h"
 #include "platform/shared/mod_lua.h"
 #include "platform/shared/mod_lua_moves_api.h"
@@ -796,10 +798,16 @@ void PlayerControl_TaskUpdate(void)
                                 gStageData.arenaRecheckPending = 1;
                             } else if ((partner->identityBits.inputSource) == 1) {
                                 u16 map = gStageData.mapId;
+                                u16 mx = 0, my = 0;
+                                ModLevel_ResolveCameraMax((int)map, &mx, &my);
+                                if ((mx == 0 && my == 0) && map < LEVEL_ID_COUNT) {
+                                    mx = kCameraMapLimits[map][0];
+                                    my = kCameraMapLimits[map][1];
+                                }
                                 gCameraState.limitLeft = 0;
                                 gCameraState.limitTop = 0;
-                                gCameraState.maxX = kCameraMapLimits[map][0];
-                                gCameraState.limitBottom = kCameraMapLimits[map][1];
+                                gCameraState.maxX = mx;
+                                gCameraState.limitBottom = my;
                             }
                         }
                     }
@@ -1844,12 +1852,20 @@ void Player_EnterGoalVictoryPose(PlayerActor *p)
         } else {
             p->identityBits.animState = gameMode;
         }
-    } else if ((gStageData.stageClock <= kGameMedalTimeThresholds[gStageData.mapId][0]) && (gStageData.hadTimeOver == 0)) {
-        p->identityBits.animState = PAS_STAGE_CLEAR_GOLD;
-        Player_PlayEvent(p, MOD_SND_VOICE_VICTORY_GOLD, 0);
     } else {
-        p->identityBits.animState = PAS_STAGE_CLEAR;
-        Player_PlayEvent(p, MOD_SND_VOICE_VICTORY, 0);
+        u16 goldTime = 6000;
+        u16 silverTime = 9600;
+        if (!ModWorld_GetMedalTimes((int)gStageData.mapId, ModLevels_GetId((int)gStageData.mapId), &goldTime, &silverTime, NULL)
+            && gStageData.mapId < LEVEL_ID_COUNT) {
+            goldTime = kGameMedalTimeThresholds[gStageData.mapId][0];
+        }
+        if ((gStageData.stageClock <= goldTime) && (gStageData.hadTimeOver == 0)) {
+            p->identityBits.animState = PAS_STAGE_CLEAR_GOLD;
+            Player_PlayEvent(p, MOD_SND_VOICE_VICTORY_GOLD, 0);
+        } else {
+            p->identityBits.animState = PAS_STAGE_CLEAR;
+            Player_PlayEvent(p, MOD_SND_VOICE_VICTORY, 0);
+        }
     }
 
     if ((ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) && ModChar_HasAttackCompanion(p)) {
@@ -10360,20 +10376,26 @@ void PlayerSpawn_ApplyStartPoint(s32 levelIndex, s32 pid)
 
     p = &gPlayers[pid];
     warpId = gStageData.warpId;
-    if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE) || ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP) {
-        gStageData.spawnPosX = kStageRespawnPointsByLevel[levelIndex][warpId].x;
-        gStageData.spawnPosY = kStageRespawnPointsByLevel[levelIndex][warpId].y;
-    } else {
-        if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+    if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE) || ACTIVE_PLAY_MODE == GAME_MODE_MP_STORY_COOP || ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+        int respawnCount = 0;
+        const PointU16 *respawn = ModLevel_ResolveRespawn(levelIndex, &respawnCount);
+        if (respawn != NULL && respawnCount > 0) {
+            int idx = (warpId < respawnCount) ? (int)warpId : 0;
+            gStageData.spawnPosX = respawn[idx].x;
+            gStageData.spawnPosY = respawn[idx].y;
+        } else if (levelIndex >= 0 && levelIndex < LEVEL_ID_COUNT && kStageRespawnPointsByLevel[levelIndex] != NULL) {
             gStageData.spawnPosX = kStageRespawnPointsByLevel[levelIndex][warpId].x;
             gStageData.spawnPosY = kStageRespawnPointsByLevel[levelIndex][warpId].y;
         } else {
-            s16 singlePakSpawns[4][2]; // TODO: const data order
-            memcpy(singlePakSpawns, kPlayerMpSinglePakSpawnPoints, sizeof(singlePakSpawns));
-            if (gStageData.playerIndex == pid) {
-                gStageData.spawnPosX = singlePakSpawns[warpId][0];
-                gStageData.spawnPosY = singlePakSpawns[warpId][1];
-            }
+            gStageData.spawnPosX = 128;
+            gStageData.spawnPosY = 256;
+        }
+    } else {
+        s16 singlePakSpawns[4][2]; // TODO: const data order
+        memcpy(singlePakSpawns, kPlayerMpSinglePakSpawnPoints, sizeof(singlePakSpawns));
+        if (gStageData.playerIndex == pid) {
+            gStageData.spawnPosX = singlePakSpawns[warpId][0];
+            gStageData.spawnPosY = singlePakSpawns[warpId][1];
         }
     }
     gStageData.checkpointTime = 0;
@@ -11655,10 +11677,17 @@ s32 PlayerMp_IsInFreeState(PlayerActor *p)
 {
     s16 i;
 
+    u16 mapMaxX = 0, mapMaxY = 0;
+    ModLevel_ResolveCameraMax((int)gStageData.mapId, &mapMaxX, &mapMaxY);
+    if ((mapMaxX == 0 && mapMaxY == 0) && gStageData.mapId < LEVEL_ID_COUNT) {
+        mapMaxX = kCameraMapLimits[gStageData.mapId][0];
+        mapMaxY = kCameraMapLimits[gStageData.mapId][1];
+    }
+
     if ((ACTIVE_PLAY_MODE != GAME_MODE_MP_MULTI_PACK) || (gStageData.stageState != STAGE_STATE_PLAYING)
         || (p->moveState & (MOVE_FLAG_MP_NOT_READY | MOVE_FLAG_OBJECT_CONTROLLED | MOVE_FLAG_IGNORE_INPUT | MOVE_FLAG_TAG_SUMMONED | MOVE_FLAG_EXITING_ACT))
-        || (gCameraState.maxX != kCameraMapLimits[gStageData.mapId][0])
-        || (gCameraState.limitBottom != kCameraMapLimits[gStageData.mapId][1])) {
+        || (gCameraState.maxX != mapMaxX)
+        || (gCameraState.limitBottom != mapMaxY)) {
         return FALSE;
     } else {
         PlayerStateFn callbacks[] = { Player_EnterGoalReached,

@@ -281,8 +281,16 @@ bool32 BossInt_HurtPlayer(PlayerActor *p)
 
 void BossInt_ClampArenaBounds(s32 *ioMinX, s32 *ioMaxX, s32 *ioMinY, s32 *ioMaxY, bool32 hasY)
 {
-    s32 levelMaxX = (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) ? (s32)kCameraMapLimits[gStageData.mapId][0] : 0;
-    s32 levelMaxY = (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) ? (s32)kCameraMapLimits[gStageData.mapId][1] : 0;
+    u16 resMaxX = 0, resMaxY = 0;
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+        ModLevel_ResolveCameraMax((int)gStageData.mapId, &resMaxX, &resMaxY);
+        if ((resMaxX == 0 && resMaxY == 0) && gStageData.mapId < LEVEL_ID_COUNT) {
+            resMaxX = kCameraMapLimits[gStageData.mapId][0];
+            resMaxY = kCameraMapLimits[gStageData.mapId][1];
+        }
+    }
+    s32 levelMaxX = (s32)resMaxX;
+    s32 levelMaxY = (s32)resMaxY;
     s32 minX = *ioMinX;
     s32 maxX = *ioMaxX;
 

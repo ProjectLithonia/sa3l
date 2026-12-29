@@ -19,9 +19,39 @@
 
 struct lua_State;
 
-#define MOD_STAGE_ID_MAX   128
-#define MOD_STAGE_CUE_MAX  128
-#define MOD_STAGE_PATH_MAX 256
+#define MOD_STAGE_ID_MAX          128
+#define MOD_STAGE_CUE_MAX         128
+#define MOD_STAGE_PATH_MAX        256
+#define MOD_BG_PARALLAX_MAX_BANDS 32
+
+typedef struct {
+    s16 yStart;       /* inclusive Y start (image-space if imageCoords, else screen-space) */
+    s16 yEnd;         /* exclusive Y end */
+    f32 xRatio;       /* horizontal camera scroll factor (e.g. 0.08 clouds, 0.35 ocean) */
+    f32 autoX;        /* constant horizontal auto-scroll in px/frame */
+    f32 gradX;        /* per-scanline delta added to xRatio from yStart downward (perspective strips) */
+    f32 xOffset;      /* base horizontal pixel offset */
+    f32 rippleAmp;    /* optional horizontal sine-wave amplitude in pixels (water/heat shimmer) */
+    f32 rippleFreq;   /* optional vertical wave frequency (radians/scanline) */
+    f32 rippleSpeed;  /* optional wave phase speed (radians/frame) */
+} ModBgParallaxBand;
+
+typedef struct {
+    bool8 active;
+    u8 layer;         /* hardware BG layer (default 3 = bg0 far backdrop; or 0 = bg1 near backdrop) */
+    bool8 imageCoords;/* TRUE (default): yStart/yEnd are in BG image Y coordinates; FALSE: screen scanlines */
+    bool8 clampY;     /* TRUE (default): clamp scrollY to [0, pic->height - bgH] when yMax not set */
+    bool8 hasYMin;
+    bool8 hasYMax;
+    bool8 hasScaleMode;
+    u8 scaleMode;     /* BgScaleMode override if hasScaleMode */
+    f32 yRatio;       /* vertical camera scroll factor (default 0.0625) */
+    f32 yOffset;      /* base vertical pixel offset into BG image */
+    s16 yMin;
+    s16 yMax;
+    u8 bandCount;
+    ModBgParallaxBand bands[MOD_BG_PARALLAX_MAX_BANDS];
+} ModBgParallaxDef;
 
 typedef struct {
     s32 minX;
@@ -48,6 +78,7 @@ typedef struct {
     bool8 hasGoalProgress;               /* TRUE if goalProgress is valid */
     bool8 disabled;                      /* TRUE if disabled via sa3.stages.disable() */
     bool8 isCustom;                      /* TRUE if loaded from runtime .tmj + .png via sa3.stages */
+    bool8 is8bppTiles;                   /* TRUE if foreground tileset is 8bpp (256-color / RGBA PNG) */
     u16 mapWidth;                        /* width in 12x12 metatiles (96px each) */
     u16 mapHeight;                       /* height in 12x12 metatiles (96px each) */
     u16 cameraMaxX;                      /* camera max X in pixels */
@@ -83,6 +114,8 @@ const TilemapAsset *ModLevel_ResolveBg0(int levelId);
 const TilemapAsset *ModLevel_ResolveBg1(int levelId);
 const BgPicture *ModLevel_ResolveBg0Picture(int levelId);
 const BgPicture *ModLevel_ResolveBg1Picture(int levelId);
+const ModBgParallaxDef *ModLevel_ResolveBgParallax(int levelId);
+bool32 ModLevels_ParseBgParallax(struct lua_State *L, int tblIdx, ModBgParallaxDef *out, char *err, size_t errSize);
 void ModLevel_ResolveCameraMax(int levelId, u16 *outMaxX, u16 *outMaxY);
 const void *ModLevel_ResolveInteractables(int levelId);
 const void *ModLevel_ResolveEnemies(int levelId);

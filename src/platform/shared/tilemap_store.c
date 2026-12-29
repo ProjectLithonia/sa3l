@@ -3,6 +3,7 @@
  * Strictly OS-agnostic C99 (ZERO OS or SDL headers).
  */
 #include <ctype.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,6 +20,7 @@
 #include "platform/shared/mod_loader.h"
 #include "platform/shared/platform_paths.h"
 #include "platform/shared/tilemap_store.h"
+#include "platform/shared/video_config.h"
 
 /* ======================== Engine Symbols in RAM ======================== */
 
@@ -345,6 +347,70 @@ BgPictureRuntimeOpts gBgLayerRuntimeOpts[4];
 
 void TilemapStore_ResetBgLayerRuntimeOpts(void) { memset(gBgLayerRuntimeOpts, 0, sizeof(gBgLayerRuntimeOpts)); }
 
+void TilemapStore_ResolveBgSurfaceSize(u8 parMask, u8 enabledMask, int *outW, int *outH, bool8 *outNative)
+{
+    bool8 hasNative = FALSE;
+    bool8 hasFit = FALSE;
+    int fitMaxH = 0;
+
+    for (int b = 0; b < 4; b++) {
+        if (!(parMask & (1u << b))) {
+            continue;
+        }
+        if (enabledMask != 0 && !(enabledMask & (1u << b))) {
+            continue;
+        }
+        u8 sm = BG_SCALE_GBA_STRETCH;
+        if (gBgLayerRuntimeOpts[b].hasScaleMode) {
+            sm = gBgLayerRuntimeOpts[b].scaleMode;
+        } else if (gBgPictureLayers[b].pic != NULL) {
+            sm = gBgPictureLayers[b].pic->scaleMode;
+        }
+        if (sm == BG_SCALE_FIT_HEIGHT) {
+            hasFit = TRUE;
+            int ph = (gBgPictureLayers[b].pic != NULL && gBgPictureLayers[b].pic->height > 0)
+                         ? (int)gBgPictureLayers[b].pic->height
+                         : 256;
+            if (ph > fitMaxH) {
+                fitMaxH = ph;
+            }
+        } else if (sm == BG_SCALE_NATIVE) {
+            hasNative = TRUE;
+        }
+    }
+
+    int bgW = BG_NATIVE_WIDTH;
+    int bgH = BG_NATIVE_HEIGHT;
+    bool8 nativeMode = FALSE;
+
+    if (hasFit) {
+        nativeMode = TRUE;
+        if (fitMaxH < 1) {
+            fitMaxH = 256;
+        }
+        if ((int)DISPLAY_HEIGHT <= fitMaxH) {
+            bgW = (int)DISPLAY_WIDTH;
+            bgH = (int)DISPLAY_HEIGHT;
+        } else {
+            bgH = fitMaxH;
+            bgW = (DISPLAY_HEIGHT > 0) ? (int)lround((double)bgH * (double)DISPLAY_WIDTH / (double)DISPLAY_HEIGHT) : (int)DISPLAY_WIDTH;
+        }
+    } else if (hasNative) {
+        nativeMode = TRUE;
+        bgW = (int)DISPLAY_WIDTH;
+        bgH = (int)DISPLAY_HEIGHT;
+    }
+
+    if (bgW < 1) bgW = 1;
+    if (bgW > MAX_DISPLAY_WIDTH) bgW = MAX_DISPLAY_WIDTH;
+    if (bgH < 1) bgH = 1;
+    if (bgH > MAX_DISPLAY_HEIGHT) bgH = MAX_DISPLAY_HEIGHT;
+
+    if (outW != NULL) *outW = bgW;
+    if (outH != NULL) *outH = bgH;
+    if (outNative != NULL) *outNative = nativeMode;
+}
+
 static bool32 ParseBgLayerMeta(const JsonValue *meta, u8 *noWrapX, u8 *noWrapY, u8 *scaleMode, bool8 *hasScrollScale, u16 *wrapWidth,
                                u16 *wrapHeight, f32 *scrollScaleX, f32 *scrollScaleY, char *reason, size_t reasonSize)
 {
@@ -396,6 +462,8 @@ static bool32 ParseBgLayerMeta(const JsonValue *meta, u8 *noWrapX, u8 *noWrapY, 
             *scaleMode = BG_SCALE_GBA_STRETCH;
         } else if (strcmp(v->strVal, "native") == 0 || strcmp(v->strVal, "pixel_1x") == 0) {
             *scaleMode = BG_SCALE_NATIVE;
+        } else if (strcmp(v->strVal, "fit_height") == 0) {
+            *scaleMode = BG_SCALE_FIT_HEIGHT;
         } else {
             snprintf(reason, reasonSize, "layer.lua: invalid scale_mode '%s'", v->strVal);
             return FALSE;

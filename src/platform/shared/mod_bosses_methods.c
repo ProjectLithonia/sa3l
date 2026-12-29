@@ -65,8 +65,16 @@ static int L_BossUnlockArena(lua_State *L)
     s32 newMaxY = hasNewMaxY ? (s32)luaL_checkinteger(L, 3) : 0;
     bool32 hasNewMinY = !lua_isnoneornil(L, 4);
     s32 newMinY = hasNewMinY ? (s32)luaL_checkinteger(L, 4) : 0;
-    s32 levelMaxX = (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) ? (s32)kCameraMapLimits[gStageData.mapId][0] : 0;
-    s32 levelMaxY = (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) ? (s32)kCameraMapLimits[gStageData.mapId][1] : 0;
+    u16 resMaxX = 0, resMaxY = 0;
+    if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
+        ModLevel_ResolveCameraMax((int)gStageData.mapId, &resMaxX, &resMaxY);
+        if ((resMaxX == 0 && resMaxY == 0) && gStageData.mapId < LEVEL_ID_COUNT) {
+            resMaxX = kCameraMapLimits[gStageData.mapId][0];
+            resMaxY = kCameraMapLimits[gStageData.mapId][1];
+        }
+    }
+    s32 levelMaxX = (s32)resMaxX;
+    s32 levelMaxY = (s32)resMaxY;
     int numP = BossInt_ActivePlayerCount();
 
     ModLua_DenyInAudioScope(L, "boss:unlock_arena");

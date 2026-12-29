@@ -16,7 +16,7 @@ static void DrawBackgroundFrame(u8 activeParallaxMask, const uint16_t *plttBefor
     memcpy(curHofs, initHofs, sizeof(curHofs));
     memcpy(curVofs, initVofs, sizeof(curVofs));
 
-    sBgNativeMode = false;
+    u8 enabledMask = 0;
     for (int b = 0; b < 4; b++) {
         bgcnts[b] = *(uint16_t *)(REG_ADDR_BG0CNT + b * 2);
         if (activeParallaxMask & (1 << b)) {
@@ -24,33 +24,23 @@ static void DrawBackgroundFrame(u8 activeParallaxMask, const uint16_t *plttBefor
             prioSorted[pr][(int)prioCount[pr]] = (char)b;
             prioCount[pr]++;
             if (isbgEnabled(b)) {
-                u8 sm = BG_SCALE_GBA_STRETCH;
-                if (gBgLayerRuntimeOpts[b].hasScaleMode) {
-                    sm = gBgLayerRuntimeOpts[b].scaleMode;
-                } else if (gBgPictureLayers[b].pic != NULL) {
-                    sm = gBgPictureLayers[b].pic->scaleMode;
-                }
-                if (sm == BG_SCALE_NATIVE) {
-                    sBgNativeMode = true;
-                }
+                enabledMask |= (u8)(1u << b);
             }
         }
     }
 
-    int bgW = sBgNativeMode ? (int)DISPLAY_WIDTH : BG_NATIVE_WIDTH;
-    int bgH = sBgNativeMode ? (int)DISPLAY_HEIGHT : BG_NATIVE_HEIGHT;
-    if (bgW < 1)
-        bgW = 1;
-    if (bgW > MAX_DISPLAY_WIDTH)
-        bgW = MAX_DISPLAY_WIDTH;
-    if (bgH < 1)
-        bgH = 1;
-    if (bgH > MAX_DISPLAY_HEIGHT)
-        bgH = MAX_DISPLAY_HEIGHT;
+    int bgW = BG_NATIVE_WIDTH;
+    int bgH = BG_NATIVE_HEIGHT;
+    bool8 nativeMode = FALSE;
+    TilemapStore_ResolveBgSurfaceSize(activeParallaxMask, enabledMask, &bgW, &bgH, &nativeMode);
+    sBgNativeMode = (nativeMode != 0);
     sBgWidth = bgW;
     sBgHeight = bgH;
 
-    int bgWaterY = (vcountWaterLine >= 0) ? (sBgNativeMode ? vcountWaterLine : VideoConfig_WorldYToBgY(vcountWaterLine)) : -1;
+    int bgWaterY = (vcountWaterLine >= 0)
+        ? (sBgNativeMode ? ((DISPLAY_HEIGHT > 0) ? (int)(((long long)vcountWaterLine * bgH) / DISPLAY_HEIGHT) : vcountWaterLine)
+                         : VideoConfig_WorldYToBgY(vcountWaterLine))
+        : -1;
 
     for (int bgY = 0; bgY < bgH; bgY++) {
         const uint16_t *linePal = (bgWaterY >= 0 && bgY >= bgWaterY) ? plttAfterWater : plttBeforeWater;

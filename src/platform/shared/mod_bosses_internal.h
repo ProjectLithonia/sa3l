@@ -28,6 +28,7 @@
 #include "platform/shared/mod_characters.h"
 #include "platform/shared/mod_content.h"
 #include "platform/shared/mod_events.h"
+#include "platform/shared/mod_levels.h"
 #include "platform/shared/mod_lua.h"
 #include "platform/shared/mod_lua_api_ext.h"
 #include "platform/shared/mod_lua_moves_api.h"

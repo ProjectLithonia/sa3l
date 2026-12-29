@@ -43,6 +43,7 @@
 typedef enum {
     BG_SCALE_GBA_STRETCH = 0, /* Vanilla 240x160 parallax surface stretched to viewport */
     BG_SCALE_NATIVE = 1,      /* Native gDisplayWidth x gDisplayHeight 1:1 pixel rendering */
+    BG_SCALE_FIT_HEIGHT = 2,  /* 1:1 native when viewport height <= picture height; fits picture height cleanly when zoomed out (e.g. 0.50x FOV) */
 } BgScaleMode;
 
 /* Decoded stage background whole-picture layer (indexed 8-bit pixels, 0 = transparent). */
@@ -95,6 +96,11 @@ extern BgPictureRuntimeOpts gBgLayerRuntimeOpts[4];
 
 /* Resets all 4 slots of gBgLayerRuntimeOpts to unset/defaults. */
 void TilemapStore_ResetBgLayerRuntimeOpts(void);
+
+/* Resolves the active parallax background surface size (outW x outH) and whether native/fit mode
+ * is active across the BG layers indicated by parMask (using DISPCNT enabled mask if activeMask != 0,
+ * or all layers in parMask if activeMask == 0). Shared across software, Metal, Android GPU, and HBlank. */
+void TilemapStore_ResolveBgSurfaceSize(u8 parMask, u8 enabledMask, int *outW, int *outH, bool8 *outNative);
 
 /* Active picture-layer binding for each hardware BG slot 0..3 (defined in src/background.c). */
 typedef struct {

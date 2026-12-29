@@ -58,6 +58,10 @@ void ModStageFx_OnUpdate(void);
  * Returns TRUE if a Lua handler ran, FALSE if none is active. */
 bool32 ModStageFx_OnBgScroll(s32 camX, s32 camY);
 
+/* Evaluates active declarative multi-band BG parallax (`bg_parallax` or `sa3.stage_fx.set_bg_parallax`).
+ * Returns TRUE if active and applied, FALSE otherwise. */
+bool32 ModStageFx_TickBgParallax(s32 camX, s32 camY);
+
 /* Fires `on_draw_bg(canvas)` / `on_draw_fg(canvas)` during presentation. */
 void ModStageFx_OnDrawBg(u16 *fb, int w, int h);
 /* TRUE when the active stage has an on_draw_bg handler (else drawing for it can be skipped). */

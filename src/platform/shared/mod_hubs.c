@@ -654,7 +654,7 @@ bool32 ModHubs_OnPortalEnter(const ModHubDef *hub, const ModHubPortalDef *portal
             BG_UPDATE_QUEUE_STALL();
             gBgSpriteListCount = 0;
             VRAM_COPY_QUEUE_STALL();
-            StageEntry_WarpToLevel((u8)destLevel, destWarp);
+            StageEntry_WarpToLevel((s16)destLevel, destWarp);
             return TRUE;
         }
     }

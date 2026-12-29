@@ -29,6 +29,7 @@
 #include "platform/shared/mod_characters.h"
 #include "platform/shared/mod_lua.h"
 #include "platform/shared/mod_lua_screens.h"
+#include "platform/shared/mod_levels.h"
 #include "platform/shared/mod_stage_fx.h"
 #include "game/game.h"
 #include "game/sa3/character_select.h"
@@ -444,7 +445,12 @@ void StageController_TaskSetup(void)
             BgPaletteAnim_Create(sd->zone);
             StageIntroFade_CreateFromBlack();
         } else {
-            if (sd->zone < ZONE_INDEX_FINALE) {
+            const ModStageMeta *stageMeta = ModStage_GetMeta((int)sd->mapId);
+            if (stageMeta != NULL && stageMeta->isCustom) {
+                /* Custom Lua stages own their own palettes and title cards: never run vanilla
+                 * SA3's hardcoded GBA zone-name intro sprites or vanilla palette cycling on them. */
+                StageIntroFade_CreateFromWhite();
+            } else if (sd->zone < ZONE_INDEX_FINALE) {
                 if (sd->act == ACT_SLOT_SPECIAL_AREA) {
                     if ((sd->mapId != LEVEL_ID_OF(ZONE_INDEX_1, ACT_SLOT_SPECIAL_AREA)) && (sd->warpId != 2)) {
                         StageIntroBanner_Create(sd->zone);

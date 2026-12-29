@@ -500,7 +500,12 @@ void BossInt_TaskLuaBoss(void)
                 s32 bossY = (s32)b->worldY;
                 s32 baseSpan = (bossY > b->vCamThresholdY) ? b->vCamSpanBelow : b->vCamSpanAbove;
                 s32 span = (baseSpan > (s32)gDisplayHeight + 20) ? baseSpan : ((s32)gDisplayHeight + 20);
-                s32 maxLevelY = kCameraMapLimits[gStageData.mapId][1];
+                u16 resMaxX = 0, resMaxY = 0;
+                ModLevel_ResolveCameraMax((int)gStageData.mapId, &resMaxX, &resMaxY);
+                if (resMaxY == 0 && gStageData.mapId < LEVEL_ID_COUNT) {
+                    resMaxY = kCameraMapLimits[gStageData.mapId][1];
+                }
+                s32 maxLevelY = (s32)resMaxY;
                 s32 maxY = bossY + b->vCamMaxYOffset;
                 s32 minY;
                 if (maxY > maxLevelY) {

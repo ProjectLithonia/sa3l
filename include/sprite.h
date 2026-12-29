@@ -11,8 +11,8 @@ typedef u16 AnimIndex;
 struct GfxCopyDesc {
     /* 0x00 */ const void *src;
     /* 0x04 */ void *dstAddr;
-    /* 0x08 */ u16 byteCount;
-    /* 0x0A */ AnimIndex animId;
+    /* 0x08 */ u32 byteCount;
+    /* 0x0C */ AnimIndex animId;
 };
 
 // TODO: Put this somewhere else! (or is this already somewhere?)

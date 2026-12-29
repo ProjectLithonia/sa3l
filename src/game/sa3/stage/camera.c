@@ -27,7 +27,25 @@ extern void Background_ResetSubZeroScrollOffsets(void);
 
 static void Task_StageFxBgScroll(void)
 {
-    ModStageFx_OnBgScroll(gCameraState.x, gCameraState.y);
+    if (!ModStageFx_OnBgScroll(gCameraState.x, gCameraState.y)) {
+        if (!ModStageFx_TickBgParallax(gCameraState.x, gCameraState.y)) {
+            const ModStageMeta *meta = ModStage_GetMeta((int)gStageData.mapId);
+            if (meta != NULL && meta->isCustom) {
+                s32 cx = gCameraState.x;
+                s32 cy = gCameraState.y;
+                if (cx < 0) cx = 0;
+                if (cy < 0) cy = 0;
+                if (gBgPictureLayers[3].pic != NULL) {
+                    gBgScrollShadow[3][0] = (s16)((cx >> 2) & 0x1FF);
+                    gBgScrollShadow[3][1] = (s16)((cy >> 3) & 0x1FF);
+                }
+                if (gBgPictureLayers[0].pic != NULL) {
+                    gBgScrollShadow[0][0] = (s16)((cx >> 1) & 0x1FF);
+                    gBgScrollShadow[0][1] = (s16)((cy >> 2) & 0x1FF);
+                }
+            }
+        }
+    }
 }
 
 // From SA2 - Start
@@ -518,6 +536,7 @@ void StageCamera_ResolveMaxCoords(int level, u16 *outMaxX, u16 *outMaxY)
 static bool32 StageCamera_SetupStageBgLayer(int level, u32 bgSlot, bool32 isBg1)
 {
     const BgPicture *customPic = isBg1 ? ModLevel_ResolveBg1Picture(level) : ModLevel_ResolveBg0Picture(level);
+    const ModStageMeta *customMeta = ModStage_GetMeta(level);
     BgLayerState *bg = &gStageBgLayers[bgSlot];
     u32 bgId = bg->flags & BGLAYER_FLAGS_SLOT_MASK;
 
@@ -531,7 +550,7 @@ static bool32 StageCamera_SetupStageBgLayer(int level, u32 bgSlot, bool32 isBg1)
         gBgPictureLayers[bgId].frameIdx = 0;
         return TRUE;
     }
-    if (level >= 0 && level < LEVEL_ID_COUNT) {
+    if ((customMeta == NULL || !customMeta->isCustom) && level >= 0 && level < LEVEL_ID_COUNT) {
         u16 tmId = isBg1 ? TILEMAP_LEVEL_BG1(level) : TILEMAP_LEVEL_BG0(level);
         if (kTilemapRegistry[tmId] != NULL) {
             bg->mapAssetId = tmId;
@@ -556,6 +575,9 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
 
     struct CameraState *cam = &gCameraState;
     StageSession *sd = &gStageData;
+    const ModStageMeta *customMeta = ModStage_GetMeta(level);
+    bool32 isCustomStage = (customMeta != NULL && customMeta->isCustom) ? TRUE : FALSE;
+    u16 mapColorFlag = (isCustomStage && customMeta->is8bppTiles) ? BGCNT_256COLOR : BGCNT_16COLOR;
 
     VideoConfig_SetInGameplayStage(TRUE);
     gIntroBg0Override = FALSE;
@@ -568,23 +590,35 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
 
     gDisplayControl = DISPCNT_OBJ_1D_MAP | DISPCNT_MODE_0;
     sd->mapLayerDispCnt = 0x1600;
-    if (gStageData.act != ACT_SLOT_BOSS) {
+    if (gStageData.act != ACT_SLOT_BOSS || isCustomStage) {
         gParallaxBgMask = (1 << 3);
-        if (gStageData.act == ACT_SLOT_BONUS_CAPSULE || gStageData.act == ACT_SLOT_BONUS_ENEMIES) {
+        if (!isCustomStage && (gStageData.act == ACT_SLOT_BONUS_CAPSULE || gStageData.act == ACT_SLOT_BONUS_ENEMIES)) {
             gUiOverlayBgMask = (1 << 0);
             gUiOverlayCenterY = TRUE;
-        } else if (level == LEVEL_ID_OF(ZONE_INDEX_1, ACT_SLOT_SPECIAL_AREA)) {
+        } else if (!isCustomStage && level == LEVEL_ID_OF(ZONE_INDEX_1, ACT_SLOT_SPECIAL_AREA)) {
             gUiOverlayBgMask = (1 << 0);
             gUiOverlayCenterY = FALSE;
-        } else if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART && level != LEVEL_ID_OF(ZONE_INDEX_FINALE, ACT_SLOT_EXTRA_STAGE)
-                   && level != LEVEL_ID_OF(ZONE_INDEX_FINALE, ACT_SLOT_ALTAR)) {
+        } else if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART
+                   && (isCustomStage
+                       || (level != LEVEL_ID_OF(ZONE_INDEX_FINALE, ACT_SLOT_EXTRA_STAGE)
+                           && level != LEVEL_ID_OF(ZONE_INDEX_FINALE, ACT_SLOT_ALTAR)))) {
             gParallaxBgMask |= (1 << 0);
         }
-        /* Regular stages (non-boss) */
+        /* Regular stages (and all custom mod stages, including custom boss arenas) */
         gBgControlRegs[1]
-            = BGCNT_TXT512x512 | BGCNT_PRIORITY(0) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_FRONT) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
+            = BGCNT_TXT512x512 | BGCNT_PRIORITY(0) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_FRONT) | mapColorFlag | BGCNT_CHARBASE(0);
         gBgControlRegs[2]
-            = BGCNT_TXT512x512 | BGCNT_PRIORITY(1) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | BGCNT_16COLOR | BGCNT_CHARBASE(0);
+            = BGCNT_TXT512x512 | BGCNT_PRIORITY(1) | BGCNT_SCREENBASE(CAM_SCRNBLK_MAP_BACK) | mapColorFlag | BGCNT_CHARBASE(0);
+        if (isCustomStage) {
+            gBgControlRegs[0]
+                = BGCNT_TXT512x256 | BGCNT_PRIORITY(2) | BGCNT_SCREENBASE(28) | BGCNT_256COLOR | BGCNT_CHARBASE(2);
+            gBgControlRegs[3]
+                = BGCNT_TXT512x256 | BGCNT_PRIORITY(3) | BGCNT_SCREENBASE(29) | BGCNT_256COLOR | BGCNT_CHARBASE(3);
+            gBgScrollShadow[0][0] = 0;
+            gBgScrollShadow[0][1] = 0;
+            gBgScrollShadow[3][0] = 0;
+            gBgScrollShadow[3][1] = 0;
+        }
         if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
             gBgFillTiles[0] = 0;
             gBgFillRects[0][0] = 0;
@@ -808,17 +842,17 @@ void Camera_Setup(s32 level, u8 UNUSED entryIndex)
     ModStageFx_ApplyCameraDefaults();
 
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
-        if (gStageData.zone == ZONE_INDEX_EXTRA) {
+        if (!isCustomStage && gStageData.zone == ZONE_INDEX_EXTRA) {
             cam->updateTask = Tasks_Spawn(Camera_TaskExtraAutoScroll, 0U, 0x1000U, 0U, NULL);
-        } else if ((gStageData.act == ACT_SLOT_BOSS) && (gStageData.zone == ZONE_INDEX_4 || gStageData.zone == ZONE_INDEX_5)
+        } else if (!isCustomStage && (gStageData.act == ACT_SLOT_BOSS) && (gStageData.zone == ZONE_INDEX_4 || gStageData.zone == ZONE_INDEX_5)
                    && (gStageData.zone != ZONE_INDEX_6)) {
             cam->updateTask = Tasks_Spawn(Camera_TaskFollowAlways, 0U, 0x1000U, 0U, NULL);
         } else {
             cam->updateTask = Tasks_Spawn(Camera_TaskFollowWhileAlive, 0U, 0x1000U, 0U, NULL);
         }
-        if (gStageData.zone == ZONE_INDEX_EXTRA) {
+        if (!isCustomStage && gStageData.zone == ZONE_INDEX_EXTRA) {
             cam->mapDrawTask = Tasks_Spawn(Camera_TaskShowExtraMapLayer, 0U, 0x1001U, 0U, Camera_OnDestroy);
-        } else if ((gStageData.act == ACT_SLOT_BOSS) && (gStageData.zone != ZONE_INDEX_6)) {
+        } else if (!isCustomStage && (gStageData.act == ACT_SLOT_BOSS) && (gStageData.zone != ZONE_INDEX_6)) {
             cam->mapDrawTask = Tasks_Spawn(Camera_TaskShowBossMapLayer, 0U, 0x1001U, 0U, Camera_OnDestroy);
         } else {
             cam->mapDrawTask = Tasks_Spawn(Camera_TaskShowMapLayers, 0U, 0x1001U, 0U, Camera_OnDestroy);

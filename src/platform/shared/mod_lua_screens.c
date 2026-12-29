@@ -21,12 +21,16 @@
 #include "lib/m4a/m4a.h"
 #include "platform/shared/color_store.h"
 #include "platform/shared/grow_list.h"
+#include "platform/shared/mod_campaign.h"
 #include "platform/shared/mod_characters.h"
 #include "platform/shared/mod_content.h"
+#include "platform/shared/mod_hubs.h"
+#include "platform/shared/mod_levels.h"
 #include "platform/shared/mod_lua.h"
 #include "platform/shared/mod_lua_screens.h"
 #include "platform/shared/mod_rules_api.h"
 #include "platform/shared/mod_save.h"
+#include "platform/shared/mod_worlds.h"
 #include "platform/shared/sprite_store.h"
 #include "platform/shared/tilemap_store.h"
 #include "platform/shared/ui_draw.h"
@@ -300,6 +304,89 @@ static void PushScreenCtx(lua_State *L, LuaScreenHost *host)
     luaL_setmetatable(L, MT_SCREEN_CTX);
 }
 
+s16 ModLuaScreens_ResolveStartLevel(bool32 preferOverworld, s16 vanillaFallback)
+{
+    const ModCampaignDef *camp = ModCampaign_GetActive();
+    bool32 isCustomCampaign = (camp != NULL && strcmp(camp->id, "vanilla_sa3") != 0);
+    if (!isCustomCampaign && !ModLevels_IsDisabled((int)vanillaFallback)) {
+        return vanillaFallback;
+    }
+    if (camp != NULL) {
+        const ModCampaignChapter *ch = ModCampaign_GetActiveChapter();
+        if (ch == NULL && camp->chapterCount > 0) {
+            ch = &camp->chapters[0];
+        }
+        if (ch != NULL) {
+            if (preferOverworld && ch->overworldHub[0] != '\0') {
+                const ModHubDef *hub = ModHubs_Find(ch->overworldHub);
+                if (hub != NULL && !hub->disabled) {
+                    if (hub->stageId[0] != '\0') {
+                        int lvl = ModLevels_FindById(hub->stageId);
+                        if (lvl >= 0 && !ModLevels_IsDisabled(lvl)) {
+                            return (s16)lvl;
+                        }
+                    }
+                    if (hub->levelIndex >= 0 && !ModLevels_IsDisabled(hub->levelIndex)) {
+                        return (s16)hub->levelIndex;
+                    }
+                }
+                {
+                    int lvl = ModLevels_FindById(ch->overworldHub);
+                    if (lvl >= 0 && !ModLevels_IsDisabled(lvl)) {
+                        return (s16)lvl;
+                    }
+                }
+            }
+            for (u32 wi = 0; wi < ch->worldCount; wi++) {
+                int wIdx = ModWorld_Find(ch->worlds[wi]);
+                const ModWorldDef *w = (wIdx >= 0 && !ModWorld_IsDisabled(wIdx)) ? ModWorld_Get(wIdx) : NULL;
+                if (w == NULL) {
+                    continue;
+                }
+                if (w->hubStage[0] != '\0') {
+                    int lvl = ModLevels_FindById(w->hubStage);
+                    if (lvl >= 0 && !ModLevels_IsDisabled(lvl)) {
+                        return (s16)lvl;
+                    }
+                }
+                for (u32 ai = 0; ai < w->actCount; ai++) {
+                    if (w->acts[ai].stageId[0] != '\0') {
+                        int lvl = ModLevels_FindById(w->acts[ai].stageId);
+                        if (lvl >= 0 && !ModLevels_IsDisabled(lvl)) {
+                            return (s16)lvl;
+                        }
+                    }
+                }
+            }
+            if (!preferOverworld && ch->overworldHub[0] != '\0') {
+                const ModHubDef *hub = ModHubs_Find(ch->overworldHub);
+                if (hub != NULL && !hub->disabled && hub->stageId[0] != '\0') {
+                    int lvl = ModLevels_FindById(hub->stageId);
+                    if (lvl >= 0 && !ModLevels_IsDisabled(lvl)) {
+                        return (s16)lvl;
+                    }
+                }
+                {
+                    int lvl = ModLevels_FindById(ch->overworldHub);
+                    if (lvl >= 0 && !ModLevels_IsDisabled(lvl)) {
+                        return (s16)lvl;
+                    }
+                }
+            }
+        }
+    }
+    /* Last resort: if vanillaFallback is disabled, find the first enabled registered stage. */
+    if (ModLevels_IsDisabled((int)vanillaFallback)) {
+        int count = ModLevels_Count();
+        for (int i = 0; i < count; i++) {
+            if (ModLevels_IsValid(i)) {
+                return (s16)i;
+            }
+        }
+    }
+    return vanillaFallback;
+}
+
 static int Ctx_Close(lua_State *L)
 {
     ScreenCtxUd *ud = CheckScreenCtx(L, 1);
@@ -310,7 +397,7 @@ static int Ctx_Close(lua_State *L)
     if (strcmp(transition, "factory_cancel") == 0) {
         RestorePriorTeam();
         Game_ResetDisplayState();
-        StageEntry_WarpToLevel(LEVEL_ID_OF(ZONE_INDEX_0, ACT_SLOT_FACTORY), 0);
+        StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, LEVEL_ID_OF(ZONE_INDEX_0, ACT_SLOT_FACTORY)), 0);
     } else if (strcmp(transition, "time_attack_cancel") == 0) {
         RestorePriorTeam();
         LinkSio_Shutdown();
@@ -377,7 +464,7 @@ static int Ctx_Close(lua_State *L)
         if (act10SpecialExit) {
             TitleScreen_Relaunch(1);
         } else {
-            StageEntry_WarpToLevel(LEVEL_ID_OF(zone, ACT_SLOT_HUB_AREA), warpId);
+            StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, LEVEL_ID_OF(zone, ACT_SLOT_HUB_AREA)), warpId);
         }
     } else if (strcmp(transition, "options") == 0) {
         u16 arg0 = (u16)luaL_optinteger(L, 3, 0);
@@ -1137,7 +1224,7 @@ static int Ctx_ConfirmTeam(lua_State *L)
             ModLuaScreens_CloseTask(ud->host->task);
         }
         Game_ResetDisplayState();
-        StageEntry_WarpToLevel(LEVEL_ID_OF(ZONE_INDEX_0, ACT_SLOT_FACTORY), 0);
+        StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, LEVEL_ID_OF(ZONE_INDEX_0, ACT_SLOT_FACTORY)), 0);
         return 0;
     }
 
@@ -1168,7 +1255,7 @@ static int Ctx_ConfirmTeam(lua_State *L)
             ModLuaScreens_CloseTask(ud->host->task);
         }
         Game_ResetDisplayState();
-        StageEntry_WarpToLevel(LEVEL_ID_OF(ZONE_INDEX_0, ACT_SLOT_HUB_AREA), 0);
+        StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, LEVEL_ID_OF(ZONE_INDEX_0, ACT_SLOT_HUB_AREA)), 0);
         return 0;
     }
 
@@ -1204,16 +1291,21 @@ static int Ctx_ConfirmTeam(lua_State *L)
     }
     if (strcmp(transition, "opening") == 0) {
         if (ACTIVE_SAVE_PTR->progressFlags & 1) {
-            StageEntry_WarpToLevel(LEVEL_ID_OF(ACTIVE_SAVE_PTR->resumeZone, ACT_SLOT_HUB_AREA), 0);
+            StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, LEVEL_ID_OF(ACTIVE_SAVE_PTR->resumeZone, ACT_SLOT_HUB_AREA)), 0);
         } else {
-            NewGameOpening_Create();
+            const ModCampaignDef *camp = ModCampaign_GetActive();
+            if (camp != NULL && strcmp(camp->id, "vanilla_sa3") != 0) {
+                StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, LEVEL_ID_OF(ZONE_INDEX_0, ACT_SLOT_HUB_AREA)), 0);
+            } else {
+                NewGameOpening_Create();
+            }
         }
     } else if (isTimeRecords) {
         TimeRecord_Create((ACTIVE_PLAY_MODE == PLAY_MODE_BOSS_TIME_TRIAL) ? 2 : 1);
     } else if (strcmp(transition, "main_menu") == 0) {
         MainMenu_Create(0, 0);
     } else if (strcmp(transition, "map") == 0) {
-        StageEntry_WarpToLevel(LEVEL_ID_OF(ACTIVE_SAVE_PTR->resumeZone, ACT_SLOT_HUB_AREA), 0);
+        StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, LEVEL_ID_OF(ACTIVE_SAVE_PTR->resumeZone, ACT_SLOT_HUB_AREA)), 0);
     }
     return 0;
 }

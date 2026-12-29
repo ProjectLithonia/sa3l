@@ -29,6 +29,8 @@
 #include "platform/shared/mod_characters.h"
 #include "platform/shared/mod_cutscenes.h"
 #include "platform/shared/mod_endings.h"
+#include "platform/shared/mod_levels.h"
+#include "platform/shared/mod_worlds.h"
 #include "platform/shared/mod_lua.h"
 #include "platform/shared/mod_lua_screens.h"
 #include "game/shared/stage/player.h"
@@ -204,10 +206,18 @@ void BossClear_Create(s16 character1, s16 character2)
     strc220->screenFader.blendAlphaValue = 0;
     ScreenFade_ApplyRegisters(&strc220->screenFader);
 
-    if (gStageData.stageClock <= kGameMedalTimeThresholds[gStageData.mapId][0]) {
-        m4aSongNumStart(BGM_BOSS_CLEAR_GOLD);
-    } else {
-        m4aSongNumStart(BGM_BOSS_CLEAR);
+    {
+        u16 goldTime = 6000;
+        u16 silverTime = 9600;
+        if (!ModWorld_GetMedalTimes((int)gStageData.mapId, ModLevels_GetId((int)gStageData.mapId), &goldTime, &silverTime, NULL)
+            && gStageData.mapId < LEVEL_ID_COUNT) {
+            goldTime = kGameMedalTimeThresholds[gStageData.mapId][0];
+        }
+        if (gStageData.stageClock <= goldTime) {
+            m4aSongNumStart(BGM_BOSS_CLEAR_GOLD);
+        } else {
+            m4aSongNumStart(BGM_BOSS_CLEAR);
+        }
     }
 }
 

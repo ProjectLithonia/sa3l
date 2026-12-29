@@ -147,6 +147,8 @@ static char sActiveStageId[STAGE_FX_ID_MAX] = "";
 static int sActiveStageLevel = -1;
 static int sStageGravity = 1; /* 1 = down (normal), -1 = up (flipped) */
 static bool8 sStageFxUsedWinBlend = FALSE;
+static ModBgParallaxDef sRuntimeBgParallax;
+static u32 sBgParallaxFrame = 0;
 
 /* Dynamic water ranges owned by Lua (replaces fixed GBA water tables). */
 static WaterBox *sDynamicWaterRanges = NULL;
@@ -1378,7 +1380,12 @@ static int StageFx_SetHBlank(lua_State *L)
 static int StageFx_GetHBlankLines(lua_State *L)
 {
     int bg = CheckBgId(L, 1);
-    s32 lines = (!(gParallaxBgMask & (1 << bg))) ? (s32)DISPLAY_HEIGHT : (s32)BG_NATIVE_HEIGHT;
+    s32 lines = (s32)DISPLAY_HEIGHT;
+    if (gParallaxBgMask & (1 << bg)) {
+        int bgH = BG_NATIVE_HEIGHT;
+        TilemapStore_ResolveBgSurfaceSize((u8)(1u << bg), 0, NULL, &bgH, NULL);
+        lines = (s32)bgH;
+    }
     lua_pushinteger(L, lines);
     return 1;
 }
@@ -1387,6 +1394,36 @@ static int StageFx_ClearHBlank(lua_State *L)
 {
     ModLua_DenyInAudioScope(L, "sa3.stage_fx.clear_hblank");
     (void)L;
+    gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
+    return 0;
+}
+
+static int StageFx_SetBgParallax(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sa3.stage_fx.set_bg_parallax");
+    char err[256];
+    ModBgParallaxDef def;
+    if (lua_isnoneornil(L, 1)) {
+        memset(&sRuntimeBgParallax, 0, sizeof(sRuntimeBgParallax));
+        gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
+        return 0;
+    }
+    if (!ModLevels_ParseBgParallax(L, 1, &def, err, sizeof(err))) {
+        return luaL_error(L, "sa3.stage_fx.set_bg_parallax: %s", err);
+    }
+    sRuntimeBgParallax = def;
+    if (def.hasScaleMode && (def.layer == 0 || def.layer == 3)) {
+        gBgLayerRuntimeOpts[def.layer].hasScaleMode = TRUE;
+        gBgLayerRuntimeOpts[def.layer].scaleMode = def.scaleMode;
+    }
+    return 0;
+}
+
+static int StageFx_ClearBgParallax(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sa3.stage_fx.clear_bg_parallax");
+    (void)L;
+    memset(&sRuntimeBgParallax, 0, sizeof(sRuntimeBgParallax));
     gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
     return 0;
 }
@@ -1833,6 +1870,8 @@ static const luaL_Reg kStageFxFuncs[] = {
     { "set_hblank", StageFx_SetHBlank },
     { "get_hblank_lines", StageFx_GetHBlankLines },
     { "clear_hblank", StageFx_ClearHBlank },
+    { "set_bg_parallax", StageFx_SetBgParallax },
+    { "clear_bg_parallax", StageFx_ClearBgParallax },
     { "set_bg_color", StageFx_SetBgColor },
     { "get_bg_color", StageFx_GetBgColor },
     { "copy_bg_palette", StageFx_CopyBgPalette },
@@ -1930,6 +1969,14 @@ void ModStageFx_OnStageLoad(int level, const char *stageId)
     lua_State *L = ModLua_State();
     FreeCowTiles();
     sStageGravity = 1;
+    sBgParallaxFrame = 0;
+    memset(&sRuntimeBgParallax, 0, sizeof(sRuntimeBgParallax));
+    {
+        const ModBgParallaxDef *bp = ModLevel_ResolveBgParallax(level);
+        if (bp != NULL && bp->active) {
+            sRuntimeBgParallax = *bp;
+        }
+    }
     sActiveStageLevel = level;
     if (stageId != NULL && stageId[0] != '\0') {
         snprintf(sActiveStageId, sizeof(sActiveStageId), "%s", stageId);
@@ -1987,6 +2034,96 @@ bool32 ModStageFx_OnBgScroll(s32 camX, s32 camY)
     bool32 ok = ModLua_PCall(d->ownerMod, 3, 0, "stage.lua on_bg_scroll");
     lua_settop(L, top);
     return ok;
+}
+
+bool32 ModStageFx_TickBgParallax(s32 camX, s32 camY)
+{
+    const ModBgParallaxDef *p = &sRuntimeBgParallax;
+    if (!p->active || p->bandCount == 0) {
+        return FALSE;
+    }
+    u8 layer = (p->layer == 0) ? 0u : 3u;
+    const BgPicture *pic = gBgPictureLayers[layer].pic;
+
+    int bgH = BG_NATIVE_HEIGHT;
+    TilemapStore_ResolveBgSurfaceSize((u8)(1u << layer), 0, NULL, &bgH, NULL);
+    if (bgH < 1) bgH = 1;
+    if (bgH > MAX_HBLANK_LINES) bgH = MAX_HBLANK_LINES;
+
+    s32 cx = (camX < 0) ? 0 : camX;
+    s32 cy = (camY < 0) ? 0 : camY;
+
+    s32 scrollY = (s32)floor((double)cy * (double)p->yRatio + (double)p->yOffset + 0.5);
+    if (p->hasYMin && scrollY < p->yMin) {
+        scrollY = p->yMin;
+    }
+    if (p->hasYMax && scrollY > p->yMax) {
+        scrollY = p->yMax;
+    } else if (p->clampY && pic != NULL && pic->height > 0) {
+        s32 maxScrollY = (pic->height > (u16)bgH) ? ((s32)pic->height - bgH) : 0;
+        if (!p->hasYMin && scrollY < 0) scrollY = 0;
+        if (scrollY > maxScrollY) scrollY = maxScrollY;
+    }
+
+    gBgScrollShadow[layer][1] = (s16)(scrollY & 0x1FF);
+
+    u16 rowScroll[MAX_HBLANK_LINES];
+    bool8 needHBlank = (p->bandCount > 1) ? TRUE : FALSE;
+    for (int i = 0; i < p->bandCount; i++) {
+        if (p->bands[i].gradX != 0.0f || p->bands[i].rippleAmp != 0.0f) {
+            needHBlank = TRUE;
+            break;
+        }
+    }
+
+    for (int y = 0; y < bgH; y++) {
+        s32 sampleY = p->imageCoords ? (y + scrollY) : y;
+        const ModBgParallaxBand *band = &p->bands[0];
+        bool8 matched = FALSE;
+        for (int i = 0; i < p->bandCount; i++) {
+            if (sampleY >= p->bands[i].yStart && sampleY < p->bands[i].yEnd) {
+                band = &p->bands[i];
+                matched = TRUE;
+                break;
+            }
+        }
+        if (!matched) {
+            /* Clamp sampleY outside defined ranges to nearest band (top or bottom). */
+            if (sampleY >= p->bands[p->bandCount - 1].yEnd) {
+                band = &p->bands[p->bandCount - 1];
+            } else {
+                band = &p->bands[0];
+            }
+        }
+        s32 dy = sampleY - band->yStart;
+        if (dy < 0) dy = 0;
+        double effRatio = (double)band->xRatio + (double)dy * (double)band->gradX;
+        double fx = (double)cx * effRatio + (double)sBgParallaxFrame * (double)band->autoX + (double)band->xOffset;
+        if (band->rippleAmp != 0.0f) {
+            fx += (double)band->rippleAmp * sin((double)sampleY * (double)band->rippleFreq + (double)sBgParallaxFrame * (double)band->rippleSpeed);
+        }
+        rowScroll[y] = (u16)((s32)floor(fx + 0.5) & 0xFFFF);
+    }
+
+    gBgScrollShadow[layer][0] = (s16)rowScroll[0];
+
+    if (needHBlank && gHBlankScrollFront != NULL) {
+        u16 *dst = (u16 *)gHBlankScrollFront;
+        /* Scanline 0 uses REG_BGxHOFS (gBgScrollShadow[layer][0]); HBlank slot y sets scanline y+1. */
+        for (int y = 0; y < bgH; y++) {
+            int nextY = (y + 1 < bgH) ? (y + 1) : (bgH - 1);
+            dst[y] = rowScroll[nextY];
+        }
+        for (int y = bgH; y < MAX_HBLANK_LINES; y++) {
+            dst[y] = rowScroll[bgH - 1];
+        }
+        gHBlankDmaDest = (layer == 0) ? (void *)&REG_BG0HOFS : (void *)&REG_BG3HOFS;
+        gHBlankDmaBytes = 2;
+        gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
+    }
+
+    sBgParallaxFrame++;
+    return TRUE;
 }
 
 bool32 ModStageFx_HasDrawBg(void)
@@ -2051,6 +2188,8 @@ void ModStageFx_OnStageUnload(void)
     }
     FreeCowTiles();
     ClearDynamicWater();
+    memset(&sRuntimeBgParallax, 0, sizeof(sRuntimeBgParallax));
+    sBgParallaxFrame = 0;
     if (sStageFxUsedWinBlend) {
         gCoreFlags &= ~SYS_FLAG_HBLANK_BUFFER_COPY;
         gDisplayControl &= (u16)~(DISPCNT_WIN0_ON | DISPCNT_WIN1_ON);
@@ -2499,6 +2638,8 @@ void ModStageFx_Reset(void)
 
     FreeCowTiles();
     ClearDynamicWater();
+    memset(&sRuntimeBgParallax, 0, sizeof(sRuntimeBgParallax));
+    sBgParallaxFrame = 0;
 
     if (sStageFxReady) {
         if (L != NULL) {

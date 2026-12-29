@@ -146,7 +146,7 @@ void BgLayer_RenderTilemap(BgLayerState *background)
     const u16 *pal;
     const u8 *tiles;
     u32 palSize;
-    u16 gfxSize;
+    u32 gfxSize;
 
     // Set tilemap (or tileset, for map chunks) dimensions and graphics
     background->srcMapTilesX = mapHeader->baseTilemap.widthTiles;
@@ -192,6 +192,9 @@ void BgLayer_RenderTilemap(BgLayerState *background)
         tiles = ModAsset_ResolveBgTiles(background->mapAssetId, tiles);
     }
     gfxSize = mapHeader->baseTilemap.tileBytes;
+    if (customMap != NULL && gfxSize > BG_VRAM_SIZE) {
+        gfxSize = BG_VRAM_SIZE;
+    }
 
     if (!(background->flags & BGLAYER_SKIP_TILE_UPLOAD)) {
         VRAM_COPY_ENQUEUE(tiles, background->tileGfx.dstAddr, gfxSize);

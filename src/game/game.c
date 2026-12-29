@@ -91,14 +91,17 @@ void Game_TaskLaunchIntro(void)
     gBgScrollShadow[2][1] = 0;
     gStageData.timer = 0;
     Game_ResetDisplayState();
+    // Kill this bootstrap task BEFORE launching the intro/title so a disabled boot_intro
+    // (whose fallback calls TitleScreen_Relaunch -> SceneSwitch_ResetToCallback) cannot have
+    // its newly spawned task killed by a trailing Tasks_Kill(gRunningTask).
+    Tasks_Kill(gRunningTask);
+
     // REG_KEYINPUT = KEYS_MASK ^ input, so we need to invert here to create the editor on SELECT.
     if (!(REG_KEYINPUT & SELECT_BUTTON)) {
         AnimEd_Spawn();
     } else {
         OpeningRun_Create(1);
     }
-
-    Tasks_Kill(gRunningTask);
 }
 
 void Game_StartOpening(void)

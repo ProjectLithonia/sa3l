@@ -7,6 +7,7 @@
 #include "platform/shared/mod_events.h"
 #include "platform/shared/mod_cutscenes.h"
 #include "platform/shared/mod_lua.h"
+#include "platform/shared/mod_lua_screens.h"
 #include "platform/shared/video_config.h"
 
 #include "lauxlib.h"
@@ -31,7 +32,7 @@ static int IntroNewGame_OnCompleteL(lua_State *L)
     (void)L;
     gLoadedSaveGame.progressFlags |= 1;
     SaveGame_WriteIfChanged();
-    StageEntry_WarpToLevel(2, 0);
+    StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, 2), 0);
     return 0;
 }
 
@@ -57,7 +58,7 @@ void OpeningRun_Create(s16 state)
         if (isNewGameFlow) {
             gLoadedSaveGame.progressFlags |= 1;
             SaveGame_WriteIfChanged();
-            StageEntry_WarpToLevel(2, 0);
+            StageEntry_WarpToLevel(ModLuaScreens_ResolveStartLevel(TRUE, 2), 0);
         } else {
             TitleScreen_Relaunch(2U);
         }

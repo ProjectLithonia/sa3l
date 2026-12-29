@@ -64,4 +64,7 @@ bool32 ModLuaScreens_FindKeyedSprite(const char *id, const char *key, s16 *outX,
 /* Invokes `draw(ctx, hud)` for every active Lua screen that defines a draw callback. */
 void ModLuaScreens_DrawAll(u16 *fb, int w, int h, bool *ioHas);
 
+/* Resolves the active campaign's starting hub/stage level (falling back to vanillaFallback on vanilla_sa3). */
+s16 ModLuaScreens_ResolveStartLevel(bool32 preferOverworld, s16 vanillaFallback);
+
 #endif /* GUARD_PLATFORM_SHARED_MOD_LUA_SCREENS_H */

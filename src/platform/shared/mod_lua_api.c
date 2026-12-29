@@ -315,10 +315,19 @@ static int Sa3_Player(lua_State *L)
 static int Stage_Warp(lua_State *L)
 {
     ModLua_DenyInAudioScope(L, "sa3.stage.warp");
-    int level = (int)luaL_checkinteger(L, 1);
+    int level = -1;
     int warpId = (int)luaL_optinteger(L, 2, 0);
-    if (level < 0 || level > 0x7FFF) {
-        return luaL_error(L, "invalid level id %d", level);
+    if (lua_type(L, 1) == LUA_TSTRING) {
+        const char *stageId = lua_tostring(L, 1);
+        level = ModLevels_FindById(stageId);
+        if (level < 0 || ModLevels_IsDisabled(level)) {
+            return luaL_error(L, "sa3.stage.warp: unknown or disabled stage '%s'", stageId ? stageId : "");
+        }
+    } else {
+        level = (int)luaL_checkinteger(L, 1);
+        if (level < 0 || level > 0x7FFF) {
+            return luaL_error(L, "invalid level id %d", level);
+        }
     }
     StageEntry_WarpToLevel((s16)level, (s16)warpId);
     return 0;
@@ -419,6 +428,9 @@ static int Stage_SetBgLayerOpts(lua_State *L)
         } else if (strcmp(sm, "native") == 0 || strcmp(sm, "pixel_1x") == 0) {
             rt->hasScaleMode = TRUE;
             rt->scaleMode = BG_SCALE_NATIVE;
+        } else if (strcmp(sm, "fit_height") == 0) {
+            rt->hasScaleMode = TRUE;
+            rt->scaleMode = BG_SCALE_FIT_HEIGHT;
         } else {
             return luaL_error(L, "sa3.stage.set_bg_layer_opts: invalid scale_mode '%s'", sm);
         }
@@ -578,7 +590,7 @@ static int Stage_GetBgLayerOpts(lua_State *L)
     f32 scrollScaleY = rt->hasScrollScaleY ? rt->scrollScaleY : ((pic != NULL && pic->hasScrollScale) ? pic->scrollScaleY : 1.0f);
 
     lua_createtable(L, 0, 10);
-    lua_pushstring(L, (scaleMode == BG_SCALE_NATIVE) ? "native" : "gba_stretch");
+    lua_pushstring(L, (scaleMode == BG_SCALE_FIT_HEIGHT) ? "fit_height" : ((scaleMode == BG_SCALE_NATIVE) ? "native" : "gba_stretch"));
     lua_setfield(L, -2, "scale_mode");
     lua_pushboolean(L, wrapX ? 1 : 0);
     lua_setfield(L, -2, "wrap_x");

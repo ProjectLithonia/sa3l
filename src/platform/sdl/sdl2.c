@@ -294,6 +294,7 @@ static int sTasLeader = CHARACTER_SONIC;
 static int sTasPartner = CHARACTER_TAILS;
 static u32 sTasSeed = 0x5A3C3;
 static AspectRatioMode sTasAspect = ASPECT_3_2; /* --tas-aspect: the view the replayed stage runs in */
+static f32 sTasZoom = 1.0f; /* --tas-zoom: camera FOV zoom (0.50..2.00) */
 static bool sTasTrace = false; /* --tas-trace: one log line a frame (player and camera) */
 static bool sTasStageLaunched = false;
 static bool TasReplay_Load(const char *path);
@@ -1100,6 +1101,8 @@ int main(int argc, char **argv)
             sTasLogPath = argv[++i];
         } else if (strcmp(argv[i], "--tas-aspect") == 0 && i + 1 < argc) {
             sTasAspect = VideoConfig_ParseAspectRatioId(argv[++i]);
+        } else if (strcmp(argv[i], "--tas-zoom") == 0 && i + 1 < argc) {
+            sTasZoom = (f32)atof(argv[++i]);
         } else if (strcmp(argv[i], "--tas-trace") == 0) {
             sTasTrace = true;
         }
@@ -19168,7 +19171,7 @@ static void TasReplay_Step(u16 *outKeys)
 {
     if (sTasLevel >= 0 && !sTasStageLaunched && sHeadlessFrameCount >= 5) {
         Check_StopGame();
-        PrepareTestStageWithPair((u16)sTasLevel, sTasAspect, 1.0f, (u16)sTasLeader, (u16)sTasPartner);
+        PrepareTestStageWithPair((u16)sTasLevel, sTasAspect, sTasZoom, (u16)sTasLeader, (u16)sTasPartner);
         ModChar_SetPlayerChar(PLAYER_SLOT_A, (u16)sTasLeader);
         ModChar_SetPlayerChar(PLAYER_SLOT_B, (u16)sTasPartner);
         gRngState = sTasSeed;

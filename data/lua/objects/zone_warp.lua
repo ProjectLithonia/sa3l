@@ -185,10 +185,10 @@ return {
         end
 
         -- Idle (ZoneWarp_TaskAwaitPlayer)
-        if (not self.from_map_entity) and self.hub_id and sa3.input and sa3.input.action_pressed and sa3.hubs and sa3.hubs.cycle_portal then
-            if sa3.input.action_pressed("l") then
+        if (not self.from_map_entity) and self.hub_id and sa3.input and sa3.input.pressed and sa3.constants and sa3.hubs and sa3.hubs.cycle_portal then
+            if sa3.input.pressed(sa3.constants.BUTTON_L) then
                 sa3.hubs.cycle_portal(self.hub_id, self.portal_id, -1)
-            elseif sa3.input.action_pressed("r") then
+            elseif sa3.input.pressed(sa3.constants.BUTTON_R) then
                 sa3.hubs.cycle_portal(self.hub_id, self.portal_id, 1)
             end
         end

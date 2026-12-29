@@ -261,7 +261,7 @@ static void DrawFrame(uint16_t *pixels)
                 VideoConfig_GetBgSrcRect(gBaseDisplayWidth, gBaseDisplayHeight, &bx, &by, &bw, &bh);
             }
             for (i = 0; i < DISPLAY_HEIGHT; i++) {
-                int bgY = sBgNativeMode ? i : (by + (int)(((long long)i * bh) / DISPLAY_HEIGHT));
+                int bgY = by + (int)(((long long)i * bh) / DISPLAY_HEIGHT);
                 if (bgY < 0)
                     bgY = 0;
                 if (bgY >= sBgHeight)
@@ -271,7 +271,7 @@ static void DrawFrame(uint16_t *pixels)
                     size_t idx = (size_t)i * DISPLAY_WIDTH + (size_t)j;
                     uint16_t targetA = sWorldAdditiveColor[idx];
                     if (targetA & 0x8000u) {
-                        int bgX = sBgNativeMode ? j : (bx + (int)(((long long)j * bw) / DISPLAY_WIDTH));
+                        int bgX = bx + (int)(((long long)j * bw) / DISPLAY_WIDTH);
                         if (bgX < 0)
                             bgX = 0;
                         if (bgX >= sBgWidth)
