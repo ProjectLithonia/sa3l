@@ -245,7 +245,586 @@ static bool32 OptBool(lua_State *L, int tbl, const char *name)
     return v;
 }
 
+static bool32 OptBoolDef(lua_State *L, int tbl, const char *name, bool32 def)
+{
+    if (!OptField(L, tbl, name)) {
+        return def;
+    }
+    bool32 v = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    return v;
+}
+
 /* ============================== Shapes ============================== */
+
+static inline u16 LerpBgr555(u16 c0, u16 c1, float t, int x, int y, bool32 dither)
+{
+    static const float kBayer2x2[4] = { 0.125f, 0.625f, 0.875f, 0.375f };
+    if (t <= 0.0f) {
+        return (u16)(c0 & 0x7FFFu);
+    }
+    if (t >= 1.0f) {
+        return (u16)(c1 & 0x7FFFu);
+    }
+    float bias = dither ? (kBayer2x2[((y & 1) << 1) | (x & 1)] - 0.5f) : 0.0f;
+    float r = (float)(c0 & 31u) + ((float)(c1 & 31u) - (float)(c0 & 31u)) * t + bias;
+    float g = (float)((c0 >> 5) & 31u) + ((float)((c1 >> 5) & 31u) - (float)((c0 >> 5) & 31u)) * t + bias;
+    float b = (float)((c0 >> 10) & 31u) + ((float)((c1 >> 10) & 31u) - (float)((c0 >> 10) & 31u)) * t + bias;
+    int ri = (int)(r + 0.5f);
+    int gi = (int)(g + 0.5f);
+    int bi = (int)(b + 0.5f);
+    if (ri < 0) ri = 0;
+    else if (ri > 31) ri = 31;
+    if (gi < 0) gi = 0;
+    else if (gi > 31) gi = 31;
+    if (bi < 0) bi = 0;
+    else if (bi > 31) bi = 31;
+    return (u16)((u32)ri | ((u32)gi << 5) | ((u32)bi << 10));
+}
+
+static inline void PlotFast(u16 *fb, u8 *ap, int fbW, int fbH, int x, int y, u16 col, u32 alpha)
+{
+    if (alpha >= 255u) {
+        size_t idx = (size_t)y * (size_t)fbW + (size_t)x;
+        fb[idx] = (u16)(col | UI_DRAW_OPAQUE);
+        if (ap != NULL) {
+            ap[idx] = 255;
+        }
+    } else if (alpha > 0u) {
+        UiDraw_PutPxAlpha(fb, fbW, fbH, x, y, col, alpha);
+    }
+}
+
+/* hud:draw_gradient(x, y, w, h, color_top, color_bottom [, opts]) */
+static int Hud_DrawGradient(lua_State *L)
+{
+    CheckCanvas(L);
+    int x = IntArg(L, 2), y = IntArg(L, 3), w = IntArg(L, 4), h = IntArg(L, 5);
+    u16 cTop = ColorArg(L, 6), cBot = ColorArg(L, 7);
+    int o = 8;
+    bool32 hasMid = FALSE;
+    u16 cMid = cTop;
+    float midT = 0.5f;
+    bool32 horiz = FALSE;
+    u32 alpha = 255u;
+    bool32 dither = TRUE;
+
+    if (!lua_isnoneornil(L, o)) {
+        luaL_checktype(L, o, LUA_TTABLE);
+        if (OptField(L, o, "color_mid")) {
+            cMid = (u16)(luaL_checkinteger(L, -1) & 0x7FFF);
+            lua_pop(L, 1);
+            hasMid = TRUE;
+        }
+        midT = (float)OptNum(L, o, "mid_t", 0.5);
+        if (midT < 0.001f) midT = 0.001f;
+        if (midT > 0.999f) midT = 0.999f;
+        horiz = OptBool(L, o, "horizontal");
+        int a = OptInt(L, o, "alpha", 255);
+        alpha = (a < 0) ? 0u : (a > 255) ? 255u : (u32)a;
+        dither = OptBoolDef(L, o, "dither", TRUE);
+    }
+    if (w <= 0 || h <= 0 || alpha == 0u) {
+        return 0;
+    }
+
+    const Canvas *c = &sCanvas;
+    int x0 = (x < c->clipX0) ? c->clipX0 : x;
+    int y0 = (y < c->clipY0) ? c->clipY0 : y;
+    int x1 = (x + w > c->clipX1) ? c->clipX1 : x + w;
+    int y1 = (y + h > c->clipY1) ? c->clipY1 : y + h;
+    if (x0 >= x1 || y0 >= y1) {
+        return 0;
+    }
+
+    u16 *fb = c->fb;
+    u8 *ap = UiDraw_AlphaPlaneFor(fb);
+    float invSpan = horiz ? ((w > 1) ? (1.0f / (float)(w - 1)) : 0.0f)
+                          : ((h > 1) ? (1.0f / (float)(h - 1)) : 0.0f);
+
+    for (int py = y0; py < y1; py++) {
+        if (!horiz) {
+            float t = (float)(py - y) * invSpan;
+            u16 ca = cTop, cb = cBot;
+            float lt = t;
+            if (hasMid) {
+                if (t < midT) {
+                    cb = cMid;
+                    lt = t / midT;
+                } else {
+                    ca = cMid;
+                    lt = (t - midT) / (1.0f - midT);
+                }
+            }
+            if (!dither) {
+                u16 col = LerpBgr555(ca, cb, lt, 0, py, FALSE);
+                for (int px = x0; px < x1; px++) {
+                    PlotFast(fb, ap, c->w, c->h, px, py, col, alpha);
+                }
+            } else {
+                u16 col0 = LerpBgr555(ca, cb, lt, 0, py, TRUE);
+                u16 col1 = LerpBgr555(ca, cb, lt, 1, py, TRUE);
+                for (int px = x0; px < x1; px++) {
+                    PlotFast(fb, ap, c->w, c->h, px, py, (px & 1) ? col1 : col0, alpha);
+                }
+            }
+        } else {
+            for (int px = x0; px < x1; px++) {
+                float t = (float)(px - x) * invSpan;
+                u16 ca = cTop, cb = cBot;
+                float lt = t;
+                if (hasMid) {
+                    if (t < midT) {
+                        cb = cMid;
+                        lt = t / midT;
+                    } else {
+                        ca = cMid;
+                        lt = (t - midT) / (1.0f - midT);
+                    }
+                }
+                u16 col = LerpBgr555(ca, cb, lt, px, py, dither);
+                PlotFast(fb, ap, c->w, c->h, px, py, col, alpha);
+            }
+        }
+    }
+    return 0;
+}
+
+/* hud:fill_ellipse(cx, cy, rx, ry, color [, alpha]) */
+static int Hud_FillEllipse(lua_State *L)
+{
+    CheckCanvas(L);
+    float cx = (float)luaL_checknumber(L, 2);
+    float cy = (float)luaL_checknumber(L, 3);
+    float rx = (float)luaL_checknumber(L, 4);
+    float ry = (float)luaL_checknumber(L, 5);
+    u16 color = ColorArg(L, 6);
+    u32 alpha = AlphaOpt(L, 7);
+    if (rx <= 0.0f || ry <= 0.0f || alpha == 0u) {
+        return 0;
+    }
+
+    const Canvas *c = &sCanvas;
+    int y0 = (int)floorf(cy - ry);
+    int y1 = (int)ceilf(cy + ry);
+    if (y0 < c->clipY0) y0 = c->clipY0;
+    if (y1 > c->clipY1) y1 = c->clipY1;
+
+    u16 *fb = c->fb;
+    u8 *ap = UiDraw_AlphaPlaneFor(fb);
+    float invRy = 1.0f / ry;
+
+    for (int py = y0; py < y1; py++) {
+        float ny = ((float)py + 0.5f - cy) * invRy;
+        float rem = 1.0f - ny * ny;
+        if (rem < 0.0f) {
+            continue;
+        }
+        float halfW = rx * sqrtf(rem);
+        int x0 = (int)ceilf(cx - halfW - 0.5f);
+        int x1 = (int)floorf(cx + halfW - 0.5f) + 1;
+        if (x0 < c->clipX0) x0 = c->clipX0;
+        if (x1 > c->clipX1) x1 = c->clipX1;
+        for (int px = x0; px < x1; px++) {
+            PlotFast(fb, ap, c->w, c->h, px, py, color, alpha);
+        }
+    }
+    return 0;
+}
+
+/*
+ * Generic 1:1 native-pixel 3D curved-sphere / flat perspective plane renderer & matching projector.
+ * Both `hud:draw_curved_plane(opts)` and `sa3.ui.project_curved_plane(wx, wy, opts [, wz])` share
+ * `CurvedPlaneParams` so sprite projections stay locked to exact grid coordinates at any aspect ratio.
+ */
+typedef struct {
+    int x, y, w, h;
+    float camX, camY;
+    float fx, fy, rx, ry;
+    float radius;     /* > 0: 3D sphere radius in world units; <= 0: flat perspective plane */
+    float camHeight;  /* camera elevation above surface in world units */
+    float pitch;      /* downward camera pitch in radians */
+    float cosP, sinP;
+    float focalX, focalY;
+    float centerX, horizonY;
+    float tileScale;
+    float tileOffX, tileOffY;
+    u16 colorA, colorB;
+    bool32 hasFar;
+    u16 farColorA, farColorB;
+    float farStart, farEnd;
+    bool32 farStep;
+    bool32 hasRim;
+    u16 rimColor;
+    float rimWidth;
+    u32 rimAlpha;
+    const UiImage *tex;
+    float texScale;
+    u32 alpha;
+    bool32 dither;
+} CurvedPlaneParams;
+
+static void ParseCurvedPlaneOpts(lua_State *L, int tblIdx, int defW, int defH, CurvedPlaneParams *p)
+{
+    luaL_checktype(L, tblIdx, LUA_TTABLE);
+    memset(p, 0, sizeof(*p));
+
+    p->x = OptInt(L, tblIdx, "x", 0);
+    p->y = OptInt(L, tblIdx, "y", 0);
+    p->w = OptInt(L, tblIdx, "w", defW);
+    p->h = OptInt(L, tblIdx, "h", defH);
+
+    p->camX = (float)OptNum(L, tblIdx, "cam_x", 0.0);
+    p->camY = (float)OptNum(L, tblIdx, "cam_y", 0.0);
+
+    float yaw = (float)OptNum(L, tblIdx, "yaw", 0.0);
+    p->fx = (float)OptNum(L, tblIdx, "fx", -sin((double)yaw));
+    p->fy = (float)OptNum(L, tblIdx, "fy", -cos((double)yaw));
+    p->rx = (float)OptNum(L, tblIdx, "rx",  cos((double)yaw));
+    p->ry = (float)OptNum(L, tblIdx, "ry", -sin((double)yaw));
+
+    p->radius = (float)OptNum(L, tblIdx, "radius", 12.0);
+    if (p->radius < 0.0f) p->radius = 0.0f;
+
+    p->camHeight = (float)OptNum(L, tblIdx, "cam_height", 2.2);
+    if (p->camHeight < 0.05f) p->camHeight = 0.05f;
+
+    p->pitch = (float)OptNum(L, tblIdx, "pitch", 0.36);
+    p->cosP = cosf(p->pitch);
+    p->sinP = sinf(p->pitch);
+
+    double defFocal = (p->h > 0) ? (double)p->h : 160.0;
+    double focal = OptNum(L, tblIdx, "focal", defFocal);
+    p->focalX = (float)OptNum(L, tblIdx, "focal_x", focal);
+    p->focalY = (float)OptNum(L, tblIdx, "focal_y", focal);
+    if (p->focalX < 1.0f) p->focalX = 1.0f;
+    if (p->focalY < 1.0f) p->focalY = 1.0f;
+
+    p->centerX  = (float)OptNum(L, tblIdx, "center_x", (double)p->x + (double)p->w * 0.5);
+    p->horizonY = (float)OptNum(L, tblIdx, "horizon_y", (double)p->y + (double)p->h * 0.25);
+
+    p->tileScale = (float)OptNum(L, tblIdx, "tile_scale", 1.0);
+    if (p->tileScale <= 0.0f) p->tileScale = 1.0f;
+    p->tileOffX = (float)OptNum(L, tblIdx, "tile_offset_x", 0.5);
+    p->tileOffY = (float)OptNum(L, tblIdx, "tile_offset_y", 0.5);
+
+    p->colorA = (u16)(OptInt(L, tblIdx, "color_a", 0x7FFF) & 0x7FFF);
+    p->colorB = (u16)(OptInt(L, tblIdx, "color_b", 0x0000) & 0x7FFF);
+
+    if (OptField(L, tblIdx, "far_color_a")) {
+        p->farColorA = (u16)(luaL_checkinteger(L, -1) & 0x7FFF);
+        lua_pop(L, 1);
+        p->hasFar = TRUE;
+    } else {
+        p->farColorA = p->colorA;
+    }
+    if (OptField(L, tblIdx, "far_color_b")) {
+        p->farColorB = (u16)(luaL_checkinteger(L, -1) & 0x7FFF);
+        lua_pop(L, 1);
+        p->hasFar = TRUE;
+    } else {
+        p->farColorB = p->colorB;
+    }
+    p->farStart = (float)OptNum(L, tblIdx, "far_start", 6.0);
+    p->farEnd   = (float)OptNum(L, tblIdx, "far_end", 10.5);
+    p->farStep  = OptBool(L, tblIdx, "far_step");
+
+    if (OptField(L, tblIdx, "rim_color")) {
+        p->rimColor = (u16)(luaL_checkinteger(L, -1) & 0x7FFF);
+        lua_pop(L, 1);
+        p->hasRim = TRUE;
+    }
+    p->rimWidth = (float)OptNum(L, tblIdx, "rim_width", 0.065);
+    if (p->rimWidth < 0.001f) p->rimWidth = 0.001f;
+    int ra = OptInt(L, tblIdx, "rim_alpha", 220);
+    p->rimAlpha = (ra < 0) ? 0u : (ra > 255) ? 255u : (u32)ra;
+
+    if (OptField(L, tblIdx, "texture")) {
+        p->tex = (const UiImage *)luaL_checkudata(L, -1, MT_IMAGE);
+        lua_pop(L, 1);
+    }
+    p->texScale = (float)OptNum(L, tblIdx, "tex_scale", 1.0);
+    if (p->texScale <= 0.0f) p->texScale = 1.0f;
+
+    int a = OptInt(L, tblIdx, "alpha", 255);
+    p->alpha = (a < 0) ? 0u : (a > 255) ? 255u : (u32)a;
+    p->dither = OptBoolDef(L, tblIdx, "dither", TRUE);
+}
+
+static bool32 ProjectCurvedPlanePoint(const CurvedPlaneParams *p, float wx, float wy, float wz,
+                                      float *outSx, float *outSy, float *outScale, float *outDepth)
+{
+    float dwx = wx - p->camX;
+    float dwy = wy - p->camY;
+    float u = dwx * p->rx + dwy * p->ry;
+    float v = dwx * p->fx + dwy * p->fy;
+    float px, py, pz;
+
+    if (p->radius > 0.0f) {
+        float R = p->radius;
+        float oY = R + p->camHeight;
+        float d = sqrtf(u * u + v * v);
+        float ang = d / R;
+        /* Horizon occlusion: hide points rotated past the geometric limb of the sphere. */
+        float cosHor = R / oY;
+        if (cosHor > 1.0f) cosHor = 1.0f;
+        float maxAng = acosf(cosHor);
+        if (wz > 0.0f) {
+            float cosElev = R / (R + wz);
+            if (cosElev > 1.0f) cosElev = 1.0f;
+            maxAng += acosf(cosElev);
+        }
+        if (ang > maxAng) {
+            return FALSE;
+        }
+        float Rp = R + wz;
+        float ca = cosf(ang);
+        if (d > 1e-6f) {
+            float sa = sinf(ang) / d;
+            px = Rp * u * sa;
+            pz = Rp * v * sa;
+        } else {
+            px = 0.0f;
+            pz = 0.0f;
+        }
+        py = Rp * ca - oY;
+    } else {
+        px = u;
+        py = wz - p->camHeight;
+        pz = v;
+    }
+
+    float xc = px;
+    float yc =  py * p->cosP + pz * p->sinP;
+    float zc = -py * p->sinP + pz * p->cosP;
+    if (zc <= 0.05f) {
+        return FALSE;
+    }
+
+    *outSx = p->centerX + p->focalX * (xc / zc);
+    *outSy = p->horizonY - p->focalY * (yc / zc);
+    *outScale = p->focalY / zc;
+    *outDepth = zc;
+    return TRUE;
+}
+
+/* hud:draw_curved_plane(opts) */
+static int Hud_DrawCurvedPlane(lua_State *L)
+{
+    CheckCanvas(L);
+    const Canvas *c = &sCanvas;
+    CurvedPlaneParams p;
+    ParseCurvedPlaneOpts(L, 2, c->w, c->h, &p);
+
+    if (p.w <= 0 || p.h <= 0 || p.alpha == 0u) {
+        return 0;
+    }
+
+    int x0 = (p.x < c->clipX0) ? c->clipX0 : p.x;
+    int y0 = (p.y < c->clipY0) ? c->clipY0 : p.y;
+    int x1 = (p.x + p.w > c->clipX1) ? c->clipX1 : p.x + p.w;
+    int y1 = (p.y + p.h > c->clipY1) ? c->clipY1 : p.y + p.h;
+    if (x0 >= x1 || y0 >= y1) {
+        return 0;
+    }
+
+    u16 *fb = c->fb;
+    u8 *ap = UiDraw_AlphaPlaneFor(fb);
+    float invFocalX = 1.0f / p.focalX;
+    float invFocalY = 1.0f / p.focalY;
+    float invFarSpan = (p.farEnd > p.farStart + 1e-4f) ? (1.0f / (p.farEnd - p.farStart)) : 0.0f;
+    bool32 hasTex = (p.tex != NULL && p.tex->pixels != NULL && p.tex->w > 0 && p.tex->h > 0);
+
+    if (p.radius > 0.0f) {
+        float R = p.radius;
+        float invR = 1.0f / R;
+        float oY = R + p.camHeight;
+        float oY2 = oY * oY;
+        float cConst = p.camHeight * (2.0f * R + p.camHeight);
+        float invRimW = 1.0f / p.rimWidth;
+
+        for (int py = y0; py < y1; py++) {
+            float dcy = -((float)py + 0.5f - p.horizonY) * invFocalY;
+            float dy = dcy * p.cosP - p.sinP;
+            float dz = dcy * p.sinP + p.cosP;
+            if (dy >= -1e-6f) {
+                continue;
+            }
+            float dyzSq = dy * dy + dz * dz;
+            /* Exact scanline intersection span of the sphere silhouette: dx^2 <= (oY^2 * dy^2)/cConst - dyzSq */
+            float maxDxSq = (oY2 * dy * dy) / cConst - dyzSq;
+            if (maxDxSq < 0.0f) {
+                continue;
+            }
+            float maxDx = sqrtf(maxDxSq);
+            int sx0 = (int)floorf(p.centerX - maxDx * p.focalX);
+            int sx1 = (int)ceilf(p.centerX + maxDx * p.focalX);
+            if (sx0 < x0) sx0 = x0;
+            if (sx1 > x1) sx1 = x1;
+
+            for (int px = sx0; px < sx1; px++) {
+                float dx = ((float)px + 0.5f - p.centerX) * invFocalX;
+                float invLen = 1.0f / sqrtf(dx * dx + dyzSq);
+                float b = oY * (dy * invLen);
+                float disc = b * b - cConst;
+                if (disc < 0.0f) {
+                    continue;
+                }
+                float sDisc = sqrtf(disc);
+                float t = -b - sDisc;
+                if (t <= 0.0f) {
+                    continue;
+                }
+                float tInv = t * invLen;
+                float hitX = dx * tInv;
+                float hitY = oY + dy * tInv;
+                float hitZ = dz * tInv;
+                float rXz = sqrtf(hitX * hitX + hitZ * hitZ);
+                float ang = atan2f(rXz, hitY);
+                float geoDist = R * ang;
+                float u, v;
+                if (rXz > 1e-6f) {
+                    float s = geoDist / rXz;
+                    u = hitX * s;
+                    v = hitZ * s;
+                } else {
+                    u = 0.0f;
+                    v = 0.0f;
+                }
+                float wx = p.camX + v * p.fx + u * p.rx;
+                float wy = p.camY + v * p.fy + u * p.ry;
+
+                u16 col;
+                u32 pxAlpha = p.alpha;
+                if (hasTex) {
+                    float tu = (wx * p.texScale) - floorf(wx * p.texScale);
+                    float tv = (wy * p.texScale) - floorf(wy * p.texScale);
+                    int ix = (int)(tu * (float)p.tex->w);
+                    int iy = (int)(tv * (float)p.tex->h);
+                    if (ix >= p.tex->w) ix = p.tex->w - 1;
+                    if (iy >= p.tex->h) iy = p.tex->h - 1;
+                    size_t ti = (size_t)iy * (size_t)p.tex->w + (size_t)ix;
+                    col = p.tex->pixels[ti];
+                    pxAlpha = (p.tex->alpha[ti] * p.alpha + 127u) / 255u;
+                    if (pxAlpha == 0u) {
+                        continue;
+                    }
+                } else {
+                    int gx = (int)floorf(wx * p.tileScale + p.tileOffX);
+                    int gy = (int)floorf(wy * p.tileScale + p.tileOffY);
+                    int parity = (gx + gy) & 1;
+                    u16 nearC = (parity == 0) ? p.colorA : p.colorB;
+                    if (p.hasFar && geoDist > p.farStart) {
+                        u16 farC = (parity == 0) ? p.farColorA : p.farColorB;
+                        if (p.farStep || invFarSpan <= 0.0f) {
+                            col = farC;
+                        } else {
+                            float ft = (geoDist - p.farStart) * invFarSpan;
+                            col = LerpBgr555(nearC, farC, ft, px, py, p.dither);
+                        }
+                    } else {
+                        col = nearC;
+                    }
+                }
+
+                if (p.hasRim) {
+                    float limb = sDisc * invR;
+                    if (limb < p.rimWidth) {
+                        float rt = (1.0f - limb * invRimW) * ((float)p.rimAlpha / 255.0f);
+                        col = LerpBgr555(col, p.rimColor, rt, px, py, p.dither);
+                    }
+                }
+
+                PlotFast(fb, ap, c->w, c->h, px, py, col, pxAlpha);
+            }
+        }
+    } else {
+        /* Infinite flat perspective (Mode-7 style) plane at y = 0 */
+        for (int py = y0; py < y1; py++) {
+            float dcy = -((float)py + 0.5f - p.horizonY) * invFocalY;
+            float dy = dcy * p.cosP - p.sinP;
+            float dz = dcy * p.sinP + p.cosP;
+            if (dy >= -1e-4f) {
+                continue;
+            }
+            float t = -p.camHeight / dy;
+            if (t <= 0.0f) {
+                continue;
+            }
+            float v = t * dz;
+            if (v < 0.0f) {
+                continue;
+            }
+            float uStep = t * invFocalX;
+            float u = (((float)x0 + 0.5f - p.centerX) * invFocalX) * t;
+            float baseWx = p.camX + v * p.fx;
+            float baseWy = p.camY + v * p.fy;
+
+            for (int px = x0; px < x1; px++, u += uStep) {
+                float wx = baseWx + u * p.rx;
+                float wy = baseWy + u * p.ry;
+                float dist = sqrtf(u * u + v * v);
+                u16 col;
+                u32 pxAlpha = p.alpha;
+                if (hasTex) {
+                    float tu = (wx * p.texScale) - floorf(wx * p.texScale);
+                    float tv = (wy * p.texScale) - floorf(wy * p.texScale);
+                    int ix = (int)(tu * (float)p.tex->w);
+                    int iy = (int)(tv * (float)p.tex->h);
+                    if (ix >= p.tex->w) ix = p.tex->w - 1;
+                    if (iy >= p.tex->h) iy = p.tex->h - 1;
+                    size_t ti = (size_t)iy * (size_t)p.tex->w + (size_t)ix;
+                    col = p.tex->pixels[ti];
+                    pxAlpha = (p.tex->alpha[ti] * p.alpha + 127u) / 255u;
+                    if (pxAlpha == 0u) {
+                        continue;
+                    }
+                } else {
+                    int gx = (int)floorf(wx * p.tileScale + p.tileOffX);
+                    int gy = (int)floorf(wy * p.tileScale + p.tileOffY);
+                    int parity = (gx + gy) & 1;
+                    u16 nearC = (parity == 0) ? p.colorA : p.colorB;
+                    if (p.hasFar && dist > p.farStart) {
+                        u16 farC = (parity == 0) ? p.farColorA : p.farColorB;
+                        if (p.farStep || invFarSpan <= 0.0f) {
+                            col = farC;
+                        } else {
+                            float ft = (dist - p.farStart) * invFarSpan;
+                            col = LerpBgr555(nearC, farC, ft, px, py, p.dither);
+                        }
+                    } else {
+                        col = nearC;
+                    }
+                }
+                PlotFast(fb, ap, c->w, c->h, px, py, col, pxAlpha);
+            }
+        }
+    }
+    return 0;
+}
+
+/* sa3.ui.project_curved_plane(wx, wy, opts [, wz]) -> sx, sy, scale, depth (or nil) */
+static int Ui_ProjectCurvedPlane(lua_State *L)
+{
+    float wx = (float)luaL_checknumber(L, 1);
+    float wy = (float)luaL_checknumber(L, 2);
+    int defW = (sCanvas.w > 0) ? sCanvas.w : (int)gDisplayWidth;
+    int defH = (sCanvas.h > 0) ? sCanvas.h : (int)gDisplayHeight;
+    CurvedPlaneParams p;
+    ParseCurvedPlaneOpts(L, 3, defW, defH, &p);
+    float wz = (float)luaL_optnumber(L, 4, 0.0);
+
+    float sx, sy, scale, depth;
+    if (!ProjectCurvedPlanePoint(&p, wx, wy, wz, &sx, &sy, &scale, &depth)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_pushnumber(L, (lua_Number)sx);
+    lua_pushnumber(L, (lua_Number)sy);
+    lua_pushnumber(L, (lua_Number)scale);
+    lua_pushnumber(L, (lua_Number)depth);
+    return 4;
+}
 
 static int Hud_FillRect(lua_State *L)
 {
@@ -465,6 +1044,9 @@ static void BlitImage(const UiImage *img, int sx, int sy, int sw, int sh, int dx
             }
             size_t si = (size_t)srcY * img->w + srcX;
             u32 a = (img->alpha[si] * alpha + 127) / 255;
+            if (a == 0u) {
+                continue;
+            }
             Plot(x, y, (tint >= 0) ? (u16)tint : img->pixels[si], a);
         }
     }
@@ -1434,9 +2016,10 @@ static int Hud_TextWidth(lua_State *L)
 }
 
 static const luaL_Reg kHudMethods[] = {
-    { "fill_rect", Hud_FillRect },     { "draw_rect", Hud_DrawRect },       { "draw_line", Hud_DrawLine },   { "draw_pixel", Hud_DrawPixel },
-    { "set_clip", Hud_SetClip },       { "clear_clip", Hud_ClearClip },     { "draw_image", Hud_DrawImage }, { "draw_sprite", Hud_DrawSprite },
-    { "draw_text", Hud_DrawText },     { "measure_text", Hud_MeasureText }, { "text_width", Hud_TextWidth }, { NULL, NULL },
+    { "fill_rect", Hud_FillRect },     { "draw_rect", Hud_DrawRect },         { "draw_line", Hud_DrawLine },     { "draw_pixel", Hud_DrawPixel },
+    { "draw_gradient", Hud_DrawGradient }, { "fill_ellipse", Hud_FillEllipse }, { "draw_curved_plane", Hud_DrawCurvedPlane },
+    { "set_clip", Hud_SetClip },       { "clear_clip", Hud_ClearClip },       { "draw_image", Hud_DrawImage },   { "draw_sprite", Hud_DrawSprite },
+    { "draw_text", Hud_DrawText },     { "measure_text", Hud_MeasureText },   { "text_width", Hud_TextWidth },   { NULL, NULL },
 };
 
 bool32 ModLuaUi_HudGet(lua_State *L, const char *k)
@@ -1683,7 +2266,7 @@ void ModLuaUi_Install(lua_State *L)
     NewType(L, MT_FONT, Font_Index, Font_Gc);
 
     static const luaL_Reg kUi[] = {
-        { "load_image", Ui_LoadImage }, { "load_font", Ui_LoadFont }, { "sprite_font", Ui_SpriteFont }, { "game_font", Ui_GameFont }, { "measure_text", Hud_MeasureText }, { "text_width", Hud_TextWidth }, { "open_engine_settings", Ui_OpenEngineSettings },
+        { "load_image", Ui_LoadImage }, { "load_font", Ui_LoadFont }, { "sprite_font", Ui_SpriteFont }, { "game_font", Ui_GameFont }, { "measure_text", Hud_MeasureText }, { "text_width", Hud_TextWidth }, { "open_engine_settings", Ui_OpenEngineSettings }, { "project_curved_plane", Ui_ProjectCurvedPlane },
         { NULL, NULL },
     };
     luaL_newlib(L, kUi);
