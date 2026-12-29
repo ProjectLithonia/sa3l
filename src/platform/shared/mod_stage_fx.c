@@ -15,6 +15,7 @@
 #include "game/shared/stage/camera.h"
 #include "game/shared/stage/player.h"
 #include "game/shared/stage/water_effects.h"
+#include "platform/shared/asset_files.h"
 #include "platform/shared/color_store.h"
 #include "platform/shared/grow_list.h"
 #include "platform/shared/mod_characters.h"
@@ -34,6 +35,9 @@ extern BgLayerState gStageBgLayers[4];
 extern const u16 kCameraMapLimits[LEVEL_ID_COUNT][2];
 extern void Water_StartStageTask(s32 tintPair, u32 flags);
 extern void PaletteFilter_UploadBgThroughMap(const u16 *pal, u8 paletteOffset, u16 palSize);
+extern void Background_SetPictureFrame(u32 bgId, u8 frameIdx);
+extern bool32 Core_FlushGraphicsCopyQueue(void);
+extern void Player_ResetAllSpritePriorities(void);
 
 typedef struct StagePalAnimEntry {
     u16 offset;
@@ -153,6 +157,44 @@ static u32 sBgParallaxFrame = 0;
 /* Dynamic water ranges owned by Lua (replaces fixed GBA water tables). */
 static WaterBox *sDynamicWaterRanges = NULL;
 static u16 sDynamicWaterCount = 0;
+
+/* Stage-scoped dynamic FG tile sheets (`sa3.tiles.load_sheet` / `sa3.tiles.copy_tiles`). */
+typedef struct {
+    u8 *tiles;
+    u32 tileCount;
+    u8 bpp;
+} LoadedTileSheet;
+
+static LoadedTileSheet *sTileSheets = NULL;
+static u32 sTileSheetCount = 0;
+static u32 sTileSheetCap = 0;
+
+static void FreeTileSheets(void)
+{
+    if (sTileSheets != NULL) {
+        for (u32 i = 0; i < sTileSheetCount; i++) {
+            u8 *buf = sTileSheets[i].tiles;
+            if (buf != NULL) {
+                size_t byteLen = (size_t)sTileSheets[i].tileCount * (size_t)((sTileSheets[i].bpp == 8) ? 64u : 32u);
+                u8 r = gGfxUploadQueueRead;
+                while (r != gGfxUploadQueueWrite) {
+                    const u8 *src = (const u8 *)gGfxUploadQueue[r].src;
+                    if (src >= buf && src < buf + byteLen) {
+                        gGfxUploadQueue[r].src = NULL;
+                        gGfxUploadQueue[r].byteCount = 0;
+                    }
+                    r = (u8)((r + 1u) % ARRAY_COUNT(gGfxUploadQueue));
+                }
+                free(buf);
+                sTileSheets[i].tiles = NULL;
+            }
+        }
+        free(sTileSheets);
+        sTileSheets = NULL;
+    }
+    sTileSheetCount = 0;
+    sTileSheetCap = 0;
+}
 
 #define SFX_AT(i) GROW_LIST_AT(&sStageFx, StageFxDef, (i))
 #define SFX_OK(i) ((i) >= 0 && (u32)(i) < sStageFx.count && SFX_AT(i)->used)
@@ -505,17 +547,19 @@ static void FreeCowTiles(void)
     memset(&sCowTiles, 0, sizeof(sCowTiles));
 }
 
-static u16 DetectStageChunkCount(const TerrainCollisionData *coll, const BgLayerState *bg0, const BgLayerState *bg1)
+static void DetectStageChunkCounts(const TerrainCollisionData *coll, const BgLayerState *bg0, const BgLayerState *bg1, u16 *outVisCount,
+                                   u16 *outCollCount)
 {
-    u32 maxIdx = 0;
+    u32 maxVis = 0;
+    u32 maxColl = 0;
     u32 cells, i;
     if (coll != NULL) {
         cells = (u32)coll->mapColumns * (u32)coll->mapRows;
         for (int layer = 0; layer < TERRAIN_MAP_LAYERS; layer++) {
             if (coll->layerMaps[layer] != NULL) {
                 for (i = 0; i < cells; i++) {
-                    if (coll->layerMaps[layer][i] > maxIdx) {
-                        maxIdx = coll->layerMaps[layer][i];
+                    if (coll->layerMaps[layer][i] > maxColl) {
+                        maxColl = coll->layerMaps[layer][i];
                     }
                 }
             }
@@ -524,20 +568,29 @@ static u16 DetectStageChunkCount(const TerrainCollisionData *coll, const BgLayer
     if (bg0 != NULL && bg0->metatileGrid != NULL) {
         cells = (u32)bg0->gridWidth * (u32)bg0->gridHeight;
         for (i = 0; i < cells; i++) {
-            if (bg0->metatileGrid[i] > maxIdx) {
-                maxIdx = bg0->metatileGrid[i];
+            if (bg0->metatileGrid[i] > maxVis) {
+                maxVis = bg0->metatileGrid[i];
             }
         }
     }
     if (bg1 != NULL && bg1->metatileGrid != NULL) {
         cells = (u32)bg1->gridWidth * (u32)bg1->gridHeight;
         for (i = 0; i < cells; i++) {
-            if (bg1->metatileGrid[i] > maxIdx) {
-                maxIdx = bg1->metatileGrid[i];
+            if (bg1->metatileGrid[i] > maxVis) {
+                maxVis = bg1->metatileGrid[i];
             }
         }
     }
-    return (u16)(maxIdx + 1u);
+    *outVisCount = (u16)(maxVis + 1u);
+    *outCollCount = (u16)(maxColl + 1u);
+}
+
+static u16 DetectStageChunkCount(const TerrainCollisionData *coll, const BgLayerState *bg0, const BgLayerState *bg1)
+{
+    u16 visCount = 0;
+    u16 collCount = 0;
+    DetectStageChunkCounts(coll, bg0, bg1, &visCount, &collCount);
+    return (visCount > collCount) ? visCount : collCount;
 }
 
 static void MarkStageBgsDirty(void)
@@ -569,7 +622,10 @@ static bool32 EnsureCowTiles(lua_State *L)
         return FALSE;
     }
 
-    u16 count = DetectStageChunkCount(orig, bgFg, bgBg);
+    u16 visCount = 0;
+    u16 collCount = 0;
+    DetectStageChunkCounts(orig, bgFg, bgBg, &visCount, &collCount);
+    u16 count = (visCount > collCount) ? visCount : collCount;
     u16 cap = (u16)(count + 64u);
     if (cap < count) {
         cap = count;
@@ -604,12 +660,12 @@ static bool32 EnsureCowTiles(lua_State *L)
     }
 
     if (bgFg->mapSrc != NULL) {
-        memcpy(sCowTiles.visMetatiles, bgFg->mapSrc, (size_t)count * TILES_PER_CHUNK * sizeof(u16));
+        memcpy(sCowTiles.visMetatiles, bgFg->mapSrc, (size_t)visCount * TILES_PER_CHUNK * sizeof(u16));
     } else if (bgBg->mapSrc != NULL) {
-        memcpy(sCowTiles.visMetatiles, bgBg->mapSrc, (size_t)count * TILES_PER_CHUNK * sizeof(u16));
+        memcpy(sCowTiles.visMetatiles, bgBg->mapSrc, (size_t)visCount * TILES_PER_CHUNK * sizeof(u16));
     }
     if (orig->blockDefs != NULL) {
-        memcpy(sCowTiles.collMetatiles, orig->blockDefs, (size_t)count * TILES_PER_CHUNK * sizeof(u16));
+        memcpy(sCowTiles.collMetatiles, orig->blockDefs, (size_t)collCount * TILES_PER_CHUNK * sizeof(u16));
     }
 
     sCowTiles.origColl = orig;
@@ -628,6 +684,8 @@ static bool32 EnsureCowTiles(lua_State *L)
     bgBg->metatileGrid = sCowTiles.visMap[1];
     bgFg->mapSrc = sCowTiles.visMetatiles;
     bgBg->mapSrc = sCowTiles.visMetatiles;
+    bgFg->metatileCount = sCowTiles.chunkCap;
+    bgBg->metatileCount = sCowTiles.chunkCap;
     return TRUE;
 }
 
@@ -668,6 +726,8 @@ static bool32 GrowCowChunks(lua_State *L, u16 needed)
     sCowTiles.mutColl.blockDefs = sCowTiles.collMetatiles;
     gStageBgLayers[STAGE_BG_SLOT_MAP_HI].mapSrc = sCowTiles.visMetatiles;
     gStageBgLayers[STAGE_BG_SLOT_MAP_LO].mapSrc = sCowTiles.visMetatiles;
+    gStageBgLayers[STAGE_BG_SLOT_MAP_HI].metatileCount = sCowTiles.chunkCap;
+    gStageBgLayers[STAGE_BG_SLOT_MAP_LO].metatileCount = sCowTiles.chunkCap;
     return TRUE;
 }
 
@@ -995,6 +1055,199 @@ static int Tiles_GetTileCollision(lua_State *L)
     return 1;
 }
 
+static int Tiles_LoadSheet(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sa3.tiles.load_sheet");
+    const char *relPath = luaL_checkstring(L, 1);
+    char fullPath[1536], reason[256];
+    int modIdx = ModLua_CurrentMod();
+    size_t pngSz = 0;
+    u8 *pngBytes;
+    AssetPicture pic;
+    int bpp;
+    u32 tileBytes, tilesPerRow, tileCount;
+    u8 *packedTiles;
+    u8 *tempIdx = NULL;
+    const u8 *idxPixels;
+
+    if (!gInGameplayStage) {
+        return luaL_error(L, "sa3.tiles.load_sheet: no active stage is loaded");
+    }
+    if (modIdx >= 0) {
+        if (!ModLua_ResolveModPath(modIdx, relPath, fullPath, sizeof(fullPath))) {
+            if (!AssetFiles_Locate(relPath, fullPath, sizeof(fullPath))) {
+                return luaL_error(L, "sa3.tiles.load_sheet: file not found '%s'", relPath);
+            }
+        }
+    } else if (!AssetFiles_Locate(relPath, fullPath, sizeof(fullPath))) {
+        return luaL_error(L, "sa3.tiles.load_sheet: file not found '%s'", relPath);
+    }
+
+    pngBytes = AssetFiles_ReadFile(fullPath, &pngSz);
+    if (pngBytes == NULL) {
+        return luaL_error(L, "sa3.tiles.load_sheet: cannot read '%s'", relPath);
+    }
+    memset(&pic, 0, sizeof(pic));
+    if (!AssetFiles_DecodePicture(pngBytes, pngSz, &pic, reason, sizeof(reason))) {
+        free(pngBytes);
+        return luaL_error(L, "sa3.tiles.load_sheet('%s'): %s", relPath, reason);
+    }
+    free(pngBytes);
+
+    if (pic.width == 0 || pic.height == 0 || (pic.width % 8u) != 0 || (pic.height % 8u) != 0) {
+        AssetFiles_FreePicture(&pic);
+        return luaL_error(L, "sa3.tiles.load_sheet('%s'): image dimensions must be non-zero multiples of 8", relPath);
+    }
+
+    bpp = (gBgControlRegs[STAGE_BG_SLOT_MAP_HI] & BGCNT_256COLOR) ? 8 : 4;
+    tileBytes = (bpp == 8) ? 64u : 32u;
+    tilesPerRow = pic.width / 8u;
+    tileCount = tilesPerRow * (pic.height / 8u);
+
+    if (pic.pixels != NULL) {
+        idxPixels = pic.pixels;
+    } else if (pic.rgba != NULL) {
+        size_t pxCount = (size_t)pic.width * (size_t)pic.height;
+        int maxColor = (bpp == 8) ? 255 : 15;
+        tempIdx = (u8 *)calloc(pxCount, 1);
+        if (tempIdx == NULL) {
+            AssetFiles_FreePicture(&pic);
+            return luaL_error(L, "sa3.tiles.load_sheet: out of memory");
+        }
+        for (size_t i = 0; i < pxCount; i++) {
+            u32 rgba = pic.rgba[i];
+            u8 a = (u8)((rgba >> 24) & 0xFFu);
+            if (a < 128u) {
+                tempIdx[i] = 0;
+                continue;
+            }
+            u8 r5 = (u8)(((rgba >> 0) & 0xFFu) >> 3);
+            u8 g5 = (u8)(((rgba >> 8) & 0xFFu) >> 3);
+            u8 b5 = (u8)(((rgba >> 16) & 0xFFu) >> 3);
+            u16 c555 = (u16)(r5 | ((u16)g5 << 5) | ((u16)b5 << 10));
+            int best = 1;
+            int bestDist = 0x7FFFFFFF;
+            for (int c = 1; c <= maxColor; c++) {
+                u16 pc = gBgPaletteShadow[c];
+                if (pc == c555) {
+                    best = c;
+                    break;
+                }
+                int dr = (int)r5 - (int)(pc & 31);
+                int dg = (int)g5 - (int)((pc >> 5) & 31);
+                int db = (int)b5 - (int)((pc >> 10) & 31);
+                int dist = dr * dr + dg * dg + db * db;
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = c;
+                }
+            }
+            tempIdx[i] = (u8)best;
+        }
+        idxPixels = tempIdx;
+    } else {
+        AssetFiles_FreePicture(&pic);
+        return luaL_error(L, "sa3.tiles.load_sheet('%s'): unsupported PNG format", relPath);
+    }
+
+    packedTiles = (u8 *)malloc((size_t)tileCount * (size_t)tileBytes);
+    if (packedTiles == NULL) {
+        free(tempIdx);
+        AssetFiles_FreePicture(&pic);
+        return luaL_error(L, "sa3.tiles.load_sheet: out of memory");
+    }
+
+    for (u32 t = 0; t < tileCount; t++) {
+        u32 tx = t % tilesPerRow;
+        u32 ty = t / tilesPerRow;
+        u8 *dst = packedTiles + (size_t)t * tileBytes;
+        for (u32 y = 0; y < 8u; y++) {
+            const u8 *row = idxPixels + ((size_t)ty * 8u + y) * pic.width + (size_t)tx * 8u;
+            if (bpp == 8) {
+                memcpy(dst + y * 8u, row, 8u);
+            } else {
+                for (u32 x = 0; x < 8u; x += 2u) {
+                    dst[y * 4u + x / 2u] = (u8)((row[x] & 0x0Fu) | ((row[x + 1u] & 0x0Fu) << 4));
+                }
+            }
+        }
+    }
+
+    free(tempIdx);
+    AssetFiles_FreePicture(&pic);
+
+    if (sTileSheetCount >= sTileSheetCap) {
+        u32 newCap = (sTileSheetCap == 0) ? 8u : sTileSheetCap * 2u;
+        LoadedTileSheet *ns = (LoadedTileSheet *)realloc(sTileSheets, (size_t)newCap * sizeof(LoadedTileSheet));
+        if (ns == NULL) {
+            free(packedTiles);
+            return luaL_error(L, "sa3.tiles.load_sheet: out of memory");
+        }
+        sTileSheets = ns;
+        sTileSheetCap = newCap;
+    }
+
+    {
+        u32 idx = sTileSheetCount++;
+        sTileSheets[idx].tiles = packedTiles;
+        sTileSheets[idx].tileCount = tileCount;
+        sTileSheets[idx].bpp = (u8)bpp;
+        lua_pushinteger(L, (lua_Integer)(idx + 1u));
+        lua_pushinteger(L, (lua_Integer)tileCount);
+        return 2;
+    }
+}
+
+static int Tiles_CopyTiles(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sa3.tiles.copy_tiles");
+    lua_Integer dstTileId = luaL_checkinteger(L, 1);
+    lua_Integer sheetId = luaL_checkinteger(L, 2);
+    lua_Integer srcTileIdx = luaL_checkinteger(L, 3);
+    lua_Integer count = luaL_checkinteger(L, 4);
+    const LoadedTileSheet *sheet;
+    u32 tileBytes;
+    u32 maxVramTiles;
+    const u8 *src;
+    u8 *dst;
+    u32 copyBytes;
+
+    if (!gInGameplayStage) {
+        return luaL_error(L, "sa3.tiles.copy_tiles: no active stage is loaded");
+    }
+    luaL_argcheck(L, sheetId >= 1 && (u32)sheetId <= sTileSheetCount && sTileSheets[sheetId - 1].tiles != NULL, 2,
+                  "invalid tile sheet_id");
+    if (count == 0) {
+        return 0;
+    }
+    sheet = &sTileSheets[sheetId - 1];
+    tileBytes = (sheet->bpp == 8) ? 64u : 32u;
+    maxVramTiles = BG_VRAM_SIZE / tileBytes;
+
+    luaL_argcheck(L, count > 0, 4, "count must be >= 0");
+    luaL_argcheck(L, srcTileIdx >= 0 && (u64)srcTileIdx + (u64)count <= (u64)sheet->tileCount, 3, "src_tile_idx + count exceeds sheet size");
+    luaL_argcheck(L, dstTileId >= 0 && (u64)dstTileId + (u64)count <= (u64)maxVramTiles, 1, "dst_tile_id + count exceeds BG VRAM size");
+
+    src = sheet->tiles + (size_t)srcTileIdx * tileBytes;
+    dst = (u8 *)BG_CHAR_ADDR(0) + (size_t)dstTileId * tileBytes;
+    copyBytes = (u32)((u64)count * tileBytes);
+
+    /* Update BG_CHAR_ADDR(0) immediately; if pending VRAM copies exist in gGfxUploadQueue
+     * (e.g. initial stage_load tileset upload before first VBlank), also enqueue in FIFO order
+     * so VBlank flush preserves these streamed tiles. */
+    memcpy(dst, src, copyBytes);
+    if (gGfxUploadQueueRead != gGfxUploadQueueWrite) {
+        u8 nextW = (u8)((gGfxUploadQueueWrite + 1u) % ARRAY_COUNT(gGfxUploadQueue));
+        if (nextW == gGfxUploadQueueRead) {
+            Core_FlushGraphicsCopyQueue();
+            memcpy(dst, src, copyBytes);
+        } else {
+            VRAM_COPY_ENQUEUE(src, dst, copyBytes);
+        }
+    }
+    return 0;
+}
+
 static const luaL_Reg kTilesFuncs[] = {
     { "map_size", Tiles_MapSize },
     { "chunk_count", Tiles_ChunkCount },
@@ -1005,6 +1258,8 @@ static const luaL_Reg kTilesFuncs[] = {
     { "get_chunk_tiles", Tiles_GetChunkTiles },
     { "create_chunk", Tiles_CreateChunk },
     { "get_tile_collision", Tiles_GetTileCollision },
+    { "load_sheet", Tiles_LoadSheet },
+    { "copy_tiles", Tiles_CopyTiles },
     { NULL, NULL },
 };
 
@@ -1136,6 +1391,21 @@ static int StageFx_UpdateBgAnimTiles(lua_State *L)
     ModLua_DenyInAudioScope(L, "sa3.stage_fx.update_bg_anim_tiles");
     int bg = CheckBgId(L, 1);
     BgLayer_StreamAnimFrames(&gStageBgLayers[bg]);
+    return 0;
+}
+
+static int StageFx_SetBgFrame(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sa3.stage_fx.set_bg_frame");
+    int bg = CheckBgId(L, 1);
+    lua_Integer frameIdx = luaL_checkinteger(L, 2);
+    luaL_argcheck(L, frameIdx >= 0, 2, "frame_idx must be >= 0");
+    if (gBgPictureLayers[bg].pic != NULL && gBgPictureLayers[bg].pic->frameCount > 0) {
+        u8 fi = (u8)((u64)frameIdx % (u64)gBgPictureLayers[bg].pic->frameCount);
+        Background_SetPictureFrame((u32)bg, fi);
+        gStageBgLayers[bg].animFrameIdx = fi;
+        gStageBgLayers[bg].animTicksLeft = 0;
+    }
     return 0;
 }
 
@@ -1857,6 +2127,7 @@ static const luaL_Reg kStageFxFuncs[] = {
     { "get_bg_scroll", StageFx_GetBgScroll },
     { "set_bg_regs", StageFx_SetBgRegs },
     { "update_bg_anim_tiles", StageFx_UpdateBgAnimTiles },
+    { "set_bg_frame", StageFx_SetBgFrame },
     { "set_parallax_mask", StageFx_SetParallaxMask },
     { "get_parallax_mask", StageFx_GetParallaxMask },
     { "set_disp_cnt_mask", StageFx_SetDispCntMask },
@@ -1968,6 +2239,8 @@ void ModStageFx_OnStageLoad(int level, const char *stageId)
 {
     lua_State *L = ModLua_State();
     FreeCowTiles();
+    FreeTileSheets();
+    Player_ResetAllSpritePriorities();
     sStageGravity = 1;
     sBgParallaxFrame = 0;
     memset(&sRuntimeBgParallax, 0, sizeof(sRuntimeBgParallax));
@@ -2065,7 +2338,19 @@ bool32 ModStageFx_TickBgParallax(s32 camX, s32 camY)
         if (scrollY > maxScrollY) scrollY = maxScrollY;
     }
 
-    gBgScrollShadow[layer][1] = (s16)(scrollY & 0x1FF);
+    const BgPictureRuntimeOpts *rt = &gBgLayerRuntimeOpts[layer];
+    u16 cfgWrapH = rt->hasWrapHeight ? rt->wrapHeight : ((pic != NULL) ? pic->wrapHeight : 0);
+    u32 wrapH = (cfgWrapH > 0) ? (u32)cfgWrapH : ((pic != NULL && pic->height > 512u) ? (u32)pic->height : 512u);
+    u16 cfgWrapW = rt->hasWrapWidth ? rt->wrapWidth : ((pic != NULL) ? pic->wrapWidth : 0);
+    u32 wrapW = (cfgWrapW > 0) ? (u32)cfgWrapW : ((pic != NULL && pic->width > 512u) ? (u32)pic->width : 512u);
+
+    if (wrapH > 512u) {
+        s32 modY = scrollY % (s32)wrapH;
+        if (modY < 0) modY += (s32)wrapH;
+        gBgScrollShadow[layer][1] = (s16)(u16)modY;
+    } else {
+        gBgScrollShadow[layer][1] = (s16)(scrollY & 0x1FF);
+    }
 
     u16 rowScroll[MAX_HBLANK_LINES];
     bool8 needHBlank = (p->bandCount > 1) ? TRUE : FALSE;
@@ -2102,17 +2387,26 @@ bool32 ModStageFx_TickBgParallax(s32 camX, s32 camY)
         if (band->rippleAmp != 0.0f) {
             fx += (double)band->rippleAmp * sin((double)sampleY * (double)band->rippleFreq + (double)sBgParallaxFrame * (double)band->rippleSpeed);
         }
-        rowScroll[y] = (u16)((s32)floor(fx + 0.5) & 0xFFFF);
+        {
+            s32 sx = (s32)floor(fx + 0.5);
+            if (wrapW > 0u) {
+                s32 modX = sx % (s32)wrapW;
+                if (modX < 0) modX += (s32)wrapW;
+                rowScroll[y] = (u16)modX;
+            } else {
+                rowScroll[y] = (u16)(sx & 0xFFFF);
+            }
+        }
     }
 
     gBgScrollShadow[layer][0] = (s16)rowScroll[0];
 
     if (needHBlank && gHBlankScrollFront != NULL) {
         u16 *dst = (u16 *)gHBlankScrollFront;
-        /* Scanline 0 uses REG_BGxHOFS (gBgScrollShadow[layer][0]); HBlank slot y sets scanline y+1. */
+        /* Core_HandleVBlank copies dst[0] to REG_BGxHOFS for scanline 0 and arms HBlank DMA0
+         * at &dst[1], so scanline y (0..bgH-1) latches dst[y] verbatim with zero 1-line shift. */
         for (int y = 0; y < bgH; y++) {
-            int nextY = (y + 1 < bgH) ? (y + 1) : (bgH - 1);
-            dst[y] = rowScroll[nextY];
+            dst[y] = rowScroll[y];
         }
         for (int y = bgH; y < MAX_HBLANK_LINES; y++) {
             dst[y] = rowScroll[bgH - 1];
@@ -2187,6 +2481,8 @@ void ModStageFx_OnStageUnload(void)
         }
     }
     FreeCowTiles();
+    FreeTileSheets();
+    Player_ResetAllSpritePriorities();
     ClearDynamicWater();
     memset(&sRuntimeBgParallax, 0, sizeof(sRuntimeBgParallax));
     sBgParallaxFrame = 0;
@@ -2637,6 +2933,8 @@ void ModStageFx_Reset(void)
     lua_State *L = ModLua_State();
 
     FreeCowTiles();
+    FreeTileSheets();
+    Player_ResetAllSpritePriorities();
     ClearDynamicWater();
     memset(&sRuntimeBgParallax, 0, sizeof(sRuntimeBgParallax));
     sBgParallaxFrame = 0;

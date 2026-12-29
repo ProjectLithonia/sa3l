@@ -2005,6 +2005,81 @@ u8 *ModLoader_ReadModFile(const char *modId, const char *relPath, size_t *outSiz
     return ModUtil_ReadFile(path, outSize);
 }
 
+static bool8 sValidationSlotActive = FALSE;
+static GrowList sSavedValidationMods;
+static NameIndex sSavedValidationIndex;
+static bool8 sSavedValidationReady = FALSE;
+
+bool32 ModLoader_BeginValidationSlot(const char *modId, const char *dirPath)
+{
+    LoadedModSlot *slot;
+    if (modId == NULL || modId[0] == '\0' || dirPath == NULL || dirPath[0] == '\0') {
+        return FALSE;
+    }
+    if (strlen(dirPath) >= sizeof(slot->info.dirPath)) {
+        return FALSE;
+    }
+    if (sValidationSlotActive) {
+        ModLoader_EndValidationSlot();
+    }
+    sSavedValidationMods = sMods;
+    sSavedValidationIndex = sModIndex;
+    sSavedValidationReady = sModsReady;
+
+    memset(&sMods, 0, sizeof(sMods));
+    memset(&sModIndex, 0, sizeof(sModIndex));
+    GrowList_Init(&sMods, sizeof(LoadedModSlot), GROW_LIST_CEILING, "mods");
+    NameIndex_Init(&sModIndex);
+    sModsReady = TRUE;
+
+    slot = (LoadedModSlot *)GrowList_Add(&sMods, NULL, 0);
+    if (slot == NULL) {
+        GrowList_Free(&sMods);
+        NameIndex_Free(&sModIndex);
+        sMods = sSavedValidationMods;
+        sModIndex = sSavedValidationIndex;
+        sModsReady = sSavedValidationReady;
+        memset(&sSavedValidationMods, 0, sizeof(sSavedValidationMods));
+        memset(&sSavedValidationIndex, 0, sizeof(sSavedValidationIndex));
+        sSavedValidationReady = FALSE;
+        return FALSE;
+    }
+
+    memset(slot, 0, sizeof(*slot));
+    GrowList_Init(&slot->info.dependencies, sizeof(ModDependency), GROW_LIST_CEILING, "dependencies");
+    GrowList_Init(&slot->info.optionalDependencies, sizeof(ModDependency), GROW_LIST_CEILING, "optional dependencies");
+    snprintf(slot->info.id, sizeof(slot->info.id), "%s", modId);
+    snprintf(slot->info.name, sizeof(slot->info.name), "%s", modId);
+    snprintf(slot->info.dirPath, sizeof(slot->info.dirPath), "%s", dirPath);
+    slot->info.apiVersion = SA3_LUA_API_VERSION;
+    slot->info.enabled = TRUE;
+    slot->info.loadedOk = TRUE;
+    slot->info.isZip = FALSE;
+    slot->loadState = LOAD_STATE_LOADING;
+    NameIndex_Put(&sModIndex, slot->info.id, 0, ModIdOf, &sMods);
+    sValidationSlotActive = TRUE;
+    return TRUE;
+}
+
+void ModLoader_EndValidationSlot(void)
+{
+    if (!sValidationSlotActive) {
+        return;
+    }
+    for (u32 i = 0; i < sMods.count; i++) {
+        FreeSlotDeps(&SLOT(i));
+    }
+    GrowList_Free(&sMods);
+    NameIndex_Free(&sModIndex);
+    sMods = sSavedValidationMods;
+    sModIndex = sSavedValidationIndex;
+    sModsReady = sSavedValidationReady;
+    memset(&sSavedValidationMods, 0, sizeof(sSavedValidationMods));
+    memset(&sSavedValidationIndex, 0, sizeof(sSavedValidationIndex));
+    sSavedValidationReady = FALSE;
+    sValidationSlotActive = FALSE;
+}
+
 static bool32 LoadModSlot(int index)
 {
     LoadedModSlot *slot = &SLOT(index);

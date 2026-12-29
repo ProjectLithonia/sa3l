@@ -11,6 +11,7 @@
 #include "platform/shared/mod_characters.h"
 #include "platform/shared/mod_content.h"
 #include "platform/shared/mod_events.h"
+#include "platform/shared/mod_loader.h"
 #include "platform/shared/mod_lua.h"
 #include "platform/shared/mod_lua_audio.h"
 #include "platform/shared/mod_player_states.h"
@@ -502,6 +503,7 @@ int ModValidate_Run(const char *path)
     ModLimits_UnfreezeAll();
     ModConsole_Clear();
     Content_Reset();
+    ModAudio_Reset();
     if (!ModLua_Init()) {
         fprintf(stderr, "ERROR: %s: runtime: failed to initialize Lua VM\n", modId);
         if (createdTemp) {
@@ -519,6 +521,7 @@ int ModValidate_Run(const char *path)
     int vanillaWarnings = ModConsole_WarningCount();
     int vanillaConsoleCount = ModConsole_Count();
 
+    bool32 registeredSlot = ModLoader_BeginValidationSlot(modId, modRoot);
     int modIdx = ModLua_LoadFolder(modId, modRoot);
 
     /* Full resolve pass (identical to LoadEnabledMods) */
@@ -560,6 +563,10 @@ int ModValidate_Run(const char *path)
     fprintf(stdout, "validate-mod: %s: %d error(s), %d warning(s)\n", modId, modErrors, modWarnings);
 
     ModLua_Shutdown();
+    ModAudio_Reset();
+    if (registeredSlot) {
+        ModLoader_EndValidationSlot();
+    }
     if (createdTemp) {
         RemoveDirRecursive(tempDir);
     }

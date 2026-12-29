@@ -243,6 +243,61 @@ extern PointS16 *kStageRespawnPointsByLevel[];
 static PlayerDrawBlock *sPlayerLimbs[MULTI_ROSTER_SIZE];
 extern PlayerDrawBlock gPlayerBodyDrawBlocks[4];
 
+/* Per-player Lua OAM priority override (-1 = engine default, 0..3 = explicit priority). */
+static s8 sPlayerSpritePrioOverride[4] = { -1, -1, -1, -1 };
+
+u8 Player_GetSpritePriority(const PlayerActor *p)
+{
+    int pid;
+    if (p == NULL) {
+        return 1u;
+    }
+    pid = (int)(p - &gPlayers[0]);
+    if (pid >= 0 && pid < 4 && sPlayerSpritePrioOverride[pid] >= 0) {
+        return (u8)sPlayerSpritePrioOverride[pid];
+    }
+    if (p->bodyDraw != NULL && p->bodyDraw->s.frameFlags != 0) {
+        return (u8)((p->bodyDraw->s.frameFlags & FRAME_BIT_MASK_PRIORITY) >> 12);
+    }
+    return 1u;
+}
+
+void Player_ResetAllSpritePriorities(void)
+{
+    for (int i = 0; i < 4; i++) {
+        sPlayerSpritePrioOverride[i] = -1;
+        if (gPlayers[i].bodyDraw != NULL) {
+            gPlayers[i].bodyDraw->s.frameFlags &= ~FRAME_BIT_MASK_PRIORITY;
+            gPlayers[i].bodyDraw->s.frameFlags |= FRAME_BIT_FIELD(PRIORITY, 1);
+        }
+    }
+}
+
+void Player_SetSpritePriority(PlayerActor *p, s8 prio)
+{
+    int pid;
+    u32 applied;
+    if (p == NULL) {
+        return;
+    }
+    pid = (int)(p - &gPlayers[0]);
+    if (prio < 0 || prio == 1) {
+        if (pid >= 0 && pid < 4) {
+            sPlayerSpritePrioOverride[pid] = -1;
+        }
+        applied = 1u;
+    } else {
+        applied = (u32)(prio & 3);
+        if (pid >= 0 && pid < 4) {
+            sPlayerSpritePrioOverride[pid] = (s8)applied;
+        }
+    }
+    if (p->bodyDraw != NULL) {
+        p->bodyDraw->s.frameFlags &= ~FRAME_BIT_MASK_PRIORITY;
+        p->bodyDraw->s.frameFlags |= FRAME_BIT_FIELD(PRIORITY, applied);
+    }
+}
+
 extern PlayerShieldAnimEntry kPlayerShieldTileLoads[];
 extern u16 kPlayerFxDrownCountdownSprites[][3];
 extern u16 kCheeseSpriteAnimPairs[][2];
@@ -9724,6 +9779,9 @@ void PlayerAnim_InitBodySprite(s16 playerId)
     }
 
     s->frameFlags = FRAME_BIT_FIELD(PRIORITY, 1);
+    if (playerId >= 0 && playerId < 4) {
+        sPlayerSpritePrioOverride[playerId] = -1;
+    }
     s->frameFlags |= playerId | FRAME_BIT_FIELD(ROT_SCALE_ENABLE, 1);
     s->animId = p->identityBits.animIndex;
     s->x = I(p->qWorldX);
@@ -10147,7 +10205,10 @@ void PlayerAnim_RenderBody(s16 playerId)
         tf->qScaleX = qScaleX;
         tf->qScaleY = qScaleY;
         FRAME_BIT_LOWER(s, PRIORITY);
-        if ((p->identityBits.animState != PAS_GRIND) && (p->identityBits.animState != PAS_SONIC_GRIND_WITH_AMY) && (p->identityBits.animState != PAS_SONIC_GRIND_WITH_AMY_ALT)) {
+        if (playerId >= 0 && playerId < 4 && sPlayerSpritePrioOverride[playerId] >= 0) {
+            FRAME_BIT_ASSIGN(s, PRIORITY, (u32)sPlayerSpritePrioOverride[playerId]);
+        } else if ((p->identityBits.animState != PAS_GRIND) && (p->identityBits.animState != PAS_SONIC_GRIND_WITH_AMY)
+                   && (p->identityBits.animState != PAS_SONIC_GRIND_WITH_AMY_ALT)) {
             FRAME_BIT_ASSIGN(s, PRIORITY, 1);
         }
         SpriteAnim_Step(s);
@@ -10174,7 +10235,11 @@ void PlayerAnim_RenderBody(s16 playerId)
             FRAME_BIT_LOWER(s, PRIORITY);
         } else if (!ModChar_IsSlotAnim(p, MOD_SLOT_BARREL_HANG, p->identityBits.animIndex)) {
             FRAME_BIT_LOWER(s, PRIORITY);
-            FRAME_BIT_ASSIGN(s, PRIORITY, 1);
+            if (playerId >= 0 && playerId < 4 && sPlayerSpritePrioOverride[playerId] >= 0) {
+                FRAME_BIT_ASSIGN(s, PRIORITY, (u32)sPlayerSpritePrioOverride[playerId]);
+            } else {
+                FRAME_BIT_ASSIGN(s, PRIORITY, 1);
+            }
         }
         SpriteAnim_Step(s);
         SpriteStore_FollowCollision(p);
@@ -10364,6 +10429,10 @@ void PlayerAnim_RenderLimbs(s16 playerID)
                 continue;
             }
         }
+        if (p->bodyDraw != NULL) {
+            s->frameFlags &= ~FRAME_BIT_MASK_PRIORITY;
+            s->frameFlags |= (p->bodyDraw->s.frameFlags & FRAME_BIT_MASK_PRIORITY);
+        }
         SpriteDraw_Emit(s);
     }
 }
@@ -10475,6 +10544,16 @@ void Player_ResetForSpawn(PlayerActor *p)
     p->goalPoseDelay = 0;
     p->qSpriteScaleX = 0x100;
     p->qSpriteScaleY = 0x100;
+    {
+        int pid = (int)(p - &gPlayers[0]);
+        if (pid >= 0 && pid < 4) {
+            sPlayerSpritePrioOverride[pid] = -1;
+        }
+    }
+    if (p->bodyDraw != NULL) {
+        p->bodyDraw->s.frameFlags &= ~FRAME_BIT_MASK_PRIORITY;
+        p->bodyDraw->s.frameFlags |= FRAME_BIT_FIELD(PRIORITY, 1);
+    }
 
     if (ACTIVE_PLAY_MODE != PLAY_MODE_MP_ONE_CART) {
         Player_UpdateRingSpeedFactor(p);

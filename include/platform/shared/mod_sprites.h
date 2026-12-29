@@ -105,6 +105,8 @@ void ModSprite_BlitFrame(u16 *fb, int fbW, int fbH, int x, int y, int animId, in
 /* The first frame a variant shows; FALSE if it shows none. */
 bool32 ModSprite_VariantFirstFrame(int animId, int variant, int *outFrame, const SpriteFrame **outFrameInfo);
 void ModSprite_BlitFrameVariant(u16 *fb, int fbW, int fbH, int x, int y, int animId, int variant, int frame, u16 opaqueMask);
+void ModSprite_BlitFrameVariantEx(u16 *fb, int fbW, int fbH, int x, int y, int animId, int variant, int frame, bool32 flipX,
+                                  u16 opaqueMask);
 void ModSprite_BlitFrameEx(u16 *fb, int fbW, int fbH, int x, int y, int animId, int frame, u16 colors, u16 look, bool32 flipX,
                            u16 opaqueMask);
 

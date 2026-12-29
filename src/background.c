@@ -49,6 +49,17 @@ static void ClearPendingBgPicFrame(u32 bgId)
     }
 }
 
+void Background_SetPictureFrame(u32 bgId, u8 frameIdx)
+{
+    if (bgId >= 4) {
+        return;
+    }
+    ClearPendingBgPicFrame(bgId);
+    if (gBgPictureLayers[bgId].pic != NULL && gBgPictureLayers[bgId].pic->frameCount > 0) {
+        gBgPictureLayers[bgId].frameIdx = (u8)(frameIdx % gBgPictureLayers[bgId].pic->frameCount);
+    }
+}
+
 static AnimStepResult animCmd_Unused_BG(void *, SpriteInstance *);
 static AnimStepResult animCmd_Colors_BG(void *, SpriteInstance *);
 static AnimStepResult animCmd_Look_BG(void *, SpriteInstance *);
@@ -210,6 +221,7 @@ void BgLayer_RenderTilemap(BgLayerState *background)
         background->metatileGrid = mapHeader->metatileGrid;
         background->gridWidth = mapHeader->widthMetatiles;
         background->gridHeight = mapHeader->heightMetatiles;
+        background->metatileCount = mapHeader->metatileCount;
     }
 
     BG_UPDATE_ENQUEUE(background);
@@ -419,7 +431,13 @@ bool32 BgLayer_ProcessCopyQueue(void)
                         r1Ptr = PTR_BYTE_OFFSET(r0Ptr, temp2);
 
                         // r1 = v
-                        v = *((u16 *)r1Ptr) * bg->srcMapTilesX * bg->srcMapTilesY;
+                        {
+                            u32 mtIndex = *((const u16 *)r1Ptr);
+                            if (bg->metatileCount != 0 && mtIndex >= bg->metatileCount) {
+                                mtIndex = 0;
+                            }
+                            v = mtIndex * (u32)bg->srcMapTilesX * (u32)bg->srcMapTilesY;
+                        }
                         v += r4 * bg->srcMapTilesX + sp1C;
                         v *= bytesPerTileIndex;
 
@@ -720,14 +738,13 @@ bool32 BgLayer_ProcessCopyQueue(void)
                                 s32 metatileIndex;
                                 s32 otherVal;
                                 const u16 *r1Ptr = PTR_BYTE_OFFSET(PTR_BYTE_OFFSET((void *)bg->metatileGrid, (yPos * bg->gridWidth) * 2), sp24 << 1);
-                                s32 mtIndex = *r1Ptr;
-                                // TEMP: Crash-Fix
-                                // 1024: 2^10, max. metatile num
-                                // the other 6 bits in a metatile index are used for tile flipping and the palette
-                                if (mtIndex >= 1024) {
+                                u32 mtIndex = *r1Ptr;
+                                /* Metatile grid entries are full u16 chunk indices (no flip/palette bits);
+                                 * validate against the stage's actual metatile count rather than a 1024 cap. */
+                                if (bg->metatileCount != 0 && mtIndex >= bg->metatileCount) {
                                     mtIndex = 0;
                                 }
-                                metatileIndex = mtIndex * bg->srcMapTilesX * bg->srcMapTilesY;
+                                metatileIndex = (s32)(mtIndex * (u32)bg->srcMapTilesX * (u32)bg->srcMapTilesY);
 
                                 otherVal = new_r4 * bg->srcMapTilesX;
                                 otherVal += sp28;
@@ -792,6 +809,12 @@ void BgLayer_StreamAnimFrames(BgLayerState *bg)
         }
     }
     const BgPicture *pic = (customMap != NULL) ? NULL : TilemapStore_GetPicture(bg->mapAssetId);
+    if (customMap == NULL && pic == NULL) {
+        u32 bgId = ResolveBgLayerForLayoutVram(bg->vramMap, bg->flags);
+        if (bgId < 4 && gBgPictureLayers[bgId].pic != NULL) {
+            pic = gBgPictureLayers[bgId].pic;
+        }
+    }
     TilemapAsset *tilemap = (customMap != NULL) ? (TilemapAsset *)&customMap->baseTilemap : (TilemapAsset *)gTilemapTable[bg->mapAssetId];
     const u8 *tiles;
 
@@ -810,6 +833,10 @@ void BgLayer_StreamAnimFrames(BgLayerState *bg)
                 }
             }
         }
+        return;
+    }
+
+    if (tilemap == NULL) {
         return;
     }
 
@@ -1558,8 +1585,11 @@ void BgLayer_CopyMetatileRegion(BgLayerState *bg, u16 srcTileX, u16 srcTileY, u8
                 s32 metatileY = Div(absTileY, bg->srcMapTilesY);
                 s32 tileYInMetatile = absTileY - metatileY * bg->srcMapTilesY;
                 s32 spanY = bg->srcMapTilesY - tileYInMetatile;
-                u16 metatile = *(const u16 *)((const u8 *)bg->metatileGrid + metatileY * (bg->gridWidth << 1) + (metatileX << 1));
-                s32 tileIndex = (metatile * bg->srcMapTilesX * bg->srcMapTilesY) + (tileYInMetatile * bg->srcMapTilesX + tileXInMetatile);
+                u32 metatile = *(const u16 *)((const u8 *)bg->metatileGrid + metatileY * (bg->gridWidth << 1) + (metatileX << 1));
+                if (bg->metatileCount != 0 && metatile >= bg->metatileCount) {
+                    metatile = 0;
+                }
+                s32 tileIndex = (s32)(metatile * (u32)bg->srcMapTilesX * (u32)bg->srcMapTilesY) + (tileYInMetatile * bg->srcMapTilesX + tileXInMetatile);
                 u8 *src = (u8 *)bg->mapSrc + (tileIndex * bytesPerTileIndex);
                 u8 *dst = (u8 *)bg->vramMap + bg->destTileY + (rowsDone * vramRowBytes) + bg->destTileX + (colsDone * bytesPerTileIndex);
 

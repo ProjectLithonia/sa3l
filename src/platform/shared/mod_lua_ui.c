@@ -499,7 +499,7 @@ static int Hud_DrawImage(lua_State *L)
 
 /*
  * hud:draw_sprite(id, frame, x, y [, alpha])
- * hud:draw_sprite(id, frame, x, y, { variant =, alpha = })
+ * hud:draw_sprite(id, frame, x, y, { variant =, alpha =, flip_x = })
  * One frame of any game or mod animation, with the frame's anchor at x/y.
  */
 static int Hud_DrawSprite(lua_State *L)
@@ -511,10 +511,12 @@ static int Hud_DrawSprite(lua_State *L)
     int x = IntArg(L, 4), y = IntArg(L, 5);
     int variant = 0;
     u32 a = 255;
+    bool32 flipX = FALSE;
     if (lua_istable(L, 6)) {
         variant = OptInt(L, 6, "variant", 0);
         int alpha = OptInt(L, 6, "alpha", 255);
         a = (alpha < 0) ? 0 : (alpha > 255) ? 255 : (u32)alpha;
+        flipX = OptBool(L, 6, "flip_x");
     } else {
         a = AlphaOpt(L, 6);
     }
@@ -529,7 +531,7 @@ static int Hud_DrawSprite(lua_State *L)
         return luaL_error(L, "out of memory");
     }
     ClearScratchRows(0, sCanvas.h);
-    ModSprite_BlitFrameVariant(sScratch, sCanvas.w, sCanvas.h, x, y, anim, variant, frame, UI_DRAW_OPAQUE);
+    ModSprite_BlitFrameVariantEx(sScratch, sCanvas.w, sCanvas.h, x, y, anim, variant, frame, flipX, UI_DRAW_OPAQUE);
     CompositeScratch(0, 0, sCanvas.w, sCanvas.h, a);
     return 0;
 }

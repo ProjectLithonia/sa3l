@@ -68,6 +68,12 @@ const char *ModAsset_FilePath(const char *key, const char **modId);
  * when there is no such mod or file. Sound files are loaded through this (mod_audio.c). */
 u8 *ModLoader_ReadModFile(const char *modId, const char *relPath, size_t *outSize);
 
+/* Validation support (--validate-mod): isolates the mod list to a single temporary folder slot so
+ * ModLoader_ReadModFile(), lazy stream source resolution, and sa3.mods.* resolve the validated
+ * mod cleanly. Always pair with ModLoader_EndValidationSlot() before tearing down dirPath. */
+bool32 ModLoader_BeginValidationSlot(const char *modId, const char *dirPath);
+void ModLoader_EndValidationSlot(void);
+
 /* Headless check of the Lua runtime: sandbox, require(), zip + folder mods, error containment. */
 bool32 ModLoader_RunLuaSelfTest(void);
 /* Test support: install / remove a fixture mod folder in the mods directory. */

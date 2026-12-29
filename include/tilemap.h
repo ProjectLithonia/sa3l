@@ -36,6 +36,7 @@ struct StageMapHeader {
     /* 0x1C */ const u16 *metatileGrid;
     /* 0x20 */ u16 widthMetatiles; // in Metatiles
     /* 0x22 */ u16 heightMetatiles; // in Metatiles
+    u32 metatileCount; // number of valid metatile chunks in baseTilemap.mapEntries (0 = unspecified)
 };
 
 #endif // INC_TILEMAP_H

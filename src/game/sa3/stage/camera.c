@@ -24,12 +24,13 @@
 extern void ModStageFx_ApplyCameraDefaults(void);
 extern void Background_SetSubZeroScrollOffset(u32 bgId, s16 offX, s16 offY);
 extern void Background_ResetSubZeroScrollOffsets(void);
+extern BgLayerState gStageBgLayers[4];
 
 static void Task_StageFxBgScroll(void)
 {
+    const ModStageMeta *meta = ModStage_GetMeta((int)gStageData.mapId);
     if (!ModStageFx_OnBgScroll(gCameraState.x, gCameraState.y)) {
         if (!ModStageFx_TickBgParallax(gCameraState.x, gCameraState.y)) {
-            const ModStageMeta *meta = ModStage_GetMeta((int)gStageData.mapId);
             if (meta != NULL && meta->isCustom) {
                 s32 cx = gCameraState.x;
                 s32 cy = gCameraState.y;
@@ -44,6 +45,14 @@ static void Task_StageFxBgScroll(void)
                     gBgScrollShadow[0][1] = (s16)((cy >> 2) & 0x1FF);
                 }
             }
+        }
+    }
+    if (meta != NULL && meta->isCustom) {
+        if (gBgPictureLayers[3].pic != NULL && gBgPictureLayers[3].pic->frameCount > 1 && gBgPictureLayers[3].pic->animDelay > 0) {
+            BgLayer_StreamAnimFrames(&gStageBgLayers[3]);
+        }
+        if (gBgPictureLayers[0].pic != NULL && gBgPictureLayers[0].pic->frameCount > 1 && gBgPictureLayers[0].pic->animDelay > 0) {
+            BgLayer_StreamAnimFrames(&gStageBgLayers[0]);
         }
     }
 }
@@ -543,6 +552,8 @@ static bool32 StageCamera_SetupStageBgLayer(int level, u32 bgSlot, bool32 isBg1)
     if (customPic != NULL) {
         bg->srcMapTilesX = (u16)((customPic->width + TILE_WIDTH - 1) / TILE_WIDTH);
         bg->srcMapTilesY = (u16)((customPic->height + TILE_WIDTH - 1) / TILE_WIDTH);
+        bg->animFrameIdx = 0;
+        bg->animTicksLeft = 0;
         if (!(bg->flags & BGLAYER_SKIP_TILE_UPLOAD)) {
             bg->flags ^= BGLAYER_SKIP_TILE_UPLOAD;
         }

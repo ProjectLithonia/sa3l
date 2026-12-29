@@ -230,6 +230,7 @@ typedef struct {
     u8 *mTiles;
     u16 *mPalette;
     u16 *mMetatiles;
+    size_t mChunkElemCount;
     u16 *mFg0;
     u16 *mFg1;
     s8 *mHeightmaps;
@@ -1620,6 +1621,11 @@ static void SyncStagePointers(StageEntry *st)
     st->fg0.metatileGrid = fg0;
     st->fg0.widthMetatiles = mw;
     st->fg0.heightMetatiles = mh;
+    {
+        size_t chunkElems = (st->mMetatiles != NULL) ? st->mChunkElemCount : st->chunkElemCount;
+        size_t tilesPerMeta = (size_t)st->xTiles * (size_t)st->yTiles;
+        st->fg0.metatileCount = (tilesPerMeta > 0) ? (u32)(chunkElems / tilesPerMeta) : 0u;
+    }
 
     st->fg1 = st->fg0;
     st->fg1.metatileGrid = fg1;
@@ -1947,6 +1953,7 @@ void TilemapStore_Reset(void)
         free(st->mTiles); st->mTiles = NULL;
         free(st->mPalette); st->mPalette = NULL;
         free(st->mMetatiles); st->mMetatiles = NULL;
+        st->mChunkElemCount = 0;
         free(st->mFg0); st->mFg0 = NULL;
         free(st->mFg1); st->mFg1 = NULL;
         free(st->mHeightmaps); st->mHeightmaps = NULL;
@@ -2111,6 +2118,7 @@ void TilemapStore_ApplyMods(void)
                 if (tmj.chunkGidsCount > 0) {
                     st->mMetatiles = (u16 *)malloc(tmj.chunkGidsCount * sizeof(u16));
                     if (st->mMetatiles != NULL) {
+                        st->mChunkElemCount = tmj.chunkGidsCount;
                         for (size_t k = 0; k < tmj.chunkGidsCount; k++) {
                             u8 pr = (k < tmj.chunkPalrowsCount) ? tmj.chunkPalrows[k] : 0;
                             st->mMetatiles[k] = PackGbaTileEntry(tmj.chunkGids[k], pr);

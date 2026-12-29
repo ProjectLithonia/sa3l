@@ -4126,6 +4126,9 @@ static int Coll_PlayerSensor(lua_State *L)
 
 /* ============================== Additional Player Fields ============================== */
 
+extern u8 Player_GetSpritePriority(const struct PlayerActor *p);
+extern void Player_SetSpritePriority(struct PlayerActor *p, s8 prio);
+
 bool32 ModObjects_PlayerGet(lua_State *L, struct PlayerActor *p, const char *k)
 {
     if (strcmp(k, "visible") == 0) {
@@ -4146,6 +4149,10 @@ bool32 ModObjects_PlayerGet(lua_State *L, struct PlayerActor *p, const char *k)
     }
     if (strcmp(k, "sprite_scale_y") == 0) {
         lua_pushnumber(L, (p->bodyDraw != NULL) ? ((lua_Number)p->bodyDraw->tf.qScaleY / 256.0) : 1.0);
+        return TRUE;
+    }
+    if (strcmp(k, "sprite_priority") == 0) {
+        lua_pushinteger(L, (lua_Integer)Player_GetSpritePriority(p));
         return TRUE;
     }
     if (strcmp(k, "standing_on_object") == 0) {
@@ -4247,6 +4254,16 @@ bool32 ModObjects_PlayerSet(lua_State *L, struct PlayerActor *p, const char *k)
     if (strcmp(k, "sprite_scale_y") == 0) {
         if (p->bodyDraw != NULL) {
             p->bodyDraw->tf.qScaleY = (s16)F_TO_Q8(luaL_checknumber(L, 3));
+        }
+        return TRUE;
+    }
+    if (strcmp(k, "sprite_priority") == 0) {
+        if (lua_isnil(L, 3)) {
+            Player_SetSpritePriority(p, -1);
+        } else {
+            lua_Integer prio = luaL_checkinteger(L, 3);
+            luaL_argcheck(L, prio >= 0 && prio <= 3, 3, "sprite_priority must be 0..3");
+            Player_SetSpritePriority(p, (s8)prio);
         }
         return TRUE;
     }

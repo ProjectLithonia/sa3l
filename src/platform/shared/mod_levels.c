@@ -89,6 +89,11 @@ typedef struct {
     size_t metatileCount;
     u16 *fg0Map;
     u16 *fg1Map;
+    /* Optional decoupled collision metatiles & dual-layer maps (`sa3.col0`, `sa3.col1`, `sa3.col_chunk_gids`) */
+    u16 *colMetatiles;
+    size_t colMetatileCount;
+    u16 *col0Map;
+    u16 *col1Map;
     struct StageMapHeader fg0;
     struct StageMapHeader fg1;
     bool8 hasCustomMaps;
@@ -236,6 +241,13 @@ static void FreeStageRuntimeData(ModStageEntry *e)
     e->fg0Map = NULL;
     free(e->fg1Map);
     e->fg1Map = NULL;
+    free(e->colMetatiles);
+    e->colMetatiles = NULL;
+    e->colMetatileCount = 0;
+    free(e->col0Map);
+    e->col0Map = NULL;
+    free(e->col1Map);
+    e->col1Map = NULL;
     memset(&e->fg0, 0, sizeof(e->fg0));
     memset(&e->fg1, 0, sizeof(e->fg1));
     e->hasCustomMaps = FALSE;
@@ -566,15 +578,167 @@ static u16 DecodeTiledGidToGbaTile(u32 rawGid, u32 firstGid)
 
 /* ======================== Runtime Tiled .tmj + .png Loader ======================== */
 
-static bool32 LoadBgPictureFile(int modIdx, const char *baseDir, const char *relPath, u16 stagePalette[256], bool8 hasStagePalette,
-                                 BgPicture *outPic, char *err, size_t errSize)
+/* Quantize an RGBA pixel buffer into a shared 256-entry RGB555 stage palette. */
+static void QuantizeRgbaIntoStagePalette(const u32 *rgba, size_t pixelCount, u16 stagePalette[256], bool8 hasStagePalette, int maxColor,
+                                         bool8 allowAlloc, int *ioFreeCursor, u8 *outIndexed)
+{
+    int freeCursor;
+    if (ioFreeCursor != NULL && *ioFreeCursor > 0) {
+        freeCursor = *ioFreeCursor;
+    } else if (!hasStagePalette) {
+        freeCursor = 1;
+    } else {
+        int lastUsed = 0;
+        for (int c = maxColor; c >= 1; c--) {
+            if (stagePalette[c] != 0) {
+                lastUsed = c;
+                break;
+            }
+        }
+        freeCursor = (lastUsed < maxColor) ? (lastUsed + 1) : (maxColor + 1);
+        if (freeCursor < 1) {
+            freeCursor = 1;
+        }
+    }
+
+    for (size_t i = 0; i < pixelCount; i++) {
+        u32 px = rgba[i];
+        u8 a = (u8)((px >> 24) & 0xFFu);
+        if (a < 128u) {
+            outIndexed[i] = 0;
+            continue;
+        }
+        u8 r5 = (u8)(((px >> 0) & 0xFFu) >> 3);
+        u8 g5 = (u8)(((px >> 8) & 0xFFu) >> 3);
+        u8 b5 = (u8)(((px >> 16) & 0xFFu) >> 3);
+        u16 c555 = (u16)(r5 | ((u16)g5 << 5) | ((u16)b5 << 10));
+        int found = -1;
+        int searchLimit = (freeCursor <= maxColor) ? freeCursor : (maxColor + 1);
+        for (int c = 1; c < searchLimit; c++) {
+            if (stagePalette[c] == c555) {
+                found = c;
+                break;
+            }
+        }
+        if (found < 0 && allowAlloc && freeCursor <= maxColor) {
+            found = freeCursor++;
+            stagePalette[found] = c555;
+        }
+        if (found < 0) {
+            int best = 1;
+            int bestDist = 0x7FFFFFFF;
+            for (int c = 1; c <= maxColor; c++) {
+                u16 pc = stagePalette[c];
+                int dr = (int)r5 - (int)(pc & 31);
+                int dg = (int)g5 - (int)((pc >> 5) & 31);
+                int db = (int)b5 - (int)((pc >> 10) & 31);
+                int dist = dr * dr + dg * dg + db * db;
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = c;
+                    if (dist == 0) {
+                        break;
+                    }
+                }
+            }
+            found = best;
+        }
+        outIndexed[i] = (u8)found;
+    }
+
+    if (ioFreeCursor != NULL) {
+        *ioFreeCursor = freeCursor;
+    }
+}
+
+static bool32 DecodeStageAnimTiles(const u8 *pngBytes, size_t pngSz, int bpp, u16 stagePalette[256], bool8 hasStagePalette, u32 expectedBytes,
+                                   u8 *outTiles, char *reason, size_t reasonSize)
+{
+    AssetPicture pic;
+    u8 *tempIdx = NULL;
+    const u8 *idxPixels;
+    u32 tileBytes = (bpp == 8) ? 64u : 32u;
+    u32 needTiles = (expectedBytes + tileBytes - 1u) / tileBytes;
+    u32 tilesPerRow, totalTiles;
+
+    memset(&pic, 0, sizeof(pic));
+    if (!AssetFiles_DecodePicture(pngBytes, pngSz, &pic, reason, reasonSize)) {
+        return FALSE;
+    }
+    if (pic.width == 0 || pic.height == 0 || (pic.width % 8u) != 0 || (pic.height % 8u) != 0) {
+        snprintf(reason, reasonSize, "anim tileset %ux%u is not a multiple of 8", (unsigned)pic.width, (unsigned)pic.height);
+        AssetFiles_FreePicture(&pic);
+        return FALSE;
+    }
+    tilesPerRow = pic.width / 8u;
+    totalTiles = tilesPerRow * (pic.height / 8u);
+    if (totalTiles < needTiles) {
+        snprintf(reason, reasonSize, "anim tileset has %u tiles, need %u", (unsigned)totalTiles, (unsigned)needTiles);
+        AssetFiles_FreePicture(&pic);
+        return FALSE;
+    }
+
+    if (pic.pixels != NULL) {
+        idxPixels = pic.pixels;
+    } else if (pic.rgba != NULL) {
+        size_t pxCount = (size_t)pic.width * (size_t)pic.height;
+        int maxColor = (bpp == 8) ? 255 : 15;
+        int freeCursor = 0;
+        tempIdx = (u8 *)calloc(pxCount, 1);
+        if (tempIdx == NULL) {
+            snprintf(reason, reasonSize, "out of memory");
+            AssetFiles_FreePicture(&pic);
+            return FALSE;
+        }
+        QuantizeRgbaIntoStagePalette(pic.rgba, pxCount, stagePalette, hasStagePalette, maxColor, (bpp == 8) ? TRUE : FALSE, &freeCursor,
+                                     tempIdx);
+        idxPixels = tempIdx;
+    } else {
+        snprintf(reason, reasonSize, "unsupported PNG format");
+        AssetFiles_FreePicture(&pic);
+        return FALSE;
+    }
+
+    {
+        u32 bytesWritten = 0;
+        for (u32 t = 0; t < needTiles && bytesWritten < expectedBytes; t++) {
+            u32 tx = t % tilesPerRow;
+            u32 ty = t / tilesPerRow;
+            u8 tileBuf[64];
+            u32 chunk;
+            for (u32 y = 0; y < 8u; y++) {
+                const u8 *row = idxPixels + ((size_t)ty * 8u + y) * pic.width + (size_t)tx * 8u;
+                if (bpp == 8) {
+                    memcpy(tileBuf + y * 8u, row, 8u);
+                } else {
+                    for (u32 x = 0; x < 8u; x += 2u) {
+                        tileBuf[y * 4u + x / 2u] = (u8)((row[x] & 0x0Fu) | ((row[x + 1u] & 0x0Fu) << 4));
+                    }
+                }
+            }
+            chunk = expectedBytes - bytesWritten;
+            if (chunk > tileBytes) {
+                chunk = tileBytes;
+            }
+            memcpy(outTiles + bytesWritten, tileBuf, chunk);
+            bytesWritten += chunk;
+        }
+    }
+
+    free(tempIdx);
+    AssetFiles_FreePicture(&pic);
+    return TRUE;
+}
+
+static bool32 LoadBgPictureFrame(int modIdx, const char *baseDir, const char *relPath, u16 stagePalette[256], bool8 hasStagePalette,
+                                 int *ioFreeCursor, u8 **outPixels, u16 *outW, u16 *outH, char *err, size_t errSize)
 {
     char fullPath[1400], reason[256];
     size_t sz = 0;
     u8 *bytes;
     AssetPicture pic;
 
-    memset(outPic, 0, sizeof(*outPic));
+    *outPixels = NULL;
     if (!ResolveStageFilePath(modIdx, baseDir, relPath, fullPath, sizeof(fullPath))) {
         snprintf(err, errSize, "background image '%s': file not found", relPath);
         return FALSE;
@@ -593,92 +757,104 @@ static bool32 LoadBgPictureFile(int modIdx, const char *baseDir, const char *rel
     free(bytes);
 
     if (pic.pixels != NULL) {
-        outPic->frames[0] = pic.pixels;
+        /* 8-bit indexed PNG: preserve exact palette indices verbatim so palette cycling works seamlessly */
+        *outPixels = pic.pixels;
         pic.pixels = NULL; /* transferred ownership */
     } else if (pic.rgba != NULL) {
-        /* 32-bit RGBA PNG background: quantize into stagePalette[1..255] (reusing existing colors,
-         * filling unused zeroed slots above 128 first, then nearest RGB555 match). */
         size_t pixelCount = (size_t)pic.width * (size_t)pic.height;
         u8 *indexed = (u8 *)calloc(pixelCount, 1);
-        int freeCursor = 128;
         if (indexed == NULL) {
             AssetFiles_FreePicture(&pic);
             snprintf(err, errSize, "background image '%s': out of memory", relPath);
             return FALSE;
         }
-        if (!hasStagePalette) {
-            freeCursor = 1;
-        } else {
-            /* Advance freeCursor past any non-zero entries in upper half of stagePalette */
-            int lastUsed = 0;
-            for (int c = 255; c >= 1; c--) {
-                if (stagePalette[c] != 0) {
-                    lastUsed = c;
-                    break;
-                }
-            }
-            freeCursor = (lastUsed < 255) ? (lastUsed + 1) : 256;
-            if (freeCursor < 1) {
-                freeCursor = 1;
-            }
-        }
-        for (size_t i = 0; i < pixelCount; i++) {
-            u32 rgba = pic.rgba[i];
-            u8 a = (u8)((rgba >> 24) & 0xFFu);
-            if (a < 128u) {
-                indexed[i] = 0;
-                continue;
-            }
-            u8 r5 = (u8)(((rgba >> 0) & 0xFFu) >> 3);
-            u8 g5 = (u8)(((rgba >> 8) & 0xFFu) >> 3);
-            u8 b5 = (u8)(((rgba >> 16) & 0xFFu) >> 3);
-            u16 c555 = (u16)(r5 | ((u16)g5 << 5) | ((u16)b5 << 10));
-            int found = -1;
-            int searchLimit = (freeCursor <= 255) ? freeCursor : 256;
-            for (int c = 1; c < searchLimit; c++) {
-                if (stagePalette[c] == c555) {
-                    found = c;
-                    break;
-                }
-            }
-            if (found < 0 && freeCursor < 256) {
-                found = freeCursor++;
-                stagePalette[found] = c555;
-            }
-            if (found < 0) {
-                int best = 1;
-                int bestDist = 0x7FFFFFFF;
-                for (int c = 1; c < 256; c++) {
-                    u16 pc = stagePalette[c];
-                    int dr = (int)r5 - (int)(pc & 31);
-                    int dg = (int)g5 - (int)((pc >> 5) & 31);
-                    int db = (int)b5 - (int)((pc >> 10) & 31);
-                    int dist = dr * dr + dg * dg + db * db;
-                    if (dist < bestDist) {
-                        bestDist = dist;
-                        best = c;
-                        if (dist == 0) {
-                            break;
-                        }
-                    }
-                }
-                found = best;
-            }
-            indexed[i] = (u8)found;
-        }
-        outPic->frames[0] = indexed;
+        QuantizeRgbaIntoStagePalette(pic.rgba, pixelCount, stagePalette, hasStagePalette, 255, TRUE, ioFreeCursor, indexed);
+        *outPixels = indexed;
     } else {
         AssetFiles_FreePicture(&pic);
         snprintf(err, errSize, "background image '%s': unsupported PNG format", relPath);
         return FALSE;
     }
 
-    outPic->width = (u16)pic.width;
-    outPic->height = (u16)pic.height;
-    outPic->frameCount = 1;
-    outPic->animDelay = 0;
+    *outW = (u16)pic.width;
+    *outH = (u16)pic.height;
     AssetFiles_FreePicture(&pic);
     return TRUE;
+}
+
+static bool32 LoadBgPictureFromLua(lua_State *L, int valIdx, int modIdx, const char *baseDir, const char *fieldName,
+                                   u16 stagePalette[256], bool8 hasStagePalette, BgPicture *outPic, char *err, size_t errSize)
+{
+    int absIdx = lua_absindex(L, valIdx);
+    int freeCursor = 0;
+
+    memset(outPic, 0, sizeof(*outPic));
+    if (lua_isstring(L, absIdx)) {
+        const char *relPath = lua_tostring(L, absIdx);
+        u16 w = 0, h = 0;
+        if (relPath == NULL || relPath[0] == '\0') {
+            return FALSE;
+        }
+        if (!LoadBgPictureFrame(modIdx, baseDir, relPath, stagePalette, hasStagePalette, &freeCursor, &outPic->frames[0], &w, &h, err,
+                                errSize)) {
+            return FALSE;
+        }
+        outPic->width = w;
+        outPic->height = h;
+        outPic->frameCount = 1;
+        outPic->animDelay = 0;
+        return TRUE;
+    }
+
+    if (lua_istable(L, absIdx)) {
+        lua_Integer count = luaL_len(L, absIdx);
+        if (count < 1 || count > BG_PICTURE_MAX_FRAMES) {
+            snprintf(err, errSize, "%s array must contain 1..%d PNG paths (got %lld)", fieldName, BG_PICTURE_MAX_FRAMES, (long long)count);
+            return FALSE;
+        }
+        for (lua_Integer i = 0; i < count; i++) {
+            u16 w = 0, h = 0;
+            const char *relPath;
+            lua_rawgeti(L, absIdx, i + 1);
+            if (!lua_isstring(L, -1)) {
+                lua_pop(L, 1);
+                for (lua_Integer k = 0; k < i; k++) {
+                    free(outPic->frames[k]);
+                    outPic->frames[k] = NULL;
+                }
+                snprintf(err, errSize, "%s[%lld] must be a PNG path string", fieldName, (long long)(i + 1));
+                return FALSE;
+            }
+            relPath = lua_tostring(L, -1);
+            lua_pop(L, 1);
+            if (!LoadBgPictureFrame(modIdx, baseDir, relPath, stagePalette, hasStagePalette, &freeCursor, &outPic->frames[i], &w, &h, err,
+                                    errSize)) {
+                for (lua_Integer k = 0; k < i; k++) {
+                    free(outPic->frames[k]);
+                    outPic->frames[k] = NULL;
+                }
+                return FALSE;
+            }
+            if (i == 0) {
+                outPic->width = w;
+                outPic->height = h;
+            } else if (w != outPic->width || h != outPic->height) {
+                for (lua_Integer k = 0; k <= i; k++) {
+                    free(outPic->frames[k]);
+                    outPic->frames[k] = NULL;
+                }
+                snprintf(err, errSize, "%s[%lld] dimensions (%ux%u) do not match frame 1 (%ux%u)", fieldName, (long long)(i + 1),
+                         (unsigned)w, (unsigned)h, (unsigned)outPic->width, (unsigned)outPic->height);
+                return FALSE;
+            }
+        }
+        outPic->frameCount = (u8)count;
+        outPic->animDelay = 0;
+        return TRUE;
+    }
+
+    snprintf(err, errSize, "%s must be a PNG path string or array of PNG path strings", fieldName);
+    return FALSE;
 }
 
 static bool32 ParseTmjEntitiesFromLayers(const JsonValue *layers, u16 regionsX, u16 regionsY, const StageObjOverride *overrides,
@@ -837,7 +1013,7 @@ static bool32 ParseTmjEntitiesFromLayers(const JsonValue *layers, u16 regionsX, 
 }
 
 static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *tilesetRelPath, const char *palRelPath,
-                               const char *entitiesTmjRelPath, ModStageEntry *e, char *err, size_t errSize)
+                               const char *entitiesTmjRelPath, const char *animTilesRelPath, ModStageEntry *e, char *err, size_t errSize)
 {
     char fullTmjPath[1400], baseDir[512], tilesFullPath[1400], reason[256];
     size_t tmjSz = 0, pngSz = 0;
@@ -956,17 +1132,88 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
         free(palBytes);
     }
 
+    /* Optional native animated FG tile sheet (anim.png parity with tilemap_store.c:1339-1380) */
+    u16 animTileSize = 0;
+    u8 animFrameCount = 0;
+    u8 animDelay = 0;
+    if (sa3Obj != NULL && sa3Obj->type == JSON_OBJECT) {
+        int rawTileSize = Json_GetInt(sa3Obj, "animTileSize", 0);
+        int rawFrameCount = Json_GetInt(sa3Obj, "animFrameCount", 0);
+        int rawDelay = Json_GetInt(sa3Obj, "animDelay", 0);
+        if (rawFrameCount > 1 && rawTileSize > 0) {
+            const char *animSrc = (animTilesRelPath != NULL && animTilesRelPath[0] != '\0') ? animTilesRelPath : "anim.png";
+            char animFullPath[1400];
+            size_t animPngSz = 0;
+            u8 *animPngBytes = NULL;
+            u32 animBytes;
+            u8 *combined;
+            int bpp = e->meta.is8bppTiles ? 8 : 4;
+
+            if (rawFrameCount > 255) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': sa3.animFrameCount (%d) exceeds 255", tmjRelPath, rawFrameCount);
+                return FALSE;
+            }
+            if (rawTileSize > 0xFFFF || (u32)rawTileSize > BG_VRAM_SIZE) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': sa3.animTileSize (%d) out of range", tmjRelPath, rawTileSize);
+                return FALSE;
+            }
+            if (rawDelay < 0) rawDelay = 0;
+            if (rawDelay > 255) rawDelay = 255;
+
+            if (!ResolveStageFilePath(modIdx, baseDir, animSrc, animFullPath, sizeof(animFullPath))) {
+                Json_Free(root);
+                snprintf(err, errSize, "anim_tiles '%s': file not found", animSrc);
+                return FALSE;
+            }
+            animPngBytes = AssetFiles_ReadFile(animFullPath, &animPngSz);
+            if (animPngBytes == NULL) {
+                Json_Free(root);
+                snprintf(err, errSize, "anim_tiles '%s': cannot read file", animSrc);
+                return FALSE;
+            }
+
+            animBytes = (u32)(rawFrameCount - 1) * (u32)rawTileSize;
+            combined = (u8 *)realloc(e->tiles, (size_t)e->tilesSize + (size_t)animBytes);
+            if (combined == NULL) {
+                free(animPngBytes);
+                Json_Free(root);
+                snprintf(err, errSize, "anim_tiles '%s': out of memory", animSrc);
+                return FALSE;
+            }
+            e->tiles = combined;
+            memset(e->tiles + e->tilesSize, 0, animBytes);
+            if (!DecodeStageAnimTiles(animPngBytes, animPngSz, bpp, e->palette, e->hasCustomPalette, animBytes, e->tiles + e->tilesSize,
+                                      reason, sizeof(reason))) {
+                free(animPngBytes);
+                Json_Free(root);
+                snprintf(err, errSize, "anim_tiles '%s': %s", animSrc, reason);
+                return FALSE;
+            }
+            free(animPngBytes);
+
+            animTileSize = (u16)rawTileSize;
+            animFrameCount = (u8)rawFrameCount;
+            animDelay = (u8)rawDelay;
+        }
+    }
+
     /* 2. Parse foreground 12x12 metatiles & collision */
     if (sa3Obj != NULL && sa3Obj->type == JSON_OBJECT && Json_Get(sa3Obj, "fg0") != NULL) {
         /* SA3-native .tmj format (Step T3 format) */
         const JsonValue *fg0Arr = Json_Get(sa3Obj, "fg0");
         const JsonValue *fg1Arr = Json_Get(sa3Obj, "fg1");
+        const JsonValue *col0Arr = Json_Get(sa3Obj, "col0");
+        const JsonValue *col1Arr = Json_Get(sa3Obj, "col1");
         const JsonValue *chunkGids = Json_Get(sa3Obj, "chunk_gids");
+        const JsonValue *colChunkGids = Json_Get(sa3Obj, "col_chunk_gids");
         const JsonValue *chunkPalRows = Json_Get(sa3Obj, "chunk_palrows");
         const JsonValue *collObj = Json_Get(sa3Obj, "collision");
         u16 mapW = (u16)Json_GetInt(sa3Obj, "mapWidth", 1);
         u16 mapH = (u16)Json_GetInt(sa3Obj, "mapHeight", 1);
         size_t mapCells = (size_t)mapW * (size_t)mapH;
+        size_t colLimit;
 
         if (fg0Arr == NULL || fg0Arr->type != JSON_ARRAY || fg0Arr->count < mapCells || chunkGids == NULL
             || chunkGids->type != JSON_ARRAY || chunkGids->count < METATILE_TILES) {
@@ -995,8 +1242,87 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
             e->metatiles[i] = entry;
         }
         for (size_t i = 0; i < mapCells; i++) {
-            e->fg0Map[i] = (u16)fg0Arr->items[i]->numVal;
-            e->fg1Map[i] = (fg1Arr != NULL && fg1Arr->type == JSON_ARRAY && i < fg1Arr->count) ? (u16)fg1Arr->items[i]->numVal : 0;
+            u32 fg0Idx = (u32)fg0Arr->items[i]->numVal;
+            u32 fg1Idx = (fg1Arr != NULL && fg1Arr->type == JSON_ARRAY && i < fg1Arr->count) ? (u32)fg1Arr->items[i]->numVal : 0u;
+            if (fg0Idx >= e->metatileCount) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': sa3.fg0[%zu]=%u exceeds metatile count %zu", tmjRelPath, i, fg0Idx, e->metatileCount);
+                return FALSE;
+            }
+            if (fg1Idx >= e->metatileCount) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': sa3.fg1[%zu]=%u exceeds metatile count %zu", tmjRelPath, i, fg1Idx, e->metatileCount);
+                return FALSE;
+            }
+            e->fg0Map[i] = (u16)fg0Idx;
+            e->fg1Map[i] = (u16)fg1Idx;
+        }
+
+        /* Optional decoupled collision metatile table (`sa3.col_chunk_gids`) */
+        if (colChunkGids != NULL) {
+            if (colChunkGids->type != JSON_ARRAY || colChunkGids->count < METATILE_TILES) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': malformed sa3.col_chunk_gids array", tmjRelPath);
+                return FALSE;
+            }
+            e->colMetatileCount = colChunkGids->count / METATILE_TILES;
+            e->colMetatiles = (u16 *)calloc(e->colMetatileCount * METATILE_TILES, sizeof(u16));
+            if (e->colMetatiles == NULL) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': out of memory allocating collision metatiles", tmjRelPath);
+                return FALSE;
+            }
+            for (size_t i = 0; i < e->colMetatileCount * METATILE_TILES; i++) {
+                u32 rawGid = (u32)colChunkGids->items[i]->numVal;
+                e->colMetatiles[i] = DecodeTiledGidToGbaTile(rawGid, firstGid);
+            }
+        }
+        colLimit = (e->colMetatiles != NULL) ? e->colMetatileCount : e->metatileCount;
+
+        /* Optional decoupled collision layer maps (`sa3.col0` / `sa3.col1`) */
+        if (col0Arr != NULL) {
+            if (col0Arr->type != JSON_ARRAY || col0Arr->count < mapCells) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': malformed sa3.col0 array", tmjRelPath);
+                return FALSE;
+            }
+            e->col0Map = (u16 *)calloc(mapCells, sizeof(u16));
+            if (e->col0Map == NULL) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': out of memory allocating col0 map", tmjRelPath);
+                return FALSE;
+            }
+            for (size_t i = 0; i < mapCells; i++) {
+                u32 idx = (u32)col0Arr->items[i]->numVal;
+                if (idx >= colLimit) {
+                    Json_Free(root);
+                    snprintf(err, errSize, "map '%s': sa3.col0[%zu]=%u exceeds collision metatile count %zu", tmjRelPath, i, idx, colLimit);
+                    return FALSE;
+                }
+                e->col0Map[i] = (u16)idx;
+            }
+        }
+        if (col1Arr != NULL) {
+            if (col1Arr->type != JSON_ARRAY || col1Arr->count < mapCells) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': malformed sa3.col1 array", tmjRelPath);
+                return FALSE;
+            }
+            e->col1Map = (u16 *)calloc(mapCells, sizeof(u16));
+            if (e->col1Map == NULL) {
+                Json_Free(root);
+                snprintf(err, errSize, "map '%s': out of memory allocating col1 map", tmjRelPath);
+                return FALSE;
+            }
+            for (size_t i = 0; i < mapCells; i++) {
+                u32 idx = (u32)col1Arr->items[i]->numVal;
+                if (idx >= colLimit) {
+                    Json_Free(root);
+                    snprintf(err, errSize, "map '%s': sa3.col1[%zu]=%u exceeds collision metatile count %zu", tmjRelPath, i, idx, colLimit);
+                    return FALSE;
+                }
+                e->col1Map[i] = (u16)idx;
+            }
         }
 
         e->meta.mapWidth = mapW;
@@ -1033,9 +1359,9 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
             }
             e->coll.heightProfiles = e->heightmaps;
             e->coll.tileAngles = e->rotations;
-            e->coll.blockDefs = e->metatiles;
-            e->coll.layerMaps[0] = e->fg0Map;
-            e->coll.layerMaps[1] = e->fg1Map;
+            e->coll.blockDefs = (e->colMetatiles != NULL) ? e->colMetatiles : e->metatiles;
+            e->coll.layerMaps[0] = (e->col0Map != NULL) ? e->col0Map : e->fg0Map;
+            e->coll.layerMaps[1] = (e->col1Map != NULL) ? e->col1Map : e->fg1Map;
             e->coll.flags = e->flags;
             e->coll.mapColumns = (u16)Json_GetInt(collObj, "levelX", mapW);
             e->coll.mapRows = (u16)Json_GetInt(collObj, "levelY", mapH);
@@ -1243,6 +1569,9 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
     memset(&e->fg0, 0, sizeof(e->fg0));
     e->fg0.baseTilemap.widthTiles = METATILE_AXIS;
     e->fg0.baseTilemap.heightTiles = METATILE_AXIS;
+    e->fg0.baseTilemap.animFrameBytes = animTileSize;
+    e->fg0.baseTilemap.animFrames = animFrameCount;
+    e->fg0.baseTilemap.animDelay = animDelay;
     e->fg0.baseTilemap.tiles = e->tiles;
     e->fg0.baseTilemap.tileBytes = e->tilesSize;
     e->fg0.baseTilemap.paletteSrc = e->palette;
@@ -1252,6 +1581,7 @@ static bool32 LoadStageFromTmj(int modIdx, const char *tmjRelPath, const char *t
     e->fg0.metatileGrid = e->fg0Map;
     e->fg0.widthMetatiles = e->meta.mapWidth;
     e->fg0.heightMetatiles = e->meta.mapHeight;
+    e->fg0.metatileCount = (u32)e->metatileCount;
 
     e->fg1 = e->fg0;
     e->fg1.metatileGrid = e->fg1Map;
@@ -1639,6 +1969,15 @@ static bool32 ApplyBgPictureOptsTable(lua_State *L, int tblIdx, BgPicture *pic, 
         pic->scrollScaleY = (f32)lua_tonumber(L, -1);
     }
     lua_pop(L, 1);
+
+    lua_getfield(L, absIdx, "anim_delay");
+    if (lua_isnumber(L, -1)) {
+        lua_Integer d = (lua_Integer)lua_tonumber(L, -1);
+        if (d < 0) d = 0;
+        if (d > 255) d = 255;
+        pic->animDelay = (u8)d;
+    }
+    lua_pop(L, 1);
     return TRUE;
 }
 
@@ -1804,8 +2143,7 @@ static bool32 ParseStageDefFromTable(lua_State *L, int defIdx, int modIdx, bool3
     const char *tilesetPath = NULL;
     const char *palPath = NULL;
     const char *entPath = NULL;
-    const char *bg0Path = NULL;
-    const char *bg1Path = NULL;
+    const char *animTilesPath = NULL;
     char baseDir[512];
 
     defIdx = lua_absindex(L, defIdx);
@@ -2061,18 +2399,14 @@ static bool32 ParseStageDefFromTable(lua_State *L, int defIdx, int modIdx, bool3
     if (lua_isstring(L, -1)) entPath = lua_tostring(L, -1);
     lua_pop(L, 1);
 
-    lua_getfield(L, defIdx, "bg0");
-    if (lua_isstring(L, -1)) bg0Path = lua_tostring(L, -1);
-    lua_pop(L, 1);
-
-    lua_getfield(L, defIdx, "bg1");
-    if (lua_isstring(L, -1)) bg1Path = lua_tostring(L, -1);
+    lua_getfield(L, defIdx, "anim_tiles");
+    if (lua_isstring(L, -1)) animTilesPath = lua_tostring(L, -1);
     lua_pop(L, 1);
 
     baseDir[0] = '\0';
     if (mapPath != NULL && mapPath[0] != '\0') {
         ExtractParentDir(mapPath, baseDir, sizeof(baseDir));
-        if (!LoadStageFromTmj(modIdx, mapPath, tilesetPath, palPath, entPath, e, err, errSize)) {
+        if (!LoadStageFromTmj(modIdx, mapPath, tilesetPath, palPath, entPath, animTilesPath, e, err, errSize)) {
             FreeStageRuntimeData(e);
             return FALSE;
         }
@@ -2082,20 +2416,53 @@ static bool32 ParseStageDefFromTable(lua_State *L, int defIdx, int modIdx, bool3
         return FALSE;
     }
 
-    if (bg0Path != NULL && bg0Path[0] != '\0') {
-        if (!LoadBgPictureFile(modIdx, baseDir, bg0Path, e->palette, e->hasCustomPalette, &e->bg0Pic, err, errSize)) {
-            FreeStageRuntimeData(e);
-            return FALSE;
+    lua_getfield(L, defIdx, "bg0");
+    if (!lua_isnil(L, -1)) {
+        if (lua_isstring(L, -1) && lua_tostring(L, -1)[0] == '\0') {
+            /* empty string = no bg0 */
+        } else {
+            if (!LoadBgPictureFromLua(L, -1, modIdx, baseDir, "bg0", e->palette, e->hasCustomPalette, &e->bg0Pic, err, errSize)) {
+                lua_pop(L, 1);
+                FreeStageRuntimeData(e);
+                return FALSE;
+            }
+            e->hasBg0Pic = TRUE;
         }
-        e->hasBg0Pic = TRUE;
     }
-    if (bg1Path != NULL && bg1Path[0] != '\0') {
-        if (!LoadBgPictureFile(modIdx, baseDir, bg1Path, e->palette, e->hasCustomPalette, &e->bg1Pic, err, errSize)) {
-            FreeStageRuntimeData(e);
-            return FALSE;
+    lua_pop(L, 1);
+
+    lua_getfield(L, defIdx, "bg1");
+    if (!lua_isnil(L, -1)) {
+        if (lua_isstring(L, -1) && lua_tostring(L, -1)[0] == '\0') {
+            /* empty string = no bg1 */
+        } else {
+            if (!LoadBgPictureFromLua(L, -1, modIdx, baseDir, "bg1", e->palette, e->hasCustomPalette, &e->bg1Pic, err, errSize)) {
+                lua_pop(L, 1);
+                FreeStageRuntimeData(e);
+                return FALSE;
+            }
+            e->hasBg1Pic = TRUE;
         }
-        e->hasBg1Pic = TRUE;
     }
+    lua_pop(L, 1);
+
+    lua_getfield(L, defIdx, "bg0_anim_delay");
+    if (lua_isnumber(L, -1) && e->hasBg0Pic) {
+        lua_Integer d = (lua_Integer)lua_tonumber(L, -1);
+        if (d < 0) d = 0;
+        if (d > 255) d = 255;
+        e->bg0Pic.animDelay = (u8)d;
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, defIdx, "bg1_anim_delay");
+    if (lua_isnumber(L, -1) && e->hasBg1Pic) {
+        lua_Integer d = (lua_Integer)lua_tonumber(L, -1);
+        if (d < 0) d = 0;
+        if (d > 255) d = 255;
+        e->bg1Pic.animDelay = (u8)d;
+    }
+    lua_pop(L, 1);
 
     lua_getfield(L, defIdx, "bg_scale_mode");
     if (!lua_isnil(L, -1)) {

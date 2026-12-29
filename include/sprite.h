@@ -93,7 +93,8 @@ typedef struct {
     /* 0x38 */ const MetatileIndexType *metatileGrid;
     /* 0x3C */ u16 gridWidth;
     /* 0x3E */ u16 gridHeight;
-} BgLayerState; /* size = 0x40 */
+    u32 metatileCount; /* valid chunk count in mapSrc (0 = unspecified) */
+} BgLayerState;
 
 typedef struct {
     // In SA3 flip-bits are integrated into the oamIndex.

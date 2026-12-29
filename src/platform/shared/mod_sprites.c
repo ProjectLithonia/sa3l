@@ -1055,7 +1055,8 @@ void ModSprite_BlitFrame(u16 *fb, int fbW, int fbH, int x, int y, int animId, in
     ModSprite_BlitFrameEx(fb, fbW, fbH, x, y, animId, frame, COLORS_NONE, LOOK_NONE, FALSE, opaqueMask);
 }
 
-void ModSprite_BlitFrameVariant(u16 *fb, int fbW, int fbH, int x, int y, int animId, int variant, int frame, u16 opaqueMask)
+void ModSprite_BlitFrameVariantEx(u16 *fb, int fbW, int fbH, int x, int y, int animId, int variant, int frame, bool32 flipX,
+                                  u16 opaqueMask)
 {
     /* the variant's colour list: its first "colors" step, else the animation's */
     SpriteStoreAnim a;
@@ -1069,7 +1070,12 @@ void ModSprite_BlitFrameVariant(u16 *fb, int fbW, int fbH, int x, int y, int ani
             cmd += SpriteStore_CmdWords(cmd[0]);
         }
     }
-    ModSprite_BlitFrameEx(fb, fbW, fbH, x, y, animId, frame, colors, LOOK_NONE, FALSE, opaqueMask);
+    ModSprite_BlitFrameEx(fb, fbW, fbH, x, y, animId, frame, colors, LOOK_NONE, flipX, opaqueMask);
+}
+
+void ModSprite_BlitFrameVariant(u16 *fb, int fbW, int fbH, int x, int y, int animId, int variant, int frame, u16 opaqueMask)
+{
+    ModSprite_BlitFrameVariantEx(fb, fbW, fbH, x, y, animId, variant, frame, FALSE, opaqueMask);
 }
 
 /* ------------------------------------------------------------------ */
