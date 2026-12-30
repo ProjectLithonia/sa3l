@@ -151,16 +151,19 @@ s16 gOamMallocExtX[OAM_ENTRY_COUNT] = {};
 s16 gOamMallocExtY[OAM_ENTRY_COUNT] = {};
 u8 gOamMallocExtFlags[OAM_ENTRY_COUNT] = {};
 OamPicture gOamMallocExtPic[OAM_ENTRY_COUNT] = {};
+OamClipRect gOamMallocExtClip[OAM_ENTRY_COUNT] = {};
 
 s16 gOamBufferExtX[OAM_ENTRY_COUNT] = {};
 s16 gOamBufferExtY[OAM_ENTRY_COUNT] = {};
 u8 gOamBufferExtFlags[OAM_ENTRY_COUNT] = {};
 OamPicture gOamBufferExtPic[OAM_ENTRY_COUNT] = {};
+OamClipRect gOamBufferExtClip[OAM_ENTRY_COUNT] = {};
 
 s16 gOamHwExtX[OAM_ENTRY_COUNT] = {};
 s16 gOamHwExtY[OAM_ENTRY_COUNT] = {};
 u8 gOamHwExtFlags[OAM_ENTRY_COUNT] = {};
 OamPicture gOamHwExtPic[OAM_ENTRY_COUNT] = {};
+OamClipRect gOamHwExtClip[OAM_ENTRY_COUNT] = {};
 
 void OamSetExtXY(OamData *oam, s32 x, s32 y)
 {
@@ -184,6 +187,26 @@ void OamSetPicture(OamData *oam, u32 picture, u16 colors, u16 look, u16 underwat
         gOamMallocExtPic[idx].flags = flags;
         gOamMallocExtPic[idx].pad = 0;
         gOamMallocExtFlags[idx] |= OAM_EXT_FLAG_PICTURE;
+    }
+}
+
+void OamSetClipRect(OamData *oam, s32 x0, s32 y0, s32 x1, s32 y1)
+{
+    ptrdiff_t idx = oam - gOamNodePool;
+    if (idx >= 0 && idx < OAM_ENTRY_COUNT) {
+        if (x0 < -32768) x0 = -32768;
+        if (x0 > 32767) x0 = 32767;
+        if (y0 < -32768) y0 = -32768;
+        if (y0 > 32767) y0 = 32767;
+        if (x1 < -32768) x1 = -32768;
+        if (x1 > 32767) x1 = 32767;
+        if (y1 < -32768) y1 = -32768;
+        if (y1 > 32767) y1 = 32767;
+        gOamMallocExtClip[idx].x0 = (s16)x0;
+        gOamMallocExtClip[idx].y0 = (s16)y0;
+        gOamMallocExtClip[idx].x1 = (s16)x1;
+        gOamMallocExtClip[idx].y1 = (s16)y1;
+        gOamMallocExtFlags[idx] |= OAM_EXT_FLAG_CLIP_RECT;
     }
 }
 
@@ -333,6 +356,9 @@ void Core_BootEngine(void)
     memset(gOamMallocExtPic, 0, sizeof(gOamMallocExtPic));
     memset(gOamBufferExtPic, 0, sizeof(gOamBufferExtPic));
     memset(gOamHwExtPic, 0, sizeof(gOamHwExtPic));
+    memset(gOamMallocExtClip, 0, sizeof(gOamMallocExtClip));
+    memset(gOamBufferExtClip, 0, sizeof(gOamBufferExtClip));
+    memset(gOamHwExtClip, 0, sizeof(gOamHwExtClip));
     VideoConfig_SetForceNativeViewport(FALSE);
     VideoConfig_SetInSpecialStage(FALSE);
     DmaWait(3);
@@ -633,6 +659,7 @@ void Core_PushScreenStateDma(void)
         memcpy(gOamHwExtY, gOamBufferExtY, sizeof(gOamHwExtY));
         memcpy(gOamHwExtFlags, gOamBufferExtFlags, sizeof(gOamHwExtFlags));
         memcpy(gOamHwExtPic, gOamBufferExtPic, sizeof(gOamHwExtPic));
+        memcpy(gOamHwExtClip, gOamBufferExtClip, sizeof(gOamHwExtClip));
     }
 
     for (i = 0; i < gVBlankActiveCount; i++) {
@@ -738,6 +765,7 @@ void Core_PushScreenStateCpu(void)
         memcpy(gOamHwExtY, gOamBufferExtY, sizeof(gOamHwExtY));
         memcpy(gOamHwExtFlags, gOamBufferExtFlags, sizeof(gOamHwExtFlags));
         memcpy(gOamHwExtPic, gOamBufferExtPic, sizeof(gOamHwExtPic));
+        memcpy(gOamHwExtClip, gOamBufferExtClip, sizeof(gOamHwExtClip));
     }
 
     for (i = 0; i < gVBlankActiveCount; i++) {

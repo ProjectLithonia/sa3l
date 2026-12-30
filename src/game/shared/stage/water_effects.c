@@ -11,6 +11,8 @@
 #include "platform/shared/video_config.h"
 #include "platform/shared/color_store.h"
 #include "platform/shared/sprite_store.h"
+#include "platform/shared/tilemap_store.h"
+#include "platform/shared/mod_levels.h"
 
 /* This module is certainly based on the SA2 code, but heavily modified in SA3. */
 
@@ -162,16 +164,33 @@ void Water_TaskUpdateSurface(void)
     }
 
     {
-        s16 surfaceScreenY = (water->surfaceY - gCameraState.y);
-        if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE)) {
+        s32 surfaceScreenY = (s32)water->surfaceY - (s32)gCameraState.y;
+        if (PLAY_MODE_IS_SOLO(ACTIVE_PLAY_MODE) && gHBlankScrollFront != NULL) {
             u32 timer = ((u32)(gStageData.timer & 0x1FF) >> 1);
-            gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
-            gHBlankDmaDest = (void *)&REG_BG3HOFS;
-            gHBlankDmaBytes = 2;
-            hofsCursor = gHBlankScrollFront;
+            int bgH = BG_NATIVE_HEIGHT;
+            bool8 nativeMode = FALSE;
+            bool8 isCustomStage = FALSE;
+            const ModStageMeta *meta = ModStage_GetMeta((int)gStageData.mapId);
 
-            {
+            if (meta != NULL && meta->isCustom) {
+                isCustomStage = TRUE;
+            }
+            TilemapStore_ResolveBgSurfaceSize((u8)(1u << 3), 0, NULL, &bgH, &nativeMode);
+            if (bgH < 1) {
+                bgH = 1;
+            }
+            if (bgH > MAX_DISPLAY_HEIGHT) {
+                bgH = MAX_DISPLAY_HEIGHT;
+            }
+
+            if (!nativeMode && !isCustomStage) {
+                /* Vanilla GBA SA3 water stages (gba_stretch): preserve exact original behavior. */
                 s32 bgWaterY = VideoConfig_WorldYToBgY(surfaceScreenY);
+                gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
+                gHBlankDmaDest = (void *)&REG_BG3HOFS;
+                gHBlankDmaBytes = 2;
+                hofsCursor = gHBlankScrollFront;
+
                 for (line = 0; line < BG_NATIVE_HEIGHT; line++) {
                     if (bgWaterY < line) {
                         *hofsCursor = (SIN(((timer + (line * 2)) * 0x10) & TRIG_INDEX_MASK) >> 0xC) + 8;
@@ -179,6 +198,59 @@ void Water_TaskUpdateSurface(void)
                         *hofsCursor = (u16)gBgScrollShadow[3][0];
                     }
                     hofsCursor++;
+                }
+            } else {
+                /* Native / fit_height / custom stages:
+                 * Map water surface into BG3's actual surface height (0..bgH-1), preserve
+                 * existing BG3HOFS multi-band parallax (or gBgScrollShadow[3][0]), add gentle
+                 * underwater ripple strictly below the water line, and never clobber non-BG3 HBlank. */
+                bool8 hblankActive = (gCoreFlags & SYS_FLAG_HBLANK_BUFFER_COPY) != 0;
+                bool8 hasBg3HBlank = hblankActive && (gHBlankDmaDest == (void *)&REG_BG3HOFS) && (gHBlankDmaBytes == 2);
+                s32 bgWaterY;
+
+                if (surfaceScreenY <= 0) {
+                    bgWaterY = -1;
+                } else if (surfaceScreenY >= (s32)DISPLAY_HEIGHT) {
+                    bgWaterY = bgH;
+                } else if (nativeMode) {
+                    bgWaterY = (DISPLAY_HEIGHT > 0)
+                                   ? (s32)(((long long)surfaceScreenY * (long long)bgH) / (long long)DISPLAY_HEIGHT)
+                                   : surfaceScreenY;
+                } else {
+                    bgWaterY = VideoConfig_WorldYToBgY(surfaceScreenY);
+                }
+
+                if ((!hblankActive || hasBg3HBlank) && bgWaterY < (bgH - 1)) {
+                    const BgPicture *pic = gBgPictureLayers[3].pic;
+                    const BgPictureRuntimeOpts *rt = &gBgLayerRuntimeOpts[3];
+                    u16 cfgWrapW = rt->hasWrapWidth ? rt->wrapWidth : ((pic != NULL) ? pic->wrapWidth : 0);
+                    u32 wrapW = (cfgWrapW > 0) ? (u32)cfgWrapW
+                                               : ((pic != NULL && pic->width > 512u) ? (u32)pic->width : 512u);
+                    u16 baseFallback = (u16)gBgScrollShadow[3][0];
+                    s32 y;
+
+                    hofsCursor = gHBlankScrollFront;
+                    for (y = 0; y < bgH; y++) {
+                        u16 baseScroll = hasBg3HBlank ? hofsCursor[y] : baseFallback;
+                        if (bgWaterY < y) {
+                            s32 ripple = ((s32)SIN(((timer + ((u32)y * 2u)) * 0x10u) & TRIG_INDEX_MASK) + 0x1000) >> 0xD;
+                            s32 sx = (s32)baseScroll + ripple;
+                            s32 modX = sx % (s32)wrapW;
+                            if (modX < 0) {
+                                modX += (s32)wrapW;
+                            }
+                            hofsCursor[y] = (u16)modX;
+                        } else if (!hasBg3HBlank) {
+                            hofsCursor[y] = baseScroll;
+                        }
+                    }
+                    for (y = bgH; y < MAX_DISPLAY_HEIGHT; y++) {
+                        hofsCursor[y] = hofsCursor[bgH - 1];
+                    }
+
+                    gCoreFlags |= SYS_FLAG_HBLANK_BUFFER_COPY;
+                    gHBlankDmaDest = (void *)&REG_BG3HOFS;
+                    gHBlankDmaBytes = 2;
                 }
             }
         }

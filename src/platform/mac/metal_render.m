@@ -1707,6 +1707,17 @@ static void GpuDrawSprite(int i, int mode, int yoff, int viewW, int viewH)
     if (x >= viewW || y >= viewH || x + rectW <= 0 || y + rectH <= 0) {
         return;
     }
+    int32_t qx0 = x, qy0 = y, qx1 = x + rectW, qy1 = y + rectH;
+    if (gOamHwExtFlags[i] & OAM_EXT_FLAG_CLIP_RECT) {
+        const OamClipRect *cl = &gOamHwExtClip[i];
+        if (cl->x0 > qx0) qx0 = cl->x0;
+        if (cl->y0 > qy0) qy0 = cl->y0;
+        if (cl->x1 < qx1) qx1 = cl->x1;
+        if (cl->y1 < qy1) qy1 = cl->y1;
+        if (qx0 >= qx1 || qy0 >= qy1 || qx0 >= viewW || qy0 >= viewH || qx1 <= 0 || qy1 <= 0) {
+            return;
+        }
+    }
     int halfW = rectW / 2, halfH = rectH / 2;
     bool flipX = !isAffine && ((oam->split.matrixNum >> 3) & 1);
     bool flipY = !isAffine && ((oam->split.matrixNum >> 4) & 1);
@@ -1725,20 +1736,21 @@ static void GpuDrawSprite(int i, int mode, int yoff, int viewW, int viewH)
         return;
     }
 
+    int cullW = (int)(qx1 - qx0), cullH = (int)(qy1 - qy0);
     bool cull = false;
-    if (mode == GPU_SPR_WORLD && (gOamHwExtFlags[i] & OAM_EXT_FLAG_WATER_SURFACE) && gInGameplayStage && gTerrainActiveCollision != NULL
-        && (long)rectW * rectH <= 1000000L) {
-        u8 *mk = (u8 *)malloc((size_t)rectW * (size_t)rectH);
+    if (mode == GPU_SPR_WORLD && (gOamHwExtFlags[i] & (OAM_EXT_FLAG_WATER_SURFACE | OAM_EXT_FLAG_OCCLUDE_SOLID))
+        && gInGameplayStage && gTerrainActiveCollision != NULL && (long)cullW * cullH <= 1000000L) {
+        u8 *mk = (u8 *)malloc((size_t)cullW * (size_t)cullH);
         if (mk != NULL) {
-            for (int yy = 0; yy < rectH; yy++) {
-                for (int xx = 0; xx < rectW; xx++) {
-                    s32 wx = gCameraState.x + (s32)(x + xx);
-                    s32 wy = (s32)gCameraState.y + (s32)(y + yy);
-                    mk[yy * rectW + xx] = (CharBoxes_SolidIn(wx, wy, 0) || CharBoxes_SolidIn(wx, wy, 1)) ? 255 : 0;
+            for (int yy = 0; yy < cullH; yy++) {
+                for (int xx = 0; xx < cullW; xx++) {
+                    s32 wx = gCameraState.x + (s32)(qx0 + xx);
+                    s32 wy = (s32)gCameraState.y + (s32)(qy0 + yy);
+                    mk[yy * cullW + xx] = (CharBoxes_SolidIn(wx, wy, 0) || CharBoxes_SolidIn(wx, wy, 1)) ? 255 : 0;
                 }
             }
             GpuBindUnit(2, sTexCull);
-            MglTexImage2D(MGL_TEXTURE_2D, 0, MGL_LUMINANCE, rectW, rectH, 0, MGL_LUMINANCE, MGL_UNSIGNED_BYTE, mk);
+            MglTexImage2D(MGL_TEXTURE_2D, 0, MGL_LUMINANCE, cullW, cullH, 0, MGL_LUMINANCE, MGL_UNSIGNED_BYTE, mk);
             free(mk);
             cull = true;
         }
@@ -1748,7 +1760,7 @@ static void GpuDrawSprite(int i, int mode, int yoff, int viewW, int viewH)
     MglUniform1f(sSprLoc.waterY, (waterLine >= 0) ? (MGLfloat)waterLine : 1.0e9f);
     MglUniform1f(sSprLoc.semi, (mode == GPU_SPR_WORLD && oam->split.objMode == 1) ? 1.0f : 0.0f);
     MglUniform1f(sSprLoc.cullOn, cull ? 1.0f : 0.0f);
-    MglUniform4f(sSprLoc.cullRect, (MGLfloat)x, (MGLfloat)y, (MGLfloat)rectW, (MGLfloat)rectH);
+    MglUniform4f(sSprLoc.cullRect, (MGLfloat)qx0, (MGLfloat)qy0, (MGLfloat)cullW, (MGLfloat)cullH);
     MglUniform2f(sSprLoc.tex, (MGLfloat)width, (MGLfloat)height);
     MglUniform2f(sSprLoc.center, (MGLfloat)(x + halfW), (MGLfloat)(y + halfH));
     MglUniform4f(sSprLoc.mat, (MGLfloat)m[0], (MGLfloat)m[1], (MGLfloat)m[2], (MGLfloat)m[3]);
@@ -1756,9 +1768,9 @@ static void GpuDrawSprite(int i, int mode, int yoff, int viewW, int viewH)
     MglUniform4f(sSprLoc.mos, (oam->split.mosaic == 1) ? 1.0f : 0.0f, (MGLfloat)(((REG_MOSAIC >> 8) & 0xF) + 1),
                 (MGLfloat)(((REG_MOSAIC >> 12) & 0xF) + 1), 0.0f);
     MglUniform1f(sSprLoc.yoff, (MGLfloat)yoff);
-    MGLfloat y0 = (MGLfloat)(y + yoff), y1 = (MGLfloat)(y + yoff + rectH);
-    MGLfloat quad[12] = { (MGLfloat)x, y0, (MGLfloat)(x + rectW), y0, (MGLfloat)x, y1, (MGLfloat)x, y1, (MGLfloat)(x + rectW), y0,
-                         (MGLfloat)(x + rectW), y1 };
+    MGLfloat y0 = (MGLfloat)(qy0 + yoff), y1 = (MGLfloat)(qy1 + yoff);
+    MGLfloat quad[12] = { (MGLfloat)qx0, y0, (MGLfloat)qx1, y0, (MGLfloat)qx0, y1, (MGLfloat)qx0, y1, (MGLfloat)qx1, y0,
+                         (MGLfloat)qx1, y1 };
     MglVertexAttribPointer(0, 2, MGL_FLOAT, MGL_FALSE, 0, quad);
     MglDrawArrays(MGL_TRIANGLES, 0, 6);
 }

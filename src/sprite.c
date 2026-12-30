@@ -777,6 +777,31 @@ static bool32 PlaceSprite(SpriteInstance *s, SpritePlace *pl, bool32 mosaic)
     return (pl->w == 0) || (((pl->x + pl->w) >= 0) && (pl->x <= DISPLAY_WIDTH) && ((pl->y + pl->h) >= 0) && (pl->y <= DISPLAY_HEIGHT));
 }
 
+static bool8 sNextClipActive = FALSE;
+static OamClipRect sNextClipRect;
+
+void SpriteDraw_SetNextClipRect(s32 x0, s32 y0, s32 x1, s32 y1)
+{
+    if (x0 < -32768) x0 = -32768;
+    if (x0 > 32767) x0 = 32767;
+    if (y0 < -32768) y0 = -32768;
+    if (y0 > 32767) y0 = 32767;
+    if (x1 < -32768) x1 = -32768;
+    if (x1 > 32767) x1 = 32767;
+    if (y1 < -32768) y1 = -32768;
+    if (y1 > 32767) y1 = 32767;
+    sNextClipRect.x0 = (s16)x0;
+    sNextClipRect.y0 = (s16)y0;
+    sNextClipRect.x1 = (s16)x1;
+    sNextClipRect.y1 = (s16)y1;
+    sNextClipActive = TRUE;
+}
+
+void SpriteDraw_ClearNextClipRect(void)
+{
+    sNextClipActive = FALSE;
+}
+
 static OamData *PutSprite(SpriteInstance *s, const SpritePlace *pl, s32 x, s32 y)
 {
     OamData *oam = SpriteOam_Claim(SPRITE_READ_OAM_ORDER(s));
@@ -788,11 +813,19 @@ static OamData *PutSprite(SpriteInstance *s, const SpritePlace *pl, s32 x, s32 y
     oam->all.attr2 = pl->attr2;
     OamSetExtXY(oam, x, y);
     OamSetPicture(oam, pl->frame->picture, SpriteColorsOf(s), s->look, s->underwaterColors, s->underwaterLook, (s->colors != COLORS_NONE) ? OAM_PICTURE_CHOSEN_COLORS : 0);
-    if (s->frameFlags & FRAME_BIT_MASK_WATER_SURFACE) {
+    if (s->frameFlags & (FRAME_BIT_MASK_WATER_SURFACE | FRAME_BIT_MASK_OCCLUDE_SOLID)) {
         ptrdiff_t idx = oam - gOamNodePool;
         if (idx >= 0 && idx < OAM_ENTRY_COUNT) {
-            gOamMallocExtFlags[idx] |= OAM_EXT_FLAG_WATER_SURFACE;
+            if (s->frameFlags & FRAME_BIT_MASK_WATER_SURFACE) {
+                gOamMallocExtFlags[idx] |= OAM_EXT_FLAG_WATER_SURFACE;
+            }
+            if (s->frameFlags & FRAME_BIT_MASK_OCCLUDE_SOLID) {
+                gOamMallocExtFlags[idx] |= OAM_EXT_FLAG_OCCLUDE_SOLID;
+            }
         }
+    }
+    if (sNextClipActive) {
+        OamSetClipRect(oam, sNextClipRect.x0, sNextClipRect.y0, sNextClipRect.x1, sNextClipRect.y1);
     }
     if (gBoxViewOn) {
         BoxView_NoteSprite(s); /* the box view (box_view.h) draws its boxes */
@@ -805,10 +838,12 @@ void SpriteDraw_Emit(SpriteInstance *s)
 {
     SpritePlace pl;
     if (!PlaceSprite(s, &pl, TRUE)) {
+        sNextClipActive = FALSE;
         return;
     }
     s->oamFirstSlot = gOamNodeNext;
     PutSprite(s, &pl, pl.x, pl.y);
+    sNextClipActive = FALSE;
 }
 
 // SpriteDraw_Emit without mosaic (the game's version culled each piece on its own).
@@ -816,10 +851,12 @@ void Sprite_DisplayCulledSubframes(SpriteInstance *s)
 {
     SpritePlace pl;
     if (!PlaceSprite(s, &pl, FALSE)) {
+        sNextClipActive = FALSE;
         return;
     }
     s->oamFirstSlot = gOamNodeNext;
     PutSprite(s, &pl, pl.x, pl.y);
+    sNextClipActive = FALSE;
 }
 
 // Draws the sprite at its own position and at each of `positions` (offset as its own).
@@ -929,6 +966,7 @@ void SpriteOam_FlushOrdered(void)
             gOamBufferExtY[i] = gOamMallocExtY[index];
             gOamBufferExtFlags[i] = gOamMallocExtFlags[index];
             gOamBufferExtPic[i] = gOamMallocExtPic[index];
+            gOamBufferExtClip[i] = gOamMallocExtClip[index];
             dstOam++;
 
             byteArray += index;
@@ -963,6 +1001,7 @@ void SpriteOam_FlushOrdered(void)
             gOamBufferExtY[OAM_ENTRY_COUNT - 1 - l] = gOamBufferExtY[orderOrOamIndex];
             gOamBufferExtFlags[OAM_ENTRY_COUNT - 1 - l] = gOamBufferExtFlags[orderOrOamIndex];
             gOamBufferExtPic[OAM_ENTRY_COUNT - 1 - l] = gOamBufferExtPic[orderOrOamIndex];
+            gOamBufferExtClip[OAM_ENTRY_COUNT - 1 - l] = gOamBufferExtClip[orderOrOamIndex];
             k++, orderOrOamIndex--, l++;
         }
 

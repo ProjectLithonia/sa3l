@@ -694,6 +694,8 @@ static int SpriteInst_Index(lua_State *L)
         PushUnderwater(L, st.underwaterColors, st.underwaterLook);
     } else if (strcmp(k, "visible") == 0) {
         lua_pushboolean(L, st.visible);
+    } else if (strcmp(k, "occlude_solid") == 0) {
+        lua_pushboolean(L, st.occludeSolid);
     } else {
         return luaL_error(L, "sa3.Sprite has no field '%s'", k);
     }
@@ -746,6 +748,8 @@ static bool32 SetSpriteField(lua_State *L, ModSpriteInstanceState *st, const cha
         ToUnderwater(L, vi, "sprite.underwater", &st->underwaterColors, &st->underwaterLook);
     } else if (strcmp(k, "visible") == 0) {
         st->visible = lua_toboolean(L, vi) ? TRUE : FALSE;
+    } else if (strcmp(k, "occlude_solid") == 0) {
+        st->occludeSolid = lua_toboolean(L, vi) ? TRUE : FALSE;
     } else {
         return FALSE;
     }
@@ -776,7 +780,7 @@ static int Sprites_Spawn(lua_State *L)
 {
     static const char *const kFields[] = { "x",       "y",     "world_space", "variant", "speed",  "flip_h",     "flip_v",
                                            "rotation", "scale", "scale_x",     "scale_y", "priority", "order",   "oam_order",
-                                           "colors",  "look",  "underwater",  "visible" };
+                                           "colors",  "look",  "underwater",  "visible", "occlude_solid" };
     ModLua_DenyInAudioScope(L, "sa3.sprites.spawn");
     int animId;
     bool32 hasOpts = lua_istable(L, 1);
@@ -824,6 +828,47 @@ static int Sprites_Spawn(lua_State *L)
     return 1;
 }
 
+static int SpriteInst_SetClipRect(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sprite:set_clip_rect");
+    LuaSpriteUd *ud = CheckSpriteUd(L, 1);
+    f32 x = (f32)luaL_checknumber(L, 2);
+    f32 y = (f32)luaL_checknumber(L, 3);
+    f32 w = (f32)luaL_checknumber(L, 4);
+    f32 h = (f32)luaL_checknumber(L, 5);
+    ModSpriteInstanceState st;
+    char err[256];
+    if (!ModSprite_GetInstanceState(ud->idx, ud->gen, &st)) {
+        return luaL_error(L, "sprite instance has been destroyed");
+    }
+    st.hasClipRect = TRUE;
+    st.clipWorldSpace = lua_isnoneornil(L, 6) ? st.worldSpace : (lua_toboolean(L, 6) ? TRUE : FALSE);
+    st.clipX0 = x;
+    st.clipY0 = y;
+    st.clipX1 = x + w;
+    st.clipY1 = y + h;
+    if (!ModSprite_SetInstanceState(ud->idx, ud->gen, &st, err, sizeof(err))) {
+        return luaL_error(L, "sa3.Sprite: %s", err);
+    }
+    return 0;
+}
+
+static int SpriteInst_ClearClipRect(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sprite:clear_clip_rect");
+    LuaSpriteUd *ud = CheckSpriteUd(L, 1);
+    ModSpriteInstanceState st;
+    char err[256];
+    if (!ModSprite_GetInstanceState(ud->idx, ud->gen, &st)) {
+        return luaL_error(L, "sprite instance has been destroyed");
+    }
+    st.hasClipRect = FALSE;
+    if (!ModSprite_SetInstanceState(ud->idx, ud->gen, &st, err, sizeof(err))) {
+        return luaL_error(L, "sa3.Sprite: %s", err);
+    }
+    return 0;
+}
+
 static int SpriteInst_Eq(lua_State *L)
 {
     LuaSpriteUd *a = (LuaSpriteUd *)luaL_testudata(L, 1, MT_SPRITE_INST);
@@ -840,6 +885,8 @@ void ModLuaContent_InstallSprites(lua_State *L)
             { "box", SpriteInst_Box },
             { "hitbox", SpriteInst_HitboxRemoved },
             { "reset", SpriteInst_Reset },
+            { "set_clip_rect", SpriteInst_SetClipRect },
+            { "clear_clip_rect", SpriteInst_ClearClipRect },
             { "__index", SpriteInst_Index },
             { "__newindex", SpriteInst_NewIndex },
             { "__eq", SpriteInst_Eq },

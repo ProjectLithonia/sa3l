@@ -421,6 +421,15 @@ extern struct MultiBootParam gMbLoaderParams;
 #define OAM_EXT_FLAG_IS_HUD        (1 << 1)
 #define OAM_EXT_FLAG_PICTURE       (1 << 2)
 #define OAM_EXT_FLAG_WATER_SURFACE (1 << 3)
+#define OAM_EXT_FLAG_OCCLUDE_SOLID (1 << 4)
+#define OAM_EXT_FLAG_CLIP_RECT     (1 << 5)
+
+typedef struct OamClipRect {
+    s16 x0;
+    s16 y0;
+    s16 x1;
+    s16 y1;
+} OamClipRect;
 
 /* What an OAM entry draws: one whole picture (picture_store.h) with a colour list, a look and the
  * sprite's underwater choice (sprite.h). The renderer reads nothing else from sprite memory. */
@@ -442,20 +451,24 @@ extern s16 gOamMallocExtX[OAM_ENTRY_COUNT];
 extern s16 gOamMallocExtY[OAM_ENTRY_COUNT];
 extern u8 gOamMallocExtFlags[OAM_ENTRY_COUNT];
 extern OamPicture gOamMallocExtPic[OAM_ENTRY_COUNT];
+extern OamClipRect gOamMallocExtClip[OAM_ENTRY_COUNT];
 
 extern s16 gOamBufferExtX[OAM_ENTRY_COUNT];
 extern s16 gOamBufferExtY[OAM_ENTRY_COUNT];
 extern u8 gOamBufferExtFlags[OAM_ENTRY_COUNT];
 extern OamPicture gOamBufferExtPic[OAM_ENTRY_COUNT];
+extern OamClipRect gOamBufferExtClip[OAM_ENTRY_COUNT];
 
 extern s16 gOamHwExtX[OAM_ENTRY_COUNT];
 extern s16 gOamHwExtY[OAM_ENTRY_COUNT];
 extern u8 gOamHwExtFlags[OAM_ENTRY_COUNT];
 extern OamPicture gOamHwExtPic[OAM_ENTRY_COUNT];
+extern OamClipRect gOamHwExtClip[OAM_ENTRY_COUNT];
 
 extern bool8 gHudOamTaggingActive;
 void OamSetExtXY(OamData *oam, s32 x, s32 y);
 void OamSetPicture(OamData *oam, u32 picture, u16 colors, u16 look, u16 underwaterColors, u16 underwaterLook, u16 flags);
+void OamSetClipRect(OamData *oam, s32 x0, s32 y0, s32 x1, s32 y1);
 void OamCopyExtPicture(OamData *dst, const OamData *src);
 
 extern const SpriteAssetSet *gSpriteTableBase;

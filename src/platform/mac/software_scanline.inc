@@ -104,6 +104,23 @@ static void DrawOamSprites(struct scanlineData *scanline, uint16_t vcount, bool 
         if (!((int)vcount >= (y - half_height) && (int)vcount < (y - half_height + rect_height))) {
             continue;
         }
+        int32_t clipX0 = 0;
+        int32_t clipX1 = (int32_t)viewWidth;
+        if (gOamHwExtFlags[i] & OAM_EXT_FLAG_CLIP_RECT) {
+            const OamClipRect *cl = &gOamHwExtClip[i];
+            if ((int)vcount < cl->y0 || (int)vcount >= cl->y1) {
+                continue;
+            }
+            if (cl->x0 > clipX0) {
+                clipX0 = cl->x0;
+            }
+            if (cl->x1 < clipX1) {
+                clipX1 = cl->x1;
+            }
+            if (clipX0 >= clipX1) {
+                continue;
+            }
+        }
         int local_y = (oam->split.mosaic == 1) ? applySpriteVerticalMosaicEffect(vcount) - y : vcount - y;
         bool flipX = !isAffine && ((oam->split.matrixNum >> 3) & 1);
         bool flipY = !isAffine && ((oam->split.matrixNum >> 4) & 1);
@@ -115,7 +132,8 @@ static void DrawOamSprites(struct scanlineData *scanline, uint16_t vcount, bool 
             SpriteWaterChoice(gOamHwExtPic[i].underwaterColors, gOamHwExtPic[i].underwaterLook, COLORS_NONE, &unusedList, &fullLooks[2]);
         }
 
-        bool isWaterSurface = (pass == OAM_PASS_WORLD) && ((gOamHwExtFlags[i] & OAM_EXT_FLAG_WATER_SURFACE) != 0);
+        bool occludeSolid = (pass == OAM_PASS_WORLD)
+                            && ((gOamHwExtFlags[i] & (OAM_EXT_FLAG_WATER_SURFACE | OAM_EXT_FLAG_OCCLUDE_SOLID)) != 0);
         int32_t worldYForSurface = (int32_t)gCameraState.y + (int32_t)vcount;
 
         for (int local_x = -half_width; local_x < rect_width - half_width; local_x++) {
@@ -125,12 +143,12 @@ static void DrawOamSprites(struct scanlineData *scanline, uint16_t vcount, bool 
 
             int global_x = local_x + x;
 
-            if (global_x < 0 || global_x >= (int)viewWidth)
+            if (global_x < clipX0 || global_x >= clipX1)
                 continue;
 
-            if (isWaterSurface && gInGameplayStage && gTerrainActiveCollision != NULL) {
-                /* Do not draw the water surface crest through solid terrain walls/floors on FG0/FG1,
-                 * while keeping it in front of non-solid background/foreground decorations (priority 0). */
+            if (occludeSolid && gInGameplayStage && gTerrainActiveCollision != NULL) {
+                /* Do not draw pixels through solid terrain walls/floors on FG0/FG1,
+                 * while keeping the sprite in front of non-solid background/foreground decorations. */
                 s32 wx = gCameraState.x + (s32)global_x;
                 if (CharBoxes_SolidIn(wx, worldYForSurface, 0) || CharBoxes_SolidIn(wx, worldYForSurface, 1)) {
                     continue;

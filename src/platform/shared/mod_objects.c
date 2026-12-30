@@ -105,11 +105,18 @@ typedef struct LuaObjSprite {
     bool8 flipH;
     bool8 flipV;
     bool8 mosaic;
+    bool8 occludeSolid;
+    bool8 hasClipRect;
+    bool8 clipWorldSpace;
     bool8 useRawRotation;
     bool8 autoUpdate;
     bool8 updatedThisFrame;
     bool8 displayedThisFrame;
     bool8 alive;
+    f32 clipX0;
+    f32 clipY0;
+    f32 clipX1;
+    f32 clipY1;
 } LuaObjSprite;
 
 typedef struct {
@@ -675,6 +682,11 @@ static void ObjSprite_Display(LuaObjSprite *spr, f32 wx, f32 wy)
     } else {
         FRAME_BIT_LOWER(&spr->s, MOSAIC);
     }
+    if (spr->occludeSolid) {
+        FRAME_BIT_RAISE(&spr->s, OCCLUDE_SOLID);
+    } else {
+        FRAME_BIT_LOWER(&spr->s, OCCLUDE_SOLID);
+    }
     spr->s.colors = spr->colors;
     spr->s.look = spr->look;
     spr->s.underwaterColors = spr->underwaterColors;
@@ -686,10 +698,26 @@ static void ObjSprite_Display(LuaObjSprite *spr, f32 wx, f32 wy)
         sx -= gCameraState.x;
         sy -= gCameraState.y;
     }
+    if (spr->hasClipRect) {
+        s32 cx0 = (s32)lroundf(spr->clipX0);
+        s32 cy0 = (s32)lroundf(spr->clipY0);
+        s32 cx1 = (s32)lroundf(spr->clipX1);
+        s32 cy1 = (s32)lroundf(spr->clipY1);
+        if (spr->clipWorldSpace) {
+            cx0 -= gCameraState.x;
+            cy0 -= gCameraState.y;
+            cx1 -= gCameraState.x;
+            cy1 -= gCameraState.y;
+        }
+        SpriteDraw_SetNextClipRect(cx0, cy0, cx1, cy1);
+    } else {
+        SpriteDraw_ClearNextClipRect();
+    }
     if (spr->useRawRotation || spr->rotation != 0.0f || spr->scaleX != 1.0f || spr->scaleY != 1.0f) {
         SpriteAffineParams tf;
         u16 affIdx;
         if (fabsf(spr->scaleX) < 0.05f || fabsf(spr->scaleY) < 0.05f || gAffineSlotNext >= 32) {
+            SpriteDraw_ClearNextClipRect();
             return;
         }
         affIdx = gAffineSlotNext++;
@@ -876,6 +904,13 @@ static bool32 ObjSprite_SetField(lua_State *L, LuaObjSprite *spr, const char *k,
         }
     } else if (strcmp(k, "visible") == 0) {
         spr->visible = lua_toboolean(L, vi) ? TRUE : FALSE;
+    } else if (strcmp(k, "occlude_solid") == 0) {
+        spr->occludeSolid = lua_toboolean(L, vi) ? TRUE : FALSE;
+        if (spr->occludeSolid) {
+            FRAME_BIT_RAISE(&spr->s, OCCLUDE_SOLID);
+        } else {
+            FRAME_BIT_LOWER(&spr->s, OCCLUDE_SOLID);
+        }
     } else if (strcmp(k, "auto_update") == 0) {
         spr->autoUpdate = lua_toboolean(L, vi) ? TRUE : FALSE;
     } else if (strcmp(k, "frame_flags") == 0) {
@@ -883,6 +918,7 @@ static bool32 ObjSprite_SetField(lua_State *L, LuaObjSprite *spr, const char *k,
         spr->flipH = (spr->s.frameFlags & FRAME_BIT_MASK_X_FLIP) != 0;
         spr->flipV = (spr->s.frameFlags & FRAME_BIT_MASK_Y_FLIP) != 0;
         spr->mosaic = (spr->s.frameFlags & FRAME_BIT_MASK_MOSAIC) != 0;
+        spr->occludeSolid = (spr->s.frameFlags & FRAME_BIT_MASK_OCCLUDE_SOLID) != 0;
         spr->priority = (u8)FRAME_BIT_GET(&spr->s, PRIORITY);
     } else {
         return FALSE;
@@ -974,6 +1010,33 @@ static int ObjSprite_ClearHitboxL(lua_State *L)
         return luaL_argerror(L, 2, "hitbox slot must be 0..15");
     }
     spr->s.hitboxSlots[slot].index = HITBOX_SLOT_EMPTY;
+    return 0;
+}
+
+/* spr:set_clip_rect(x, y, w, h [, world_space]) */
+static int ObjSprite_SetClipRectL(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sprite:set_clip_rect");
+    LuaObjSprite *spr = CheckObjSprite(L, 1);
+    f32 x = (f32)luaL_checknumber(L, 2);
+    f32 y = (f32)luaL_checknumber(L, 3);
+    f32 w = (f32)luaL_checknumber(L, 4);
+    f32 h = (f32)luaL_checknumber(L, 5);
+    bool8 ws = lua_isnoneornil(L, 6) ? spr->worldSpace : (lua_toboolean(L, 6) ? TRUE : FALSE);
+    spr->hasClipRect = TRUE;
+    spr->clipWorldSpace = ws;
+    spr->clipX0 = x;
+    spr->clipY0 = y;
+    spr->clipX1 = x + w;
+    spr->clipY1 = y + h;
+    return 0;
+}
+
+static int ObjSprite_ClearClipRectL(lua_State *L)
+{
+    ModLua_DenyInAudioScope(L, "sprite:clear_clip_rect");
+    LuaObjSprite *spr = CheckObjSprite(L, 1);
+    spr->hasClipRect = FALSE;
     return 0;
 }
 
@@ -1202,6 +1265,8 @@ static int ObjSprite_IndexL(lua_State *L)
         }
     } else if (strcmp(k, "visible") == 0) {
         lua_pushboolean(L, spr->visible);
+    } else if (strcmp(k, "occlude_solid") == 0) {
+        lua_pushboolean(L, spr->occludeSolid);
     } else if (strcmp(k, "auto_update") == 0) {
         lua_pushboolean(L, spr->autoUpdate);
     } else if (strcmp(k, "anim_over") == 0) {
@@ -1319,7 +1384,7 @@ static int Obj_AddSprite(lua_State *L)
     static const char *const kFields[] = {
         "x",         "y",       "offset_x",   "offset_y", "world_space", "variant",    "speed",       "flip_h",
         "flip_v",    "mosaic",  "rotation",   "rotation_q", "scale",     "scale_x",    "scale_y",     "priority",
-        "order",     "oam_order", "pal_id",   "colors",   "look",     "underwater",  "visible",    "auto_update", "frame_flags",
+        "order",     "oam_order", "pal_id",   "colors",   "look",     "underwater",  "visible",    "occlude_solid", "auto_update", "frame_flags",
     };
     ModLua_DenyInAudioScope(L, "object:add_sprite");
     LuaObjectInst *inst = CheckInstFromSelf(L, 1, "object:add_sprite");
@@ -4325,6 +4390,8 @@ void ModObjects_Install(lua_State *L)
             { "hitbox", ObjSprite_HitboxRemovedL },
             { "set_hitbox", ObjSprite_SetHitboxL },
             { "clear_hitbox", ObjSprite_ClearHitboxL },
+            { "set_clip_rect", ObjSprite_SetClipRectL },
+            { "clear_clip_rect", ObjSprite_ClearClipRectL },
             { "update", ObjSprite_UpdateL },
             { "display", ObjSprite_DisplayL },
             { "collide_player", ObjSprite_CollidePlayerL },

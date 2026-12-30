@@ -42,6 +42,9 @@ typedef struct {
     bool8 worldSpace;
     bool8 flipH;
     bool8 flipV;
+    bool8 occludeSolid;
+    bool8 hasClipRect;
+    bool8 clipWorldSpace;
     u8 priority;
     u8 oamOrder;
     u8 variant;
@@ -56,6 +59,10 @@ typedef struct {
     f32 rotation;
     f32 scaleX;
     f32 scaleY;
+    f32 clipX0;
+    f32 clipY0;
+    f32 clipX1;
+    f32 clipY1;
 } ModSpriteInstanceState;
 
 /* The sprite tables the engine draws from (the game's animations and the mods'). */

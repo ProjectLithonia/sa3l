@@ -1579,8 +1579,10 @@ static void RunHeadlessOam512StressCheck(void)
     u16 savedPaused = gOamPausedCount;
     u8 savedHwFlags[OAM_ENTRY_COUNT];
     OamPicture savedHwPic[OAM_ENTRY_COUNT];
+    OamClipRect savedHwClip[OAM_ENTRY_COUNT];
     memcpy(savedHwFlags, gOamHwExtFlags, sizeof(savedHwFlags));
     memcpy(savedHwPic, gOamHwExtPic, sizeof(savedHwPic));
+    memcpy(savedHwClip, gOamHwExtClip, sizeof(savedHwClip));
 
     gOamNodeNext = 0;
     DmaFill32(3, ~0, gOamOrderHeads, sizeof(gOamOrderHeads));
@@ -1633,27 +1635,34 @@ static void RunHeadlessOam512StressCheck(void)
         slot->all.attr2 = 0x0C00; /* priority 3 */
         OamSetExtXY(slot, 42, 84);
         OamSetPicture(slot, 77, 5, 3, 6, 2, OAM_PICTURE_CHOSEN_COLORS);
+        OamSetClipRect(slot, 10, 20, 110, 120);
         SpriteOam_FlushOrdered();
         memcpy(gOamHwExtFlags, gOamBufferExtFlags, sizeof(gOamHwExtFlags));
         memcpy(gOamHwExtPic, gOamBufferExtPic, sizeof(gOamHwExtPic));
-        if (!(gOamHwExtFlags[0] & OAM_EXT_FLAG_PICTURE) || !(gOamHwExtFlags[0] & OAM_EXT_FLAG_HAS_XY) || gOamHwExtPic[0].picture != 77
+        memcpy(gOamHwExtClip, gOamBufferExtClip, sizeof(gOamHwExtClip));
+        if (!(gOamHwExtFlags[0] & OAM_EXT_FLAG_PICTURE) || !(gOamHwExtFlags[0] & OAM_EXT_FLAG_HAS_XY)
+            || !(gOamHwExtFlags[0] & OAM_EXT_FLAG_CLIP_RECT) || gOamHwExtPic[0].picture != 77
             || gOamHwExtPic[0].colors != 5 || gOamHwExtPic[0].look != 3 || gOamHwExtPic[0].underwaterColors != 6
-            || gOamHwExtPic[0].underwaterLook != 2) {
-            fprintf(stderr, "[OAM_TEST] FAIL: picture sidecar mismatch flags=0x%x picture=%u\n", (unsigned)gOamHwExtFlags[0],
+            || gOamHwExtPic[0].underwaterLook != 2 || gOamHwExtClip[0].x0 != 10 || gOamHwExtClip[0].y0 != 20
+            || gOamHwExtClip[0].x1 != 110 || gOamHwExtClip[0].y1 != 120) {
+            fprintf(stderr, "[OAM_TEST] FAIL: picture/clip sidecar mismatch flags=0x%x picture=%u\n", (unsigned)gOamHwExtFlags[0],
                     (unsigned)gOamHwExtPic[0].picture);
             exit(1);
         }
-        printf("[OAM_TEST] picture sidecar passed\n");
+        printf("[OAM_TEST] picture + clip sidecar passed\n");
     }
 
     gOamNodeNext = savedFree;
     gOamPausedCount = savedPaused;
     memcpy(gOamHwExtFlags, savedHwFlags, sizeof(savedHwFlags));
     memcpy(gOamHwExtPic, savedHwPic, sizeof(savedHwPic));
+    memcpy(gOamHwExtClip, savedHwClip, sizeof(savedHwClip));
     memset(gOamMallocExtFlags, 0, sizeof(gOamMallocExtFlags));
     memset(gOamBufferExtFlags, 0, sizeof(gOamBufferExtFlags));
     memset(gOamMallocExtPic, 0, sizeof(gOamMallocExtPic));
     memset(gOamBufferExtPic, 0, sizeof(gOamBufferExtPic));
+    memset(gOamMallocExtClip, 0, sizeof(gOamMallocExtClip));
+    memset(gOamBufferExtClip, 0, sizeof(gOamBufferExtClip));
     DmaFill32(3, ~0, gOamOrderHeads, sizeof(gOamOrderHeads));
     DmaFill32(3, ~0, gOamOrderTails, sizeof(gOamOrderTails));
 }

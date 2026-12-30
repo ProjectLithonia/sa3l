@@ -358,6 +358,8 @@ AnimStepResult SpriteAnim_Step(SpriteInstance *s);
 AnimStepResult BgAnim_StepSprite(SpriteInstance *s); // NOTE: Move into background.h, like SA2!
 
 void Sprite_DisplayCulledSubframes(SpriteInstance *s);
+void SpriteDraw_SetNextClipRect(s32 x0, s32 y0, s32 x1, s32 y1);
+void SpriteDraw_ClearNextClipRect(void);
 void SpriteDraw_Emit(SpriteInstance *s);
 void SpriteDraw_EmitAtOffsets(SpriteInstance *s, PointS16 *positions, u8 count);
 void BgLayer_RenderTilemap(BgLayerState *);
@@ -481,6 +483,7 @@ extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
 #define FRAME_BIT_POS_SKIP_TILE_LOAD        19
 #define FRAME_BIT_POS_25                    25
 #define FRAME_BIT_POS_FRAME_TILES_PENDING   26
+#define FRAME_BIT_POS_OCCLUDE_SOLID         27
 #define FRAME_BIT_POS_UNUSED_30             30
 #define FRAME_BIT_POS_UNUSED_31             31
 
@@ -499,6 +502,7 @@ extern u8 gAffineSlotNext; // related to SpriteInstance.frameFlags
 #define FRAME_BIT_MASK_SKIP_TILE_LOAD        FRAME_BIT_FIELD(SKIP_TILE_LOAD, 1)
 #define FRAME_BIT_MASK_WATER_SURFACE         FRAME_BIT_FIELD(25, 1)
 #define FRAME_BIT_MASK_FRAME_TILES_PENDING   FRAME_BIT_FIELD(FRAME_TILES_PENDING, 1)
+#define FRAME_BIT_MASK_OCCLUDE_SOLID         FRAME_BIT_FIELD(OCCLUDE_SOLID, 1)
 #define FRAME_BIT_MASK_UNUSED_30             FRAME_BIT_FIELD(UNUSED_30, 1)
 #define FRAME_BIT_MASK_UNUSED_31             FRAME_BIT_FIELD(UNUSED_31, 1)
 

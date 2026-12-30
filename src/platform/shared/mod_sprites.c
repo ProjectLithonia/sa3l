@@ -30,6 +30,9 @@ typedef struct {
     bool8 worldSpace;
     bool8 flipH;
     bool8 flipV;
+    bool8 occludeSolid;
+    bool8 hasClipRect;
+    bool8 clipWorldSpace;
     u8 priority;
     u8 oamOrder;
     int ownerMod;
@@ -39,6 +42,10 @@ typedef struct {
     f32 rotation;
     f32 scaleX;
     f32 scaleY;
+    f32 clipX0;
+    f32 clipY0;
+    f32 clipX1;
+    f32 clipY1;
     u16 anim;
     u8 variant;
     u16 colors, look, underwaterColors, underwaterLook;
@@ -1148,6 +1155,9 @@ bool32 ModSprite_GetInstanceState(int idx, u32 gen, ModSpriteInstanceState *out)
     out->worldSpace = inst->worldSpace;
     out->flipH = inst->flipH;
     out->flipV = inst->flipV;
+    out->occludeSolid = inst->occludeSolid;
+    out->hasClipRect = inst->hasClipRect;
+    out->clipWorldSpace = inst->clipWorldSpace;
     out->priority = inst->priority;
     out->oamOrder = inst->oamOrder;
     out->variant = inst->variant;
@@ -1162,6 +1172,10 @@ bool32 ModSprite_GetInstanceState(int idx, u32 gen, ModSpriteInstanceState *out)
     out->rotation = inst->rotation;
     out->scaleX = inst->scaleX;
     out->scaleY = inst->scaleY;
+    out->clipX0 = inst->clipX0;
+    out->clipY0 = inst->clipY0;
+    out->clipX1 = inst->clipX1;
+    out->clipY1 = inst->clipY1;
     return TRUE;
 }
 
@@ -1205,6 +1219,9 @@ bool32 ModSprite_SetInstanceState(int idx, u32 gen, const ModSpriteInstanceState
     inst->worldSpace = in->worldSpace;
     inst->flipH = in->flipH;
     inst->flipV = in->flipV;
+    inst->occludeSolid = in->occludeSolid;
+    inst->hasClipRect = in->hasClipRect;
+    inst->clipWorldSpace = in->clipWorldSpace;
     inst->priority = (u8)(in->priority & 3u);
     inst->oamOrder = (u8)(in->oamOrder & 31u);
     inst->x = in->x;
@@ -1213,6 +1230,10 @@ bool32 ModSprite_SetInstanceState(int idx, u32 gen, const ModSpriteInstanceState
     inst->rotation = in->rotation;
     inst->scaleX = in->scaleX;
     inst->scaleY = in->scaleY;
+    inst->clipX0 = in->clipX0;
+    inst->clipY0 = in->clipY0;
+    inst->clipX1 = in->clipX1;
+    inst->clipY1 = in->clipY1;
     return TRUE;
 }
 
@@ -1296,6 +1317,26 @@ void ModSprite_UpdateInstances(void)
         if (!inst->visible || inst->s.frameIdx == (u32)-1) {
             continue;
         }
+        if (inst->occludeSolid) {
+            FRAME_BIT_RAISE(&inst->s, OCCLUDE_SOLID);
+        } else {
+            FRAME_BIT_LOWER(&inst->s, OCCLUDE_SOLID);
+        }
+        if (inst->hasClipRect) {
+            s32 cx0 = (s32)lroundf(inst->clipX0);
+            s32 cy0 = (s32)lroundf(inst->clipY0);
+            s32 cx1 = (s32)lroundf(inst->clipX1);
+            s32 cy1 = (s32)lroundf(inst->clipY1);
+            if (inst->clipWorldSpace) {
+                cx0 -= gCameraState.x;
+                cy0 -= gCameraState.y;
+                cx1 -= gCameraState.x;
+                cy1 -= gCameraState.y;
+            }
+            SpriteDraw_SetNextClipRect(cx0, cy0, cx1, cy1);
+        } else {
+            SpriteDraw_ClearNextClipRect();
+        }
         sx = (s32)lroundf(inst->x);
         sy = (s32)lroundf(inst->y);
         if (inst->worldSpace) {
@@ -1306,6 +1347,7 @@ void ModSprite_UpdateInstances(void)
             SpriteAffineParams tf;
             u16 affIdx;
             if (fabsf(inst->scaleX) < 0.05f || fabsf(inst->scaleY) < 0.05f || gAffineSlotNext >= 32) {
+                SpriteDraw_ClearNextClipRect();
                 continue;
             }
             affIdx = gAffineSlotNext++;
